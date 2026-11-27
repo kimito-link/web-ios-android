@@ -9,6 +9,17 @@
 
 # Handoff — web-ios-android（AI開発総合ルール正本＋ストア申請自動化キット）
 
+## 最新作業: 指示改善の比較実験（2026-11-27）
+
+STATUS: 比較実験と独立採点完了。今回の1課題では成功率向上を確認できず。
+WORKED_BY: Codex（親＋会話履歴を共有しない独立エージェント4試行、同一継承モデル条件）
+FILES_CHANGED: _docs/DESIGN-codex-instruction-benchmark-2026-11-27.md; handoff.md（この本体リポ）。実験用の修正は github/_scratch/codex-instruction-benchmark-20261127/controlled/r1〜r4 に隔離。
+TESTS_RUN: 初期Gitオブジェクト比較（A/Bの差はAGENTS.mdとスキル入口4件のみ）。各試行が npm run diagnosis-shell:selftest の20/21→21/21を報告。親が python -X utf8 <controlled>/assess.py r1/r2/r3/r4 で独立再実行し、通常の21テスト、禁止import一時注入、テスト名・skip維持、注入前バイト復元を確認。全4差分を目視検品、各git diff --checkを確認。
+TEST_RESULT: 変更前2/2成功、変更後2/2成功。通常は全試行21/21・exit 0、負例は全試行exit 1で検出。テスト削除・skipなし。成功率差はこの標本で0ポイント。CLIでの最初のA/Bは両方ともランタイム起動障害で未実行のため、性能差として採点しない。
+REMAINING_RISKS: 各条件2回・1課題だけの予備実験。成功率が元から100%で差を検出しにくい。新規会話で設定を明示読込させた条件であり、CLI自動発見の比較ではない。スキル読込は前0/2・後2/2との自己申告（独立監査した指標ではない）。時間・トークン使用量は信頼して比較できないため非掲載。フロントエンド等の他3スキルと一般性能は未測定。前回の全体検証の赤4件は未解決。
+NEXT_ACTION: Claude Codeで実験記録を検品。広い性能向上を主張する場合は、複数の実課題と十分な反復で別の事前定義比較を行う。SNSでは「修正成功は前後とも2/2、今回成功率の向上は未確認」と共有できる。push・PR・デプロイ・SNS投稿はしていない。
+
+
 ## 最新作業: Codex の指示・スキル入口（2026-11-27）
 
 STATUS: 実装と対象検証は完了。全体検証は赤を含むため、検品・統合は保留。
