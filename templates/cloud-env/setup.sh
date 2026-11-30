@@ -30,6 +30,8 @@ mkdir -p "$BM/.claude/hooks" "$BM/site/hub/usage"
 get .claude/hooks/inject-ai-budget-mode.mjs "$BM/.claude/hooks/inject-ai-budget-mode.mjs"
 get site/hub/usage/budget-mode.mjs "$BM/site/hub/usage/budget-mode.mjs"
 get site/hub/usage/usage-history.mjs "$BM/site/hub/usage/usage-history.mjs"
+# dot の指摘（kimito-link/ai-hub#4）を作業中のリポの分だけ「候補」として渡す（MULTI-BRAIN-HOWTO §1f）
+get .claude/hooks/inject-dot-findings.mjs "$H/inject-dot-findings.mjs"
 
 node - "$HOME/.claude/settings.json" "$H" <<'JS' || true
 const fs = require("fs");
@@ -51,6 +53,7 @@ add("PreToolUse", "check-human-handoff.mjs",
 add("PreToolUse", "guard-unrequested-removal.mjs", "Bash", 15);
 add("PreToolUse", "guard-fable-manual-work.mjs", "Edit|Write|NotebookEdit|Read|Grep|Glob|Bash", 10);
 add("UserPromptSubmit", "budget-mode/.claude/hooks/inject-ai-budget-mode.mjs", null, 10);
+add("UserPromptSubmit", "inject-dot-findings.mjs", null, 15);
 fs.mkdirSync(require("path").dirname(p), { recursive: true });
 fs.writeFileSync(p, JSON.stringify(s, null, 2));
 JS

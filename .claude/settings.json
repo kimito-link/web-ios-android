@@ -131,6 +131,16 @@
             "statusMessage": "AIの残り枠と振り分け先を確認中..."
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-dot-findings.mjs\"",
+            "timeout": 15,
+            "statusMessage": "dot の指摘(ai-hub#4)を確認中..."
+          }
+        ]
       }
     ],
     "PostToolUse": [
