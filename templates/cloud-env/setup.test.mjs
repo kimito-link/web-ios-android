@@ -19,4 +19,8 @@ describe('templates/cloud-env/setup.sh', () => {
     expect(fetched).toContain('.claude/hooks/inject-ai-budget-mode.mjs');
     expect(script).toMatch(/add\("UserPromptSubmit", "budget-mode\/\.claude\/hooks\/inject-ai-budget-mode\.mjs"/);
   });
+  it('dot の指摘（inject-dot-findings）を UserPromptSubmit に配線する', () => {
+    expect(fetched).toContain('.claude/hooks/inject-dot-findings.mjs');
+    expect(script).toMatch(/add\("UserPromptSubmit", "inject-dot-findings\.mjs"/);
+  });
 });
