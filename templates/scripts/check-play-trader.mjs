@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkPlayTraderApp, checkPlayTraderRegistry } from './lib/play-trader.mjs';
+import { checkPlayTraderApp, checkPlayTraderRegistry, termsPageProblem } from './lib/play-trader.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -27,13 +27,22 @@ export function playTraderRegistryReport() {
 }
 
 async function onlineProblems() {
-  const services = JSON.parse(fs.readFileSync(path.join(HERE, 'lib', 'app-links.json'), 'utf8')).services ?? [];
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(HERE, 'lib', f), 'utf8'));
+  const services = [...(read('app-links.json').services ?? []), ...(read('play-trader.json').otherPlayApps ?? [])];
+  const get = async (u) => {
+    const res = await fetch(u, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
+    return { status: res.status, body: await res.text() };
+  };
   const bad = [];
   for (const s of services) {
     if (!s.termsUrl) continue;
     try {
-      const res = await fetch(s.termsUrl, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
-      if (res.status !== 200) bad.push(`${s.termsUrl} が ${res.status}`);
+      const origin = new URL(s.termsUrl).origin;
+      const page = await get(s.termsUrl);
+      const bogus = await get(`${origin}/__no-such-page-${Date.now()}`).catch(() => ({ status: 0, body: '' }));
+      const sitemap = await get(`${origin}/sitemap.xml`).then((r) => (r.status === 200 ? r.body : '')).catch(() => '');
+      const p = termsPageProblem({ url: s.termsUrl, status: page.status, body: page.body, bogusStatus: bogus.status, bogusBody: bogus.body, sitemap });
+      if (p) bad.push(p);
     } catch (e) {
       bad.push(`${s.termsUrl} が開けない(${e.message})`);
     }
