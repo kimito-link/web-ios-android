@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPlayTraderApp, checkPlayTraderRegistry } from "./play-trader.mjs";
+import { checkPlayTraderApp, checkPlayTraderRegistry, termsPageProblem } from "./play-trader.mjs";
 import registry from "./app-links.json" with { type: "json" };
 import record from "./play-trader.json" with { type: "json" };
 
@@ -72,5 +72,30 @@ describe("checkPlayTraderRegistry", () => {
       registry.services.filter((s) => s.playPackageName).length,
     );
     for (const s of registry.services) expect(s).toHaveProperty("termsUrl");
+  });
+});
+
+describe("termsPageProblem", () => {
+  const spa = "<html><div id=root></div></html>";
+  it("ふつうのページなら問題なし・200 以外は問題", () => {
+    expect(termsPageProblem({ url: "https://a/terms", status: 200, body: "<h1>利用規約</h1>", bogusStatus: 404, bogusBody: "nf" })).toBeNull();
+    expect(termsPageProblem({ url: "https://a/terms", status: 404, body: "", bogusStatus: 404, bogusBody: "" })).toMatch(/404/);
+  });
+  it("SPA の共通ページと同じ中身なら、sitemap に載っているときだけ通す(partner の /tos 事故)", () => {
+    const base = { status: 200, body: spa, bogusStatus: 200, bogusBody: spa, sitemap: "<loc>https://p/terms</loc>" };
+    expect(termsPageProblem({ ...base, url: "https://p/tos" })).toMatch(/SPA/);
+    expect(termsPageProblem({ ...base, url: "https://p/terms" })).toBeNull();
+    expect(termsPageProblem({ ...base, url: "https://p/terms/" })).toBeNull();
+  });
+});
+
+describe("otherPlayApps", () => {
+  it("Web の無い Play アプリも利用規約の対象に数える", () => {
+    const r = checkPlayTraderRegistry({
+      record: { ...rec(), otherPlayApps: [{ playPackageName: "com.b", termsUrl: null }] },
+      services,
+      today: "2026-12-20",
+    });
+    expect(r.missingTerms).toEqual(["com.b"]);
   });
 });

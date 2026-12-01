@@ -604,6 +604,15 @@
       "scopePaths": [
         "templates/scripts/lib/play-trader.mjs,templates/scripts/check-play-trader.mjs,templates/scripts/lib/play-trader.test.mjs,templates/scripts/lib/play-trader.json"
       ]
+    },
+    {
+      "at": "2026-12-01T00:16:23.968Z",
+      "responsibility": "利用規約URLが本物のページかの判定(SPAの共通ページ対策)と、Webの無いPlayアプリの記録。既存の play-trader の拡張",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/scripts/lib/play-trader.mjs,templates/scripts/check-play-trader.mjs"
+      ]
     }
   ]
 }

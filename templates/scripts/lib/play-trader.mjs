@@ -46,6 +46,23 @@ export function checkPlayTraderApp({ config }) {
 }
 
 /**
+ * 利用規約の URL が「本当にあるページ」かを、取ってきた中身で見分ける(fetch しない純関数)。
+ * SPA は無いページにも 200 と同じ共通の HTML を返す(2026-12-01 partner の /tos で 200 なのに画面は 404 だった)。
+ * そこで、ありえないパスの中身と同じなら「共通ページ」とみなし、sitemap.xml に載っているときだけ本物とする。
+ * @param {{ url: string, status: number, body: string, bogusStatus: number, bogusBody: string, sitemap?: string }} p
+ * @returns {string|null} 問題があればその説明、無ければ null
+ */
+export function termsPageProblem({ url, status, body, bogusStatus, bogusBody, sitemap = '' }) {
+  if (status !== 200) return `${url} が ${status}`;
+  const fallback = bogusStatus === 200 && body.trim() === String(bogusBody ?? '').trim();
+  if (!fallback) return null;
+  const strip = (u) => u.replace(/\/+$/, '');
+  const locs = [...String(sitemap).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => strip(m[1]));
+  if (locs.includes(strip(url))) return null;
+  return `${url} は無いページでも返る共通の画面(SPA)と同じ中身で、sitemap.xml にも無い。本当の利用規約のパスに直す`;
+}
+
+/**
  * このキット(web-ios-android)向け。アカウントの決定(play-trader.json)と app-links.json の全アプリを突き合わせる。
  * @param {{ record: object|null, services: Array<object>, today?: string }} p
  * @returns {{ status: 'ok'|'warn'|'fail', name: string, guideline: string, detail: string, problems: string[], missingTerms: string[], unconfirmed: string[] }}
@@ -67,7 +84,8 @@ export function checkPlayTraderRegistry({ record, services, today = new Date().t
       problems.push('非事業者にするなら、全アプリの配信国から EEA・英国を外し distributesInEeaUk: false と書く');
     }
   }
-  const playApps = (services ?? []).filter((s) => !isPlaceholder(s.playPackageName));
+  // Web の無いアプリ(app-links.json に載らない)も Play には出ているので、記録の otherPlayApps も数える。
+  const playApps = [...(services ?? []), ...(record.otherPlayApps ?? [])].filter((s) => !isPlaceholder(s.playPackageName));
   const missingTerms = status === 'trader' ? playApps.filter((s) => isPlaceholder(s.termsUrl)).map((s) => s.playPackageName) : [];
   if (missingTerms.length) problems.push(`利用規約の URL(termsUrl)が無いアプリ: ${missingTerms.join(', ')}`);
 
