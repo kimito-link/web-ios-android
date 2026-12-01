@@ -16,4 +16,13 @@ $action = New-ScheduledTaskAction -Execute $pwsh -Argument $taskArgs
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopOnIdleEnd -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description 'Remove clean+pushed AI worktrees/clones, old temp, warn when C is low' -Force | Out-Null
-Get-ScheduledTask -TaskName $TaskName | Select-Object TaskName, State
+
+# runaway-guard every 15 minutes (2026-12-01: a hung one-shot AI CLI ate 40GB and grew pagefile.sys by 25GB)
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'runaway-guard.ps1') -Destination (Join-Path $dest 'runaway-guard.ps1') -Force
+$rgArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dest\runaway-guard.ps1`""
+$rgAction = New-ScheduledTaskAction -Execute $pwsh -Argument $rgArgs
+$rgTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
+$rgSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+Register-ScheduledTask -TaskName 'ClaudeRunawayGuard' -Action $rgAction -Trigger $rgTrigger -Settings $rgSettings -Description 'Stop hung non-interactive AI CLI runs; warn on high memory / commit' -Force | Out-Null
+
+Get-ScheduledTask -TaskName $TaskName, 'ClaudeRunawayGuard' | Select-Object TaskName, State

@@ -41,6 +41,18 @@ pwsh -NoProfile -File templates/pc-janitor/register-disk-janitor.ps1 # 毎日 4:
 C:\tmp を毎回ぜんぶ数えていたら、1回20分以上かかって次の回と重なり、PC全体が重くなった（2026-11-28）。
 見張り役は `disk-janitor.last.json` を読むだけにした（11秒で終わる）。
 
+## 固まったAIの外部処理を止める（runaway-guard、2026-12-01）
+
+掃除が毎朝動いていても、12/1 に C の空きがまた 7GB になった。原因はファイルではなくメモリだった。
+AIのセッションが外部のAIに頼んだ1回きりの処理（`gemini -p "PR #636 をレビューして"`）が 11/29 から2日間固まり、
+メモリを40GB抱え込んだ。Windows はあふれたメモリを `C:\pagefile.sys` に逃がすので、このファイルが 11.5GB から 37GB に膨らんだ。
+gemini-cli は自分でメモリの上限を「RAMの半分」（ここでは40GB）に設定する。それまでの見張りは claude.exe しか見ていなかった。
+
+`runaway-guard.ps1` は15分ごとに動く。止めるのは、人がつながっていない1回きりのAI処理（`gemini -p`・`codex exec`・`claude -p`・`qwen -p`）のうち、
+3時間を超えたものか、12GBを超えたものだけ。止めるときは、その下で動いている処理もまとめて止める。それ以外で12GBを超えたプロセスや、
+メモリの予約が85%を超えたときは、止めずに画面で知らせる。記録は `claude-ops\runaway-guard.log`。
+膨らんだ pagefile.sys は、メモリが空いても再起動するまで小さくならない。
+
 ## 消さないもの（判断が要る）
 
 - WSL（Ubuntu 10.7GB・Kali 17.8GB の `ext4.vhdx`）: 中身はりんくのもの。11/18 に「Kali は残す」と決めている。
