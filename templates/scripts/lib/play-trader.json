@@ -15,5 +15,15 @@
     { "playPackageName": "com.kimito.link.fujisancompass", "name": "富士山コンパス", "termsUrl": "https://fujisan01.com/terms/" },
     { "playPackageName": "com.reversehack.webhealth", "name": "リバースハック WEB健康診断", "termsUrl": null }
   ],
-  "appsConfirmed": {}
+  "appsConfirmedNote": "2026-12-01 Play Console「アプリのコンテンツ」で事業者・利用規約URLを保存し審査へ送信(voice は以前から申告済み)。富士山コンパスは管理対象の公開がオンなので、承認後に「公開の概要」で公開する操作が要る(#255)。",
+  "appsConfirmed": {
+    "com.reversehack.malwarecheck": "2026-12-01",
+    "com.kimito.link.doinchallenge": "2026-12-01",
+    "com.kimito.link.linktree": "2026-12-01",
+    "com.kimito.link.surechigai": "2026-12-01",
+    "com.kimito.link.tsuioku": "2026-12-01",
+    "jp.besttrust.henshinhisho": "2026-12-01",
+    "com.kimito.link.fujisancompass": "2026-12-01",
+    "com.kimito.link.voice": "2026-12-01"
+  }
 }
