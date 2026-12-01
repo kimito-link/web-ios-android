@@ -24,6 +24,7 @@ param(
   [int]$WarnCommitPct = 85,
   [switch]$DryRun,
   [switch]$NoPopup,
+  [switch]$SelfTest,
   [string]$LogPath = ''
 )
 $ErrorActionPreference = 'Continue'
@@ -32,45 +33,113 @@ New-Item -ItemType Directory -Force -Path (Split-Path $LogPath) | Out-Null
 $now = Get-Date
 function Write-Log([string]$m) { Add-Content -LiteralPath $LogPath -Value ("[{0}] {1}" -f $now.ToString('s'), $m) -Encoding utf8; $m }
 
-$oneShot = @(
-  'gemini(\.js|-cli|\.cmd)?["'']?\s.*\s(-p|--prompt)\s',
-  'codex(\.exe|\.js|\.cmd)?["'']?\s+exec\b',
-  'claude(\.exe|\.cmd)?["'']?\s.*\s(-p|--print)\s',
-  'qwen(\.js|\.cmd)?["'']?\s.*\s(-p|--prompt)\s'
-)
-$all = Get-CimInstance Win32_Process
-$byParent = $all | Group-Object ParentProcessId -AsHashTable -AsString
+# The executable name must be its own path segment, and the one-shot flag may come right after it
+# ("gemini -p x") or after other flags ("gemini --skip-trust -p x"). Interactive runs have no such flag.
+$oneShot = [ordered]@{
+  gemini = '(?i)(^|[\\/"''\s])gemini(\.js|\.cmd|\.exe)?["'']?\s(.*\s)?(-p|--prompt)(\s|=|$)'
+  qwen   = '(?i)(^|[\\/"''\s])qwen(\.js|\.cmd|\.exe)?["'']?\s(.*\s)?(-p|--prompt)(\s|=|$)'
+  claude = '(?i)(^|[\\/"''\s])claude(\.js|\.cmd|\.exe)?["'']?\s(.*\s)?(-p|--print)(\s|=|$)'
+  codex  = '(?i)(^|[\\/"''\s])codex(\.js|\.cmd|\.exe)?["'']?\s+exec(\s|$)'
+}
+function Get-OneShotTool([string]$cmd) {
+  if (-not $cmd) { return $null }
+  foreach ($k in $oneShot.Keys) { if ($cmd -match $oneShot[$k]) { return $k } }
+  $null
+}
 
-function Get-Tree([uint32]$procId) {
+if ($SelfTest) {
+  # fixed fake command lines: what must match (and as which tool) and what must not
+  $cases = @(
+    @('node C:\npm\node_modules\@google\gemini-cli\bundle\gemini.js --approval-mode plan -p "x"', 'gemini'),
+    @('/c/Users/a/AppData/Roaming/npm/gemini -p "review"', 'gemini'),
+    @('gemini --prompt=hello', 'gemini'),
+    @('"C:\Program Files\claude\claude.exe" -p "x"', 'claude'),
+    @('claude --print --output-format json "x"', 'claude'),
+    @('qwen --prompt "x"', 'qwen'),
+    @('C:\bin\codex.exe exec "fix it"', 'codex'),
+    @('gemini', $null),
+    @('gemini --skip-trust', $null),
+    @('"C:\Program Files\Claude\claude.exe" --type=renderer --profile-directory=Default', $null),
+    @('codex app-server', $null),
+    @('node C:\x\my-gemini-tool.js -p 1', $null)
+  )
+  $fail = 0
+  foreach ($c in $cases) { $got = Get-OneShotTool $c[0]; if ($got -ne $c[1]) { $fail++; "FAIL expected=$($c[1]) got=$got :: $($c[0])" } }
+  "selftest: $($cases.Count - $fail)/$($cases.Count) ok"
+  exit ([int]($fail -gt 0))
+}
+
+$all = @(Get-CimInstance Win32_Process)
+$byId = @{}; foreach ($p in $all) { $byId[[uint32]$p.ProcessId] = $p }
+$byParent = @{}
+foreach ($p in $all) {
+  $pp = [uint32]$p.ParentProcessId
+  if (-not $byParent.ContainsKey($pp)) { $byParent[$pp] = New-Object System.Collections.Generic.List[object] }
+  $byParent[$pp].Add($p)
+}
+function Get-Tree([uint32]$procId, [int]$depth = 0) {
   $ids = @($procId)
-  $kids = $byParent["$procId"]
-  foreach ($k in @($kids)) { if ($k) { $ids += Get-Tree $k.ProcessId } }
+  if ($depth -lt 32 -and $byParent.ContainsKey($procId)) {
+    foreach ($k in $byParent[$procId]) { if ([uint32]$k.ProcessId -ne $procId) { $ids += Get-Tree ([uint32]$k.ProcessId) ($depth + 1) } }
+  }
   $ids
+}
+function Get-AgeH($p) { if ($p.CreationDate) { [math]::Round(($now - $p.CreationDate).TotalHours, 1) } else { 0 } }
+
+# 1) candidates: a one-shot whose OWN age is over the limit, or whose WHOLE TREE uses too much memory
+#    (a light wrapper with a heavy child is judged by the tree, so the child is never missed)
+$cand = @{}
+foreach ($p in $all) {
+  $tool = Get-OneShotTool ([string]$p.CommandLine)
+  if (-not $tool) { continue }
+  $tree = Get-Tree ([uint32]$p.ProcessId)
+  $treeGB = [math]::Round((($tree | ForEach-Object { $byId[[uint32]$_].PrivatePageCount } | Measure-Object -Sum).Sum) / 1GB, 1)
+  $ageH = Get-AgeH $p
+  if ($ageH -ge $MaxAgeHours -or $treeGB -ge $StopPrivateGB) {
+    $cand[[uint32]$p.ProcessId] = [pscustomobject]@{ p = $p; tool = $tool; tree = $tree; treeGB = $treeGB; ageH = $ageH }
+  }
+}
+# 2) keep only the top-most candidates: a candidate is skipped only when an ANCESTOR is itself selected
+function Test-AncestorSelected([uint32]$procId) {
+  $cur = $byId[$procId]; $hops = 0
+  while ($cur -and $hops -lt 32) {
+    $par = [uint32]$cur.ParentProcessId
+    if ($par -eq [uint32]$cur.ProcessId) { break }
+    if ($cand.ContainsKey($par)) { return $true }
+    $cur = $byId[$par]; $hops++
+  }
+  $false
 }
 
 $stopped = @()
 $warned = @()
-foreach ($p in $all) {
-  $cmd = [string]$p.CommandLine
-  if (-not $cmd) { continue }
-  $isOneShot = $false
-  foreach ($re in $oneShot) { if ($cmd -match $re) { $isOneShot = $true; break } }
-  $privGB = [math]::Round(($p.PrivatePageCount) / 1GB, 1)
-  $ageH = if ($p.CreationDate) { [math]::Round(($now - $p.CreationDate).TotalHours, 1) } else { 0 }
-  if ($isOneShot -and ($ageH -ge $MaxAgeHours -or $privGB -ge $StopPrivateGB)) {
-    # skip a wrapper whose parent is also a matching one-shot: the top of the chain is stopped with its tree
-    $parent = $all | Where-Object ProcessId -eq $p.ParentProcessId
-    $parentIsOneShot = $false
-    if ($parent) { foreach ($re in $oneShot) { if ([string]$parent.CommandLine -match $re) { $parentIsOneShot = $true; break } } }
-    if ($parentIsOneShot) { continue }
-    $tree = Get-Tree $p.ProcessId
-    $short = $cmd.Substring(0, [math]::Min(160, $cmd.Length))
-    Write-Log ("STOP pid={0} age={1}h priv={2}GB tree={3} cmd={4}" -f $p.ProcessId, $ageH, $privGB, ($tree -join ','), $short) | Out-Null
-    if (-not $DryRun) { foreach ($id in ($tree | Sort-Object -Descending)) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } }
-    $stopped += "$($p.Name) pid=$($p.ProcessId) ${ageH}h ${privGB}GB"
-  } elseif ($privGB -ge $WarnPrivateGB) {
-    $warned += "$($p.Name) pid=$($p.ProcessId) ${privGB}GB"
+$covered = @{}
+foreach ($id in @($cand.Keys)) {
+  if (Test-AncestorSelected $id) { continue }
+  $c = $cand[$id]
+  # log names and numbers only: command lines carry the prompt text, which must not land in a log
+  $names = ($c.tree | ForEach-Object { $byId[[uint32]$_].Name } | Select-Object -Unique) -join ','
+  $line = "pid={0} name={1} tool={2} age={3}h tree_mem={4}GB tree={5}" -f $c.p.ProcessId, $c.p.Name, $c.tool, $c.ageH, $c.treeGB, $names
+  foreach ($t in $c.tree) { $covered[[uint32]$t] = $true }
+  if ($DryRun) { Write-Log "WOULD-STOP $line" | Out-Null; $stopped += "$($c.tool) pid=$($c.p.ProcessId) $($c.ageH)h $($c.treeGB)GB (dry run)"; continue }
+  # re-check right before stopping: same pid AND same start time (pid reuse guard)
+  $fresh = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.p.ProcessId)"
+  if (-not $fresh -or $fresh.CreationDate -ne $c.p.CreationDate) { Write-Log "SKIP (changed) $line" | Out-Null; continue }
+  foreach ($t in ($c.tree | Sort-Object -Descending)) {
+    $q = $byId[[uint32]$t]
+    $live = Get-CimInstance Win32_Process -Filter "ProcessId=$t"
+    if ($live -and $live.CreationDate -eq $q.CreationDate) { Stop-Process -Id $t -Force -ErrorAction SilentlyContinue }
   }
+  Start-Sleep -Milliseconds 800
+  $left = @($c.tree | Where-Object { $x = Get-CimInstance Win32_Process -Filter "ProcessId=$_"; $x -and $x.CreationDate -eq $byId[[uint32]$_].CreationDate })
+  $res = if ($left.Count) { "PARTIAL left=$($left -join ',')" } else { 'OK' }
+  Write-Log "STOP $res $line" | Out-Null
+  $stopped += "$($c.tool) pid=$($c.p.ProcessId) $($c.ageH)h $($c.treeGB)GB $res"
+}
+foreach ($p in $all) {
+  if ($covered.ContainsKey([uint32]$p.ProcessId)) { continue }
+  $privGB = [math]::Round($p.PrivatePageCount / 1GB, 1)
+  if ($privGB -ge $WarnPrivateGB) { $warned += "$($p.Name) pid=$($p.ProcessId) ${privGB}GB" }
 }
 
 $os = Get-CimInstance Win32_OperatingSystem
