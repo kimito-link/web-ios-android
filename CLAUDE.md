@@ -90,6 +90,9 @@ Enter・スクショを頼む前に、①もう保管されていないか ②�
 第9類・第42類（必要なら35類）で同じ・似た名前を探して `store-assets/trademark-check.json` に残す。かぶったら名前を変える。出願はお金がかかるので提案まで。
 記録が無い・古い名前のまま・conflict なら `check-trademark.mjs`（lint CHECK 36）が止める。正本: [`docs/ai-rules/14_TRADEMARK_CHECK.md`](docs/ai-rules/14_TRADEMARK_CHECK.md)。
 
+★★**Google Play に出すアプリは「事業者／非事業者」を 2027-02-01 までに申告する（2026-12-01、しないと削除もありうる）**。組織アカウント（りんくの `kimito-link`）・広告や課金ありは事業者＝全アプリ事業者・全世界配信のまま。
+事業者はアプリごとに利用規約の URL を出すので `contact.termsUrl` を埋める（無ければ lint CHECK 39 が止める。全アプリは `npm run play-trader:check`）。正本: [`docs/ai-rules/18_PLAY_TRADER_STATUS.md`](docs/ai-rules/18_PLAY_TRADER_STATUS.md)。
+
 ★★**アプリがある Web サービスには、必ずアプリへの導線を入れる（2026-11-22 本人「web系のもので、アプリがあるものは必ずアプリへの導線を入れて欲しい」）**。LP・サイト・Web 版の画面に、自分のアプリの
 App Store・Google Play の公式バッジ（端末で出し分け）と Safari 用バナー `apple-itunes-app` を金型 [`templates/web/`](templates/web/README.md) で置く。新しいアプリを出したら `templates/scripts/lib/app-links.json` に1行足す。
 公開中なのに無ければ `check-app-link.mjs`（lint CHECK 37）が止め、週1の `app-link-watch.yml` が本番を開いて Issue にする。正本: [`docs/ai-rules/15_APP_LINK_FROM_WEB.md`](docs/ai-rules/15_APP_LINK_FROM_WEB.md)。
