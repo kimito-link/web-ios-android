@@ -9,7 +9,7 @@
       "web": ["https://web-health-check.link/", "https://app.web-health-check.link/"],
       "ascAppId": "6779860644",
       "playPackageName": "com.kimito.link.webhealthcheck",
-      "termsUrl": null
+      "termsUrl": "https://app.web-health-check.link/legal/terms"
     },
     {
       "id": "malwarecheck",
@@ -36,7 +36,7 @@
       "web": ["https://yukkuri-exosome.link/"],
       "ascAppId": "6775201794",
       "playPackageName": "com.kimito.link.yukkuriexosome",
-      "termsUrl": null
+      "termsUrl": "https://exosome.kimito.link/terms/"
     },
     {
       "id": "doin",

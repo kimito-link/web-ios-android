@@ -13,7 +13,7 @@
   "declaredNote": "2026-12-01 に Play Console「アカウントの詳細 > あなたの情報」で確認したら、すでに事業者になっていた(株式会社ベストトラスト・D-U-N-S 712971407)。公開プロフィールの電話は携帯(090)なので、3/1 の全世界表示までに会社用の番号へ差し替えるか検討中。",
   "otherPlayApps": [
     { "playPackageName": "com.kimito.link.fujisancompass", "name": "富士山コンパス", "termsUrl": "https://fujisan01.com/terms/" },
-    { "playPackageName": "com.reversehack.webhealth", "name": "リバースハック WEB健康診断", "termsUrl": null }
+    { "playPackageName": "com.reversehack.webhealth", "name": "リバースハック WEB健康診断", "termsUrl": "https://app.reverse-re-birth-hack.com/legal/terms" }
   ],
   "appsConfirmed": {}
 }
