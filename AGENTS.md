@@ -105,6 +105,11 @@ LP・サイト・アプリの画面を新しく作る／見た目を作り直す
 かぶったら名前を変える。出願は費用がかかるので提案まで。J-PlatPat はロボットアクセス禁止なので、検索スクリプトは作らない。
 点検は `node scripts/check-trademark.mjs`。正本: [`docs/ai-rules/14_TRADEMARK_CHECK.md`](docs/ai-rules/14_TRADEMARK_CHECK.md)。
 
+## Google Play の事業者申告（2026-12-01）
+
+Google Play は 2027-02-01 までに全デベロッパーへ「事業者／非事業者」の申告を求める（しないと削除もありうる）。組織アカウント・広告や課金ありは事業者で、
+アプリごとに利用規約の URL を出す。Play に出すアプリは `app.config.json` の `contact.termsUrl` を埋める（`node scripts/check-play-trader.mjs`＝lint CHECK 39）。正本: [`docs/ai-rules/18_PLAY_TRADER_STATUS.md`](docs/ai-rules/18_PLAY_TRADER_STATUS.md)。
+
 ## アプリがある Web には、アプリへの導線を必ず入れる（2026-11-22）
 iPhone / Android のアプリがストアで公開中のサービスの Web（LP・サイト・Web 版の画面）には、自分のアプリの App Store・Google Play の
 公式バッジ（端末で出し分け）と Safari 用バナー `<meta name="apple-itunes-app">` を金型 `templates/web/` で置く。新しいアプリは
@@ -160,6 +165,7 @@ iPhone / Android のアプリがストアで公開中のサービスの Web（LP
 - [`docs/ai-rules/15_APP_LINK_FROM_WEB.md`](docs/ai-rules/15_APP_LINK_FROM_WEB.md) — アプリがある Web サービスには、必ずアプリへの導線を入れる（全プロジェクト共通）
 - [`docs/ai-rules/16_VERCEL_BUILD_COST.md`](docs/ai-rules/16_VERCEL_BUILD_COST.md) — Vercel は「サイトが変わるときだけ」ビルドする（全プロジェクト共通）
 - [`docs/ai-rules/17_AUTO_DEBUG.md`](docs/ai-rules/17_AUTO_DEBUG.md) — 17. 自動デバッグ：本番を自動で歩き回り、見つけて・記録して・再現して・直ったかまで機械が確かめる
+- [`docs/ai-rules/18_PLAY_TRADER_STATUS.md`](docs/ai-rules/18_PLAY_TRADER_STATUS.md) — 18. Google Play の「事業者／非事業者」申告（2026-12-01）
 
 ### 進め方（`docs/ai-workflows/`）
 

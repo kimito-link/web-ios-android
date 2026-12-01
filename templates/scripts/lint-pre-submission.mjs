@@ -43,6 +43,7 @@ import { storeFieldsReport } from './check-store-fields.mjs';
 import { trademarkReport } from './check-trademark.mjs';
 import { appLinkReport } from './check-app-link.mjs';
 import { screenshotStyleReport } from './check-screenshot-style.mjs';
+import { playTraderReport } from './check-play-trader.mjs';
 import { SURFACE_PATHS, checkNoFormerNames, pathsForSurfaces } from './lib/former-names-check.mjs';
 import {
   findCreativeAssetIssues,
@@ -1309,6 +1310,19 @@ function hasDistinctionObject(d) {
   if (r.status === 'ok') ok(r.name, r.detail);
   else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
   else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);
+  else skip(r.name, r.detail);
+}
+
+// ----------------------------------------------------------------------------
+// CHECK 39 — Google Play の事業者申告に要る利用規約の URL(app.config.json の contact.termsUrl)。
+//   Google Play は 2027/2/1 までに全デベロッパーへ「事業者／非事業者」の申告を求め、事業者はアプリごとに利用規約の URL を出す。
+//   無いと申告を終えられず、期限を過ぎるとアップデート停止・削除がありうる。りんくの指示(2026-12-01)。
+//   ルールは docs/ai-rules/18_PLAY_TRADER_STATUS.md、判定は lib/play-trader.mjs。Play に出さないアプリは skip。
+// ----------------------------------------------------------------------------
+{
+  const r = playTraderReport(ROOT);
+  if (r.status === 'ok') ok(r.name, r.detail);
+  else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
   else skip(r.name, r.detail);
 }
 

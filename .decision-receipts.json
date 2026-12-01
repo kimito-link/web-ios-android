@@ -595,6 +595,15 @@
         "templates/scripts/check-screenshot-style.mjs",
         "templates/scripts/lib/screenshot-style.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-01T00:02:31.904Z",
+      "responsibility": "Google Play の事業者申告(2027-02-01期限)に要る利用規約URLと申告の残りの判定。既存に trader/事業者の判定部品は無い(grep trader|事業者|DSA で asc 系の DSA 項目の読み取りのみ・別責務)。trademark-check と同じ『純関数lib＋CLI＋lint CHECK』の型に揃え、全アプリの一覧は app-links.json を再利用",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/scripts/lib/play-trader.mjs,templates/scripts/check-play-trader.mjs,templates/scripts/lib/play-trader.test.mjs,templates/scripts/lib/play-trader.json"
+      ]
     }
   ]
 }

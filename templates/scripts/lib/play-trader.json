@@ -1,0 +1,14 @@
+{
+  "_readme": "Google Play の事業者(trader)／非事業者の申告の正本。決め方とルールは docs/ai-rules/18_PLAY_TRADER_STATUS.md。check-play-trader.mjs --registry が app-links.json の全アプリと突き合わせる。Play Console で申告したら declaredAt を、アプリごとの確認をしたら appsConfirmed にパッケージ名と日付を足す。",
+  "account": {
+    "name": "kimito-link",
+    "id": "6880871170619890401",
+    "type": "organization"
+  },
+  "status": "trader",
+  "distributesInEeaUk": true,
+  "decidedAt": "2026-12-01",
+  "reason": "組織アカウント(D-U-N-S あり)で、広告・課金ありのアプリも出しているので Google の目安(営利目的・法的な地位)で事業者に当たる。うそで非事業者にするとアカウント停止の恐れ(DDA 11.4)。組織アカウントなので表に出るのは会社の連絡先(個人の住所・携帯ではない)。EEA・英国を外す案は市場を減らすうえに事業者に当たることは変わらないので取らない。",
+  "declaredAt": null,
+  "appsConfirmed": {}
+}

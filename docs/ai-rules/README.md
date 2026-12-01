@@ -53,6 +53,8 @@ project-root/
    `vercel.json` の `ignoreCommand` で呼び、サイトに関係ない変更・docs・dependabot・古いブランチではビルドしない。点検は `check-vercel-build-skip.mjs`
 16. ★**本番の不具合は人が見る前に機械が見つける** `17_AUTO_DEBUG.md`。毎晩 `app-links.json` の全 web を自動で歩き、見つけたら再現手順つきで
    「エラー報告(自動)」Issue にし、直ったかも同じ手順で確かめる。部品は `templates/auto-debug/`
+17. ★**Google Play に出すアプリは** `18_PLAY_TRADER_STATUS.md`。2027/2/1 までに「事業者／非事業者」を申告する（しないと削除もありうる）。
+   組織アカウント・広告や課金ありは事業者。アプリごとに利用規約の URL を出す。点検は `check-play-trader.mjs`（lint CHECK 39・`--registry` で全アプリ）
 
 ## 固定のWebルール
 
