@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isValidHookName, candidateRoots, findHook } from './web-ios-android-relay.mjs';
-import { projectHookEntries, applyHooks, install, repoSkillNames, REPO_ROOT } from './install.mjs';
+import { projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, install, repoSkillNames, REPO_ROOT } from './install.mjs';
 
 const RELAY = fileURLToPath(new URL('./web-ios-android-relay.mjs', import.meta.url));
 
@@ -204,5 +204,19 @@ describe('install: 配線', () => {
     });
     expect(r.status).toBe(0);
     expect(r.stderr).not.toMatch(/見つからない/);
+  });
+});
+
+describe('install: env（長いセッションの読み直しに上限）', () => {
+  it('無ければ足し、人が決めた値は上書きしない', () => {
+    expect(applyEnv({}).settings.env).toEqual({ ...ENV_DEFAULTS });
+    const kept = applyEnv({ env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '500000', FOO: '1' } });
+    expect(kept.added).toEqual([]);
+    expect(kept.settings.env).toEqual({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '500000', FOO: '1' });
+  });
+  it('元のオブジェクトを書き換えない', () => {
+    const src = { model: 'x' };
+    applyEnv(src);
+    expect(src).toEqual({ model: 'x' });
   });
 });

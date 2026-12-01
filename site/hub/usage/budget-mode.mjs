@@ -15,13 +15,20 @@
  * 依存は usage-history.mjs（paceOf/statusOf/WINDOW_MS）だけ。fs/ネットワークは使わない。
  * 振り分け先の順番そのものは dispatch.py の AUTO_CHAIN / TEXT_CHAIN が正本（ここに複製しない）。
  */
-import { WINDOW_MS, statusOf } from "./usage-history.mjs";
+import { WINDOW_MS, paceOf, statusOf } from "./usage-history.mjs";
 
 /** 記録がこれより古ければ「止まっている」と知らせる（定期タスクは4時間ごと。2回分の取りこぼしまで許す）。 */
 export const STALE_MS = 12 * 60 * 60 * 1000;
 
 /** 週全体の段階のしきい値(%)。50 は MULTI-BRAIN-HOWTO §1e の既定（2026-11-12）と同じ。 */
 export const WEEKLY_STEPS = Object.freeze({ save: 50, strict: 80, empty: 95 });
+/**
+ * 時間の割にどれだけ先に使っているか（使用% − 経過%、ポイント）のしきい値。2026-12-01 追加。
+ * 前は「使用%が50に届くまでは、尽きるペースでも一段（節約）しか上げない」だったため、週の頭に
+ * 長い動画制作セッションが1日で20%以上使っても「節約」の言葉が出るだけで、火曜夜に 47%（経過33%）＝
+ * 金曜午後に尽きる見込みまで進んだ。先に使った分が大きいほど強く締める（%の段階と強い方を取る）。
+ */
+export const AHEAD_STEPS = Object.freeze({ save: 3, strict: 10, empty: 30 });
 /** Fable の段階のしきい値(%)。70 は同 §1e。95 以上はプランモード自体に入らない。 */
 export const FABLE_STEPS = Object.freeze({ limit: 70, off: 95 });
 
@@ -54,9 +61,10 @@ export function budgetMode(usage, nowMs) {
 
   const pct = weeklyWin.percentUsed;
   const pace = statusOf(weeklyWin, WINDOW_MS.weekly, nowMs);
-  let i = pct >= WEEKLY_STEPS.empty ? 3 : pct >= WEEKLY_STEPS.strict ? 2 : pct >= WEEKLY_STEPS.save ? 1 : 0;
-  // このペースだと枠の終わりより前に尽きる（danger）なら一段きつくする（empty は超えない）。
-  if (pace === "danger" && i < 3) i += 1;
+  const byPct = pct >= WEEKLY_STEPS.empty ? 3 : pct >= WEEKLY_STEPS.strict ? 2 : pct >= WEEKLY_STEPS.save ? 1 : 0;
+  const ahead = pct - paceOf(weeklyWin, WINDOW_MS.weekly, nowMs).elapsedPct;
+  const byAhead = ahead >= AHEAD_STEPS.empty ? 3 : ahead >= AHEAD_STEPS.strict ? 2 : ahead >= AHEAD_STEPS.save ? 1 : 0;
+  const i = Math.max(byPct, byAhead);
 
   const f = fableWin && Date.parse(fableWin.resetsAt) > nowMs ? fableWin.percentUsed : 0;
   const fable = f >= FABLE_STEPS.off ? "off" : f >= FABLE_STEPS.limit ? "limit" : "ok";

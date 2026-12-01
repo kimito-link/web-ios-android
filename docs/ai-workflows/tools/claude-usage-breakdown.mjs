@@ -29,8 +29,8 @@ for (const root of roots) {
         const v = w(m.usage); const model = m.model||'?';
         add(out.byModel, model, v);
         add(out.byProject, proj, v);
-        const d = new Date(t+9*3600e3).toISOString().slice(5,13);
-        add(out.byDayHourJST, d.slice(0,8)+' '+String(Math.floor(+d.slice(9,11)/4)*4).padStart(2,'0')+'h', v);
+        const d = new Date(t+9*3600e3).toISOString().slice(5,13).replace('T',' ');
+        add(out.byDayHourJST, d+'h', v);
         const sk = proj+'/'+f.slice(0,8)+(j.isSidechain?' (sub)':'');
         out.bySession[sk] ??= { v:0, model:{}, first:j.timestamp, entrypoint:j.entrypoint||'' };
         out.bySession[sk].v += v; add(out.bySession[sk].model, model, v);

@@ -82,6 +82,30 @@ export function applyHooks(userSettings, entries, relayPath) {
   return { settings: s, added, skipped };
 }
 
+/**
+ * 長いセッションの「毎ターン読み直す量」に上限をかける環境変数（2026-12-01）。
+ * PC の Opus は 1M 窓のまま自動要約が ~95万トークンまで来ないため、動画制作の長いセッションが
+ * 1ターンごとに平均 54万トークンを読み直し、週枠の大半（PC分の約9割がキャッシュ読み）を使っていた。
+ * 30万窓にすると要約が ~24万で走り、読み直しが約3分の1になる。クラウドは同じ仕組みで 50万（環境の既定）。
+ * 既に値がある PC は人の決めた値として上書きしない。
+ */
+export const ENV_DEFAULTS = Object.freeze({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' });
+
+/** user settings の env に ENV_DEFAULTS の欠けている分だけ足す（純関数）。 */
+export function applyEnv(userSettings, defaults = ENV_DEFAULTS) {
+  const s = structuredClone(userSettings && typeof userSettings === 'object' ? userSettings : {});
+  s.env = s.env && typeof s.env === 'object' ? s.env : {};
+  const added = [];
+  for (const [k, v] of Object.entries(defaults)) {
+    if (s.env[k] === undefined || s.env[k] === '') {
+      s.env[k] = v;
+      added.push(k);
+    }
+  }
+  if (Object.keys(s.env).length === 0) delete s.env;
+  return { settings: s, added };
+}
+
 /** リポの .claude/skills/ 直下のスキル名（SKILL.md があるフォルダだけ）。 */
 export function repoSkillNames(repoRoot) {
   const base = join(repoRoot, '.claude', 'skills');
@@ -131,25 +155,29 @@ export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log =
       throw new Error(`${target} が JSON として読めないので触りません: ${e.message}`);
     }
   }
-  const { settings, added, skipped } = applyHooks(userSettings, entries, relayPath);
+  const hooked = applyHooks(userSettings, entries, relayPath);
+  const { added, skipped } = hooked;
+  const { settings, added: envAdded } = applyEnv(hooked.settings);
+  for (const k of envAdded) log(`[hooks-relay] env を足す: ${k}=${settings.env[k]}`);
 
   for (const e of added) log(`[hooks-relay] 足す: ${e.event} ${e.matcher ?? '(全て)'} → ${e.hookName}`);
   for (const e of skipped) log(`[hooks-relay] 既にある: ${e.event} ${e.matcher ?? '(全て)'} → ${e.hookName}`);
   const skills = syncSkills({ repoRoot, claudeDir: dir, dryRun, log });
   if (dryRun) {
     log(`[hooks-relay] --dry-run: 何も書いていません（足す ${added.length} 件・既にある ${skipped.length} 件・relay の置き場所 ${relayPath}）`);
-    return { target, relayPath, added, skipped, skills, wrote: false };
+    return { target, relayPath, added, skipped, envAdded, skills, wrote: false };
   }
 
   mkdirSync(hooksDir, { recursive: true });
   copyFileSync(join(HERE, RELAY_FILE), relayPath);
   writeFileSync(join(hooksDir, 'web-ios-android-relay.json'), JSON.stringify({ root: resolve(repoRoot) }, null, 2) + '\n');
-  if (added.length > 0) {
+  const changed = added.length > 0 || envAdded.length > 0;
+  if (changed) {
     if (existsSync(target)) copyFileSync(target, target + '.bak-hooks-relay');
     writeFileSync(target, JSON.stringify(settings, null, 2) + '\n');
   }
-  log(`[hooks-relay] OK: relay を ${relayPath} に置き、${target} に ${added.length} 件足しました（既にある ${skipped.length} 件はそのまま）`);
-  return { target, relayPath, added, skipped, skills, wrote: added.length > 0 };
+  log(`[hooks-relay] OK: relay を ${relayPath} に置き、${target} に ${added.length} 件・env ${envAdded.length} 件足しました（既にある ${skipped.length} 件はそのまま）`);
+  return { target, relayPath, added, skipped, envAdded, skills, wrote: changed };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

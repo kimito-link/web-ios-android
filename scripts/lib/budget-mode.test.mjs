@@ -25,10 +25,22 @@ describe("budgetMode", () => {
     const at = (p) => budgetMode(usage(p, 0, { resetsAt: late }), NOW).level;
     expect([at(49), at(50), at(80), at(95)]).toEqual(["normal", "save", "strict", "empty"]);
   });
-  it("このペースだと尽きる(danger)なら一段きつくする", () => {
-    // 枠が始まって1日で40% → 7日では足りない
+  it("時間の割に先に使っているほど強く締める（%が低くても）", () => {
+    // 枠が始まって1日(経過14%)で40% → 26ポイント先行 → 強い節約（前は「節約」止まりだった）
     const resetsAt = new Date(NOW + 6 * 86400000).toISOString();
-    expect(budgetMode(usage(40, 0, { resetsAt }), NOW).level).toBe("save");
+    expect(budgetMode(usage(40, 0, { resetsAt }), NOW).level).toBe("strict");
+  });
+  it("12/1 の実数: 火曜夜 47%(経過33%)は強い節約、月曜夜 23%(経過14%)で節約", () => {
+    const resetsAt = "2026-12-06T06:59:59.634Z";
+    const tue = Date.parse("2026-12-01T14:41:00Z");
+    expect(budgetMode({ updatedAt: "2026-12-01T14:00:00Z", current: { windows: { weekly: { percentUsed: 47, resetsAt } } } }, tue).level).toBe("strict");
+    const mon = Date.parse("2026-11-30T07:21:50Z");
+    expect(budgetMode({ updatedAt: "2026-11-30T07:00:00Z", current: { windows: { weekly: { percentUsed: 23, resetsAt } } } }, mon).level).toBe("save");
+  });
+  it("ペースどおり(使用%≒経過%)なら%の段階だけで決める", () => {
+    const resetsAt = "2026-12-06T06:59:59.634Z";
+    const wed = Date.parse("2026-12-02T07:00:00Z"); // 経過 42.9%
+    expect(budgetMode({ updatedAt: "2026-12-02T06:00:00Z", current: { windows: { weekly: { percentUsed: 44, resetsAt } } } }, wed).level).toBe("normal");
   });
   it("Fable: 69→ok / 70→limit / 95→off", () => {
     const f = (p) => budgetMode(usage(10, p), NOW).fable;
