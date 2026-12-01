@@ -5,13 +5,13 @@
 // 使い方:
 //   node scripts/check-play-trader.mjs                         # アプリのリポ: app.config.json に利用規約の URL があるか(lint CHECK 39 と同じ判定)
 //   node templates/scripts/check-play-trader.mjs --registry    # このキット: play-trader.json の決定と app-links.json の全アプリを突き合わせる
-//   node templates/scripts/check-play-trader.mjs --registry --online  # 上に加えて、各 termsUrl が本番で開けるか(200)も見る
+//   node templates/scripts/check-play-trader.mjs --registry --online  # 上に加えて、各 termsUrl が本番で開けるか(200・SPA の受け皿でトップが出ているだけでないか)も見る
 // 終了コード: 0 = ok / warn / skip、1 = fail
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkPlayTraderApp, checkPlayTraderRegistry } from './lib/play-trader.mjs';
+import { checkPlayTraderApp, checkPlayTraderRegistry, judgeTermsPage } from './lib/play-trader.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -32,8 +32,17 @@ async function onlineProblems() {
   for (const s of services) {
     if (!s.termsUrl) continue;
     try {
-      const res = await fetch(s.termsUrl, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
-      if (res.status !== 200) bad.push(`${s.termsUrl} が ${res.status}`);
+      const get = (u) => fetch(u, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
+      const res = await get(s.termsUrl);
+      const body = await res.text();
+      // 同じサイトの「絶対に無いパス」と中身を比べ、SPA の受け皿でトップが出ているだけの URL を見分ける
+      let fallbackBody = null;
+      try {
+        const miss = await get(new URL(`/__play-trader-missing-${Date.now()}`, s.termsUrl).href);
+        if (miss.status === 200) fallbackBody = await miss.text();
+      } catch { /* 比べられなければ 200 の判定だけ */ }
+      const j = judgeTermsPage({ url: s.termsUrl, status: res.status, body, fallbackBody });
+      if (!j.ok) bad.push(j.reason);
     } catch (e) {
       bad.push(`${s.termsUrl} が開けない(${e.message})`);
     }

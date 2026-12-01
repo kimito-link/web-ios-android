@@ -88,3 +88,18 @@ export function checkPlayTraderRegistry({ record, services, today = new Date().t
   if (warns.length) return { ...base, status: 'warn', detail: `${summary}: ${warns.join(' ／ ')}`, problems: warns, missingTerms, unconfirmed };
   return { ...base, status: 'ok', detail: `${summary}・申告 ${record.declaredAt}・${playApps.length} アプリ確認済み`, problems: [], missingTerms, unconfirmed };
 }
+
+// 利用規約の URL が「本当に利用規約のページか」を、取ってきた HTML で判定する(純関数・通信しない)。
+// なぜ要るか: SPA の受け皿(どのパスでもトップの HTML を返す)だと、無いパス(/tos など)も 200 になり、
+//   「200 だから通る」ではトップが出ているだけの URL を Play に出してしまう(2026-12-01 リバースハックで実際に起きた・Issue #253)。
+// 判定: 200 でない → fail。存在しないはずのパスと同じ中身で、HTML に「利用規約／terms」の文字も無い → fail(受け皿)。
+//   利用規約ページは JS なしでも中身が出る形(事前生成・個別の HTML)にする。審査の人やクローラーが JS を待たない場合に備える。
+const TERMS_WORDS = /利用規約|terms of (service|use)|\bterms\b/i;
+export function judgeTermsPage({ url, status, body, fallbackBody }) {
+  if (status !== 200) return { ok: false, reason: `${url} が ${status}` };
+  const sameAsMissing = typeof fallbackBody === 'string' && fallbackBody.length > 0 && body === fallbackBody;
+  if (sameAsMissing && !TERMS_WORDS.test(body ?? '')) {
+    return { ok: false, reason: `${url} は存在しないパスと同じ画面(SPA の受け皿でトップが出ているだけ)。利用規約のページを直リンクで出す(事前生成か個別の HTML)` };
+  }
+  return { ok: true, reason: '' };
+}

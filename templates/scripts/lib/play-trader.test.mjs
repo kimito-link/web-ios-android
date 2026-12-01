@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPlayTraderApp, checkPlayTraderRegistry } from "./play-trader.mjs";
+import { checkPlayTraderApp, checkPlayTraderRegistry, judgeTermsPage } from "./play-trader.mjs";
 import registry from "./app-links.json" with { type: "json" };
 import record from "./play-trader.json" with { type: "json" };
 
@@ -72,5 +72,21 @@ describe("checkPlayTraderRegistry", () => {
       registry.services.filter((s) => s.playPackageName).length,
     );
     for (const s of registry.services) expect(s).toHaveProperty("termsUrl");
+  });
+});
+
+describe("judgeTermsPage", () => {
+  it("200 でなければ落とす", () => {
+    expect(judgeTermsPage({ url: "u", status: 404, body: "", fallbackBody: null }).ok).toBe(false);
+  });
+  it("存在しないパスと同じ中身で利用規約の文字も無ければ落とす(SPA の受け皿)", () => {
+    const top = "<title>トップ</title>";
+    expect(judgeTermsPage({ url: "u", status: 200, body: top, fallbackBody: top }).ok).toBe(false);
+  });
+  it("中身が違えば通す", () => {
+    expect(judgeTermsPage({ url: "u", status: 200, body: "<title>利用規約</title>", fallbackBody: "<title>トップ</title>" }).ok).toBe(true);
+  });
+  it("無いパスが 404 のサイト(比べる相手なし)は 200 なら通す", () => {
+    expect(judgeTermsPage({ url: "u", status: 200, body: "<p>x</p>", fallbackBody: null }).ok).toBe(true);
   });
 });

@@ -34,7 +34,8 @@
   利用規約ページが無ければ作る。`templates/scripts/lib/app-links.json` の `termsUrl` にも同じ URL を足す。
 - **申告の記録**: Play Console で申告したら `play-trader.json` の `declaredAt`、アプリごとの確認をしたら `appsConfirmed` に
   `"パッケージ名": "日付"` を足す。`npm run play-trader:check`（`check-play-trader.mjs --registry --online`）が、
-  決定・全アプリの利用規約（本番で 200 か）・申告の残りを見る。期限の 30 日前を切って未了なら赤。
+  決定・全アプリの利用規約（本番で 200 か・存在しないパスと同じ画面＝SPA の受け皿でトップが出ているだけでないか）・申告の残りを見る。
+  利用規約ページは JS なしでも中身が出る形（事前生成・個別の HTML）にする（2026-12-01、リバースハックの /tos がトップのまま 200 で通っていた・Issue #253）。期限の 30 日前を切って未了なら赤。
 - **Play Console の画面操作**はりんくのログインが要る（API に申告の口が無い。2026-12-01 時点）。
   08 §3.5 の形（りんくの Chrome にいる Claude にそのまま貼る文）で渡し、返ってきた画面の値を記録と突き合わせる。
   人の手: Play Console に申告の API が無く、本人のログインでしか押せないため（年1回以下）。
