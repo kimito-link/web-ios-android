@@ -38,6 +38,36 @@ function gh(args, input) {
   return execFileSync('gh', args, { encoding: 'utf8', input });
 }
 
+/**
+ * ラベル付きの Issue を全部取る（2026-12-02 #273）。
+ * ★`gh issue list --label 'エラー報告(自動)'` と REST の `labels=` は、このラベル名（日本語＋かっこ）だと
+ *   1件もあるのに 0 件を返した。0 件＝「既存なし」と読まれ、同じ指紋の Issue を毎晩立て直していた。
+ *   GraphQL の labels 絞り込みは正しく返すので、こちらで上限なしにページを送って取る。
+ * ★取れなかったら止める（fail-closed）。空とみなして起票へ進まない。
+ */
+export const ISSUES_QUERY =
+  'query($owner:String!,$name:String!,$label:String!,$after:String){repository(owner:$owner,name:$name){issues(first:100,after:$after,labels:[$label]){pageInfo{hasNextPage endCursor} nodes{number state closedAt title body}}}}';
+
+export function parseIssuesPage(text) {
+  const conn = JSON.parse(text)?.data?.repository?.issues;
+  if (!conn || !Array.isArray(conn.nodes)) throw new Error(`Issue 一覧の形が想定外（取得失敗とみなして止める）: ${String(text).slice(0, 200)}`);
+  return conn;
+}
+
+export function listIssues() {
+  const all = [];
+  let after = null;
+  for (let page = 0; page < 100; page++) {
+    const args = ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `label=${LABEL}`, '-f', `query=${ISSUES_QUERY}`];
+    if (after) args.push('-f', `after=${after}`);
+    const conn = parseIssuesPage(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
+    all.push(...conn.nodes);
+    if (!conn.pageInfo?.hasNextPage) return all;
+    after = conn.pageInfo.endCursor;
+  }
+  throw new Error('Issue 一覧が 1万件を超えた（想定外なので止める）');
+}
+
 /** Issue 本文に残した再現手順（```json の塊）を読む。 */
 export function readReplay(body) {
   const m = /### 再現手順[\s\S]*?```json\n([\s\S]*?)\n```/.exec(String(body ?? ''));
@@ -91,9 +121,7 @@ function ensureLabels() {
 
 async function main() {
   const found = existsSync(join(IN, 'findings.json')) ? JSON.parse(readFileSync(join(IN, 'findings.json'), 'utf8')) : [];
-  const issues = JSON.parse(
-    gh(['issue', 'list', '--label', LABEL, '--state', 'all', '--limit', '300', '--json', 'number,state,body,closedAt']) || '[]',
-  );
+  const issues = listIssues();
 
   // 開いている Issue と、閉じて間もない Issue の手順を今夜たどり直す（直ったかの自動確認・再発の検知）
   const replayed = new Map();

@@ -105,23 +105,45 @@ export function writeMark(body, mark) {
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/** 題の [auto-debug:<指紋>] から指紋を読む（本文の印が無いときの予備）。 */
+export function signatureFromTitle(title) {
+  return /\[auto-debug:([0-9a-f]{6,40})\]/.exec(String(title ?? ''))?.[1] ?? null;
+}
+
 /**
  * 今回の巡回結果と既存の Issue から、やることを決める。
- * issues: [{ number, state: 'OPEN'|'CLOSED', body, labels: [name] }]（題に [auto-debug:sig] があるものだけ渡す）
+ * issues: [{ number, state: 'OPEN'|'CLOSED', title, body }]（指紋は本文の印、無ければ題の [auto-debug:sig] から読む）
  * found:  groupFindings() の結果に reproduced(true/false) を足したもの
  * replayed: Map<指紋, 再現したか>（既存 Issue に残した手順を今夜たどり直した結果。再現したものは found にも入れて渡す）
  * 返り値: [{ op: 'create'|'bump'|'reopen'|'close'|'verified', ... }]
  *   verified = 人や PR が閉じた Issue を、残した手順でたどっても出なかった（記事: 修正確認を自動で「確認済み」に）
  */
 export function planActions({ issues, found, replayed = new Map(), now = Date.now(), quietDays = QUIET_DAYS_TO_CLOSE }) {
+  // 同じ指紋の Issue が複数あるときは、開いているもの→番号の小さいもの（最初に立てたもの）を正にする（#273）
+  const rank = (is) => [is.state === 'CLOSED' ? 1 : 0, Number(is.number) || 0];
+  const better = (a, b) => {
+    const [x, y] = [rank(a), rank(b)];
+    return x[0] !== y[0] ? x[0] < y[0] : x[1] < y[1];
+  };
   const bySig = new Map();
   for (const is of issues) {
-    const mark = readMark(is.body);
-    if (mark?.sig) bySig.set(mark.sig, { ...is, mark });
+    // 本文の印が消えた・壊れたときも、題の [auto-debug:<指紋>] で同じ Issue と分かるようにする（#273）
+    const sig = readMark(is.body)?.sig ?? signatureFromTitle(is.title);
+    if (!sig) continue;
+    const mark = { count: 0, ...readMark(is.body), sig };
+    const cur = bySig.get(sig);
+    if (!cur || better(is, cur)) bySig.set(sig, { ...is, mark });
+  }
+  // 同じ夜に同じ指紋が2件来ても1件にまとめる（2件起票しない、#273）
+  const merged = new Map();
+  for (const f of found) {
+    const cur = merged.get(f.signature);
+    if (cur) merged.set(f.signature, { ...cur, count: (cur.count ?? 1) + (f.count ?? 1), reproduced: Boolean(cur.reproduced || f.reproduced) });
+    else merged.set(f.signature, { ...f, count: f.count ?? 1 });
   }
   const actions = [];
   const seen = new Set();
-  for (const f of found) {
+  for (const f of merged.values()) {
     seen.add(f.signature);
     const is = bySig.get(f.signature);
     if (!is) {

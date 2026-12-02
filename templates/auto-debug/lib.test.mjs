@@ -1,8 +1,8 @@
 // 自動デバッグの判定部品の自己検査（毒を入れたら赤くなるか）。npm run auto-debug:selftest
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groupFindings, isSafeTarget, pickTarget, planActions, priorityOf, readMark, rng, signatureOf, writeMark } from './lib.mjs';
-import { issueBody, readReplay } from './report.mjs';
+import { groupFindings, isSafeTarget, pickTarget, planActions, priorityOf, readMark, rng, signatureFromTitle, signatureOf, writeMark } from './lib.mjs';
+import { issueBody, parseIssuesPage, readReplay } from './report.mjs';
 
 const f = (o = {}) => ({ type: 'js-exception', url: 'https://a.example/item/123', message: 'x is undefined at 42', ...o });
 const DAY = 86400000;
@@ -81,4 +81,55 @@ test('起票本文に残した再現手順と印を読み戻せる', () => {
   const body = issueBody(g, { sig: g.signature, count: 1 });
   assert.deepEqual(readReplay(body), g.replay);
   assert.equal(readMark(body).sig, g.signature);
+});
+
+// ---- #273: 同じ指紋の Issue を毎晩立て直さない ----
+
+test('#273 同じ夜に同じ指紋が2件来ても起票は1件（数は合算）', () => {
+  const [a] = groupFindings([f()]);
+  const acts = planActions({ issues: [], found: [a, { ...a, count: 2, reproduced: true }] });
+  assert.equal(acts.length, 1);
+  assert.equal(acts[0].op, 'create');
+  assert.equal(acts[0].mark.count, 3);
+  assert.equal(acts[0].finding.reproduced, true);
+});
+
+test('#273 本文の印が消えた・壊れても、題の指紋で既存 Issue に足す（新規起票しない）', () => {
+  const [a] = groupFindings([f()]);
+  assert.equal(signatureFromTitle(`[auto-debug:${a.signature}] 例外: a.example/item`), a.signature);
+  for (const body of ['印なし', '<!-- auto-debug {壊れた -->']) {
+    const issues = [{ number: 9, state: 'OPEN', title: `[auto-debug:${a.signature}] 例外`, body }];
+    const acts = planActions({ issues, found: [a] });
+    assert.deepEqual(acts.map((x) => `${x.op}#${x.number}`), ['bump#9']);
+    assert.equal(acts[0].mark.count, 1);
+  }
+});
+
+test('#273 既に重複が立っていても、開いている最初の Issue に足す（もう増やさない）', () => {
+  const [a] = groupFindings([f()]);
+  const m = (count) => writeMark('', { sig: a.signature, count, lastSeen: '2026-12-01T00:00:00Z' });
+  const issues = [
+    { number: 241, state: 'OPEN', body: m(1) },
+    { number: 200, state: 'CLOSED', body: m(1) },
+    { number: 217, state: 'OPEN', body: m(1) },
+    { number: 225, state: 'OPEN', body: m(1) },
+  ];
+  const acts = planActions({ issues, found: [a] });
+  assert.deepEqual(acts.map((x) => `${x.op}#${x.number}`), ['bump#217']);
+});
+
+test('#273 Issue 一覧の取得結果が壊れていたら空とみなさず止める（fail-closed）', () => {
+  const ok = parseIssuesPage(JSON.stringify({ data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1 }] } } } }));
+  assert.equal(ok.nodes.length, 1);
+  for (const bad of ['', '[]', '{"errors":[{"message":"x"}]}', '{"data":{"repository":null}}']) {
+    assert.throws(() => parseIssuesPage(bad));
+  }
+});
+
+test('#273 report.mjs は 0 件を返すラベル絞り込み（gh issue list --label）や「失敗なら空」に戻っていない', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./report.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /'issue',\s*'list'/);
+  assert.doesNotMatch(src, /\|\|\s*'\[\]'/);
+  assert.match(src, /issues\(first:100,after:\$after,labels:\[\$label\]\)/);
 });
