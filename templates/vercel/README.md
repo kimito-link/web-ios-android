@@ -21,8 +21,11 @@
 
 ★ブランチの最初のデプロイでは Vercel が前回の SHA を渡さない（docs: "It's empty on a branch's first deployment"）。
 そのときは本番ブランチ（`main`/`master`。浅い clone で無ければ `git fetch --depth=1` で先頭だけ取る）との差分で決める。
+Vercel の clone には本番ブランチが無く fetch も通らないことが多い。そのときは HEAD から1本目の親をたどり、
+**本番に入ったとわかる最初の commit**（committer が `noreply@github.com` で、件名が `… (#123)` か `Merge pull request #123 …`）との差分で決める。
+それも無いときだけ、浅い clone の一番古い commit と比べる（本番側の他人の変更まで入るので作る側に倒れやすい。Issue #270）。
 2026-10-25〜11-24 の実測でプレビューの3〜6割がブランチの最初のデプロイだったため、ここを比べないと省けない。
-ログの `[...]` に何と比べたかが出る（`first deploy of branch, vs origin/main (fetched) merge-base` など）。
+ログの `[...]` に何と比べたかが出る（`first deploy of branch, vs origin/main (fetched) merge-base`・`vs last merged commit abc1234 (1 branch commits above it)` など）。
 
 ## 何を省くか
 
