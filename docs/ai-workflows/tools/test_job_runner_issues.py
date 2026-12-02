@@ -109,6 +109,15 @@ class Publish(unittest.TestCase):
         self.assertIsNone(jr.branch_to_publish(["main"]))
 
 
+class Trust(unittest.TestCase):
+    def test_only_issues_written_by_members_are_taken(self):
+        # verify: 行は PC でそのまま走る。外の人が立てた Issue は、ラベルが付いた後に本文を書き換えられる。
+        for a in ("OWNER", "MEMBER", "COLLABORATOR"):
+            self.assertTrue(jr.trusted_issue(dict(ISSUE, author_association=a)), a)
+        for a in ("CONTRIBUTOR", "NONE", "FIRST_TIME_CONTRIBUTOR", None):
+            self.assertFalse(jr.trusted_issue(dict(ISSUE, author_association=a)), a)
+
+
 class Pause(unittest.TestCase):
     def test_pause_expires_so_one_quota_outage_does_not_stop_the_queue_forever(self):
         self.assertFalse(jr.pause_expired(mtime=1000, now=1000 + 3600, hours=6))

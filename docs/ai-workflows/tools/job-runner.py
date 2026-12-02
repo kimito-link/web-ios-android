@@ -308,6 +308,15 @@ def gh_swap_label(repo, num, remove_label, add_label):
         gh_api("-X", "DELETE", "repos/%s/issues/%s/labels/%s" % (repo, num, enc))
 
 
+TRUSTED_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
+
+
+def trusted_issue(issue):
+    """verify: 行はこの PC でコマンドとして走る。公開リポでは誰でも Issue を立てられ、作者は後から本文を書き換えられる。
+    ラベルを付けられるのはメンバーだけでも、作者が外の人なら付いた後に verify: を差し替えられる。だから作者がメンバーの Issue だけ拾う。"""
+    return (issue.get("author_association") or "").upper() in TRUSTED_ASSOCIATIONS
+
+
 def find_repo_dir(github_root, repo_name):
     candidates = [repo_name, repo_name.replace("-", "")]
     if repo_name.startswith("kimito-link-"):
@@ -342,6 +351,10 @@ def intake_issues(label, github_root, inbox):
         repo_name = repo_full.split("/", 1)[-1]
         num = issue.get("number")
         if not repo_full or num is None:
+            continue
+        if not trusted_issue(issue):
+            # verify: 行はこの PC でそのまま実行される。本文を書き換えられるのが本人・メンバーだけの Issue に限る。
+            print("skip %s#%s: author_association=%s" % (repo_full, num, issue.get("author_association")))
             continue
         repo_dir = find_repo_dir(github_root, repo_name)
         if not repo_dir:
@@ -448,6 +461,10 @@ def main():
         cmd = [sys.executable, DISPATCH, "--brain", brain, "--timeout", str(timeout), "--cwd", workdir]
         if meta.get("verify"):
             cmd += ["--verify", meta["verify"]]
+        if meta.get("issue"):
+            # ラベル agy を付けた人（りんく・Claude）が「合否はコマンドで決まる」と決めて verify: 行を書いた仕事。
+            # 本文に「レビュー」「検品」などの語があるだけで dispatch が Claude 行きにしないようにする（2026-12-02 PC 実走で誤判定）。
+            cmd += ["--delegate-anyway", "GitHub Issue %s labeled for Antigravity with a verify: line" % meta["issue"]]
         cmd.append(task)
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         try:
