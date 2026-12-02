@@ -21,11 +21,16 @@
 # so the low-space age guard is 3 hours. Only clean + pushed copies are removed, so nothing is lost.
 # When C is below LowSpaceGB the age guard drops to LowSpaceMinAgeHours, and runaway-guard (every
 # 15 min) starts this task early instead of waiting for 04:30.
+# 2026-12-03 (later): ~170 copies (46GB) were kept forever because they held uncommitted or unpushed
+# work that nobody came back to. A copy untouched for RescueAfterDays is now rescued first: its
+# unpushed commits (git bundle), its uncommitted edits (binary patch) and its untracked files
+# (incl. ignored .env*) are saved under RescueRoot and verified, and only then the copy is removed.
+# Restore: see templates/pc-janitor/README.md. Nothing is pushed anywhere (secrets stay local).
 #
 # Usage:
 #   pwsh -File disk-janitor.ps1            # dry run, prints what would be removed
 #   pwsh -File disk-janitor.ps1 -Apply     # remove
-# Writes a JSON report to $ReportPath and pops up a warning when C free < AlertFreeGB.
+# Writes a JSON report to $ReportPath and appends to alerts.log when C free < AlertFreeGB.
 
 param(
   [switch]$Apply,
@@ -37,6 +42,9 @@ param(
   [string]$GithubRoot = '',
   [string[]]$TmpRoots = @('C:\tmp'),
   [string]$ReportPath = '',
+  [double]$RescueAfterDays = 7,
+  [string]$RescueRoot = '',
+  [double]$RescueMaxMB = 300,
   [switch]$NoPopup
 )
 
@@ -46,6 +54,7 @@ $lowSpace = ([math]::Round((Get-PSDrive C).Free / 1GB, 1)) -lt $LowSpaceGB
 $effAgeH = if ($lowSpace) { [math]::Min($MinAgeHours, $LowSpaceMinAgeHours) } else { $MinAgeHours }
 if (-not $GithubRoot) { $GithubRoot = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Resilio\github' }
 if (-not $ReportPath) { $ReportPath = Join-Path $env:USERPROFILE 'claude-ops\disk-janitor.last.json' }
+if (-not $RescueRoot) { $RescueRoot = Join-Path $env:USERPROFILE 'claude-ops\rescued' }
 
 function Get-FreeGB { [math]::Round((Get-PSDrive C).Free / 1GB, 1) }
 
@@ -103,7 +112,87 @@ function Test-GitSafeToDrop([string]$p) {
   return $null
 }
 
+function Save-Rescue([string]$p) {
+  # Saves everything in this copy that is not on a remote, then verifies it.
+  # Returns @{ ok; dir; mb; why }. On any doubt ok=$false and the copy is kept.
+  $leaf = (Split-Path $p -Leaf) -replace '[^\w.-]', '_'
+  $parent = (Split-Path (Split-Path $p -Parent) -Leaf) -replace '[^\w.-]', '_'
+  $dir = Join-Path $RescueRoot ("{0}--{1}--{2}" -f $parent, $leaf, $now.ToString('yyyyMMdd-HHmm'))
+  $res = @{ ok = $false; dir = $dir; mb = 0; why = '' }
+  $isWorktree = Test-Path -LiteralPath (Join-Path $p '.git') -PathType Leaf
+
+  # 1) size of untracked + ignored .env* first: refuse huge ones (build outputs that are not ignored)
+  $untracked = @(git -C $p ls-files -o --exclude-standard 2>$null | Where-Object { $_ -and -not $_.StartsWith('.loop/') })
+  $envs = @(git -C $p ls-files -o -i --exclude-standard 2>$null | Where-Object { (Split-Path $_ -Leaf) -like '.env*' -and $_ -notmatch '(^|/)node_modules/' })
+  $files = @($untracked + $envs | Select-Object -Unique)
+  $bytes = 0
+  foreach ($r in $files) { $fp = Join-Path $p $r; if (Test-Path -LiteralPath $fp -PathType Leaf) { $bytes += (Get-Item -LiteralPath $fp -Force).Length } }
+  if ($bytes / 1MB -gt $RescueMaxMB) { $res.why = "untracked too large ($([math]::Round($bytes/1MB))MB)"; return $res }
+  if (-not $Apply) { $res.ok = $true; $res.mb = [math]::Round($bytes / 1MB, 1); return $res }
+
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  try {
+    # 2) meta: where it came from, so it can be restored on a fresh clone
+    @(
+      "path=$p"
+      "remote=$(git -C $p remote get-url origin 2>$null)"
+      "branch=$(git -C $p rev-parse --abbrev-ref HEAD 2>$null)"
+      "head=$(git -C $p rev-parse HEAD 2>$null)"
+      "saved=$($now.ToString('s'))"
+      '--- status'
+    ) + @(git -C $p status --porcelain 2>$null) | Set-Content -LiteralPath (Join-Path $dir 'meta.txt') -Encoding utf8
+
+    # 3) unpushed commits -> bundle (only when there are any)
+    $revs = if ($isWorktree) { @('HEAD') } else { @('--branches', 'HEAD') }
+    $n = [int](git -C $p rev-list --count @revs --not --remotes 2>$null)
+    if ($n -gt 0) {
+      $b = Join-Path $dir 'commits.bundle'
+      git -C $p bundle create "$b" @revs --not --remotes 2>$null | Out-Null
+      if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $b)) { throw 'bundle create failed' }
+      git -C $p bundle verify "$b" 2>$null | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw 'bundle verify failed' }
+    }
+
+    # 4) uncommitted edits (staged + unstaged, tracked files) -> binary patch, checked by reverse-apply
+    $patch = Join-Path $dir 'changes.patch'
+    git -C $p diff HEAD --binary --output="$patch" 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'diff failed' }
+    if ((Get-Item -LiteralPath $patch).Length -gt 0) {
+      git -C $p apply --check -R "$patch" 2>$null
+      if ($LASTEXITCODE -ne 0) { throw 'patch check failed' }
+    } else { Remove-Item -LiteralPath $patch -Force }
+
+    # 5) untracked files (+ ignored .env*) -> zip, checked by entry count
+    if ($files.Count) {
+      $stage = Join-Path $dir 'untracked'
+      foreach ($r in $files) {
+        $src = Join-Path $p $r
+        if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { continue }
+        $dst = Join-Path $stage $r
+        New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+        Copy-Item -LiteralPath $src -Destination $dst -Force
+      }
+      $want = @(Get-ChildItem -LiteralPath $stage -Recurse -File -Force).Count
+      $zip = Join-Path $dir 'untracked.zip'
+      Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal -Force
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $z = [System.IO.Compression.ZipFile]::OpenRead($zip)
+      $got = @($z.Entries | Where-Object { $_.Name }).Count
+      $z.Dispose()
+      if ($got -ne $want) { throw "zip has $got of $want files" }
+      cmd /c rmdir /s /q "$stage" 2>$null
+    }
+    $res.mb = [math]::Round(((Get-ChildItem -LiteralPath $dir -Recurse -File -Force | Measure-Object Length -Sum).Sum) / 1MB, 1)
+    $res.ok = $true
+  } catch {
+    $res.why = "rescue failed: $($_.Exception.Message)"
+    Rename-Item -LiteralPath $dir -NewName ((Split-Path $dir -Leaf) + '.FAILED') -ErrorAction SilentlyContinue
+  }
+  return $res
+}
+
 $removed = New-Object System.Collections.Generic.List[object]
+$rescued = New-Object System.Collections.Generic.List[object]
 $kept = New-Object System.Collections.Generic.List[object]
 $freeBefore = Get-FreeGB
 
@@ -116,6 +205,13 @@ function Invoke-Candidate([string]$p, [string]$kind) {
   elseif (-not $isGit) { $reason = 'not a git checkout (report only)' }
   else { $reason = Test-GitSafeToDrop $p }
   $gb = [double][math]::Round([double](Get-DirBytes $p) / 1GB, 2)
+  if ($reason -match '^(uncommitted|unpushed)' -and $ageH -ge $RescueAfterDays * 24) {
+    $r = Save-Rescue $p
+    if ($r.ok) {
+      $rescued.Add([pscustomobject]@{ path = $p; gb = $gb; age = $age; why = $reason; savedTo = $r.dir; savedMB = $r.mb })
+      $reason = $null
+    } else { $reason = "$reason; $($r.why)" }
+  }
   if ($reason) { $kept.Add([pscustomobject]@{ path = $p; gb = $gb; age = $age; reason = $reason }); return }
   $ok = $true
   if ($Apply) {
@@ -190,6 +286,7 @@ $freeAfter = Get-FreeGB
 # "Argument types do not match" and left the report as null (seen 2026-11-28)
 $keptArr = [object[]]($kept.ToArray() | Sort-Object gb -Descending)
 $removedArr = [object[]]$removed.ToArray()
+$rescuedArr = [object[]]$rescued.ToArray()
 $report = [pscustomobject]@{
   at = $now.ToString('s'); apply = [bool]$Apply; lowSpace = $lowSpace; minAgeHours = $effAgeH
   freeBeforeGB = $freeBefore; freeAfterGB = $freeAfter
@@ -197,11 +294,14 @@ $report = [pscustomobject]@{
   removedCount = $removed.Count; tempGB = [math]::Round($tempGB, 1)
   kept = $keptArr
   removed = $removedArr
+  rescuedCount = $rescued.Count; rescueRoot = $RescueRoot
+  rescued = $rescuedArr
 }
 New-Item -ItemType Directory -Force -Path (Split-Path $ReportPath) | Out-Null
 $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ReportPath -Encoding utf8
 
 "C free: $freeBefore GB -> $freeAfter GB  (dirs $($removed.Count) = $([math]::Round((($removed | Measure-Object gb -Sum).Sum),1)) GB, temp $([math]::Round($tempGB,1)) GB, apply=$([bool]$Apply))"
+"rescued then removed: $($rescued.Count) copies -> $RescueRoot"
 "kept (largest first):"
 $kept | Sort-Object gb -Descending | Select-Object -First 15 | Format-Table -AutoSize | Out-String -Width 250
 

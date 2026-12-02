@@ -43,6 +43,37 @@ node_modules がジャンクション（本体へのリンク）のときは、�
 `runaway-guard.ps1`（15分ごと）が C の空きを見て、30GB を切っていて、前回の掃除から2時間たっていれば、`ClaudeDiskJanitor` をその場で動かす。
 朝 4:30 の1日1回だけでは、1日に 20GB 作られる日に間に合わなかったため。
 
+### 書きかけ・未送信のまま放置されたコピーは、控えを取ってから片づける（2026-12-03）
+
+12/3 には、書きかけ（約110件・30GB）や未送信のコミット（約50件・15GB）を抱えたまま、誰も戻ってこないコピーがたまっていた。
+「失うものがあるから残す」だけでは、いつまでも消えない。そこで、7日（`-RescueAfterDays`）さわっていないコピーは、先に控えを取る。
+
+- 控えの場所: `%USERPROFILE%\claude-ops\rescued\<リポ>--<コピー名>--<日時>\`
+  - `meta.txt`: 元の場所・リモート・ブランチ・HEAD・`git status`
+  - `commits.bundle`: リモートに無いコミット（`git bundle verify` で確かめる）
+  - `changes.patch`: commit していない変更（バイナリ込み。元のコピーに逆向きで当たるかを `git apply --check -R` で確かめる）
+  - `untracked.zip`: 新しく作ったファイルと、無視されている `.env*`（中のファイル数を数えて確かめる）
+- 確かめが1つでも通らなければ、控えのフォルダ名に `.FAILED` を付けて、コピーは残す。
+- 新しいファイルの合計が 300MB（`-RescueMaxMB`）を超えるコピーは、ビルド結果などを抱えている見込みが高いので、控えを取らずに残す。
+- どこにも push しない。控えは鍵を含むことがあるので、この PC の中だけに置く。
+
+戻し方（AI がやる）:
+
+```powershell
+$d = "$env:USERPROFILE\claude-ops\rescued\<控えのフォルダ>"
+git clone <meta.txt の remote> restored; cd restored
+git fetch "$d\commits.bundle" <meta.txt の head>   # commits.bundle があるときだけ
+git checkout <meta.txt の head>
+git apply --binary "$d\changes.patch"              # changes.patch があるときだけ
+Expand-Archive "$d\untracked.zip" -DestinationPath .  # untracked.zip があるときだけ
+```
+
+### 作業用コピーの置き場所（作る側を直す、2026-12-03）
+
+掃除だけでは、作る側が毎日作り続ける。12/3 は tsuioku のセッションが `C:\tmp` に1日約40件 clone していた（tsuioku #819）。
+決まりは「`github\_worktrees\<リポ名>\<作業名>` に worktree で作る」（CLAUDE.md・AGENTS.md）。文章だけでは守られなかったので、
+`.claude/hooks/guard-scratch-clone.mjs` が `C:\tmp`・`/tmp` への `git clone` / `git worktree add` を拒否する（hooks-relay で全プロジェクトに届く）。
+Codex など Claude の hook が効かない頭脳は AGENTS.md の同じ1行で受ける。それでも残ったものは、この掃除が拾う。
 ## 使い方（AI が走らせる）
 
 ```powershell
@@ -73,7 +104,7 @@ gemini-cli は自分でメモリの上限を「RAMの半分」（ここでは40G
 
 - WSL（Ubuntu 10.7GB・Kali 17.8GB の `ext4.vhdx`）: 中身はりんくのもの。11/18 に「Kali は残す」と決めている。
 - Ollama のモデル（約25GB）: 会議・機密用に使っている。
-- 書きかけ・未送信のある作業コピー: レポートに残るので、持ち主の作業が済んだら次の日に自動で消える。
+- 書きかけ・未送信のある作業コピー: 7日以内はそのまま残す。7日さわっていなければ控えを取ってから片づける（上の節）。
 
 ## 知らせ方（画面のダイアログは出さない、2026-12-03）
 

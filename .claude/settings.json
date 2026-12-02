@@ -89,6 +89,17 @@
         ]
       },
       {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-scratch-clone.mjs\"",
+            "timeout": 5,
+            "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
+          }
+        ]
+      },
+      {
         "matcher": "mcp__(remote-devices__)?Claude_Browser__.*",
         "hooks": [
           {

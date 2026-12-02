@@ -345,6 +345,7 @@ canonical HEADが意図したshaになっている・remoteと一致している
 `git -C line-bot worktree add ../_worktrees/line-bot/consult -b claude/consult origin/main`。既存のものを寄せるときは
 `git worktree move`（`mv` は使わない。未commitの変更ごと移る）で、使用中のもの（移動が Permission denied になる）だけ残す。
 一時ファイル・ログ・パッチ・調査用フォルダ（`_tmp_*` など）も `github` 直下に置かず `github\_scratch\` に、退避コピーは `github\_archive\` に置く。
+★リポのコピーを `C:\tmp`・`/tmp` に clone しない（2026-12-03、1日約40件・20GB超で C が埋まった。tsuioku #819）。PR を見るだけなら `gh pr diff`。`guard-scratch-clone` hook が拒否し、残ったコピーは `templates/pc-janitor` が7日後に控えを取ってから片づける。
 
 ## 判断の軸
 
