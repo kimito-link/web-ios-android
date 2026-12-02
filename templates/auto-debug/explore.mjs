@@ -240,8 +240,9 @@ async function main() {
     await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
       while (queue.length) await one(queue.shift()).catch((e) => console.error(`巡回できなかった: ${e.message}`));
     }));
-    writeFileSync(join(o.out, 'findings.json'), JSON.stringify(all, null, 2));
-    process.exit(all.length ? 1 : 0);
+    const merged = groupFindings(all);
+    writeFileSync(join(o.out, 'findings.json'), JSON.stringify(merged, null, 2));
+    process.exit(merged.length ? 1 : 0);
   } finally {
     await browser.close();
   }
