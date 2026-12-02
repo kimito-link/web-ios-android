@@ -14,7 +14,7 @@
  * 止めたいとき: 環境変数 HOOK_OUTCOME_LEDGER_OFF=1。
  */
 
-import { appendFileSync, existsSync, mkdirSync, openSync, readSync, fstatSync, closeSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, openSync, readSync, fstatSync, closeSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { appendIfNew, makeRecord, parseLedger } from './outcome-ledger-core.mjs';
 
@@ -65,6 +65,21 @@ function findRepoRoot(/** @type {string} */ startDir) {
 }
 
 /**
+ * `.loop/` の中に「*」だけの .gitignore を置き、フォルダごと git から見えなくする。
+ * ★2026-12-02 実害: この hook は全リポで動くが `.loop/` を .gitignore しているのは web-ios-android だけだった。
+ *   ほかのリポの作業用コピーは deny が1回出ると「書きかけあり」になり、ディスクの自動掃除が消せずに
+ *   溜まり続けた(会社PCで約100件・33GB)。各リポの .gitignore に頼らず、台帳のフォルダ自身が自分を隠す。
+ */
+export function ensureSelfIgnored(/** @type {string} */ dir) {
+  try {
+    const p = join(dir, '.gitignore');
+    if (!existsSync(p)) writeFileSync(p, '*\n', 'utf8');
+  } catch {
+    // 観測の付属品。失敗しても記録と hook の判定は止めない。
+  }
+}
+
+/**
  * hook の結末を台帳へ(冪等・fail-open)。戻り値は観測用で、呼び出し側は無視してよい。
  * @param {Record<string, any>} input hook の stdin JSON(session_id / tool_use_id / cwd を使う)
  * @param {{ hook: string, reasonCategory: string, decision?: string }} meta
@@ -103,6 +118,7 @@ export function recordOutcome(input, meta) {
     if (!decision.added) return { recorded: false, reason: decision.reason };
 
     mkdirSync(dirname(ledgerPath), { recursive: true });
+    ensureSelfIgnored(dirname(ledgerPath));
     appendFileSync(ledgerPath, JSON.stringify(made.record) + '\n', 'utf8');
     return { recorded: true, reason: 'ok' };
   } catch {
