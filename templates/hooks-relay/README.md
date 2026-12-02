@@ -32,6 +32,20 @@ checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` �
 4. 各 PC の決まった置き場所（`.claude/hooks/warn-long-running-session.mjs` の `findWebIosAndroidRoot` と同じ並び。片方を変えたらもう片方も）
 5. `~/.claude/web-ios-android`（hook 専用の浅い clone）
 
+### 動かすのは origin/main の hook（2026-12-03、#292）
+
+本体の checkout は、作業中のセッションのブランチ（main より古いことも、書きかけの hook があることもある）に切り替わっている。
+作業ツリーの hook をそのまま動かすと、main に入った新しい hook が他プロジェクトで動かず、書きかけの hook が全プロジェクトに効いてしまう。そこで:
+
+- 見つけた checkout の git から `origin/main` の `.claude/hooks/`（テストを除く）と、そこから相対パスで参照されるファイル（`./lib/…`・`../../templates/…`・`../../site/…`）だけを取り出し、
+  `~/.claude/hooks/web-ios-android-main/<commit>/` に置いて、そちらを起動する。作業ツリー・ブランチには触らない。
+- `~/.claude` 配下なので pc-janitor（`github\_worktrees` と `C:\tmp` だけを片づける）に消されない。1日より古い別 commit のキャッシュは relay が片づける。
+- `origin/main` は6時間に1回、relay が裏で `git fetch origin main` して新しくする（hook は待たせない。次の呼び出しから効く）。
+- `origin/main` に無い hook は動かさない（素通し）。書きかけの hook を他プロジェクトで試すときだけ `WEB_IOS_ANDROID_RELAY_WORKTREE=1`。
+- git が無い・`origin/main` が無い checkout（zip で置いたもの等）だけ、従来どおり作業ツリーの hook を動かす。
+- キャッシュの場所は `WEB_IOS_ANDROID_RELAY_CACHE` で変えられる。
+- ★install.mjs を worktree から走らせると記録する root がその worktree になり、janitor が消すと relay が迷子になる。install は本体の checkout から走らせる。
+
 - stdin・stdout・stderr・終了コードはそのまま通す。止めるかどうかは起動した hook だけが決める。
 - 引数はファイル名だけ。パス区切り・`..` は受け付けない。
 - checkout が無い・hook が無い・引数が不正のときは、既存の hook 群と同じく fail-open（起動せず exit 0、stderr に1行）。
