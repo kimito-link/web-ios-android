@@ -17,6 +17,9 @@
 見張るパス（引数）は**いつもリポ直下から**書く（`git diff --name-only` がリポ直下からのパスを返すため）。
 本番ブランチが `main`・`master` 以外なら `--base=<ブランチ名>` を足す（ブランチの最初のデプロイで比べる相手）。
 同じリポ・同じブランチが2つ以上の Vercel プロジェクトにつながっているなら `--only-project=<正本の prj_ID>`（カンマ区切り・本番ドメインも可）を足す。
+見張るパスの中でも「版上げで書き換わるだけの生成物」「サイトに入らないソース」のように、変わってもサイトが変わらないファイルがあるリポは
+`--filter=scripts/<リポ固有>.mjs` を足す。そのモジュールの `filterChanged(changed, { env, ref, base, git })` が残すファイルの配列を返す
+（`vercel.json` とこの判定は外しても戻る。読み込めない・投げたときはフィルタを使わず多めに作る）。金型そのものはリポごとに変えない。
 `VERCEL_PROJECT_ID`（無ければ `VERCEL_PROJECT_PRODUCTION_URL`）がどれとも違うプロジェクトは、本番もプレビューも省く（理由 `duplicate project`）。どちらも取れなければ判断せず作る。
 
 ★ブランチの最初のデプロイでは Vercel が前回の SHA を渡さない（docs: "It's empty on a branch's first deployment"）。
