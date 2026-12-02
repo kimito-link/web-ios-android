@@ -114,6 +114,12 @@ function firstDeployBase(baseArg) {
       if (!fetchErr) fetchErr = String(e.stderr || e.message || '').split('\n').find((l) => l.trim()) || 'fetch failed';
     }
   }
+  // 次の手: HEAD から1本目の親をたどり、本番ブランチに入ったとわかる commit(GitHub がマージで作ったもの)を分かれ目とみなす。
+  const landed = landedBase();
+  if (landed) {
+    const why = fetchErr ? `; fetch: ${fetchErr.replace(/https?:\/\/[^@\s]*@/g, 'https://***@').slice(0, 120)}` : '';
+    return { sha: landed.sha, label: `${landed.label}${why}` };
+  }
   // 最後の手段: 浅い clone の中にある一番古い commit と比べる。差分は「ブランチの変更 ＋ その下の本番の変更」で、
   // ブランチの commit が clone の深さ(10)より多くなければ、ブランチの変更を全部含む。
   const roots = (git(['rev-list', '--max-parents=0', 'HEAD']) || '').split('\n').filter(Boolean);
@@ -121,6 +127,39 @@ function firstDeployBase(baseArg) {
   if (roots.length > 0 && roots[roots.length - 1] !== head) {
     const why = fetchErr ? `; fetch: ${fetchErr.replace(/https?:\/\/[^@\s]*@/g, 'https://***@').slice(0, 120)}` : '';
     return { sha: roots[roots.length - 1], label: `oldest commit in shallow clone (${n} commits)${why}` };
+  }
+  return null;
+}
+
+/**
+ * その commit が本番ブランチに入ったものか(副作用なし)。GitHub の画面・API でマージすると、
+ * committer が GitHub(noreply@github.com)で、件名が「… (#123)」(squash)か「Merge pull request #123 from …」になる。
+ * ★両方そろったときだけ true。ブランチの commit を本番のものと取り違えると、ブランチの変更を差分から落として
+ *   省きすぎる側に倒れるため、決まった形以外は false(=さらに古い commit と比べる＝作る側)にする。
+ */
+export function looksLanded({ committerEmail = '', subject = '' }) {
+  if (committerEmail.toLowerCase() !== 'noreply@github.com') return false;
+  return /\(#\d+\)\s*$/.test(subject) || /^Merge pull request #\d+ /.test(subject);
+}
+
+/**
+ * ブランチの最初のデプロイで、本番ブランチとの分かれ目を clone の中だけで探す。
+ * なぜ要るか: Vercel の clone(depth=10)には本番ブランチの参照が無く fetch も通らない(2026-11-24 実測)。
+ *   以前はそこで「浅い clone の一番古い commit」と比べていたが、ブランチの commit が1つなら差分の残り9つ分は
+ *   本番の(ほかの人の)変更で、見張るパスに触れていれば要らないビルドになっていた
+ *   (2026-11-29〜12-01: tsuioku 51回・reply-suggest 25回がこの比べ方でビルド。Issue #270)。
+ * 1本目の親だけをたどる: ブランチに本番を取り込んだ merge は2本目の親の側なので見ない(取り込んだ分は差分に残る＝作る側)。
+ * 見つからなければ null(=一番古い commit と比べる従来の手へ)。
+ */
+function landedBase() {
+  const out = git(['log', '--first-parent', '--format=%H%x1f%ce%x1f%s', 'HEAD']);
+  if (!out) return null;
+  const rows = out.split('\n').filter(Boolean);
+  for (let i = 0; i < rows.length; i++) {
+    const [sha, committerEmail, subject] = rows[i].split('\x1f');
+    if (looksLanded({ committerEmail, subject })) {
+      return { sha, label: `last merged commit ${sha.slice(0, 7)} (${i} branch commits above it)` };
+    }
   }
   return null;
 }
@@ -180,7 +219,17 @@ function selftest() {
     const got = decide(input).build;
     if (got !== want) { ng++; console.error('NG', JSON.stringify(input), 'want', want, 'got', got); }
   }
-  console.log(ng ? `selftest: ${ng} NG` : `selftest: ${cases.length} ok`);
+  const landed = [
+    [{ committerEmail: 'noreply@github.com', subject: 'feat: x (#264)' }, true],
+    [{ committerEmail: 'noreply@github.com', subject: 'Merge pull request #12 from o/claude/x' }, true],
+    [{ committerEmail: 'noreply@github.com', subject: "Merge branch 'main' into claude/x" }, false],
+    [{ committerEmail: 'noreply@github.com', subject: 'Apply suggestions from code review' }, false],
+    [{ committerEmail: 'bot@example.com', subject: 'feat: x (#264)' }, false],
+  ];
+  for (const [input, want] of landed) {
+    if (looksLanded(input) !== want) { ng++; console.error('NG looksLanded', JSON.stringify(input), 'want', want); }
+  }
+  console.log(ng ? `selftest: ${ng} NG` : `selftest: ${cases.length + landed.length} ok`);
   return ng ? 1 : 0;
 }
 
