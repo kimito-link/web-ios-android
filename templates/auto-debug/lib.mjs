@@ -74,9 +74,15 @@ export function groupFindings(findings) {
   const map = new Map();
   for (const f of findings) {
     const sig = f.signature ?? signatureOf(f);
+    const add = Number.isFinite(f.count) && f.count > 0 ? f.count : 1;
     const cur = map.get(sig);
-    if (cur) cur.count += 1;
-    else map.set(sig, { ...f, signature: sig, count: 1 });
+    if (cur) {
+      cur.count += add;
+      if (f.reproduced) cur.reproduced = true;
+      if (!cur.replay && f.replay) cur.replay = f.replay;
+    } else {
+      map.set(sig, { ...f, signature: sig, count: add });
+    }
   }
   return [...map.values()];
 }
@@ -84,7 +90,8 @@ export function groupFindings(findings) {
 /** 再現なしで閉じるまでの日数（記事: 同じエラー報告が来なくなったら「もう再発しない」として確認済みにする）。 */
 export const QUIET_DAYS_TO_CLOSE = 14;
 
-const MARK_RE = /<!-- auto-debug (\{.*?\}) -->/;
+const MARK_RE = /<!--\s*auto-debug\s+(\{[^\r\n]*?\})\s*-->/;
+const TITLE_SIG_RE = /\[auto-debug:([A-Za-z0-9_-]+)\]/;
 
 /** Issue 本文に埋めた台帳（指紋・合計回数・最後に見た日）を読む。 */
 export function readMark(body) {
@@ -97,6 +104,12 @@ export function readMark(body) {
   }
 }
 
+/** Issue の題名 `[auto-debug:<指紋>]` から指紋を読む（本文の印が消えた・壊れた時の保険）。 */
+export function readTitleSig(title) {
+  const m = TITLE_SIG_RE.exec(String(title ?? ''));
+  return m ? m[1] : null;
+}
+
 export function writeMark(body, mark) {
   const line = `<!-- auto-debug ${JSON.stringify(mark)} -->`;
   const b = String(body ?? '');
@@ -105,10 +118,20 @@ export function writeMark(body, mark) {
 
 const DAY = 24 * 60 * 60 * 1000;
 
+function preferIssue(candidate, prev) {
+  const cOpen = candidate.state === 'OPEN';
+  const pOpen = prev.state === 'OPEN';
+  if (cOpen !== pOpen) return cOpen;
+  if (Number.isFinite(candidate.number) && Number.isFinite(prev.number)) {
+    return candidate.number < prev.number;
+  }
+  return false;
+}
+
 /**
  * 今回の巡回結果と既存の Issue から、やることを決める。
- * issues: [{ number, state: 'OPEN'|'CLOSED', body, labels: [name] }]（題に [auto-debug:sig] があるものだけ渡す）
- * found:  groupFindings() の結果に reproduced(true/false) を足したもの
+ * issues: [{ number, state: 'OPEN'|'CLOSED', title?, body, labels?: [name] }]（題に [auto-debug:sig] があるものだけ渡す）
+ * found:  groupFindings() の結果に reproduced(true/false) を足したもの（同じ指紋が重複していても内部でまとめる）
  * replayed: Map<指紋, 再現したか>（既存 Issue に残した手順を今夜たどり直した結果。再現したものは found にも入れて渡す）
  * 返り値: [{ op: 'create'|'bump'|'reopen'|'close'|'verified', ... }]
  *   verified = 人や PR が閉じた Issue を、残した手順でたどっても出なかった（記事: 修正確認を自動で「確認済み」に）
@@ -116,12 +139,18 @@ const DAY = 24 * 60 * 60 * 1000;
 export function planActions({ issues, found, replayed = new Map(), now = Date.now(), quietDays = QUIET_DAYS_TO_CLOSE }) {
   const bySig = new Map();
   for (const is of issues) {
-    const mark = readMark(is.body);
-    if (mark?.sig) bySig.set(mark.sig, { ...is, mark });
+    const bodyMark = readMark(is.body);
+    const sig = bodyMark?.sig ?? readTitleSig(is.title);
+    if (!sig) continue;
+    const mark = bodyMark?.sig ? bodyMark : { sig, count: 1 };
+    const candidate = { ...is, mark };
+    const prev = bySig.get(sig);
+    if (!prev || preferIssue(candidate, prev)) bySig.set(sig, candidate);
   }
+  const uniqueFound = groupFindings(found);
   const actions = [];
   const seen = new Set();
-  for (const f of found) {
+  for (const f of uniqueFound) {
     seen.add(f.signature);
     const is = bySig.get(f.signature);
     if (!is) {

@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QUIET_DAYS_TO_CLOSE, planActions, readMark, writeMark } from './lib.mjs';
+import { QUIET_DAYS_TO_CLOSE, planActions, readMark, readTitleSig, signatureOf, writeMark } from './lib.mjs';
 
 export const LABEL = 'エラー報告(自動)';
 const SEV_JA = { high: '重要度:高', medium: '重要度:中', low: '重要度:低' };
@@ -89,11 +89,46 @@ function ensureLabels() {
   for (const [name, color, desc] of want) gh(['label', 'create', name, '--color', color, '--description', desc, '--force']);
 }
 
+/** gh issue list の出力を厳格に配列として読む（空・壊れた JSON・配列以外は fail-closed で止める）。 */
+export function parseIssueList(raw, context = 'gh issue list') {
+  const text = String(raw ?? '').trim();
+  if (!text) throw new Error(`${context}: 出力が空のため中断しました（既存 Issue 0 件と誤認して重複起票するのを防止）`);
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`${context}: JSON の解析に失敗しました: ${e.message}`);
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error(`${context}: 配列ではない応答が返りました`);
+  }
+  return parsed;
+}
+
+/**
+ * 既存の自動デバッグ Issue を取得する（ラベル検索＋題名 `[auto-debug:` 検索をマージして number で重複排除）。
+ * 取得に失敗したら fail-closed で例外を投げ、既存 0 件とみなして重複起票しない。
+ */
+export function fetchExistingIssues(runGh = gh) {
+  const fields = 'number,state,title,body,closedAt';
+  const byLabel = parseIssueList(
+    runGh(['issue', 'list', '--label', LABEL, '--state', 'all', '--limit', '1000', '--json', fields]),
+    `gh issue list --label ${LABEL}`,
+  );
+  const byTitle = parseIssueList(
+    runGh(['issue', 'list', '--search', '"[auto-debug:" in:title', '--state', 'all', '--limit', '1000', '--json', fields]),
+    'gh issue list --search "[auto-debug:" in:title',
+  );
+  const merged = new Map();
+  for (const is of [...byLabel, ...byTitle]) {
+    if (is && is.number != null && !merged.has(is.number)) merged.set(is.number, is);
+  }
+  return [...merged.values()];
+}
+
 async function main() {
   const found = existsSync(join(IN, 'findings.json')) ? JSON.parse(readFileSync(join(IN, 'findings.json'), 'utf8')) : [];
-  const issues = JSON.parse(
-    gh(['issue', 'list', '--label', LABEL, '--state', 'all', '--limit', '300', '--json', 'number,state,body,closedAt']) || '[]',
-  );
+  const issues = fetchExistingIssues();
 
   // 開いている Issue と、閉じて間もない Issue の手順を今夜たどり直す（直ったかの自動確認・再発の検知）
   const replayed = new Map();
@@ -106,11 +141,12 @@ async function main() {
     try {
       for (const is of targets) {
         const mark = readMark(is.body);
+        const sig = mark?.sig ?? readTitleSig(is.title);
         const rp = readReplay(is.body);
-        if (!mark?.sig || !rp?.startUrl || found.some((f) => f.signature === mark.sig)) continue;
+        if (!sig || !rp?.startUrl || replayed.has(sig) || found.some((f) => (f.signature ?? signatureOf(f)) === sig)) continue;
         const r = await walk(browser, { startUrl: rp.startUrl, seed: rp.seed, replay: rp });
-        const hit = r.findings.find((f) => f.signature === mark.sig);
-        replayed.set(mark.sig, Boolean(hit));
+        const hit = r.findings.find((f) => f.signature === sig);
+        replayed.set(sig, Boolean(hit));
         if (hit) found.push({ ...hit, count: 1, reproduced: true, replay: rp });
       }
     } finally {
