@@ -23,6 +23,10 @@
 そのときは本番ブランチ（`main`/`master`。浅い clone で無ければ `git fetch --depth=1` で先頭だけ取る）との差分で決める。
 2026-10-25〜11-24 の実測でプレビューの3〜6割がブランチの最初のデプロイだったため、ここを比べないと省けない。
 ログの `[...]` に何と比べたかが出る（`first deploy of branch, vs origin/main (fetched) merge-base` など）。
+本番ブランチが取れないとき（Vercel の clone は origin が無く fetch が失敗することがある）は、浅い clone の中を HEAD から first-parent でさかのぼり、
+GitHub でマージされた PR の commit（committer が `noreply@github.com`・件名の末尾が `(#123)`）を比べる相手にする（ログは `last merged PR commit in shallow clone`）。
+それも無いときだけ一番古い commit と比べる（多めに作る側）。2026-12-02 に一番古い commit と比べていたため、追憶 i5pp のブランチ最初のビルド 46 件中 15 件が作らなくてよいビルドだった。
+実リポのブランチで確かめた結果: 追憶 34 本・返信サジェスト 58 本で、選んだ commit は全部本番の祖先（merge-base と同じか、それより古い＝省きすぎない側）。
 
 ## 何を省くか
 
