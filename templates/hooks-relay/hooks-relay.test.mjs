@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isValidHookName, candidateRoots, findHook } from './web-ios-android-relay.mjs';
+import { isValidHookName, candidateRoots, findHook, relativeRefs, materializeMain, maybeFetchInBackground } from './web-ios-android-relay.mjs';
 import { projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, install, repoSkillNames, REPO_ROOT } from './install.mjs';
 
 const RELAY = fileURLToPath(new URL('./web-ios-android-relay.mjs', import.meta.url));
@@ -103,6 +103,112 @@ describe('relay: 起動', () => {
     const r = runRelay(['echo-hook.mjs'], { input: '{"code":2}' });
     expect(r.status).toBe(0);
     expect(r.stderr).toMatch(/見つからない/);
+  });
+});
+
+/** git を一時ディレクトリで動かす（本物の設定に左右されないよう名前とメールを渡す）。 */
+function g(cwd, ...args) {
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+/**
+ * upstream（main に main-hook.mjs と、それが import する lib・リポ外のファイル）を作り、checkout に clone する。
+ * checkout は main より古い old ブランチに切り替え、作業ツリーに書きかけの wip-hook.mjs を置く（#292 の状況）。
+ */
+function gitScenario() {
+  const up = join(tmp, 'upstream');
+  fakeCheckout(up);
+  g(up, 'init', '-q');
+  g(up, 'add', '-A');
+  g(up, 'commit', '-q', '-m', 'old');
+  g(up, 'branch', 'old');
+  mkdirSync(join(up, '.claude', 'hooks', 'lib'), { recursive: true });
+  mkdirSync(join(up, 'templates', 'diag'), { recursive: true });
+  writeFileSync(join(up, 'templates', 'diag', 'core.mjs'), "export const WHO = 'core';\n");
+  writeFileSync(join(up, '.claude', 'hooks', 'lib', 'x.mjs'), "export { WHO } from '../../../templates/diag/core.mjs';\n");
+  writeFileSync(
+    join(up, '.claude', 'hooks', 'main-hook.mjs'),
+    "import { WHO } from './lib/x.mjs';\nprocess.stdout.write('MAIN:' + WHO);\n",
+  );
+  writeFileSync(join(up, '.claude', 'hooks', 'main-hook.test.mjs'), 'throw new Error("test");\n');
+  g(up, 'add', '-A');
+  g(up, 'commit', '-q', '-m', 'main hook');
+  const co = join(tmp, 'github', 'web-ios-android');
+  mkdirSync(join(tmp, 'github'), { recursive: true });
+  g(tmp, 'clone', '-q', up, co);
+  g(co, 'checkout', '-q', 'old');
+  writeFileSync(join(co, '.claude', 'hooks', 'wip-hook.mjs'), "process.stdout.write('WIP');\n");
+  return { up, co };
+}
+
+describe('relay: origin/main の hook を動かす（#292）', () => {
+  it('相対参照をリポ内のパスに直す（リポの外は捨てる）', () => {
+    const text = "import a from './lib/a.mjs';\nconst p = resolve(HERE, '../../templates/d/c.mjs');\nimport('../../../../out.mjs');\nimport x from 'node:fs';";
+    expect(relativeRefs('.claude/hooks/h.mjs', text).sort()).toEqual(['.claude/hooks/lib/a.mjs', 'templates/d/c.mjs']);
+  });
+
+  it('checkout が古いブランチでも、main の新しい hook（とその import 先）を動かす', () => {
+    const { co } = gitScenario();
+    const cacheDir = join(tmp, 'home', '.claude', 'hooks', 'web-ios-android-main');
+    expect(existsSync(join(co, '.claude', 'hooks', 'main-hook.mjs'))).toBe(false);
+    const f = findHook('main-hook.mjs', { env: {}, cwds: [join(tmp, 'github', 'line-bot')], home: join(tmp, 'home'), cacheDir });
+    expect(f?.source).toBe('origin/main');
+    expect(f.file.startsWith(cacheDir)).toBe(true);
+    expect(existsSync(join(f.file, '..', '..', '..', 'templates', 'diag', 'core.mjs'))).toBe(true);
+    expect(existsSync(join(f.file, '..', 'main-hook.test.mjs'))).toBe(false);
+
+    const r = runRelay(['main-hook.mjs'], { input: JSON.stringify({ cwd: join(tmp, 'github', 'line-bot') }) });
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe('MAIN:core');
+    expect(r.status).toBe(0);
+    // 作業ツリーには触らない
+    expect(g(co, 'status', '--porcelain')).toBe('?? .claude/hooks/wip-hook.mjs');
+  });
+
+  it('作業ツリーにだけある書きかけの hook は動かさない（WEB_IOS_ANDROID_RELAY_WORKTREE=1 なら動かす）', () => {
+    gitScenario();
+    const input = JSON.stringify({ cwd: join(tmp, 'github', 'line-bot') });
+    const r = runRelay(['wip-hook.mjs'], { input });
+    expect(r.stdout).toBe('');
+    expect(r.status).toBe(0);
+    expect(r.stderr).toMatch(/origin\/main/);
+    const w = runRelay(['wip-hook.mjs'], { input, env: { WEB_IOS_ANDROID_RELAY_WORKTREE: '1' } });
+    expect(w.stdout).toBe('WIP');
+  });
+
+  it('main が進んで fetch されたら、新しい commit のキャッシュに切り替わる', () => {
+    const { up, co } = gitScenario();
+    const cacheDir = join(tmp, 'cache');
+    const first = materializeMain(co, { cacheDir });
+    writeFileSync(join(up, '.claude', 'hooks', 'main-hook.mjs'), "process.stdout.write('MAIN2');\n");
+    g(up, 'commit', '-q', '-am', 'v2');
+    expect(materializeMain(co, { cacheDir }).sha).toBe(first.sha);
+    g(co, 'fetch', '-q', 'origin', 'main');
+    const second = materializeMain(co, { cacheDir });
+    expect(second.sha).not.toBe(first.sha);
+    expect(readFileSync(join(second.dir, '.claude', 'hooks', 'main-hook.mjs'), 'utf8')).toMatch(/MAIN2/);
+  });
+
+  it('git でない checkout（zip で置いたもの）は作業ツリーの hook を動かす', () => {
+    const root = fakeCheckout(join(tmp, 'plain', 'web-ios-android'));
+    expect(materializeMain(root, { cacheDir: join(tmp, 'cache') })).toBeNull();
+    const f = findHook('echo-hook.mjs', { env: { WEB_IOS_ANDROID_DIR: root }, home: join(tmp, 'home'), cacheDir: join(tmp, 'cache') });
+    expect(f?.source).toBe('worktree');
+  });
+
+  it('裏の fetch は間隔をあけて1回だけ起動する', () => {
+    const calls = [];
+    const run = (cmd, args) => calls.push([cmd, ...args]);
+    const cacheDir = join(tmp, 'cache');
+    expect(maybeFetchInBackground('/r', { cacheDir, run })).toBe(true);
+    expect(maybeFetchInBackground('/r', { cacheDir, run })).toBe(false);
+    expect(maybeFetchInBackground('/r', { cacheDir, run, now: Date.now() + 7 * 60 * 60 * 1000 })).toBe(true);
+    expect(calls).toEqual([
+      ['git', '-C', '/r', 'fetch', '--quiet', 'origin', 'main'],
+      ['git', '-C', '/r', 'fetch', '--quiet', 'origin', 'main'],
+    ]);
   });
 });
 
