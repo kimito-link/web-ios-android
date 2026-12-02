@@ -9,13 +9,49 @@
 
 # Handoff — web-ios-android（AI開発総合ルール正本＋ストア申請自動化キット）
 
-STATUS: 進行中（2026-11-18 更新: Issue #13/#14「AIトリアージ共有モジュールの新設と PAIRS 登録」をブランチ `agy/ai-triage-shared` で実装・テスト完了）。2026-11-10 更新分: 下の「開いているスレッド」のうち A・B・C はマージ済み。診断結果シェルはブランチ `cursor/diagnosis-shell-surfaces-6fd9` のドラフト PR。Xserver の回答により取次店コードは出さない。共有リンクの識別子は共有者の LINE だけ。`DISTRIBUTION_SURFACE` が app / extension の描画には紹介・有料・LINEの文言を出さない。ストア提出の凍結ファイルとリリースジョブは未変更。
-ROOT_CAUSE: -（バグ修正ではなく「全体設計の会議→実装」と派生タスク群／Issue #13・#14 は `henshin-hisho` と `gmail-secretary-extension` に重複コピーされていた JSON修復関数・トーン定義の共通化）
-LAST_WORKED_ON: 2026-11-18T17:38:00+09:00
-WORKED_BY: antigravity / Gemini 4 Argon (Medium)（ブランチ agy/ai-triage-shared）
-MACHINE_NOTES: ★このセッションはクラウド（/home/user）。ここからは deploy 不可（`../ai-hub` 無し・Cloudflare/Wrangler 認証無し・wrangler 無し）＝本番反映と `~/.claude/skills/` の読取りは PC 側でしかできない。
+STATUS: 完了待ち（2026-12-02 更新: Issue #273「自動デバッグ巡回の重複 Issue 起票防止」をブランチ `agy/issue-273` で実装・テスト完了）。
+ROOT_CAUSE: 1) `templates/auto-debug/report.mjs` の `gh issue list ... || '[]'` が空出力時に既存 Issue 0 件扱いする fail-open 構成かつ `--label` 単独検索・`--limit 300`・`title` 未取得だった。2) `templates/auto-debug/lib.mjs` の `planActions` が本文の `<!-- auto-debug {...} -->` のみを参照し題名 `[auto-debug:<sig>]` を読まず、既存 Issue が複数ある場合の選択も配列順依存で不安定だった。3) `explore.mjs` が複数入口 URL（例: `doin.kimito.link/` と `/lp`）の異常を統合せず、`planActions` も `found` 内の同一指紋をまとめていなかった。
+LAST_WORKED_ON: 2026-12-02T13:28:00+09:00
+WORKED_BY: antigravity / Gemini 4 Neon (Medium)（ブランチ agy/issue-273）
+MACHINE_NOTES: job-runner 用 worktree（`agy/issue-273`）で実装・commit まで実施。push・PR・マージおよび既存の重複 Issue のクローズは Claude Code が実施。
 
-## Issue #160 対応概要
+## Issue #273 対応概要
+- `templates/auto-debug/lib.mjs`:
+  - `groupFindings` が既存 `count` を合算し `reproduced` を OR、`replay` を保持するよう拡張。
+  - `MARK_RE` の空白許容を緩め、`readTitleSig(title)`（`[auto-debug:<sig>]`）を追加。
+  - `planActions` で本文の印が消えた・壊れた既存 Issue も題名から指紋を拾い、同一指紋の既存 Issue が複数ある場合は `OPEN` 優先・同状態は最古の番号（最小 `number`）を安定選択し、`found` 内の重複も `groupFindings` で統合してからアクション生成するよう修正。
+- `templates/auto-debug/explore.mjs`:
+  - 全入口 URL の巡回結果 `all` を `groupFindings(all)` で統合してから `findings.json` へ書き出すよう修正。
+- `templates/auto-debug/report.mjs`:
+  - `parseIssueList`・`fetchExistingIssues` を追加し、空出力・壊れた JSON・配列以外の応答は fail-closed で例外終了（`|| '[]'` を廃止）。
+  - ラベル検索（`--label エラー報告(自動)`）と題名検索（`--search '"[auto-debug:" in:title'`）を `--limit 1000`・`title` 付きで取得し `number` で重複排除してマージ。
+  - リプレイ処理でも `readTitleSig` フォールバックと `replayed.has(sig)` による重複リプレイ防止を追加。
+- `templates/auto-debug/lib.test.mjs`:
+  - 既存 8 テストを維持しつつ、重複防止の 4 テスト（同夜 `found` 重複統合、本文印欠損/破損時の題名フォールバック、複数既存 Issue の安定選択、一覧取得の fail-closed とマージ）を追加。
+
+## FILES_CHANGED
+- `templates/auto-debug/lib.mjs`
+- `templates/auto-debug/explore.mjs`
+- `templates/auto-debug/report.mjs`
+- `templates/auto-debug/lib.test.mjs`
+- `handoff.md`
+
+## TESTS_RUN
+- `node --test templates/auto-debug/lib.test.mjs`
+- `node templates/diagnostics/check-features-alive.mjs .`
+
+## TEST_RESULT
+- `node --test templates/auto-debug/lib.test.mjs`: PASS (12/12 tests passed, 0 fail)
+- `node templates/diagnostics/check-features-alive.mjs .`: PASS (機能 9 件・目印 19 個残存)
+
+## REMAINING_RISKS
+- 既に立っている重複 Issue（#217/#225/#230/#241 等）のクローズは指示どおり未実施（Claude Code 側で後続対応）。
+- 1000 件超の自動デバッグ Issue が蓄積した場合は `--limit 1000` を超える可能性があるため、将来必要になれば `gh api --paginate` 化を検討。
+
+## NEXT_ACTION
+- Claude Code による差分検品・PR 作成・マージ、および既存の重複 Issue の整理。
+
+## 過去履歴（Issue #160 対応概要）
 - Apple の creative-assets-specifications 仕様ページを精査: 新ラベル「Art Safe Area」「Auxiliary Art Area」「Art safe area」はストアの独立した入力欄（フォーム）ではなく、既存のヘッダー・検索結果素材（creativeHeader / creativeSearch）内のセーフエリア・背景領域の設計基準であることを確認。
 - `templates/scripts/lib/store-fields.json`:
   - `watch.pages` の `apple-creative` known に検出された 3 ラベル（`Art Safe Area`, `Art safe area`, `Auxiliary Art Area`）を反映（`watch-store-fields.mjs --update` による自動更新）。
