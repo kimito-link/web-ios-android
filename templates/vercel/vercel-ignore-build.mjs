@@ -10,11 +10,13 @@
 //   vercel.json に "ignoreCommand": "node scripts/vercel-ignore-build.mjs"                  # docs だけの変更・dependabot・古いブランチを省く
 //   vercel.json に "ignoreCommand": "node scripts/vercel-ignore-build.mjs site/ package.json" # 引数=サイトに効くパス。ここが変わらない変更は本番もプレビューも省く
 //   Root Directory を設定したプロジェクトで引数を省くと、その Root Directory をサイトのパスとみなす。
+//   --filter=scripts/<リポ固有>.mjs でリポ固有の「サイトが変わらない差分」を外せる(applyFilter の説明)。
 //   ★自己点検: node templates/vercel/vercel-ignore-build.mjs --selftest
 // ★分からないとき(前回の SHA が無い・git が使えない)は必ず「作る」に倒す。省きすぎて本番が古いままになる方が損が大きい。
 
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 
 export const STALE_DAYS = 14;
 
@@ -145,7 +147,7 @@ function firstDeployBase(baseArg) {
   return null;
 }
 
-function main(argv) {
+async function main(argv) {
   const env = process.env.VERCEL_ENV || '';
   const ref = process.env.VERCEL_GIT_COMMIT_REF || '';
   const prev = process.env.VERCEL_GIT_PREVIOUS_SHA || '';
@@ -159,16 +161,23 @@ function main(argv) {
   }
   let changed = null;
   let from = 'no base';
+  let baseSha = '';
   if (prev) {
     const out = git(['diff', '--name-only', prev, 'HEAD']);
-    if (out != null) { changed = out.split('\n').filter(Boolean); from = `vs previous deploy ${prev.slice(0, 7)}`; }
+    if (out != null) { changed = out.split('\n').filter(Boolean); from = `vs previous deploy ${prev.slice(0, 7)}`; baseSha = prev; }
   } else if (env !== 'production') {
     const base = firstDeployBase(baseArg);
     if (base) {
       const mb = git(['merge-base', base.sha, 'HEAD']);
       const out = git(['diff', '--name-only', mb || base.sha, 'HEAD']);
-      if (out != null) { changed = out.split('\n').filter(Boolean); from = `first deploy of branch, vs ${base.label} ${mb ? 'merge-base' : 'tip'}`; }
+      if (out != null) { changed = out.split('\n').filter(Boolean); from = `first deploy of branch, vs ${base.label} ${mb ? 'merge-base' : 'tip'}`; baseSha = mb || base.sha; }
     }
+  }
+  const filterArg = (argv.find((a) => a.startsWith('--filter=')) || '').slice('--filter='.length);
+  if (filterArg && changed) {
+    const f = await applyFilter(filterArg, changed, { env, ref, base: baseSha, git });
+    changed = f.changed;
+    from += f.note;
   }
   const ct = Number(git(['log', '-1', '--format=%ct']));
   const ageDays = Number.isFinite(ct) && ct > 0 ? (Date.now() / 1000 - ct) / 86400 : null;
@@ -178,7 +187,51 @@ function main(argv) {
   return r.build ? 1 : 0;
 }
 
-function selftest() {
+/**
+ * --filter=<モジュール>: リポ固有の「サイトの中身が変わらない差分」を changed から外す(任意)。
+ *   モジュールは filterChanged(changed, { env, ref, base, git }) を export し、残すファイルの配列を返す。
+ *   base は比べた相手の SHA、git は git(args) → 出力(失敗は null)。
+ *   例: 版上げで書き換わるだけの生成物・サイトに入らないソース。
+ * ★ビルドの決まり(ALWAYS_BUILD)に当たるファイルは、フィルタが外しても戻す。
+ * ★読み込めない・投げた・配列でない → フィルタを使わない(多めに作る側)。
+ */
+export async function applyFilter(modPath, changed, ctx) {
+  try {
+    const mod = await import(pathToFileURL(resolve(modPath)).href);
+    const out = await mod.filterChanged(changed.slice(), ctx);
+    if (!Array.isArray(out)) throw new Error('filterChanged did not return an array');
+    const kept = new Set(out.map(norm));
+    for (const f of changed) if (ALWAYS_BUILD.some((re) => re.test(norm(f)))) kept.add(norm(f));
+    const dropped = changed.length - kept.size;
+    return { changed: [...kept], note: dropped > 0 ? `, filter dropped ${dropped}` : '' };
+  } catch (e) {
+    return { changed, note: `, filter ignored (${String(e && e.message).slice(0, 80)})` };
+  }
+}
+
+async function selftestFilter() {
+  const { tmpdir } = await import('node:os');
+  const { writeFileSync, rmSync } = await import('node:fs');
+  const ok = resolve(tmpdir(), `vib-filter-ok-${process.pid}.mjs`);
+  const bad = resolve(tmpdir(), `vib-filter-bad-${process.pid}.mjs`);
+  writeFileSync(ok, "export function filterChanged(c) { return c.filter((f) => !f.startsWith('gen/')); }\n");
+  writeFileSync(bad, "export function filterChanged() { throw new Error('boom'); }\n");
+  const t = [
+    [await applyFilter(ok, ['gen/a.js', 'site/x.html'], {}), ['site/x.html']],
+    [await applyFilter(ok, ['gen/vercel.json'], {}), ['gen/vercel.json']],
+    [await applyFilter(bad, ['gen/a.js'], {}), ['gen/a.js']],
+    [await applyFilter(resolve(tmpdir(), 'no-such-vib-filter.mjs'), ['gen/a.js'], {}), ['gen/a.js']],
+  ];
+  rmSync(ok, { force: true });
+  rmSync(bad, { force: true });
+  let ng = 0;
+  for (const [got, want] of t) {
+    if (JSON.stringify(got.changed) !== JSON.stringify(want)) { ng++; console.error('NG applyFilter', JSON.stringify(got), 'want', JSON.stringify(want)); }
+  }
+  return { ng, n: t.length };
+}
+
+async function selftest() {
   const cases = [
     [{ env: 'production', ref: 'dependabot/npm/x', changed: ['package.json'] }, true],
     [{ env: 'preview', ref: 'dependabot/npm/x', changed: ['package.json'] }, false],
@@ -210,11 +263,16 @@ function selftest() {
     const got = decide(input).build;
     if (got !== want) { ng++; console.error('NG', JSON.stringify(input), 'want', want, 'got', got); }
   }
-  console.log(ng ? `selftest: ${ng} NG` : `selftest: ${cases.length + mb.length} ok`);
+  const sf = await selftestFilter();
+  ng += sf.ng;
+  console.log(ng ? `selftest: ${ng} NG` : `selftest: ${cases.length + mb.length + sf.n} ok`);
   return ng ? 1 : 0;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
-  process.exit(args.includes('--selftest') ? selftest() : main(args));
+  (args.includes('--selftest') ? selftest() : main(args)).then((code) => process.exit(code), (e) => {
+    console.log(`[vercel-ignore-build] BUILD: unexpected error -> build (${e && e.message})`);
+    process.exit(1);
+  });
 }
