@@ -83,46 +83,78 @@ function git(args, timeout = 20000) {
   }
 }
 
+const FETCH_DEPTHS = [10, 50, 200];
+
+function sanitizeErr(e) {
+  const line = String(e.stderr || e.message || '').split('\n').find((l) => l.trim()) || 'fetch failed';
+  return line.replace(/https?:\/\/[^@\s]*@/g, 'https://***@').slice(0, 120);
+}
+
+function tryFetch(args) {
+  try {
+    execFileSync('git', ['fetch', '--quiet', '--no-tags', ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 20000,
+    });
+    return { ok: true, err: '' };
+  } catch (e) {
+    return { ok: false, err: sanitizeErr(e) };
+  }
+}
+
 /**
- * ブランチの最初のデプロイ(VERCEL_GIT_PREVIOUS_SHA が空)で、比べる相手=本番ブランチの先頭を探す。
+ * ブランチの最初のデプロイ(VERCEL_GIT_PREVIOUS_SHA が空)で、比べる相手=本番ブランチとの共通祖先(merge-base)を探す。
  * なぜ要るか: Vercel の docs で PREVIOUS_SHA は「It's empty on a branch's first deployment」
  *   (https://vercel.com/docs/environment-variables/system-environment-variables)。
  *   2026-10-25〜11-24 の実測で、プレビューの3〜6割がブランチの最初のデプロイだった(claude/ は1PR1ブランチのため)。
  *   ここで比べられないと、その全部が「分からない→作る」に倒れて省けない。
- * 本番ブランチ(先頭か merge-base)と比べた差分は、ブランチで変えたファイルを必ず含む(=省きすぎる側には倒れない)。
- * 見つからなければ null(=作る)。本番ブランチ名が main/master 以外なら引数 --base=<名前> で渡す。
+ * ★本番ブランチの先頭(tip)や浅い clone の一番古い commit とは比べない。ほかの人が main に入れた変更まで
+ *   差分に入って余計なビルドになるため(2026-12-02 #270)。必ず共通祖先(merge-base)を使い、
+ *   浅い clone で取れなければ必要なだけ fetch を深くする。それでも取れなければ null(=作る)。
+ * 本番ブランチ名が main/master 以外なら引数 --base=<名前> で渡す。
  */
-function firstDeployBase(baseArg) {
+export function firstDeployBase(baseArg, ref = '') {
   const names = baseArg ? [baseArg] : ['main', 'master'];
   const head = git(['rev-parse', 'HEAD']);
+  if (!head) return { sha: null, label: '', reason: 'HEAD unknown' };
   // ★ローカルのブランチ名(main/master)は見ない。Vercel の clone では、いまビルドする commit が
   //   ローカルの "master" として置かれている(2026-11-24 実測: "vs master merge-base" で差分0件になった)。
   //   リモートの origin/<name> だけを使い、HEAD と同じものは比べる相手にしない。
   for (const name of names) {
     const sha = git(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${name}^{commit}`]);
-    if (sha && sha !== head) return { sha, label: `origin/${name}` };
-  }
-  // Vercel は depth=10 の浅い clone で、本番ブランチを持っていないことがある。先頭だけ取ってくる。
-  let fetchErr = '';
-  for (const name of names) {
-    try {
-      execFileSync('git', ['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
-      const sha = git(['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}']);
-      if (sha && sha !== head) return { sha, label: `origin/${name} (fetched)` };
-    } catch (e) {
-      // 原因をログに残す(URL の認証情報は伏せる)。2026-11-24 実測で Vercel 上の fetch は通らなかった。
-      if (!fetchErr) fetchErr = String(e.stderr || e.message || '').split('\n').find((l) => l.trim()) || 'fetch failed';
+    if (sha && sha !== head) {
+      const mb = git(['merge-base', sha, 'HEAD']);
+      if (mb) return { sha: mb, label: `origin/${name} merge-base` };
     }
   }
-  // 最後の手段: 浅い clone の中にある一番古い commit と比べる。差分は「ブランチの変更 ＋ その下の本番の変更」で、
-  // ブランチの commit が clone の深さ(10)より多くなければ、ブランチの変更を全部含む。
-  const roots = (git(['rev-list', '--max-parents=0', 'HEAD']) || '').split('\n').filter(Boolean);
-  const n = Number(git(['rev-list', '--count', 'HEAD']));
-  if (roots.length > 0 && roots[roots.length - 1] !== head) {
-    const why = fetchErr ? `; fetch: ${fetchErr.replace(/https?:\/\/[^@\s]*@/g, 'https://***@').slice(0, 120)}` : '';
-    return { sha: roots[roots.length - 1], label: `oldest commit in shallow clone (${n} commits)${why}` };
+  // Vercel は depth=10 の浅い clone で、本番ブランチを持っていない・履歴が足りないことがある。
+  // 共通祖先が取れるまで必要なだけ fetch を深くする。
+  let fetchErr = '';
+  for (const name of names) {
+    for (const depth of FETCH_DEPTHS) {
+      const fetched = tryFetch([`--depth=${depth}`, 'origin', name]);
+      if (!fetched.ok) {
+        if (!fetchErr) fetchErr = fetched.err;
+        break;
+      }
+      const baseSha = git(['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}']);
+      if (!baseSha || baseSha === head) break;
+      let mb = git(['merge-base', baseSha, 'HEAD']);
+      if (mb) return { sha: mb, label: `origin/${name} (fetched depth=${depth}) merge-base` };
+      // HEAD 側も浅い clone の場合は、HEAD 側も深くして共通祖先を探す。
+      if (git(['rev-parse', '--is-shallow-repository']) === 'true') {
+        const headFetched = ref ? tryFetch([`--depth=${depth}`, 'origin', ref]) : { ok: false };
+        if (!headFetched.ok) tryFetch([`--deepen=${depth}`, 'origin']);
+        mb = git(['merge-base', baseSha, 'HEAD']);
+        if (mb) return { sha: mb, label: `origin/${name} (fetched depth=${depth}) merge-base` };
+      }
+      // 浅い clone でなければ、これ以上深くしても共通祖先は見つからない(無関係な履歴など)。
+      if (git(['rev-parse', '--is-shallow-repository']) !== 'true') break;
+    }
   }
-  return null;
+  const why = fetchErr ? ` (fetch: ${fetchErr})` : '';
+  return { sha: null, label: '', reason: `merge-base unavailable${why}` };
 }
 
 function main(argv) {
@@ -143,11 +175,12 @@ function main(argv) {
     const out = git(['diff', '--name-only', prev, 'HEAD']);
     if (out != null) { changed = out.split('\n').filter(Boolean); from = `vs previous deploy ${prev.slice(0, 7)}`; }
   } else if (env !== 'production') {
-    const base = firstDeployBase(baseArg);
-    if (base) {
-      const mb = git(['merge-base', base.sha, 'HEAD']);
-      const out = git(['diff', '--name-only', mb || base.sha, 'HEAD']);
-      if (out != null) { changed = out.split('\n').filter(Boolean); from = `first deploy of branch, vs ${base.label} ${mb ? 'merge-base' : 'tip'}`; }
+    const base = firstDeployBase(baseArg, ref);
+    if (base?.sha) {
+      const out = git(['diff', '--name-only', base.sha, 'HEAD']);
+      if (out != null) { changed = out.split('\n').filter(Boolean); from = `first deploy of branch, vs ${base.label}`; }
+    } else if (base?.reason) {
+      from = `first deploy of branch, ${base.reason}`;
     }
   }
   const ct = Number(git(['log', '-1', '--format=%ct']));

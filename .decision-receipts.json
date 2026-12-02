@@ -613,6 +613,15 @@
       "scopePaths": [
         "templates/scripts/lib/play-trader.mjs,templates/scripts/check-play-trader.mjs"
       ]
+    },
+    {
+      "at": "2026-12-02T04:17:00.000Z",
+      "responsibility": "vercel-ignore-build.mjs の一時 git リポ統合テスト（ブランチ最初のデプロイで merge-base 比較・浅い clone の fetch 深掘り・取得不能時の安全側 BUILD を検証。実装と同じ templates/vercel/ に置く）",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/vercel/vercel-ignore-build.test.mjs"
+      ]
     }
   ]
 }

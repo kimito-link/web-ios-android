@@ -9,48 +9,52 @@
 
 # Handoff — web-ios-android（AI開発総合ルール正本＋ストア申請自動化キット）
 
-STATUS: 進行中（2026-11-18 更新: Issue #13/#14「AIトリアージ共有モジュールの新設と PAIRS 登録」をブランチ `agy/ai-triage-shared` で実装・テスト完了）。2026-11-10 更新分: 下の「開いているスレッド」のうち A・B・C はマージ済み。診断結果シェルはブランチ `cursor/diagnosis-shell-surfaces-6fd9` のドラフト PR。Xserver の回答により取次店コードは出さない。共有リンクの識別子は共有者の LINE だけ。`DISTRIBUTION_SURFACE` が app / extension の描画には紹介・有料・LINEの文言を出さない。ストア提出の凍結ファイルとリリースジョブは未変更。
-ROOT_CAUSE: -（バグ修正ではなく「全体設計の会議→実装」と派生タスク群／Issue #13・#14 は `henshin-hisho` と `gmail-secretary-extension` に重複コピーされていた JSON修復関数・トーン定義の共通化）
-LAST_WORKED_ON: 2026-11-18T17:38:00+09:00
-WORKED_BY: antigravity / Gemini 4 Argon (Medium)（ブランチ agy/ai-triage-shared）
-MACHINE_NOTES: ★このセッションはクラウド（/home/user）。ここからは deploy 不可（`../ai-hub` 無し・Cloudflare/Wrangler 認証無し・wrangler 無し）＝本番反映と `~/.claude/skills/` の読取りは PC 側でしかできない。
+STATUS: 進行中（2026-12-02 更新: Issue #270「Vercel判定: ブランチ最初のデプロイの比較元を本番ブランチとの共通祖先（git merge-base）にする」をブランチ `agy/issue-270` で実装・テスト完了）。2026-11-18 更新: Issue #13/#14「AIトリアージ共有モジュールの新設と PAIRS 登録」をブランチ `agy/ai-triage-shared` で実装・テスト完了。2026-11-10 更新分: 下の「開いているスレッド」のうち A・B・C はマージ済み。診断結果シェルはブランチ `cursor/diagnosis-shell-surfaces-6fd9` のドラフト PR。Xserver の回答により取次店コードは出さない。共有リンクの識別子は共有者の LINE だけ。`DISTRIBUTION_SURFACE` が app / extension の描画には紹介・有料・LINEの文言を出さない。ストア提出の凍結ファイルとリリースジョブは未変更。
+ROOT_CAUSE: `templates/vercel/vercel-ignore-build.mjs` が前回 SHA 不在時（ブランチ最初のデプロイ）に、`git fetch --depth=1` のため `merge-base` が取れず `origin/main` の tip へフォールバックしたり、fetch 失敗時に浅い clone の最古コミット（`rev-list --max-parents=0 HEAD`）へフォールバックしていたため、ほかの人が `main` に入れた変更まで差分に入り余計なビルドが発生していた。
+LAST_WORKED_ON: 2026-12-02T13:17:00+09:00
+WORKED_BY: antigravity / Gemini 4 Neon (Medium)（ブランチ agy/issue-270）
+MACHINE_NOTES: ★このセッションは Windows ローカル worktree（`job-gh-kimito-link-web-ios-android-270`）。`agy/issue-270` に commit して停止（push・PR・マージは Claude Code が検品後に実施）。
 
-## Issue #160 対応概要
-- Apple の creative-assets-specifications 仕様ページを精査: 新ラベル「Art Safe Area」「Auxiliary Art Area」「Art safe area」はストアの独立した入力欄（フォーム）ではなく、既存のヘッダー・検索結果素材（creativeHeader / creativeSearch）内のセーフエリア・背景領域の設計基準であることを確認。
-- `templates/scripts/lib/store-fields.json`:
-  - `watch.pages` の `apple-creative` known に検出された 3 ラベル（`Art Safe Area`, `Art safe area`, `Auxiliary Art Area`）を反映（`watch-store-fields.mjs --update` による自動更新）。
-  - `creativeHeader` および `creativeSearch` の `note` にアートセーフエリア寸法・配置要件（ヘッダー: 1646x661, x:1097, y:493 / 検索結果: 最大 2168x1030, x:836, y:765）を明記。
-- `_docs/creative-assets-header-search.md`:
-  - アートセーフエリア (Art Safe Area) と補助アートエリア (Auxiliary Art Area) の定義、各配置ごとの寸法一覧を追加。
-- `templates/scripts/lib/store-fields.test.mjs`:
-  - `apple-creative` の known labels にこれらが含まれていることを検証するテストケースを追加。
+## Issue #270 対応概要
+- `templates/vercel/vercel-ignore-build.mjs`:
+  - `firstDeployBase(baseArg, ref)` を本番ブランチ（`origin/main` / `origin/master` または `--base`）との共通祖先（`git merge-base`）専用に変更。
+  - ローカルに `origin/<name>` があり `merge-base` が取れればそれを使用。浅い clone で取れない場合は `FETCH_DEPTHS = [10, 50, 200]` の順で `origin <name>` と `HEAD` 側（`origin <ref>` / `--deepen`）の fetch を段階的に深くして共通祖先を探す。
+  - 共通祖先が取れない場合（fetch 不可・無関係な履歴・上限深さ到達）は `origin/<name>` 先頭（tip）や浅い clone 最古コミットへフォールバックせず `sha: null` を返し、従来どおり安全側（BUILD）に倒す。
+  - 配布先リポ（各リポの `vercel.json` の `ignoreCommand`）の呼び出し方は変更なし。
+- `templates/vercel/vercel-ignore-build.test.mjs`:
+  - 一時 git リポを用いた 6 ケースの統合テストを新設（通常 clone / 浅い clone での fetch 深掘り / `site/` 変更時の BUILD / fetch 不可時の BUILD / 無関係な履歴時の BUILD / ローカルブランチ名 `master` 時の判定）。
+- `templates/vercel/README.md` / `.decision-receipts.json`:
+  - README に新しい挙動とテストコマンドを反映。新規テストファイルの Decision Receipt (`LOCAL`) を記録。
 
 ## FILES_CHANGED
-- `templates/scripts/lib/store-fields.json`
-- `templates/scripts/lib/store-fields.test.mjs`
-- `_docs/creative-assets-header-search.md`
+- `templates/vercel/vercel-ignore-build.mjs`
+- `templates/vercel/vercel-ignore-build.test.mjs`
+- `templates/vercel/README.md`
+- `.decision-receipts.json`
 - `handoff.md`
 
 ## TESTS_RUN
-- `node templates/scripts/watch-store-fields.mjs --selftest`
-- `node templates/scripts/watch-store-fields.mjs`
-- `node -e "process.env.STORE_TARGETS='appstore'; import('./templates/scripts/check-store-fields.mjs')"`
-- `npx vitest run templates/scripts/lib/store-fields.test.mjs`
-- `node templates/diagnostics/check-unrequested-removal.mjs .`
+- `node --test templates/vercel/vercel-ignore-build.test.mjs`
+- `node templates/vercel/vercel-ignore-build.mjs --selftest`
+- `node templates/diagnostics/check-vercel-build-skip.mjs --selftest`
+- `node templates/diagnostics/check-file-header-comment.mjs`
 - `node templates/diagnostics/check-features-alive.mjs .`
+- `node templates/scripts/check-decision-receipt.mjs`
 
 ## TEST_RESULT
-- `watch-store-fields.mjs --selftest`: PASS (8/8)
-- `watch-store-fields.mjs`: PASS (全7ソース「変化なし」)
-- `store-fields.test.mjs`: PASS (8/8 tests passed)
-- `check-unrequested-removal.mjs`: PASS (未要求の削除 0 件)
-- `check-features-alive.mjs`: PASS (全 9 機能 19 マーカー残存)
+- `node --test templates/vercel/vercel-ignore-build.test.mjs`: PASS (6/6 tests passed, 0 fail)
+- `node templates/vercel/vercel-ignore-build.mjs --selftest`: PASS (`selftest: 14 ok`)
+- `node templates/diagnostics/check-vercel-build-skip.mjs --selftest`: PASS (`selftest: ok`)
+- `node templates/diagnostics/check-file-header-comment.mjs`: PASS (先頭コメント不足 0 件)
+- `node templates/diagnostics/check-features-alive.mjs .`: PASS (機能 9 件・目印 19 個残存)
+- `node templates/scripts/check-decision-receipt.mjs`: PASS (根拠あり 1 件)
 
 ## REMAINING_RISKS
-- なし。ASC API 4.6 にはクリエイティブアセットのアップロードエンドポイントは依然存在しないため、引き続き ASC 画面から手動アップロードする運用となる。
+- 既存の配布先リポ（`tsuioku`・`reply-suggest` 等）の `scripts/vercel-ignore-build.mjs` への反映（写し直し）は本 Issue のスコープ外のため、PR マージ後に別途展開する。
+- Vercel 上の環境で `origin` への `git fetch` が認証等で弾かれるリポでは、共通祖先が取れないため安全側（BUILD）に倒れる。
 
 ## NEXT_ACTION
-- Claude Code による検品、PR 作成・マージ。
+- Claude Code がブランチ `agy/issue-270` の差分とテストを検品し、push・PR 作成・マージを行う。その後、配布先リポの `scripts/vercel-ignore-build.mjs` を最新化する。
 
 ## このプロジェクトは何か（1行）
 AI開発の総合ルール（CLAUDE.md＝設計の心臓部）と、Chrome拡張/Web/iOS/Android のストア申請自動化キットを束ねた横断開発基盤。設計方針 = 事業指標の最大化（北極星 LTV÷CPA・正本 docs/ai-rules/07_GROWTH_METRICS.md） × 100年メンテナンスフリー（コード構成は 01_CORE_RULES §2-1） × 商品インパクト。

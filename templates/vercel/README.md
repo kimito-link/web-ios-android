@@ -20,9 +20,9 @@
 `VERCEL_PROJECT_ID`（無ければ `VERCEL_PROJECT_PRODUCTION_URL`）がどれとも違うプロジェクトは、本番もプレビューも省く（理由 `duplicate project`）。どちらも取れなければ判断せず作る。
 
 ★ブランチの最初のデプロイでは Vercel が前回の SHA を渡さない（docs: "It's empty on a branch's first deployment"）。
-そのときは本番ブランチ（`main`/`master`。浅い clone で無ければ `git fetch --depth=1` で先頭だけ取る）との差分で決める。
+そのときは本番ブランチ（`main`/`master`）との共通祖先（`git merge-base`）との差分で決める（浅い clone で取れなければ必要なだけ fetch を深くし、それでも取れなければビルドする）。
 2026-10-25〜11-24 の実測でプレビューの3〜6割がブランチの最初のデプロイだったため、ここを比べないと省けない。
-ログの `[...]` に何と比べたかが出る（`first deploy of branch, vs origin/main (fetched) merge-base` など）。
+ログの `[...]` に何と比べたかが出る（`first deploy of branch, vs origin/main (fetched depth=10) merge-base` など）。
 
 ## 何を省くか
 
@@ -42,6 +42,7 @@
 
 ```
 node templates/vercel/vercel-ignore-build.mjs --selftest          # 判定の自己点検
+node --test templates/vercel/vercel-ignore-build.test.mjs         # 一時 git リポでの merge-base・浅い clone 検証
 node templates/diagnostics/check-vercel-build-skip.mjs <リポ>      # vercel.json に入っているか（diagnostics/run.mjs からも走る）
 VERCEL_ENV=preview VERCEL_GIT_COMMIT_REF=claude/x VERCEL_GIT_PREVIOUS_SHA=<前のSHA> node scripts/vercel-ignore-build.mjs site/
 ```
