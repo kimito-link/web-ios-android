@@ -9,8 +9,16 @@
 #   (1) git status is clean (no modified / untracked files),
 #   (2) every commit reachable from it exists on a remote (rev-list --not --remotes == 0),
 #   (3) no stash (full clones), and
-#   (4) it was not touched for MinAgeDays.
+#   (4) it was not touched for MinAgeHours (LowSpaceMinAgeHours when C is already low).
 # Anything else is kept and listed in the report. Non-git folders in C:\tmp are only reported.
+#
+# 2026-12-02 (C free 29GB -> 8.8GB in 18 hours): sessions made ~40 copies in one day, and ~100 older
+# copies (33GB) could never be removed because they only LOOKED dirty:
+#   - `.loop/` left by the hook outcome ledger (gitignored only in web-ios-android itself)
+#   - files that are committed raw but marked `filter=lfs`, so the clean filter always reports a change
+# Both are now treated as clean only when nothing can be lost (see Test-GitSafeToDrop).
+# When C is below LowSpaceGB the age guard drops to LowSpaceMinAgeHours, and runaway-guard (every
+# 15 min) starts this task early instead of waiting for 04:30.
 #
 # Usage:
 #   pwsh -File disk-janitor.ps1            # dry run, prints what would be removed
@@ -19,7 +27,9 @@
 
 param(
   [switch]$Apply,
-  [int]$MinAgeDays = 3,
+  [double]$MinAgeHours = 72,
+  [double]$LowSpaceGB = 30,
+  [double]$LowSpaceMinAgeHours = 12,
   [int]$TempAgeDays = 2,
   [int]$AlertFreeGB = 40,
   [string]$GithubRoot = '',
@@ -30,6 +40,8 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $now = Get-Date
+$lowSpace = ([math]::Round((Get-PSDrive C).Free / 1GB, 1)) -lt $LowSpaceGB
+$effAgeH = if ($lowSpace) { [math]::Min($MinAgeHours, $LowSpaceMinAgeHours) } else { $MinAgeHours }
 if (-not $GithubRoot) { $GithubRoot = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Resilio\github' }
 if (-not $ReportPath) { $ReportPath = Join-Path $env:USERPROFILE 'claude-ops\disk-janitor.last.json' }
 
@@ -63,9 +75,18 @@ function Remove-Tree([string]$p) {
 
 function Test-GitSafeToDrop([string]$p) {
   # returns $null when safe, otherwise the reason to keep it
-  $st = git -C $p status --porcelain 2>$null
+  # `.loop/` is the hook outcome ledger (observation data of a throw-away copy), not work.
+  $st = @(git -C $p status --porcelain 2>$null | Where-Object { $_ -ne '?? .loop/' })
   if ($LASTEXITCODE -ne 0) { return 'git status failed' }
-  if ($st) { return "uncommitted ($(@($st).Count) files)" }
+  if ($st.Count) {
+    # Re-check with identity filters and no line-ending conversion: if the raw bytes on disk equal
+    # what HEAD holds, the "change" only comes from a filter (typically a raw file marked
+    # filter=lfs) and nothing can be lost. Any real edit still shows up here.
+    # An unstaged deletion (' D') only means the file is missing on disk while HEAD still has it
+    # (left by an interrupted delete), so it carries no content either.
+    $raw = @(git -C $p -c filter.lfs.clean=cat -c filter.lfs.smudge=cat -c filter.lfs.process= -c filter.lfs.required=false -c core.autocrlf=false status --porcelain 2>$null | Where-Object { $_ -ne '?? .loop/' -and -not $_.StartsWith(' D ') })
+    if ($LASTEXITCODE -ne 0 -or $raw.Count) { return "uncommitted ($($st.Count) files)" }
+  }
   $isWorktree = Test-Path -LiteralPath (Join-Path $p '.git') -PathType Leaf
   # worktree: only its HEAD matters (branches are shared with the main checkout)
   # full clone: every local branch must already be on a remote
@@ -85,10 +106,11 @@ $kept = New-Object System.Collections.Generic.List[object]
 $freeBefore = Get-FreeGB
 
 function Invoke-Candidate([string]$p, [string]$kind) {
-  $age = [int]($now - (Get-LastTouch $p)).TotalDays
+  $ageH = ($now - (Get-LastTouch $p)).TotalHours
+  $age = [math]::Round($ageH / 24, 1)
   $isGit = Test-Path -LiteralPath (Join-Path $p '.git')
   $reason = $null
-  if ($age -lt $MinAgeDays) { $reason = "recent ($age d)" }
+  if ($ageH -lt $effAgeH) { $reason = "recent ($age d)" }
   elseif (-not $isGit) { $reason = 'not a git checkout (report only)' }
   else { $reason = Test-GitSafeToDrop $p }
   $gb = [double][math]::Round([double](Get-DirBytes $p) / 1GB, 2)
@@ -138,6 +160,23 @@ Get-ChildItem -LiteralPath $env:TEMP -Force -ErrorAction SilentlyContinue |
     }
   }
 
+# 3b) %TEMP%\claude\<project>\<session>: per-session scratchpads and task outputs (7.8GB on 2026-12-02).
+#     A session folder is removed only when no file inside was written for TempAgeDays (session ended).
+$claudeTmp = Join-Path $env:TEMP 'claude'
+if (Test-Path -LiteralPath $claudeTmp) {
+  Get-ChildItem -LiteralPath $claudeTmp -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-ChildItem -LiteralPath $_.FullName -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+      $files = @(Get-ChildItem -LiteralPath $_.FullName -Recurse -Force -File -ErrorAction SilentlyContinue)
+      $newest = ($files | Measure-Object LastWriteTime -Maximum).Maximum
+      if (-not $newest) { $newest = $_.LastWriteTime }
+      if ($newest -lt $now.AddDays(-$TempAgeDays)) {
+        $tempGB += (($files | Measure-Object Length -Sum).Sum) / 1GB
+        if ($Apply) { Remove-Tree $_.FullName | Out-Null }
+      }
+    }
+  }
+}
+
 # 4) package-manager caches (re-downloadable)
 if ($Apply) {
   if (Get-Command pnpm -ErrorAction SilentlyContinue) { pnpm store prune 2>$null | Out-Null }
@@ -150,7 +189,7 @@ $freeAfter = Get-FreeGB
 $keptArr = [object[]]($kept.ToArray() | Sort-Object gb -Descending)
 $removedArr = [object[]]$removed.ToArray()
 $report = [pscustomobject]@{
-  at = $now.ToString('s'); apply = [bool]$Apply
+  at = $now.ToString('s'); apply = [bool]$Apply; lowSpace = $lowSpace; minAgeHours = $effAgeH
   freeBeforeGB = $freeBefore; freeAfterGB = $freeAfter
   removedGB = [math]::Round((($removed | Measure-Object gb -Sum).Sum) + $tempGB, 1)
   removedCount = $removed.Count; tempGB = [math]::Round($tempGB, 1)

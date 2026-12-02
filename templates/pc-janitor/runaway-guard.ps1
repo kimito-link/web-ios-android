@@ -22,6 +22,7 @@ param(
   [double]$StopPrivateGB = 12,
   [double]$WarnPrivateGB = 12,
   [int]$WarnCommitPct = 85,
+  [double]$JanitorFreeGB = 30,
   [switch]$DryRun,
   [switch]$NoPopup,
   [switch]$SelfTest,
@@ -145,6 +146,20 @@ foreach ($p in $all) {
 $os = Get-CimInstance Win32_OperatingSystem
 $commitPct = [math]::Round(100 * ($os.TotalVirtualMemorySize - $os.FreeVirtualMemory) / $os.TotalVirtualMemorySize, 0)
 if ($commitPct -ge $WarnCommitPct) { $warned += "memory commit ${commitPct}% (Windows grows pagefile.sys on drive C)" }
+
+# Drive C low: start the disk-janitor task now instead of waiting for 04:30 (2026-12-02: AI sessions
+# made ~20GB of work copies in one day, so a once-a-day cleanup was too late). At most every 2 hours;
+# the janitor itself switches to its shorter low-space age guard.
+$freeGB = [math]::Round((Get-PSDrive C).Free / 1GB, 1)
+if ($freeGB -lt $JanitorFreeGB) {
+  $rep = Join-Path $env:USERPROFILE 'claude-ops\disk-janitor.last.json'
+  $last = if (Test-Path -LiteralPath $rep) { (Get-Item -LiteralPath $rep).LastWriteTime } else { [datetime]::MinValue }
+  $task = Get-ScheduledTask -TaskName 'ClaudeDiskJanitor' -ErrorAction SilentlyContinue
+  if ($task -and $task.State -ne 'Running' -and ($now - $last).TotalHours -ge 2) {
+    if ($DryRun) { Write-Log "WOULD-START disk-janitor (C free ${freeGB}GB)" | Out-Null }
+    else { Start-ScheduledTask -TaskName 'ClaudeDiskJanitor'; Write-Log "START disk-janitor (C free ${freeGB}GB)" | Out-Null }
+  }
+}
 
 foreach ($w in $warned) { Write-Log "WARN $w" | Out-Null }
 "stopped: $($stopped.Count)  warned: $($warned.Count)  commit: ${commitPct}%  dryRun=$([bool]$DryRun)"
