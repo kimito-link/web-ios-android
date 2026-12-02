@@ -203,7 +203,12 @@ $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ReportPath -Encodi
 "kept (largest first):"
 $kept | Sort-Object gb -Descending | Select-Object -First 15 | Format-Table -AutoSize | Out-String -Width 250
 
-if (-not $NoPopup -and $freeAfter -lt $AlertFreeGB) {
-  $msg = "Drive C free space is low: $freeAfter GB (threshold $AlertFreeGB GB). Report: $ReportPath"
-  (New-Object -ComObject WScript.Shell).Popup($msg, 0, 'disk-janitor', 0x30) | Out-Null
+# No dialog (2026-12-03): a modal Popup with no timeout kept this task "Running" from 23:04 until a
+# person clicked it at 03:56, so runaway-guard could not start the next cleanup, and it stopped the
+# person's work. Low space is written to alerts.log, which the AI side reads (claude-health-check);
+# a person is never asked to click. -NoPopup is kept only so old callers do not break.
+if ($freeAfter -lt $AlertFreeGB) {
+  $alerts = Join-Path (Split-Path $ReportPath) 'alerts.log'
+  $top = ($kept | Group-Object { ($_.reason -replace '\(.*', '').Trim() } | ForEach-Object { "{0}={1}GB" -f $_.Name, [math]::Round((($_.Group | Measure-Object gb -Sum).Sum), 1) }) -join ', '
+  Add-Content -LiteralPath $alerts -Encoding utf8 -Value ("[{0}] disk-janitor LOW C free {1}GB < {2}GB; kept: {3}" -f $now.ToString('s'), $freeAfter, $AlertFreeGB, $top)
 }

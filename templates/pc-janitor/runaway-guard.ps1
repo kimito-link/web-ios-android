@@ -14,7 +14,7 @@
 #           A one-shot has no human attached; when it runs this long it is hung, and its
 #           output (if any) is already lost. The whole process tree under it is stopped.
 #   WARN  : any other process above WarnPrivateGB, or system commit charge above WarnCommitPct.
-#           Popup + log only (judging those needs a person or a session).
+#           Log + alerts.log only, no dialog (judging those needs a session, not a click).
 # Log: %USERPROFILE%\claude-ops\runaway-guard.log
 
 param(
@@ -165,9 +165,12 @@ foreach ($w in $warned) { Write-Log "WARN $w" | Out-Null }
 "stopped: $($stopped.Count)  warned: $($warned.Count)  commit: ${commitPct}%  dryRun=$([bool]$DryRun)"
 $stopped; $warned
 
-if (-not $NoPopup -and ($stopped.Count -or $warned.Count)) {
+# No dialog (2026-12-03): the stop is already done automatically, and a popup only interrupts the
+# person. Results go to alerts.log next to the log, which the AI side reads. -NoPopup is kept for old callers.
+if ($stopped.Count -or $warned.Count) {
+  $alerts = Join-Path (Split-Path $LogPath) 'alerts.log'
   $msg = @()
-  if ($stopped.Count) { $msg += "Stopped hung AI CLI run(s): " + ($stopped -join '; ') }
-  if ($warned.Count) { $msg += "High memory: " + ($warned -join '; ') }
-  try { (New-Object -ComObject WScript.Shell).Popup(($msg -join "`n") + "`nLog: $LogPath", 20, 'runaway-guard', 0x30) | Out-Null } catch {}
+  if ($stopped.Count) { $msg += "stopped: " + ($stopped -join '; ') }
+  if ($warned.Count) { $msg += "high memory: " + ($warned -join '; ') }
+  Add-Content -LiteralPath $alerts -Encoding utf8 -Value ("[{0}] runaway-guard {1}" -f $now.ToString('s'), ($msg -join ' | '))
 }
