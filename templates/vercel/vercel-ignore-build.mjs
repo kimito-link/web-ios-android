@@ -92,6 +92,21 @@ function git(args, timeout = 20000) {
  * 本番ブランチ(先頭か merge-base)と比べた差分は、ブランチで変えたファイルを必ず含む(=省きすぎる側には倒れない)。
  * 見つからなければ null(=作る)。本番ブランチ名が main/master 以外なら引数 --base=<名前> で渡す。
  */
+// ブランチ最初のデプロイで本番ブランチが取れないとき、浅い clone の中から「本番に入った PR の commit」を探す。
+// GitHub でマージした commit は committer が GitHub(noreply@github.com)で、件名の末尾が "(#123)"。
+// HEAD から first-parent でさかのぼり、最初に見つかったものを本番側の分かれ目とみなす。
+// 一番古い commit と比べると、その下の本番の変更まで差分に入り、作らなくてよいビルドを作っていた
+// (2026-12-02 実測: 追憶の i5pp でブランチ最初のビルド 46 件中 15 件が、本番との共通祖先から比べれば省けた)。
+// lines: `git log --first-parent --format=%H%x09%ce%x09%s` の各行。
+export function pickMergedBase(lines) {
+  for (const line of lines) {
+    const [sha, email = '', ...rest] = String(line).split('\t');
+    const subject = rest.join('\t');
+    if (sha && /^noreply@github\.com$/i.test(email.trim()) && /\(#\d+\)\s*$/.test(subject)) return sha;
+  }
+  return null;
+}
+
 function firstDeployBase(baseArg) {
   const names = baseArg ? [baseArg] : ['main', 'master'];
   const head = git(['rev-parse', 'HEAD']);
@@ -113,6 +128,11 @@ function firstDeployBase(baseArg) {
       // 原因をログに残す(URL の認証情報は伏せる)。2026-11-24 実測で Vercel 上の fetch は通らなかった。
       if (!fetchErr) fetchErr = String(e.stderr || e.message || '').split('\n').find((l) => l.trim()) || 'fetch failed';
     }
+  }
+  const merged = pickMergedBase((git(['log', '--first-parent', '--format=%H%x09%ce%x09%s', 'HEAD']) || '').split('\n').filter(Boolean));
+  if (merged) {
+    const why = fetchErr ? `; fetch: ${fetchErr.replace(/https?:\/\/[^@\s]*@/g, 'https://***@').slice(0, 120)}` : '';
+    return { sha: merged, label: `last merged PR commit in shallow clone (${merged.slice(0, 7)})${why}` };
   }
   // 最後の手段: 浅い clone の中にある一番古い commit と比べる。差分は「ブランチの変更 ＋ その下の本番の変更」で、
   // ブランチの commit が clone の深さ(10)より多くなければ、ブランチの変更を全部含む。
@@ -176,11 +196,21 @@ function selftest() {
     [{ env: 'production', ref: 'main', changed: ['a.js'], onlyProjects: ['prj_A'], project: ['', ''] }, true],
   ];
   let ng = 0;
+  const mb = [
+    [['h1\tme@x.com\tfix: wip', 'm1\tnoreply@github.com\tfeat: a (#12)', 'm0\tnoreply@github.com\tfix: b (#11)'], 'm1'],
+    [['h1\tnoreply@github.com\tUpdate README.md', 'm1\tnoreply@github.com\tfix: a (0.1.2) (#795)'], 'm1'],
+    [['h1\tnoreply@github.com\tfix: c (#9)'], 'h1'],
+    [['h1\tme@x.com\tfix: refs (#3) later', 'h0\tme@x.com\tfix: d (#4)'], null],
+  ];
+  for (const [lines, want] of mb) {
+    const got = pickMergedBase(lines);
+    if (got !== want) { ng++; console.error('NG pickMergedBase', JSON.stringify(lines), 'want', want, 'got', got); }
+  }
   for (const [input, want] of cases) {
     const got = decide(input).build;
     if (got !== want) { ng++; console.error('NG', JSON.stringify(input), 'want', want, 'got', got); }
   }
-  console.log(ng ? `selftest: ${ng} NG` : `selftest: ${cases.length} ok`);
+  console.log(ng ? `selftest: ${ng} NG` : `selftest: ${cases.length + mb.length} ok`);
   return ng ? 1 : 0;
 }
 
