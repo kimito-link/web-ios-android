@@ -1,0 +1,119 @@
+"""job-runner.py の「Issue にラベル agy を付けるだけで Antigravity が作業し、合否のコマンドが通ったら下書きPRまで出る」部分の単体テスト。
+実行: python -m unittest docs/ai-workflows/tools/test_job_runner_issues.py
+なぜ要るか（2026-12-02 りんく「アンチグラビティも使えるので有効活用して」）: これまで Antigravity へ回すには、
+クラウドの Claude がキューのファイルを書き、会社PCの Claude Code（Remote Control）が1件ずつ投げて差分を読み PR を作っていた。
+Claude の週枠が尽きかけているのに、Antigravity（定額の Gemini 枠）を使うたびに Claude の枠も減っていた。
+Issue のラベルだけを入口にし、取り込み・実行・push・下書きPR をスクリプトがやれば、Claude は最後の検品とマージだけになる。
+頭脳（Antigravity）は今までどおり push できない。push はスクリプトが、合否のコマンドが通ったときだけ行う。"""
+import importlib.util, os, unittest
+
+spec = importlib.util.spec_from_file_location("job_runner", os.path.join(os.path.dirname(__file__), "job-runner.py"))
+jr = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(jr)
+
+ISSUE = {
+    "number": 270,
+    "title": "Vercel判定: ブランチ最初のデプロイの比較元が広すぎる疑い",
+    "body": "目的: 比較元を本番ブランチとの分かれ目にする\n\n```\nverify: node --test templates/vercel/\nbrain: neon\n```\n\n## 事実\n- 浅い clone の一番古いコミットと比べている\n",
+    "repository_url": "https://api.github.com/repos/kimito-link/web-ios-android",
+}
+
+
+class IssueMeta(unittest.TestCase):
+    def test_reads_known_keys_and_removes_them_from_the_body(self):
+        meta, rest = jr.parse_issue_meta(ISSUE["body"])
+        self.assertEqual(meta, {"verify": "node --test templates/vercel/", "brain": "neon"})
+        self.assertNotIn("verify:", rest)
+        self.assertIn("浅い clone", rest)
+
+    def test_unknown_keys_and_prose_with_colons_stay_in_the_body(self):
+        meta, rest = jr.parse_issue_meta("目的: なにか\nverify: npm test\nnote: keep me")
+        self.assertEqual(meta, {"verify": "npm test"})
+        self.assertIn("目的: なにか", rest)
+        self.assertIn("note: keep me", rest)
+
+    def test_repo_full_name_from_api_url(self):
+        self.assertEqual(jr.repo_of(ISSUE), "kimito-link/web-ios-android")
+
+
+class IssueToJob(unittest.TestCase):
+    def test_job_name_is_stable_and_safe(self):
+        self.assertEqual(jr.job_name("kimito-link/web-ios-android", 270), "gh-kimito-link-web-ios-android-270.md")
+
+    def test_job_text_has_the_meta_the_runner_needs(self):
+        name, text = jr.issue_to_job(ISSUE, r"C:\gh\web-ios-android")
+        self.assertEqual(name, "gh-kimito-link-web-ios-android-270.md")
+        meta, task = jr.parse_job(text)
+        self.assertEqual(meta["cwd"], r"C:\gh\web-ios-android")
+        self.assertEqual(meta["brain"], "neon")
+        self.assertEqual(meta["verify"], "node --test templates/vercel/")
+        self.assertEqual(meta["base"], "origin/HEAD")
+        self.assertEqual(meta["expect"], "commit")
+        self.assertEqual(meta["issue"], "kimito-link/web-ios-android#270")
+        self.assertEqual(meta["publish"], "draft-pr")
+        self.assertIn(ISSUE["title"], task)
+        self.assertIn("agy/issue-270", task)  # the brain is told the branch name to create
+        self.assertNotIn("verify:", task)
+
+    def test_default_brain_is_neon_and_override_wins(self):
+        _, text = jr.issue_to_job(dict(ISSUE, body="verify: npm test\nbrain: agy\n直して"), "/r")
+        self.assertEqual(jr.parse_job(text)[0]["brain"], "agy")
+        _, text = jr.issue_to_job(dict(ISSUE, body="verify: npm test\n直して"), "/r")
+        self.assertEqual(jr.parse_job(text)[0]["brain"], "neon")
+
+    def test_issue_without_verify_is_refused_with_a_reason(self):
+        name, reason = jr.issue_to_job(dict(ISSUE, body="直して"), "/r")
+        self.assertIsNone(name)
+        self.assertIn("verify", reason)
+
+    def test_unsafe_brain_value_is_refused(self):
+        name, reason = jr.issue_to_job(dict(ISSUE, body="verify: npm test\nbrain: neon --allow-outward"), "/r")
+        self.assertIsNone(name)
+        self.assertIn("brain", reason)
+
+
+class Worktree(unittest.TestCase):
+    def test_worktree_goes_under_github_worktrees_not_next_to_the_repo(self):
+        # CLAUDE.md: worktree は github\_worktrees\<リポ名>\<作業名> に作る（直下に <リポ>-wt-* を作らない、2026-11-16）
+        p = jr.worktree_path(os.path.join("gh", "line-bot"), "gh-x-1")
+        self.assertEqual(p, os.path.join("gh", "_worktrees", "line-bot", "job-gh-x-1"))
+
+
+class Publish(unittest.TestCase):
+    META = {"issue": "kimito-link/web-ios-android#270", "brain": "neon", "verify": "node --test templates/vercel/", "publish": "draft-pr"}
+
+    def test_base_branch_name(self):
+        self.assertEqual(jr.base_branch_name("origin/master"), "master")
+        self.assertEqual(jr.base_branch_name("refs/remotes/origin/main"), "main")
+
+    def test_pr_request_is_a_draft_that_closes_the_issue(self):
+        req = jr.pr_request(self.META, "agy/issue-270", "main", "Vercel判定の比較元")
+        self.assertEqual(req["repo"], "kimito-link/web-ios-android")
+        self.assertEqual(req["head"], "agy/issue-270")
+        self.assertEqual(req["base"], "main")
+        self.assertTrue(req["draft"])
+        lines = req["body"].splitlines()
+        # プロジェクトの決まり: PR本文の最初に4行（担当AI / 目的 / 状態 / 次にすること）
+        self.assertTrue(lines[0].startswith("担当AI: Antigravity"))
+        self.assertTrue(lines[1].startswith("目的:"))
+        self.assertTrue(lines[2].startswith("状態:"))
+        self.assertTrue(lines[3].startswith("次にすること:"))
+        self.assertIn("Closes #270", req["body"])
+        self.assertIn("node --test templates/vercel/", req["body"])
+        self.assertIn("Vercel判定の比較元", req["title"])
+
+    def test_only_a_single_new_agy_branch_is_published(self):
+        self.assertEqual(jr.branch_to_publish(["agy/issue-270"]), "agy/issue-270")
+        self.assertIsNone(jr.branch_to_publish([]))
+        self.assertIsNone(jr.branch_to_publish(["agy/issue-270", "other"]))
+        self.assertIsNone(jr.branch_to_publish(["main"]))
+
+
+class Pause(unittest.TestCase):
+    def test_pause_expires_so_one_quota_outage_does_not_stop_the_queue_forever(self):
+        self.assertFalse(jr.pause_expired(mtime=1000, now=1000 + 3600, hours=6))
+        self.assertTrue(jr.pause_expired(mtime=1000, now=1000 + 6 * 3600 + 1, hours=6))
+
+
+if __name__ == "__main__":
+    unittest.main()
