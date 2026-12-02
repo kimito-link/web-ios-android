@@ -11,6 +11,10 @@
 //   vercel.json に "ignoreCommand": "node scripts/vercel-ignore-build.mjs site/ package.json" # 引数=サイトに効くパス。ここが変わらない変更は本番もプレビューも省く
 //   Root Directory を設定したプロジェクトで引数を省くと、その Root Directory をサイトのパスとみなす。
 //   --filter=scripts/<リポ固有>.mjs でリポ固有の「サイトが変わらない差分」を外せる(applyFilter の説明)。
+//   --preview=on-request でプレビューを「頼まれたときだけ」作る(本番はいつもどおり)。頼み方は2つ:
+//     コミットメッセージに [preview] を書く／ブランチ名を preview/ で始める。vercel.json・この判定が変わったときも作る。
+//     使いどころ: PR のプレビュー URL を誰も見ておらず、GitHub の CI が同じビルドを既に回しているリポ
+//     (2026-12-02 実測: 11/24〜12/2 のプレビュー 790 回の大半が AI の作業ブランチ。人が開いた形跡は無い)。
 //   ★自己点検: node templates/vercel/vercel-ignore-build.mjs --selftest
 // ★分からないとき(前回の SHA が無い・git が使えない)は必ず「作る」に倒す。省きすぎて本番が古いままになる方が損が大きい。
 
@@ -36,6 +40,10 @@ const ALWAYS_BUILD = [/^vercel\.json$/, /(^|\/)vercel\.json$/, /(^|\/)vercel-ign
 
 const BOT_BRANCH = /^(dependabot|renovate)\//;
 
+/** --preview=on-request のとき、プレビューを作ってよい合図。 */
+const PREVIEW_REQUEST_MSG = /\[preview\]/i;
+const PREVIEW_REQUEST_BRANCH = /^preview\//;
+
 const norm = (p) => p.replace(/\\/g, '/').replace(/^\.\//, '');
 
 /**
@@ -48,9 +56,11 @@ const norm = (p) => p.replace(/\\/g, '/').replace(/^\.\//, '');
  * @param {string[]} [o.watch] サイトに効くパス(前方一致)。空なら「docs だけの変更」だけを省く
  * @param {string[]} [o.onlyProjects] このリポの正本の Vercel プロジェクト(prj_ID か本番ドメイン)。空なら判定しない
  * @param {string[]} [o.project] いまビルドしているプロジェクトの識別子(VERCEL_PROJECT_ID・VERCEL_PROJECT_PRODUCTION_URL のうち取れたもの)
+ * @param {boolean} [o.previewOnRequest] true ならプレビューは頼まれたときだけ作る(--preview=on-request)
+ * @param {string} [o.message] VERCEL_GIT_COMMIT_MESSAGE(頼まれたかを見る)
  * @returns {{build: boolean, reason: string}}
  */
-export function decide({ env = '', ref = '', changed = null, ageDays = null, watch = [], onlyProjects = [], project = [] }) {
+export function decide({ env = '', ref = '', changed = null, ageDays = null, watch = [], onlyProjects = [], project = [], previewOnRequest = false, message = '' }) {
   // 1リポ1ブランチを2つの Vercel プロジェクトにつないだときの二重ビルドを止める(docs/ai-rules/16 §2-3)。
   // いまのプロジェクトが分からなければ判断しない(=作る側に倒す)。
   const known = project.filter(Boolean);
@@ -59,6 +69,13 @@ export function decide({ env = '', ref = '', changed = null, ageDays = null, wat
   }
   const production = env === 'production';
   if (!production && BOT_BRANCH.test(ref)) return { build: false, reason: `bot branch (${ref})` };
+  if (!production && previewOnRequest) {
+    if (PREVIEW_REQUEST_MSG.test(message)) return { build: true, reason: 'preview requested ([preview] in commit message)' };
+    if (PREVIEW_REQUEST_BRANCH.test(ref)) return { build: true, reason: `preview requested (branch ${ref})` };
+    const cfg = (changed || []).map(norm).find((f) => ALWAYS_BUILD.some((re) => re.test(f)));
+    if (cfg) return { build: true, reason: `vercel config changed (${cfg})` };
+    return { build: false, reason: `preview on request only (${ref}). to build: add [preview] to the commit message or use a preview/ branch` };
+  }
   if (!production && ageDays != null && ageDays > STALE_DAYS) {
     return { build: false, reason: `last commit is ${Math.floor(ageDays)} days old (${ref})` };
   }
@@ -173,15 +190,17 @@ async function main(argv) {
       if (out != null) { changed = out.split('\n').filter(Boolean); from = `first deploy of branch, vs ${base.label} ${mb ? 'merge-base' : 'tip'}`; baseSha = mb || base.sha; }
     }
   }
+  const previewOnRequest = argv.includes('--preview=on-request');
+  const message = process.env.VERCEL_GIT_COMMIT_MESSAGE || '';
   const filterArg = (argv.find((a) => a.startsWith('--filter=')) || '').slice('--filter='.length);
-  if (filterArg && changed) {
+  if (filterArg && changed && !(previewOnRequest && env !== 'production')) {
     const f = await applyFilter(filterArg, changed, { env, ref, base: baseSha, git });
     changed = f.changed;
     from += f.note;
   }
   const ct = Number(git(['log', '-1', '--format=%ct']));
   const ageDays = Number.isFinite(ct) && ct > 0 ? (Date.now() / 1000 - ct) / 86400 : null;
-  const r = decide({ env, ref, changed, ageDays, watch, onlyProjects, project });
+  const r = decide({ env, ref, changed, ageDays, watch, onlyProjects, project, previewOnRequest, message });
   const who = onlyProjects.length ? ` project=${project.filter(Boolean).join('|') || '(unknown)'}` : '';
   console.log(`[vercel-ignore-build] ${r.build ? 'BUILD' : 'SKIP'}: ${r.reason} [${from}]${who}`);
   return r.build ? 1 : 0;
@@ -247,6 +266,13 @@ async function selftest() {
     [{ env: 'production', ref: 'main', changed: ['a.js'], onlyProjects: ['prj_A'], project: ['prj_A', 'a.com'] }, true],
     [{ env: 'production', ref: 'main', changed: ['a.js'], onlyProjects: ['prj_A', 'a.com'], project: ['', 'a.com'] }, true],
     [{ env: 'production', ref: 'main', changed: ['a.js'], onlyProjects: ['prj_A'], project: ['', ''] }, true],
+    [{ env: 'preview', ref: 'claude/x', changed: ['site/index.html'], watch: ['site/'], previewOnRequest: true }, false],
+    [{ env: 'preview', ref: 'claude/x', changed: null, previewOnRequest: true }, false],
+    [{ env: 'preview', ref: 'claude/x', changed: ['site/a.html'], previewOnRequest: true, message: 'feat: LP [preview]' }, true],
+    [{ env: 'preview', ref: 'preview/lp', changed: ['site/a.html'], previewOnRequest: true }, true],
+    [{ env: 'preview', ref: 'claude/x', changed: ['vercel.json'], previewOnRequest: true }, true],
+    [{ env: 'production', ref: 'main', changed: ['site/a.html'], watch: ['site/'], previewOnRequest: true }, true],
+    [{ env: 'production', ref: 'main', changed: ['src/x.js'], watch: ['site/'], previewOnRequest: true }, false],
   ];
   let ng = 0;
   const mb = [
