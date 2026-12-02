@@ -118,6 +118,22 @@ class Trust(unittest.TestCase):
             self.assertFalse(jr.trusted_issue(dict(ISSUE, author_association=a)), a)
 
 
+class Concurrent(unittest.TestCase):
+    def test_other_sessions_branches_do_not_break_publishing(self):
+        # 2026-12-02 PC 実走: 実行中に別セッションが claude/vercel-first-deploy-base を作り、合格した #270 が失敗扱いになった
+        new = ["agy/issue-270", "claude/vercel-first-deploy-base"]
+        self.assertEqual(jr.branch_to_publish(new, "agy/issue-270"), "agy/issue-270")
+        self.assertIsNone(jr.branch_to_publish(["claude/x"], "agy/issue-270"))
+        self.assertEqual(jr.expected_branch({"issue": "kimito-link/web-ios-android#270"}), "agy/issue-270")
+
+    def test_classify_for_issue_jobs_only_looks_at_agy_branches(self):
+        before = {"refs/heads/main": "a", "refs/heads/claude/x": "b"}
+        after = {"refs/heads/main": "a", "refs/heads/claude/x": "c", "refs/heads/claude/y": "d", "refs/heads/agy/issue-270": "e"}
+        ok, reason = jr.classify(0, "", True, jr.own_refs(before), jr.own_refs(after))
+        self.assertTrue(ok, reason)
+        self.assertIn("agy/issue-270", reason)
+
+
 class Pause(unittest.TestCase):
     def test_pause_expires_so_one_quota_outage_does_not_stop_the_queue_forever(self):
         self.assertFalse(jr.pause_expired(mtime=1000, now=1000 + 3600, hours=6))

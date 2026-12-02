@@ -128,10 +128,25 @@ def base_branch_name(ref):
     return ref or "main"
 
 
-def branch_to_publish(new_branches):
+def branch_to_publish(new_branches, expected=None):
+    """Issue 仕事は名前が決まっている（agy/issue-<n>）ので、その名前が新しくできたかだけを見る。
+    2026-12-02 PC 実走: 11分の実行中に別のセッションが同じリポで claude/... を作り、「新しいブランチがちょうど1本」が崩れて
+    合格した #270 が失敗扱いになった。本体リポは複数のセッションで共有なので、ほかのブランチが増えるのは普通のこと。"""
+    if expected:
+        return expected if expected in new_branches else None
     if len(new_branches) == 1 and new_branches[0].startswith("agy/"):
         return new_branches[0]
     return None
+
+
+def own_refs(heads, prefix="refs/heads/agy/"):
+    """Issue 仕事の合否で見るブランチを agy/ に絞る（ほかのセッションの claude/・feat/ が動いても失敗にしない）。"""
+    return None if heads is None else {r: sha for r, sha in heads.items() if r.startswith(prefix)}
+
+
+def expected_branch(meta):
+    num = (meta.get("issue") or "").partition("#")[2]
+    return "agy/issue-%s" % num if num else None
 
 
 def pr_request(meta, branch, base, summary):
@@ -374,7 +389,7 @@ def intake_issues(label, github_root, inbox):
 
 
 def publish_draft_pr(meta, cwd, workdir, new_branches, summary):
-    branch = branch_to_publish(new_branches)
+    branch = branch_to_publish(new_branches, expected_branch(meta))
     if not branch:
         return None, "no single agy/* branch to publish (new: %s)" % (", ".join(new_branches) or "none")
     rc, out = git(workdir or cwd, "push", "-u", "origin", branch, timeout=180)
@@ -474,6 +489,8 @@ def main():
             rc, out = -1, "runner timeout after %ss\n%s" % (timeout + 120, e.stdout if isinstance(e.stdout, str) else "")
     sec = time.time() - t0
     after = branch_heads(cwd)
+    if meta.get("issue"):
+        before, after = own_refs(before), own_refs(after)
     ok, reason = classify(rc, out, needs_commit, before, after)
     pr_url = ""
     if meta.get("publish") == "draft-pr" and meta.get("issue"):
