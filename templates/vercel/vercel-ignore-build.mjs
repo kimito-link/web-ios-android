@@ -10,6 +10,8 @@
 //   vercel.json に "ignoreCommand": "node scripts/vercel-ignore-build.mjs"                  # docs だけの変更・dependabot・古いブランチを省く
 //   vercel.json に "ignoreCommand": "node scripts/vercel-ignore-build.mjs site/ package.json" # 引数=サイトに効くパス。ここが変わらない変更は本番もプレビューも省く
 //   Root Directory を設定したプロジェクトで引数を省くと、その Root Directory をサイトのパスとみなす。
+//   --skip-previews を足すと、プレビュー(本番以外)は中身によらず全部省く。プレビューの URL を誰も使わないリポ向け
+//   (2026-12-02 追憶 i5pp: push の7割が feat/・fix/・claude/ のプレビューで、1日約$0.9。docs/ai-rules/16 §2-7)。
 //   ★自己点検: node templates/vercel/vercel-ignore-build.mjs --selftest
 // ★分からないとき(前回の SHA が無い・git が使えない)は必ず「作る」に倒す。省きすぎて本番が古いままになる方が損が大きい。
 
@@ -46,9 +48,10 @@ const norm = (p) => p.replace(/\\/g, '/').replace(/^\.\//, '');
  * @param {string[]} [o.watch] サイトに効くパス(前方一致)。空なら「docs だけの変更」だけを省く
  * @param {string[]} [o.onlyProjects] このリポの正本の Vercel プロジェクト(prj_ID か本番ドメイン)。空なら判定しない
  * @param {string[]} [o.project] いまビルドしているプロジェクトの識別子(VERCEL_PROJECT_ID・VERCEL_PROJECT_PRODUCTION_URL のうち取れたもの)
+ * @param {boolean} [o.skipPreviews] true ならプレビュー(VERCEL_ENV が production 以外)は全部省く
  * @returns {{build: boolean, reason: string}}
  */
-export function decide({ env = '', ref = '', changed = null, ageDays = null, watch = [], onlyProjects = [], project = [] }) {
+export function decide({ env = '', ref = '', changed = null, ageDays = null, watch = [], onlyProjects = [], project = [], skipPreviews = false }) {
   // 1リポ1ブランチを2つの Vercel プロジェクトにつないだときの二重ビルドを止める(docs/ai-rules/16 §2-3)。
   // いまのプロジェクトが分からなければ判断しない(=作る側に倒す)。
   const known = project.filter(Boolean);
@@ -56,6 +59,8 @@ export function decide({ env = '', ref = '', changed = null, ageDays = null, wat
     return { build: false, reason: `duplicate project (${known[0]} is not ${onlyProjects.join('/')})` };
   }
   const production = env === 'production';
+  // env が空(Vercel の外・分からない)のときは省かない。省くのは Vercel が preview と言ったときだけ。
+  if (skipPreviews && env && !production) return { build: false, reason: `previews are off (--skip-previews, ${ref || env})` };
   if (!production && BOT_BRANCH.test(ref)) return { build: false, reason: `bot branch (${ref})` };
   if (!production && ageDays != null && ageDays > STALE_DAYS) {
     return { build: false, reason: `last commit is ${Math.floor(ageDays)} days old (${ref})` };
@@ -131,6 +136,7 @@ function main(argv) {
   const prev = process.env.VERCEL_GIT_PREVIOUS_SHA || '';
   const baseArg = (argv.find((a) => a.startsWith('--base=')) || '').slice('--base='.length);
   const onlyProjects = argv.filter((a) => a.startsWith('--only-project=')).flatMap((a) => a.slice('--only-project='.length).split(',')).filter(Boolean);
+  const skipPreviews = argv.includes('--skip-previews');
   const project = [process.env.VERCEL_PROJECT_ID || '', process.env.VERCEL_PROJECT_PRODUCTION_URL || ''];
   let watch = argv.filter((a) => !a.startsWith('--'));
   if (watch.length === 0) {
@@ -152,7 +158,7 @@ function main(argv) {
   }
   const ct = Number(git(['log', '-1', '--format=%ct']));
   const ageDays = Number.isFinite(ct) && ct > 0 ? (Date.now() / 1000 - ct) / 86400 : null;
-  const r = decide({ env, ref, changed, ageDays, watch, onlyProjects, project });
+  const r = decide({ env, ref, changed, ageDays, watch, onlyProjects, project, skipPreviews });
   const who = onlyProjects.length ? ` project=${project.filter(Boolean).join('|') || '(unknown)'}` : '';
   console.log(`[vercel-ignore-build] ${r.build ? 'BUILD' : 'SKIP'}: ${r.reason} [${from}]${who}`);
   return r.build ? 1 : 0;
@@ -174,6 +180,11 @@ function selftest() {
     [{ env: 'production', ref: 'main', changed: ['a.js'], onlyProjects: ['prj_A'], project: ['prj_A', 'a.com'] }, true],
     [{ env: 'production', ref: 'main', changed: ['a.js'], onlyProjects: ['prj_A', 'a.com'], project: ['', 'a.com'] }, true],
     [{ env: 'production', ref: 'main', changed: ['a.js'], onlyProjects: ['prj_A'], project: ['', ''] }, true],
+    [{ env: 'preview', ref: 'feat/x', changed: ['site/index.html'], watch: ['site/'], skipPreviews: true }, false],
+    [{ env: 'preview', ref: 'claude/x', changed: null, skipPreviews: true }, false],
+    [{ env: 'production', ref: 'master', changed: ['site/index.html'], watch: ['site/'], skipPreviews: true }, true],
+    [{ env: 'production', ref: 'master', changed: ['src/a.js'], watch: ['site/'], skipPreviews: true }, false],
+    [{ env: '', ref: 'feat/x', changed: ['a.js'], skipPreviews: true }, true],
   ];
   let ng = 0;
   for (const [input, want] of cases) {

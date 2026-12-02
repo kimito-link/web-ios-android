@@ -18,6 +18,7 @@
 本番ブランチが `main`・`master` 以外なら `--base=<ブランチ名>` を足す（ブランチの最初のデプロイで比べる相手）。
 同じリポ・同じブランチが2つ以上の Vercel プロジェクトにつながっているなら `--only-project=<正本の prj_ID>`（カンマ区切り・本番ドメインも可）を足す。
 `VERCEL_PROJECT_ID`（無ければ `VERCEL_PROJECT_PRODUCTION_URL`）がどれとも違うプロジェクトは、本番もプレビューも省く（理由 `duplicate project`）。どちらも取れなければ判断せず作る。
+プレビューの URL を誰も使わない（PR の確認を CI・本番の自動巡回でしている）リポは `--skip-previews` を足す。プレビューは中身によらず全部省き、本番だけ見張るパスで決める（理由 `previews are off`）。`VERCEL_ENV` が取れないときは省かない。
 
 ★ブランチの最初のデプロイでは Vercel が前回の SHA を渡さない（docs: "It's empty on a branch's first deployment"）。
 そのときは本番ブランチ（`main`/`master`。浅い clone で無ければ `git fetch --depth=1` で先頭だけ取る）との差分で決める。
@@ -30,6 +31,7 @@
 |---|---|---|
 | 見張るパス（引数）が1つも変わっていない | 省く | 省く |
 | 引数なしで、変わったのが docs だけ（直下の `*.md`・`docs/`・`_docs/`・`.github/`・`.claude/`・`.agent/`） | 省く | 省く |
+| `--skip-previews` を付けたリポ | 見張るパスで決める | 省く |
 | `dependabot/`・`renovate/` のブランチ | 作る | 省く |
 | 最後のコミットが14日より古いブランチ | 作る | 省く |
 | `vercel.json` か、この判定そのものが変わった | 作る | 作る |
