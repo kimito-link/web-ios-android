@@ -315,6 +315,17 @@ def agy_exe():
     return p if os.path.exists(p) else "agy"
 
 
+def fail_marked(brain, body):
+    """FAIL_MARKS（枠切れ・認証切れの決まり文句）が、頭脳の出力にあるか。
+    2026-12-02 PC 実走: Antigravity が #273（gh の一覧取得の失敗を直す仕事）をテスト通過で終え status=SUCCESS を返したのに、
+    応答の説明文や、ログ先頭に書いた依頼文の中の決まり文句に当たって「全頭脳失敗」にされ、キュー全体が止まった。
+    依頼文（ログの見出し）は呼び出し側で外して渡す。agy が SUCCESS を返したときは、応答の本文（response）は頭脳の作文なので見ない。"""
+    if brain == "agy" and agy_status(body) == AGY_OK_STATUS:
+        import re
+        body = re.sub(r'"response"\s*:\s*"(?:[^"\\]|\\.)*"', '"response":""', body)
+    return any(m in body for m in FAIL_MARKS)
+
+
 def agy_status(out):
     """Last "status" value in agy --output-format json output, or None when there is none.
     rc=0 alone is not trusted: opencode taught us a headless brain can exit 0 after doing nothing (2026-10-18)."""
@@ -583,7 +594,8 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     log = os.path.join(RUNS, f"{stamp}-{brain}.log")
     t0 = time.time()
     with open(log, "w", encoding="utf-8", errors="replace") as f:
-        f.write(f"# brain={brain} model={model} cwd={cwd}\n# task: {task}\n\n")
+        header = f"# brain={brain} model={model} cwd={cwd}\n# task: {task}\n\n"
+        f.write(header)
         f.flush()
         try:
             r = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
@@ -593,7 +605,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
             rc = -1
             f.write("\n# TIMEOUT\n")
     out = open(log, encoding="utf-8", errors="replace").read()
-    failed = rc != 0 or any(m in out for m in FAIL_MARKS)
+    failed = rc != 0 or fail_marked(brain, out[len(header):])
     if brain == "agy" and (agy_status(out) != AGY_OK_STATUS or agy_denied(out)):
         failed = True
     if brain == "agy" and failed:
