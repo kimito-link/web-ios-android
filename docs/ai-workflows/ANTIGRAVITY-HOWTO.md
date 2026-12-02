@@ -120,6 +120,17 @@ Claude Code の hook（`.claude/hooks/`）は Antigravity には効かない。T
 
 3・4 が通ったら、[`MULTI-BRAIN-HOWTO.md`](MULTI-BRAIN-HOWTO.md) §1c と `CLAUDE.md`「セッション開始時の必須アクション」5番の「本人の確認を待ってから本人が手動で投げる」を「司令塔が `--brain agy` で投げる」に改める。
 
+## 段階3: Issue にラベル `agy` を付けるだけで回る（2026-12-02）
+
+りんく「アンチグラビティも使えるので有効活用して」。それまでの回し方（司令塔がキューのファイルを書く→PC の Remote Control の Claude が1件ずつ投げ、差分を読み、PR を作る）は、Antigravity を使うたびに Claude の週枠も減っていた。今は入口を GitHub Issue のラベルにし、PC の定期実行がスクリプトだけで回す。
+
+- **積む（Claude・りんく）**: 合否をコマンドで決められる仕事を Issue にし、本文に `verify: <合否のコマンド>` の行（任意で `brain:`・`base:`・`timeout:`）を書いてラベル `agy` を付ける。作者がリポのメンバーの Issue だけ拾う（`verify:` は PC でそのまま走るため）。
+- **回す（会社PC・Claude なし）**: `python docs/ai-workflows/tools/job-runner.py --root C:\Users\info\.ai-runs\agy-jobs --issues agy --github-root <github フォルダ>` をタスクスケジューラで定期実行。取り込んだ Issue は `agy-queued` に変わり、1回に1件、`github\_worktrees\<リポ>\job-*` で `dispatch.py --brain neon --verify ...`（既定は Gemini 4 Neon。Issue の `brain:` で変えられる）。頭脳は今までどおり push できない。
+- **出す（スクリプト）**: 合否のコマンドが通り、新しい `agy/issue-<n>` ブランチがちょうど1本できたときだけ、job-runner 自身が push して**下書きPR**（本文先頭4行・`Closes #n`）を出し、Issue に URL を書いて `agy-pr` に。失敗は理由をコメントして `agy-failed`。
+- **締める（Claude）**: `agy-pr` の下書きを検品してマージ。ここだけが Claude の枠を使う。
+- 全頭脳が枠切れなら `_jobs/paused.md` で止まり、6時間（`--pause-hours`）で自動で再開する。
+- 正本: `tools/job-runner.py`、仕様は `tools/test_job_runner_issues.py`。cmd.exe の特別な文字（`" < > | & ^ % !`）を含む本文は dispatch が Windows では必ずファイルで渡す（`tools/test_dispatch_spool.py`）。
+
 ## Antigravityを使う場面（次チャット/別モデルとの使い分け）
 
 | 状況 | 選ぶもの |

@@ -28,7 +28,7 @@ Failure signatures treated as "try the next brain": non-zero exit, timeout, or o
 Full output: %LOCALAPPDATA%\\llm-proxy\\runs\\<timestamp>-<brain>.log. Canonical copy: web-ios-android/docs/ai-workflows/tools/.
 Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_AI_TOKEN / OPENCODE_API_KEY etc.
 """
-import argparse, json, os, subprocess, sys, time, urllib.request
+import argparse, json, os, re, subprocess, sys, time, urllib.request
 
 RUNS = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "llm-proxy", "runs")
 os.makedirs(RUNS, exist_ok=True)
@@ -175,10 +175,16 @@ def pick_alibaba_model(preferred=None):
     return None
 
 
-def spool_task(task, brain):
+CMD_SPECIAL = re.compile(r'["<>|&^%!]')
+
+
+def spool_task(task, brain, nt=None):
     """Windows cmd.exe truncates command lines at ~8191 chars (shell=True). Long tasks go through a file:
-    text brains read it directly (@path); agent brains are told to read the file first."""
-    if len(task) <= 6000:
+    text brains read it directly (@path); agent brains are told to read the file first.
+    2026-12-02 PC 実走: 本文の "gh-<owner>-<repo>.md" で、cmd.exe が \" を引用の終わりと読み、<owner> を入力リダイレクトにして
+    agy が1秒で落ちた。cmd.exe が特別に読む文字（" < > | & ^ % !）を含む本文は、長さに関係なく Windows ではファイルで渡す。"""
+    nt = (os.name == "nt") if nt is None else nt
+    if len(task) <= 6000 and not (nt and CMD_SPECIAL.search(task)):
         return task
     path = os.path.join(RUNS, "task-%s-%s.txt" % (time.strftime("%Y%m%d-%H%M%S"), brain))
     with open(path, "w", encoding="utf-8") as f:
