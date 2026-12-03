@@ -95,6 +95,7 @@
     "check:vercel-build-skip": "node templates/diagnostics/check-vercel-build-skip.mjs .",
     "check:vercel-build-skip:selftest": "node templates/diagnostics/check-vercel-build-skip.mjs --selftest && node templates/vercel/vercel-ignore-build.mjs --selftest",
     "hands-free-runner:selftest": "node templates/hands-free-runner/runner.test.mjs",
+    "claude-desktop-folders:selftest": "node templates/claude-desktop-folders/folders.test.mjs",
     "site:claims": "node scripts/verify-claims-coverage.mjs",
     "site:links": "node scripts/verify-internal-links.mjs",
     "site:learnings-map": "node scripts/verify-learnings-map.mjs",

@@ -613,6 +613,16 @@
       "scopePaths": [
         "templates/scripts/lib/play-trader.mjs,templates/scripts/check-play-trader.mjs"
       ]
+    },
+    {
+      "at": "2026-12-03T01:49:09.251Z",
+      "responsibility": "claude-desktop-remote-control-folder-inventory",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/claude-desktop-folders/folders.mjs",
+        "templates/claude-desktop-folders/folders.test.mjs"
+      ]
     }
   ]
 }
