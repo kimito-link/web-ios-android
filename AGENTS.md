@@ -186,6 +186,7 @@ iPhone / Android のアプリがストアで公開中のサービスの Web（LP
 
 - [`templates/android-twa/README.md`](templates/android-twa/README.md) — Android TWA（Bubblewrap）の金型
 - [`templates/auto-mode/README.md`](templates/auto-mode/README.md) — auto mode に「本人の言葉」を先に入れておく（2026-11-16）
+- [`templates/claude-desktop-folders/README.md`](templates/claude-desktop-folders/README.md) — Claude アプリの Remote Control 登録フォルダを、画面なしで読んで判定する
 - [`templates/cloud-env/README.md`](templates/cloud-env/README.md) — クラウドのセッションに全体の hook を配線する
 - [`templates/colab-lab/README.md`](templates/colab-lab/README.md) — Colab で新しいモデルを試すひな型
 - [`templates/diagnosis-shell/README.md`](templates/diagnosis-shell/README.md) — 診断アプリの結果シェル
