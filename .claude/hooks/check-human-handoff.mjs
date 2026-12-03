@@ -41,6 +41,35 @@ const SCREEN_RE = /(スクショ|スクリーンショット|画面|黒い画面
 const PHONE_RE = /(スマホ|携帯|iPhone|Android|LINE|ライン|トーク画面)[^。\n]{0,30}(押して|送って|タップして|確かめて|確認して|試して|話しかけて)(みて)?(ください|下さい|ほしい|欲しい|もらえ|いただけ|くれ|ね|。|$)/i;
 export const REASON_RE = /人に頼む理由[:：]\s*\S/;
 
+// 理由の一行を「通行証」にしない（2026-12-03 りんく「人間にできない作業以外を人間にさせるなというルールがうまくまわっていない」）。
+// 12/2〜12/3 の3件はどれも「人に頼む理由:」が書いてあったので素通りした。書かれた理由はどれも AI の道を1つ試していなかった:
+//   - schtasks 登録「PC側の安全判定がAIには許可しない」→ templates/auto-mode/rules.json に本人の常設許可を足せば次から AI が通せた
+//   - Vercel の申し込み解除「API に無く画面でしかできない」→ PC の内蔵ブラウザ（Claude_Browser）で AI が押せた（試していない）
+//   - Claude アプリのフォルダ上限「設定画面は AI から見えない」→ 同じ穴が次も来るのに、塞ぐ Issue が無かった
+// そこで、本人しかできない種類（ログイン・鍵の発行・課金・本人確認・規約への同意・OKの一言）以外は、
+// 「塞ぐ手当て: #<番号> か URL」（同じ手を二度と頼まないための PR / Issue）を必ず添えさせる。Issue はラベル human-hand で数える（08 §6）。
+// 「画面でしか／API に無い」を理由にするときは、内蔵ブラウザ・Chrome の Claude で試したかを書かせる（08 §3.5）。
+export const HUMAN_ONLY_RE = /(ログイン|サインイン|本人確認|鍵の?発行|キーの?発行|シークレットの?発行|課金|支払い|お支払|カード|規約への同意|同意ボタン|2段階|二段階|パスキー|認証アプリ|画像認証|OKの一言|ＯＫの一言|パスワード)/;
+export const FIX_TICKET_RE = /塞ぐ手当て[:：]\s*(#\d+|https?:\/\/\S+|[\w.-]+\/[\w.-]+#\d+)/;
+const SCREEN_ONLY_RE = /(画面(から|で)しか|画面だけ|API\s*(に|で)は?(無|な)|CLI\s*(に|で)は?(無|な)|UI\s*でしか|ダッシュボードでしか)/i;
+const BROWSER_TRIED_RE = /(内蔵ブラウザ|Claude_Browser|Claude in Chrome|Chrome の Claude|Chromeの Claude|Chrome にいる Claude|computer_?use|computer_screenshot)/i;
+
+/** 「人に頼む理由:」の中身が足りなければ、足りないものの説明を返す。足りていれば null。 */
+export function findWeakReason(texts) {
+  const all = texts.join('\n');
+  const line = (all.match(/人に頼む理由[:：][^\n]*/) || [''])[0];
+  if (!line) return null;
+  if (HUMAN_ONLY_RE.test(line)) return null;
+  if (SCREEN_ONLY_RE.test(line) && !BROWSER_TRIED_RE.test(all)) {
+    return '「画面でしか／API に無い」が理由なのに、PC の内蔵ブラウザ（mcp__remote-devices__Claude_Browser__*）か Claude in Chrome で AI が自分で押せるかを試した形跡が無い。まず試し、だめだった理由を書く';
+  }
+  if (!FIX_TICKET_RE.test(all)) {
+    return '本人しかできない種類（ログイン・鍵の発行・課金・本人確認・規約への同意・OKの一言）ではないのに、同じ手を二度と頼まないための「塞ぐ手当て: #<PR か Issue の番号> か URL」が無い。' +
+      '安全判定（auto mode）が止めたなら templates/auto-mode/rules.json に本人の常設許可を足す PR、道具が無いなら作る Issue（ラベル human-hand）を先に立てて番号を書く';
+  }
+  return null;
+}
+
 // 人に確認・許可・選択を求める文（2026-11-16 りんく「全体設定として人間に確認をもとめさせない」、CLAUDE.md 核の表）。
 // 止まってよいのは お金がかかる・消す・戻せない 操作だけ。その一行「確認が要る理由: …」があれば通す。
 const CONFIRM_RE = /(と(一言|ひとこと)?(書いて|言って|返信して|返事して|伝えて)|(OK|ＯＫ|許可|承認|了承|ゴーサイン|返事|返答|ご判断|ご確認)を?(ください|下さい|お願い|いただけ|もらえ|ほしい)|(よろしい|いい|良い|大丈夫)(ですか|でしょうか)|(進めて|マージして|続けて|やって)(も)?(よい|いい|良い)(ですか|でしょうか)|どちら(に|が)(しますか|よいですか|いいですか)|どれ(に|が)(しますか|よいですか|いいですか)|ご指示(を|ください)|待っています|お待ちしています)/;
@@ -183,7 +212,20 @@ function main() {
     process.exit(0);
   }
 
-  if (texts.some((t) => REASON_RE.test(t))) process.exit(0);
+  if (texts.some((t) => REASON_RE.test(t))) {
+    const weak = findWeakReason(texts);
+    if (!weak) process.exit(0);
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason:
+          '「人に頼む理由:」はあるが、まだ人に頼む段階ではないので止めました: ' + weak + '。' +
+          'docs/ai-rules/08_NO_HUMAN_HANDS.md §2・§6（2026-12-03）。理由の一行は通行証ではなく、次から AI がやるための記録です。',
+      },
+    }));
+    process.exit(0);
+  }
   const hit = findHumanHandoff(texts);
   if (!hit) process.exit(0);
 

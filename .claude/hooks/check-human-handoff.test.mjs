@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { findHumanHandoff, findTextFileAttachments, findConfirmationAsk, findCommandWithoutPlace } from "./check-human-handoff.mjs";
+import { findHumanHandoff, findTextFileAttachments, findConfirmationAsk, findCommandWithoutPlace, findWeakReason } from "./check-human-handoff.mjs";
 
 const HOOK = fileURLToPath(new URL("./check-human-handoff.mjs", import.meta.url));
 const run = (input, env = {}) =>
@@ -109,5 +109,34 @@ describe("人に渡すコマンドには場所を入れる（08 §3.7、2026-11-
   });
   it("hook: 自分で走らせた報告のコードブロックは止めない", () => {
     expect(decision(run(post(`本番に反映しました。\n${F}\nnpm run deploy:site\n${F}`)))).toBeUndefined();
+  });
+});
+
+// 2026-12-03: 「人に頼む理由:」が通行証になっていた3件の実例（schtasks 登録・Vercel の申し込み解除・Claude アプリのフォルダ上限）。
+describe("findWeakReason（理由の一行を通行証にしない）", () => {
+  const schtasks = "会社PCで1行だけ貼ってください。\n人に頼む理由: タスクスケジューラへの登録を、PC側の安全判定がAIには許可しないためです。";
+  const vercel = "画面からお願いします。\n人に頼む理由: 申し込みを外す操作は API に無く、画面からしかできないため";
+  const folder = "人に頼む理由: Claudeアプリ自身の設定画面はAIから見えないため、1回だけお願いします。";
+  it("12/2〜12/3 の3件は、塞ぐ手当て（PR/Issue）が無いので弱い", () => {
+    expect(findWeakReason([schtasks])).toMatch(/塞ぐ手当て/);
+    expect(findWeakReason([folder])).toMatch(/塞ぐ手当て/);
+  });
+  it("「画面でしか」は、内蔵ブラウザで試した形跡が無ければ弱い", () => {
+    expect(findWeakReason([vercel])).toMatch(/内蔵ブラウザ/);
+    expect(findWeakReason([vercel + "\n内蔵ブラウザ（Claude_Browser）でも押せなかった。塞ぐ手当て: #999"])).toBeNull();
+  });
+  it("塞ぐ手当ての番号か URL があれば通す", () => {
+    expect(findWeakReason([schtasks + "\n塞ぐ手当て: #301"])).toBeNull();
+    expect(findWeakReason([folder + "\n塞ぐ手当て: https://github.com/kimito-link/web-ios-android/issues/302"])).toBeNull();
+    expect(findWeakReason([folder + "\n塞ぐ手当て: kimito-link/ai-hub#5"])).toBeNull();
+  });
+  it("本人しかできない種類（ログイン・鍵の発行・課金・2段階認証）は手当てなしで通す", () => {
+    expect(findWeakReason(["人に頼む理由: 本人のログイン画面での承認が要るため"])).toBeNull();
+    expect(findWeakReason(["人に頼む理由: スマホの認証アプリとつなぐ2段階認証は本人しかできないため"])).toBeNull();
+    expect(findWeakReason(["人に頼む理由: 本番の鍵の発行ボタンは本人しか押せないため"])).toBeNull();
+  });
+  it("hook: 弱い理由は deny、手当て付きは通す", () => {
+    expect(decision(run(post(schtasks)))).toBe("deny");
+    expect(decision(run(post(schtasks + "\n塞ぐ手当て: #301")))).toBeUndefined();
   });
 });

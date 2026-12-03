@@ -59,8 +59,13 @@ describe("budgetMode", () => {
 });
 
 describe("budgetNotice", () => {
-  it("ふつう・Fable ok・新しい記録なら何も足さない", () => {
-    expect(budgetNotice(budgetMode(usage(10, 10), NOW))).toBe("");
+  it("ふつうでも振り分けの基本（無料・定額が先）を出す。司令塔の決まりは出さない（プロジェクト指示10）", () => {
+    const t = budgetNotice(budgetMode(usage(10, 10), NOW));
+    expect(t).toContain("ふつう");
+    expect(t).toContain("安い手段が先");
+    expect(t).toContain("dispatch.py");
+    expect(t).not.toContain("既にあるスレッドへ回せないか");
+    expect(t).not.toContain("サブエージェントを立てない");
   });
   it("強い節約では、節約の決まりも含めて Codex・dot・Fable 止めを伝える", () => {
     const t = budgetNotice(budgetMode(usage(75, 98), NOW));
@@ -81,7 +86,7 @@ describe("budgetNotice", () => {
     const m = budgetMode(usage(75, 98), NOW);
     expect(budgetNotice(m)).not.toContain("start_remote_control");
     expect(budgetNotice(m, { cloud: true })).toContain("start_remote_control");
-    expect(budgetNotice(budgetMode(usage(10, 10), NOW), { cloud: true })).toBe("");
+    expect(budgetNotice(budgetMode(usage(10, 10), NOW), { cloud: true })).toContain("start_remote_control");
   });
   it("記録が止まっていれば、それを言い、節約として振る舞わせる", () => {
     const t = budgetNotice(budgetMode(usage(null, null), NOW));
