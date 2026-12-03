@@ -10,7 +10,7 @@
  * 使い方:
  *   import { budgetMode, budgetNotice } from "./budget-mode.mjs";
  *   const mode = budgetMode(usageJson, Date.now());   // usageJson = usage.json の中身（読めなければ null）
- *   const text = budgetNotice(mode);                  // セッションに渡す数行の日本語（normal なら ""）
+ *   const text = budgetNotice(mode);                  // セッションに渡す数行の日本語
  *
  * 依存は usage-history.mjs（paceOf/statusOf/WINDOW_MS）だけ。fs/ネットワークは使わない。
  * 振り分け先の順番そのものは dispatch.py の AUTO_CHAIN / TEXT_CHAIN が正本（ここに複製しない）。
@@ -111,7 +111,7 @@ const FABLE_LINES = {
 const LABEL = { normal: "ふつう", save: "節約", strict: "強い節約", empty: "ほぼ空" };
 
 /**
- * セッションに渡す文。何も変えなくてよいとき（normal・Fable ok・記録が新しい）は空文字。
+ * セッションに渡す文。「ふつう」でも振り分けの基本を出す（2026-12-03 から。hook が同じ段階のあいだは二度出さない）。
  * @param {ReturnType<typeof budgetMode>} m
  * @param {{cloud?: boolean}} [opts] cloud: クラウドのセッション（CLAUDE_CODE_REMOTE=true）なら行き先を PC・dot に言い換える
  */
@@ -124,16 +124,19 @@ export function budgetNotice(m, { cloud = false } = {}) {
     );
   }
   const level = m.stale && m.level === "normal" ? "save" : m.level;
-  if (level === "normal" && m.fable === "ok") return out.join("\n");
   if (!m.stale) {
     const reset = m.resetsAt ? `（${new Date(m.resetsAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "numeric" })}に戻る）` : "";
     out.push(
       `[AIの枠] いま「${LABEL[level]}」: 週 ${m.weekly}%・Fable ${m.fablePct ?? "?"}%${reset}${m.pace === "danger" ? "・このペースだと戻る前に尽きる" : ""}。`,
     );
   }
+  // 「ふつう」でも振り分けの基本（save の行）は出す。プロジェクト指示10（2026-11-24 りんく「コスパ考えてうごいて」）は
+  // 枠が減ったときだけでなく常の決まり。2026-12-03 までは「ふつう」で何も言わず、枠に余裕がある週は Claude が手を動かしていた。
+  if (level === "normal") out.push("- 枠に余裕があっても、同じ結果なら安い手段が先（プロジェクト指示10）。");
   const steps = ["save", "strict", "empty"];
-  for (const s of steps.slice(0, steps.indexOf(level) + 1)) out.push(...LEVEL_LINES[s].map((t) => `- ${t}`));
-  out.push(`- ${SPAWN_LINES[level]}`);
+  const upto = level === "normal" ? 0 : steps.indexOf(level);
+  for (const s of steps.slice(0, upto + 1)) out.push(...LEVEL_LINES[s].map((t) => `- ${t}`));
+  if (SPAWN_LINES[level]) out.push(`- ${SPAWN_LINES[level]}`);
   if (cloud) out.push(...CLOUD_LINES.map((t) => `- ${t}`));
   if (m.fable !== "ok") out.push(`- ${FABLE_LINES[m.fable]}`);
   out.push("- 正本: docs/ai-workflows/MULTI-BRAIN-HOWTO.md §1g");
