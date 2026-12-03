@@ -27,6 +27,7 @@
   `templates/scripts/` の lint CHECK・`templates/diagnostics/` の検査が赤にする。直したら関係する検査を自分で走らせる。
 - **消してはいけない機能**: リポ直下の `features.json`。**進み具合と確定事項**: `handoff.md`。
 - **判断の軸**: 事業の数字（`docs/ai-rules/07_GROWTH_METRICS.md`）→ 根本解決（`docs/ai-rules/01_CORE_RULES.md` §2-1）→ 人に聞かず決めて報告。
+- **定型の再利用**: 同じ機械作業を毎回 AI に投げない。先に `node scripts/lookup-script.mjs "<作業>"` で `scripts/registry.json` を探す。正本: [`_docs/SCRIPT-REGISTRY-LOOP.md`](_docs/SCRIPT-REGISTRY-LOOP.md)。
 
 ## 絶対にしないこと（Claude Code の hook はあなたには効かないので、ここで止める）
 
