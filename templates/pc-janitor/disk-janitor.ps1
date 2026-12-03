@@ -84,10 +84,16 @@ function Remove-Tree([string]$p) {
   -not (Test-Path -LiteralPath $p)
 }
 
+function Test-Phantom([string]$line) {
+  # Untracked entries that carry no work: the hook ledger `.loop/`, and a node_modules folder or
+  # junction that a repo forgot to ignore (re-installable; junctions are unlinked, never followed).
+  $line -eq '?? .loop/' -or $line -match '^\?\? (.*/)?node_modules/?$'
+}
+
 function Test-GitSafeToDrop([string]$p) {
   # returns $null when safe, otherwise the reason to keep it
   # `.loop/` is the hook outcome ledger (observation data of a throw-away copy), not work.
-  $st = @(git -C $p status --porcelain 2>$null | Where-Object { $_ -ne '?? .loop/' })
+  $st = @(git -C $p status --porcelain 2>$null | Where-Object { -not (Test-Phantom $_) })
   if ($LASTEXITCODE -ne 0) { return 'git status failed' }
   if ($st.Count) {
     # Re-check with identity filters and no line-ending conversion: if the raw bytes on disk equal
@@ -95,7 +101,7 @@ function Test-GitSafeToDrop([string]$p) {
     # filter=lfs) and nothing can be lost. Any real edit still shows up here.
     # An unstaged deletion (' D') only means the file is missing on disk while HEAD still has it
     # (left by an interrupted delete), so it carries no content either.
-    $raw = @(git -C $p -c filter.lfs.clean=cat -c filter.lfs.smudge=cat -c filter.lfs.process= -c filter.lfs.required=false -c core.autocrlf=false status --porcelain 2>$null | Where-Object { $_ -ne '?? .loop/' -and -not $_.StartsWith(' D ') })
+    $raw = @(git -C $p -c filter.lfs.clean=cat -c filter.lfs.smudge=cat -c filter.lfs.process= -c filter.lfs.required=false -c core.autocrlf=false status --porcelain 2>$null | Where-Object { -not (Test-Phantom $_) -and -not $_.StartsWith(' D ') })
     if ($LASTEXITCODE -ne 0 -or $raw.Count) { return "uncommitted ($($st.Count) files)" }
   }
   $isWorktree = Test-Path -LiteralPath (Join-Path $p '.git') -PathType Leaf
@@ -122,11 +128,14 @@ function Save-Rescue([string]$p) {
   $isWorktree = Test-Path -LiteralPath (Join-Path $p '.git') -PathType Leaf
 
   # 1) size of untracked + ignored .env* first: refuse huge ones (build outputs that are not ignored)
-  $untracked = @(git -C $p ls-files -o --exclude-standard 2>$null | Where-Object { $_ -and -not $_.StartsWith('.loop/') })
+  $untracked = @(git -C $p ls-files -o --exclude-standard 2>$null | Where-Object { $_ -and -not $_.StartsWith('.loop/') -and $_ -notmatch '(^|/)node_modules(/|$)' })
   $envs = @(git -C $p ls-files -o -i --exclude-standard 2>$null | Where-Object { (Split-Path $_ -Leaf) -like '.env*' -and $_ -notmatch '(^|/)node_modules/' })
   $files = @($untracked + $envs | Select-Object -Unique)
   $bytes = 0
   foreach ($r in $files) { $fp = Join-Path $p $r; if (Test-Path -LiteralPath $fp -PathType Leaf) { $bytes += (Get-Item -LiteralPath $fp -Force).Length } }
+  # A listed folder (a nested repo shows up as "dir/") cannot be saved file by file: keep the copy.
+  $dirs = @($files | Where-Object { $_.EndsWith('/') -or (Test-Path -LiteralPath (Join-Path $p $_) -PathType Container) })
+  if ($dirs.Count) { $res.why = "untracked folder (nested repo?): $($dirs[0])"; return $res }
   if ($bytes / 1MB -gt $RescueMaxMB) { $res.why = "untracked too large ($([math]::Round($bytes/1MB))MB)"; return $res }
   if (-not $Apply) { $res.ok = $true; $res.mb = [math]::Round($bytes / 1MB, 1); return $res }
 
@@ -163,6 +172,7 @@ function Save-Rescue([string]$p) {
     } else { Remove-Item -LiteralPath $patch -Force }
 
     # 5) untracked files (+ ignored .env*) -> zip, checked by entry count
+    $stage = $null; $want = 0
     if ($files.Count) {
       $stage = Join-Path $dir 'untracked'
       foreach ($r in $files) {
@@ -172,7 +182,12 @@ function Save-Rescue([string]$p) {
         New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
         Copy-Item -LiteralPath $src -Destination $dst -Force
       }
-      $want = @(Get-ChildItem -LiteralPath $stage -Recurse -File -Force).Count
+      # The list can name only paths that no longer exist as files (deleted meanwhile, or a nested
+      # repo listed as a folder): then there is nothing to save, and Compress-Archive on an empty
+      # stage would fail (seen 2026-12-03, kimito-link-reply-suggest).
+      $want = if (Test-Path -LiteralPath $stage) { @(Get-ChildItem -LiteralPath $stage -Recurse -File -Force).Count } else { 0 }
+    }
+    if ($files.Count -and $want -gt 0) {
       $zip = Join-Path $dir 'untracked.zip'
       Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal -Force
       Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -180,8 +195,8 @@ function Save-Rescue([string]$p) {
       $got = @($z.Entries | Where-Object { $_.Name }).Count
       $z.Dispose()
       if ($got -ne $want) { throw "zip has $got of $want files" }
-      cmd /c rmdir /s /q "$stage" 2>$null
     }
+    if ($stage -and (Test-Path -LiteralPath $stage)) { cmd /c rmdir /s /q "$stage" 2>$null }
     $res.mb = [math]::Round(((Get-ChildItem -LiteralPath $dir -Recurse -File -Force | Measure-Object Length -Sum).Sum) / 1MB, 1)
     $res.ok = $true
   } catch {
