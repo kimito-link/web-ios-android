@@ -88,6 +88,12 @@ describe("budgetNotice", () => {
     expect(budgetNotice(m, { cloud: true })).toContain("start_remote_control");
     expect(budgetNotice(budgetMode(usage(10, 10), NOW), { cloud: true })).toContain("start_remote_control");
   });
+  it("ほぼ空では週の枠と別の財布（月$200のAPIクレジット＝dispatch --brain claude-api）へ回し、Claude Code への API キーは禁じる", () => {
+    const t = budgetNotice(budgetMode(usage(96, 50), NOW));
+    expect(t).toContain("--brain claude-api");
+    expect(t).toContain("Claude Code に API キーを入れて続けるのは禁止");
+    expect(budgetNotice(budgetMode(usage(60, 10), NOW))).not.toContain("--brain claude-api");
+  });
   it("記録が止まっていれば、それを言い、節約として振る舞わせる", () => {
     const t = budgetNotice(budgetMode(usage(null, null), NOW));
     expect(t).toContain("record-claude-usage");

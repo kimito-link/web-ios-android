@@ -382,7 +382,7 @@ AI が自分で使用量を見に行かないと効かなかった。同日は�
 | ふつう | 50%未満 | §1b の目安。ただし振り分けの基本（実装・テストは dispatch、文章は `--text`、クラウドは RC→PC の dispatch）はこの段でもセッションの最初に1回渡す（2026-12-03、プロジェクト指示10は常の決まり） |
 | 節約 | 50%以上 | 実装・テスト・定型修正は `dispatch.py`（auto＝Codex 先頭・2番目が Neon（§1i））へ。文章は `--text`（Gemini・Groq の無料枠）。自分で直すのは1〜2ファイルだけ |
 | 強い節約 | 80%以上 | 上に加え、調べ物もサブエージェントを立てない。読み回しは `--brain codex`（枠切れなら `--brain neon`）、PC の要らない調べ物・見張りは dot、Claude は判断・検品・マージ・報告だけ |
-| ほぼ空 | 95%以上 | 新しい作業は始めず、dot の Issue か夜の一括（`brain: local`）に積む |
+| ほぼ空 | 95%以上 | 手を動かす仕事は `dispatch.py --brain claude-api`（月$200のAPIクレジット＝週の枠と別の財布、§1k）へ。それも上限なら新しい作業は始めず、dot の Issue か夜の一括（`brain: local`）に積む |
 
 - ★%だけでなく「時間の割にどれだけ先に使っているか」（使用% − 経過%）でも決め、強い方を取る（2026-12-01 `AHEAD_STEPS`）: 3ポイント先行で節約・10で強い節約・30でほぼ空。前は「尽きるペースなら一段上げる」だけで、50%に届くまでは「節約」止まりだった（12/1 火曜夜 47%・経過33%＝金曜午後に尽きる見込みでも「節約」）。戻り時刻を過ぎた数字では締め付けない
 - ★**長いセッションの読み直しに上限をかける**（2026-12-01）。12/1 の集計（`docs/ai-workflows/tools/claude-usage-breakdown.mjs`＝PC の `~/.claude/projects` から今週の使い道をモデル・プロジェクト・セッション別に出す。読むだけ）で、週の使い道の大半は**動画制作の長い Remote Control セッション**だった。1セッションで1,613ターン、毎ターン平均54万トークンを読み直し（最大96万）、そのコストの約9割がキャッシュ読み。PC の Opus は 1M 窓で、自動要約が ~95万まで来ないため。`templates/hooks-relay/install.mjs` が `~/.claude/settings.json` の `env` に `CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000` を足す（無いときだけ。クラウドは環境の既定で 500000）。要約が ~24万で走り、読み直しが約3分の1になる。長い制作は「1本ごとに新しいセッション＋引き継ぎ文」に区切るのがもっと安い
@@ -449,6 +449,23 @@ Grok Build は公式に書かれていない。`groq`・`gemini`・`--out`・`--
   `docs/ai-rules/`・`docs/ai-workflows/`・`templates/*/README.md` の見出しから作る。決まり・HOWTO・金型を足したり見出しを変えたりして
   書き直し忘れると `npm run verify`（CI）が赤になる。地図に載る題は各ファイルの先頭の `# 名前 — 説明` の説明部分なので、見出しに一行で中身を書く。
 - テスト: `docs/ai-workflows/tools/test_dispatch_brief.py`・`npm run agents-md-map:selftest`。
+
+### 1k. 月$200の API クレジットを週の枠の予備にする（2026-12-05）
+
+**なぜ**: 2026-12-05 りんく「月間くれじっとを有効活用したい」。Ultra プランには毎月 $200 の API クレジットが付き、Console 組織 besttrust にリンク済み（10/28）。
+12/5 の Console は **$199.99 / $200 残り・12/21 09:00 JST 失効**（持ち越しなし）。10/28 に付いた $200 もほぼ使われないまま失効していた。週の枠とは別の財布なので、週の上限に当たったときの予備にする。
+
+**★Claude Code では使えない**（公式 [API credits for Max, Ultra, and Team plans](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)、12/5 確認）: 対象は Claude API・**Agent SDK**・Batch API・Playground・Managed Agents。Claude Code とアプリの追加利用は対象外。
+Console の表示も「適用対象: Agent SDK / API / Batch API / Playground / Managed Agents」。だから「週の上限が来たら Claude Code に API キーを入れて続ける」はやらない。クレジットではなく購入残高（$4.94）から引かれ、尽きたら `Credit balance too low` で止まる。
+**`ANTHROPIC_API_KEY` を PC のユーザー環境変数に置かない**（普段の Claude Code も API キーへ切り替わる。認証の優先順は API キー＞サブスク）。
+
+**仕組み**
+- `docs/ai-workflows/tools/claude_credit.py` が Agent SDK（`pip install claude-agent-sdk`）で仕事をする。鍵はユーザー環境変数 `ANTHROPIC_CREDIT_API_KEY` に置き、このスクリプトの子プロセスにだけ `ANTHROPIC_API_KEY` として渡す
+- `dispatch.py --brain claude-api`（auto の3番目＝Codex・Neon の次、さくら・Grok より前）。既定 Opus 5.5（$4/$20 per MTok）、1回 $5 で SDK が止める。拒否リストは他の Claude の頭脳と同じ（push・gh・デプロイを通さない）
+- 帳簿 `<LOCALAPPDATA>/llm-proxy/claude-credit-ledger.jsonl` に1回ごとの費用。毎月18日（JST）から数えて **$140 まで**（声のアプリのワークスペース上限 $60 を残す）、**付与日の4日前からは $195 まで**（残しても消えるので使い切る）。超えたら dispatch が飛ばす。`python claude_credit.py status` で残りを見る
+- Console 側の安全装置はそのまま: 組織の月上限 $200・自動チャージ off（増額・自動チャージ on はお金が増えるので、りんくの OK が要る）
+- 鍵の受け取り: りんくが Console で鍵を1本作ってコピー → AI が Remote Control で `python claude_credit.py receive-key` を走らせる（クリップボードの `sk-ant-` を Haiku で試し呼びしてから、コマンドラインに載せずにユーザー環境変数へ書き、クリップボードを消す。画面に鍵は出さない）
+- 量の多い機械的な仕事（会議の席・大量の分類）は、急がないものなら Batch API（半額）でこのクレジットを使える。会議ハーネスへの組み込みは別の PR で
 
 ### 1d. Workflowツール（dynamic workflow）は使わないのが既定（2026-09-25確定）
 
