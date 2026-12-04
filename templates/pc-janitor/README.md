@@ -74,6 +74,20 @@ Expand-Archive "$d\untracked.zip" -DestinationPath .  # untracked.zip がある�
 決まりは「`github\_worktrees\<リポ名>\<作業名>` に worktree で作る」（CLAUDE.md・AGENTS.md）。文章だけでは守られなかったので、
 `.claude/hooks/guard-scratch-clone.mjs` が `C:\tmp`・`/tmp` への `git clone` / `git worktree add` を拒否する（hooks-relay で全プロジェクトに届く）。
 Codex など Claude の hook が効かない頭脳は AGENTS.md の同じ1行で受ける。それでも残ったものは、この掃除が拾う。
+### git でないフォルダは D へ移す（消さない、2026-12-04）
+
+12/4 は C の空きが2時間で 21.9GB → 2.4GB になった。C は約930GB が長く置くデータで、ふだんの空きが約20GBしかない。
+そこへ1つの作業が20GB書くと埋まる。原因は2つ: 動画の書き出し（ouenmovie）が同じ素材を毎回別フォルダへ画像に展開していた
+（Python の `hash()` は実行ごとに変わる。38フォルダ・17GB）、Codex の測定が実行ごとにブラウザのプロファイル（1.2GB）を `C:\tmp` に残していた（14GB）。
+掃除はこれまで git でないフォルダを「報告だけ」していたので、何も減らなかった。
+
+- 掃除の対象の場所（`C:\tmp`・`github\_worktrees`）にある git でないフォルダで、中のどのファイルも `-OffloadAfterDays`（既定2日）書かれていないものは、
+  `-OffloadRoot`（既定 `D:\claude-offload`）へ **移す**（robocopy /MOVE。写し終えたファイルだけ元から消える）。
+- 移した先に `_MOVED-FROM.txt`（元の場所・戻し方・外したジャンクション）、`claude-ops\offloaded.log` に1行残す。
+  戻すとき: `robocopy "<移した先>" "<元の場所>" /E /MOVE`。
+- D が無い・D の空きが `-OffloadKeepFreeGB`（既定100GB）を切る・使用中で一部残った、のときは移さず残して報告する。
+- 作る側の決まり（CLAUDE.md・AGENTS.md）: 何GBにもなる中間ファイルは `D:\ai-scratch\<作業名>` に置き、終わったら消す。キャッシュ名に `hash()` を使わない。
+- 長く置く大きなデータ（iPhone のバックアップ 48GB）は 12/4 に `D:\claude-offload\persistent\` へ移し、元の場所にジャンクションを置いた（アプリからは同じ場所に見える）。
 ## 使い方（AI が走らせる）
 
 ```powershell

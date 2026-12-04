@@ -58,6 +58,7 @@ Claude Code では hook `inject-dot-findings` が自動で渡す（同 §1f「do
 worktree は `github\_worktrees\<リポ名>\<作業名>` に作る。`github` 直下に `<リポ>-wt-*` や `_wt-*` を作らない。
 例: `git -C line-bot worktree add ../_worktrees/line-bot/consult -b codex/consult origin/main`。
 リポのコピーを `C:\tmp`・`/tmp` に clone しない（1件ずつ .git と node_modules を持ち、2026-12-03 に会社PCの C を1日で20GB以上埋めた）。PR を読むだけなら clone せず `gh pr diff` / `gh pr view`。
+何GBにもなる中間ファイル（動画のコマ画像・ブラウザのプロファイルのコピー）は C に置かず `D:\ai-scratch\<作業名>` に置き、終わったら消す（2026-12-04 に2時間で C を20GB埋めた）。キャッシュのフォルダ名に Python の `hash()` を使わない（実行ごとに変わる）。
 動かすときは `git worktree move` を使う（`mv` だと git の記録が壊れる）。
 一時ファイル・ログ・パッチ・調査用フォルダは `github\_scratch\`、退避コピーは `github\_archive\` に置く（`github` 直下に置かない）。正本: `CLAUDE.md`「作業分担の原則」。
 

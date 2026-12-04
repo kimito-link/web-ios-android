@@ -346,6 +346,7 @@ canonical HEADが意図したshaになっている・remoteと一致している
 `git worktree move`（`mv` は使わない。未commitの変更ごと移る）で、使用中のもの（移動が Permission denied になる）だけ残す。
 一時ファイル・ログ・パッチ・調査用フォルダ（`_tmp_*` など）も `github` 直下に置かず `github\_scratch\` に、退避コピーは `github\_archive\` に置く。
 ★リポのコピーを `C:\tmp`・`/tmp` に clone しない（2026-12-03、1日約40件・20GB超で C が埋まった。tsuioku #819）。PR を見るだけなら `gh pr diff`。`guard-scratch-clone` hook が拒否し、残ったコピーは `templates/pc-janitor` が7日後に控えを取ってから片づける。
+★何GBにもなる中間ファイル（動画のコマ画像・ブラウザのプロファイルのコピー・書き出し途中のファイル）は C に置かず、D があれば `D:\ai-scratch\<作業名>` に置いて、終わったら消す（2026-12-04、2時間で C を20GB埋めた）。キャッシュのフォルダ名に Python の `hash()` を使わない（実行のたびに変わり、毎回作り直して増え続ける）。C の空きが少ないと、`templates/pc-janitor` が2日さわっていない git でないフォルダを `D:\claude-offload` へ移す。
 
 ## 判断の軸
 
