@@ -10,7 +10,7 @@
 #   (2) every commit reachable from it exists on a remote (rev-list --not --remotes == 0),
 #   (3) no stash (full clones), and
 #   (4) it was not touched for MinAgeHours (LowSpaceMinAgeHours when C is already low).
-# Anything else is kept and listed in the report. Non-git folders in C:\tmp are only reported.
+# Anything else is kept and listed in the report. Idle non-git folders are moved to OffloadRoot (2026-12-04).
 #
 # 2026-12-02 (C free 29GB -> 8.8GB in 18 hours): sessions made ~40 copies in one day, and ~100 older
 # copies (33GB) could never be removed because they only LOOKED dirty:
@@ -26,6 +26,11 @@
 # unpushed commits (git bundle), its uncommitted edits (binary patch) and its untracked files
 # (incl. ignored .env*) are saved under RescueRoot and verified, and only then the copy is removed.
 # Restore: see templates/pc-janitor/README.md. Nothing is pushed anywhere (secrets stay local).
+# 2026-12-04 (C free 21.9GB -> 2.4GB in 2 hours): C sits at ~20GB free because ~930GB of it is
+# long-lived data, so one job that writes 20GB fills it. Non-git folders in the scratch roots were
+# only reported, never cleaned (14.7GB on 12/3; a 14GB browser-profile run on 12/4). A non-git folder
+# with no file written for OffloadAfterDays is now MOVED (not deleted) to OffloadRoot on another drive,
+# with _MOVED-FROM.txt and a line in claude-ops\offloaded.log, so it can be moved back.
 #
 # Usage:
 #   pwsh -File disk-janitor.ps1            # dry run, prints what would be removed
@@ -45,6 +50,9 @@ param(
   [double]$RescueAfterDays = 7,
   [string]$RescueRoot = '',
   [double]$RescueMaxMB = 300,
+  [string]$OffloadRoot = 'D:\claude-offload',
+  [double]$OffloadAfterDays = 2,
+  [double]$OffloadKeepFreeGB = 100,
   [switch]$NoPopup
 )
 
@@ -206,9 +214,53 @@ function Save-Rescue([string]$p) {
   return $res
 }
 
+function Get-NewestWrite([string]$p) {
+  # newest write time of any file inside (deep). Used only for non-git folders, where a running job
+  # writes deep inside (a browser profile) and the top-level times say nothing.
+  $n = (Get-Item -LiteralPath $p -Force).LastWriteTime
+  Get-ChildItem -LiteralPath $p -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.LastWriteTime -gt $n) { $n = $_.LastWriteTime }
+  }
+  $n
+}
+
+function Move-Offload([string]$p, [double]$gb) {
+  # Moves a whole non-git folder to OffloadRoot (another drive). Nothing is deleted: robocopy /MOVE
+  # removes a source file only after it was copied. Returns @{ ok; dir; why }.
+  $res = @{ ok = $false; dir = ''; why = '' }
+  if (-not $OffloadRoot) { $res.why = 'offload disabled'; return $res }
+  $qual = Split-Path $OffloadRoot -Qualifier
+  if (-not $qual -or $qual -eq 'C:' -or -not (Test-Path -LiteralPath "$qual\")) { $res.why = "offload drive $qual missing"; return $res }
+  $destFree = [math]::Round((Get-PSDrive $qual.TrimEnd(':')).Free / 1GB, 1)
+  if ($destFree - $gb -lt $OffloadKeepFreeGB) { $res.why = "offload drive low ($destFree GB)"; return $res }
+  $leaf = (Split-Path $p -Leaf) -replace '[^\w.-]', '_'
+  $parent = (Split-Path (Split-Path $p -Parent) -Leaf) -replace '[^\w.-]', '_'
+  $dir = Join-Path $OffloadRoot ("{0}--{1}--{2}" -f $parent, $leaf, $now.ToString('yyyyMMdd-HHmm'))
+  $res.dir = $dir
+  if (-not $Apply) { $res.ok = $true; return $res }
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  # Junctions (e.g. node_modules linked elsewhere) are recorded, then unlinked, never followed.
+  $links = @(Get-ChildItem -LiteralPath $p -Recurse -Force -Directory -Attributes ReparsePoint -ErrorAction SilentlyContinue |
+    ForEach-Object { "$($_.FullName) -> $($_.Target)" })
+  @("from=$p", "moved=$($now.ToString('s'))", "gb=$gb", 'move back: robocopy "<this folder>" "<from>" /E /MOVE  (then delete _MOVED-FROM.txt)', '--- junctions (unlinked, recreate if needed)') + $links |
+    Set-Content -LiteralPath (Join-Path $dir '_MOVED-FROM.txt') -Encoding utf8
+  robocopy "$p" "$dir" /E /MOVE /COPY:DAT /DCOPY:T /R:1 /W:1 /XJ /NFL /NDL /NJH /NJS /NP | Out-Null
+  $rc = $LASTEXITCODE
+  Remove-JunctionsFirst $p
+  $left = if (Test-Path -LiteralPath $p) { @(Get-ChildItem -LiteralPath $p -Recurse -Force -File -ErrorAction SilentlyContinue).Count } else { 0 }
+  # only empty folders remain when left is 0, so removing them loses nothing
+  if ($left -eq 0 -and (Test-Path -LiteralPath $p)) { cmd /c rmdir /s /q "$p" 2>$null }
+  Add-Content -LiteralPath (Join-Path (Split-Path $ReportPath) 'offloaded.log') -Encoding utf8 -Value ("[{0}] {1} -> {2} ({3}GB, rc={4}, left={5})" -f $now.ToString('s'), $p, $dir, $gb, $rc, $left)
+  if ($rc -ge 8) { $res.why = "robocopy failed (rc=$rc, $left files left)"; return $res }
+  if ($left -gt 0) { $res.why = "partly moved ($left files in use?)"; return $res }
+  $res.ok = $true
+  return $res
+}
+
 $removed = New-Object System.Collections.Generic.List[object]
 $rescued = New-Object System.Collections.Generic.List[object]
 $kept = New-Object System.Collections.Generic.List[object]
+$offloaded = New-Object System.Collections.Generic.List[object]
 $freeBefore = Get-FreeGB
 
 function Invoke-Candidate([string]$p, [string]$kind) {
@@ -217,9 +269,18 @@ function Invoke-Candidate([string]$p, [string]$kind) {
   $isGit = Test-Path -LiteralPath (Join-Path $p '.git')
   $reason = $null
   if ($ageH -lt $effAgeH) { $reason = "recent ($age d)" }
-  elseif (-not $isGit) { $reason = 'not a git checkout (report only)' }
+  elseif (-not $isGit) { $reason = 'not a git checkout' }
   else { $reason = Test-GitSafeToDrop $p }
   $gb = [double][math]::Round([double](Get-DirBytes $p) / 1GB, 2)
+  if ($reason -eq 'not a git checkout') {
+    $idleH = ($now - (Get-NewestWrite $p)).TotalHours
+    if ($idleH -lt $OffloadAfterDays * 24) { $reason = "not a git checkout, in use ($([math]::Round($idleH / 24, 1)) d)" }
+    else {
+      $o = Move-Offload $p $gb
+      if ($o.ok) { $offloaded.Add([pscustomobject]@{ path = $p; gb = $gb; age = $age; movedTo = $o.dir }); return }
+      $reason = "not a git checkout; $($o.why)"
+    }
+  }
   if ($reason -match '^(uncommitted|unpushed)' -and $ageH -ge $RescueAfterDays * 24) {
     $r = Save-Rescue $p
     if ($r.ok) {
@@ -302,6 +363,7 @@ $freeAfter = Get-FreeGB
 $keptArr = [object[]]($kept.ToArray() | Sort-Object gb -Descending)
 $removedArr = [object[]]$removed.ToArray()
 $rescuedArr = [object[]]$rescued.ToArray()
+$offloadedArr = [object[]]$offloaded.ToArray()
 $report = [pscustomobject]@{
   at = $now.ToString('s'); apply = [bool]$Apply; lowSpace = $lowSpace; minAgeHours = $effAgeH
   freeBeforeGB = $freeBefore; freeAfterGB = $freeAfter
@@ -311,12 +373,16 @@ $report = [pscustomobject]@{
   removed = $removedArr
   rescuedCount = $rescued.Count; rescueRoot = $RescueRoot
   rescued = $rescuedArr
+  offloadedCount = $offloaded.Count; offloadRoot = $OffloadRoot
+  offloadedGB = [math]::Round((($offloaded | Measure-Object gb -Sum).Sum), 1)
+  offloaded = $offloadedArr
 }
 New-Item -ItemType Directory -Force -Path (Split-Path $ReportPath) | Out-Null
 $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ReportPath -Encoding utf8
 
 "C free: $freeBefore GB -> $freeAfter GB  (dirs $($removed.Count) = $([math]::Round((($removed | Measure-Object gb -Sum).Sum),1)) GB, temp $([math]::Round($tempGB,1)) GB, apply=$([bool]$Apply))"
 "rescued then removed: $($rescued.Count) copies -> $RescueRoot"
+"moved to another drive: $($offloaded.Count) folders = $([math]::Round((($offloaded | Measure-Object gb -Sum).Sum),1)) GB -> $OffloadRoot"
 "kept (largest first):"
 $kept | Sort-Object gb -Descending | Select-Object -First 15 | Format-Table -AutoSize | Out-String -Width 250
 
