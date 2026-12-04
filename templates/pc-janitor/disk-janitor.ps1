@@ -53,7 +53,8 @@ param(
   [string]$OffloadRoot = 'D:\claude-offload',
   [double]$OffloadAfterDays = 2,
   [double]$OffloadKeepFreeGB = 100,
-  [switch]$NoPopup
+  [switch]$NoPopup,
+  [switch]$SkipTemp
 )
 
 $ErrorActionPreference = 'Continue'
@@ -126,12 +127,31 @@ function Test-GitSafeToDrop([string]$p) {
   return $null
 }
 
+function New-SaveDir([string]$root, [string]$p) {
+  # A destination folder that no other source can share (2026-12-04 review: two folders with the same
+  # parent and leaf name, e.g. C:\tmp\x and _worktrees\tmp\x, or one folder handled twice in a minute,
+  # got the same folder and the second run overwrote the first one's restore note). The name carries a
+  # hash of the full source path, and the folder is created without -Force, so an existing one is
+  # never reused: a counter is added instead. Without -Apply only the name is returned.
+  $leaf = (Split-Path $p -Leaf) -replace '[^\w.-]', '_'
+  $parent = (Split-Path (Split-Path $p -Parent) -Leaf) -replace '[^\w.-]', '_'
+  $sha = [System.Security.Cryptography.SHA1]::Create()
+  $h = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($p.TrimEnd('\').ToLowerInvariant()))[0..3] | ForEach-Object { $_.ToString('x2') })
+  $base = Join-Path $root ("{0}--{1}--{2}--{3}" -f $parent, $leaf, $h, $now.ToString('yyyyMMdd-HHmm'))
+  if (-not $Apply) { return $base }
+  New-Item -ItemType Directory -Force -Path $root | Out-Null
+  for ($i = 1; $i -le 50; $i++) {
+    $d = if ($i -eq 1) { $base } else { "$base-$i" }
+    if (Test-Path -LiteralPath $d) { continue }
+    try { New-Item -ItemType Directory -Path $d -ErrorAction Stop | Out-Null; return $d } catch { continue }
+  }
+  throw "no free destination name under $root for $p"
+}
+
 function Save-Rescue([string]$p) {
   # Saves everything in this copy that is not on a remote, then verifies it.
   # Returns @{ ok; dir; mb; why }. On any doubt ok=$false and the copy is kept.
-  $leaf = (Split-Path $p -Leaf) -replace '[^\w.-]', '_'
-  $parent = (Split-Path (Split-Path $p -Parent) -Leaf) -replace '[^\w.-]', '_'
-  $dir = Join-Path $RescueRoot ("{0}--{1}--{2}" -f $parent, $leaf, $now.ToString('yyyyMMdd-HHmm'))
+  $dir = ''
   $res = @{ ok = $false; dir = $dir; mb = 0; why = '' }
   $isWorktree = Test-Path -LiteralPath (Join-Path $p '.git') -PathType Leaf
 
@@ -145,9 +165,9 @@ function Save-Rescue([string]$p) {
   $dirs = @($files | Where-Object { $_.EndsWith('/') -or (Test-Path -LiteralPath (Join-Path $p $_) -PathType Container) })
   if ($dirs.Count) { $res.why = "untracked folder (nested repo?): $($dirs[0])"; return $res }
   if ($bytes / 1MB -gt $RescueMaxMB) { $res.why = "untracked too large ($([math]::Round($bytes/1MB))MB)"; return $res }
-  if (-not $Apply) { $res.ok = $true; $res.mb = [math]::Round($bytes / 1MB, 1); return $res }
+  if (-not $Apply) { $res.ok = $true; $res.dir = New-SaveDir $RescueRoot $p; $res.mb = [math]::Round($bytes / 1MB, 1); return $res }
 
-  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  try { $dir = New-SaveDir $RescueRoot $p; $res.dir = $dir } catch { $res.why = "rescue failed: $($_.Exception.Message)"; return $res }
   try {
     # 2) meta: where it came from, so it can be restored on a fresh clone
     @(
@@ -233,12 +253,8 @@ function Move-Offload([string]$p, [double]$gb) {
   if (-not $qual -or $qual -eq 'C:' -or -not (Test-Path -LiteralPath "$qual\")) { $res.why = "offload drive $qual missing"; return $res }
   $destFree = [math]::Round((Get-PSDrive $qual.TrimEnd(':')).Free / 1GB, 1)
   if ($destFree - $gb -lt $OffloadKeepFreeGB) { $res.why = "offload drive low ($destFree GB)"; return $res }
-  $leaf = (Split-Path $p -Leaf) -replace '[^\w.-]', '_'
-  $parent = (Split-Path (Split-Path $p -Parent) -Leaf) -replace '[^\w.-]', '_'
-  $dir = Join-Path $OffloadRoot ("{0}--{1}--{2}" -f $parent, $leaf, $now.ToString('yyyyMMdd-HHmm'))
-  $res.dir = $dir
-  if (-not $Apply) { $res.ok = $true; return $res }
-  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  if (-not $Apply) { $res.dir = New-SaveDir $OffloadRoot $p; $res.ok = $true; return $res }
+  try { $dir = New-SaveDir $OffloadRoot $p; $res.dir = $dir } catch { $res.why = "offload failed: $($_.Exception.Message)"; return $res }
   # Junctions (e.g. node_modules linked elsewhere) are recorded, then unlinked, never followed.
   $links = @(Get-ChildItem -LiteralPath $p -Recurse -Force -Directory -Attributes ReparsePoint -ErrorAction SilentlyContinue |
     ForEach-Object { "$($_.FullName) -> $($_.Target)" })
@@ -250,6 +266,7 @@ function Move-Offload([string]$p, [double]$gb) {
   $left = if (Test-Path -LiteralPath $p) { @(Get-ChildItem -LiteralPath $p -Recurse -Force -File -ErrorAction SilentlyContinue).Count } else { 0 }
   # only empty folders remain when left is 0, so removing them loses nothing
   if ($left -eq 0 -and (Test-Path -LiteralPath $p)) { cmd /c rmdir /s /q "$p" 2>$null }
+  New-Item -ItemType Directory -Force -Path (Split-Path $ReportPath) | Out-Null
   Add-Content -LiteralPath (Join-Path (Split-Path $ReportPath) 'offloaded.log') -Encoding utf8 -Value ("[{0}] {1} -> {2} ({3}GB, rc={4}, left={5})" -f $now.ToString('s'), $p, $dir, $gb, $rc, $left)
   if ($rc -ge 8) { $res.why = "robocopy failed (rc=$rc, $left files left)"; return $res }
   if ($left -gt 0) { $res.why = "partly moved ($left files in use?)"; return $res }
@@ -324,6 +341,7 @@ foreach ($r in $TmpRoots) {
 # 3) %TEMP% entries older than TempAgeDays (temp by definition; locked files are skipped).
 #    'claude' holds live session task outputs, so it is left alone.
 $tempGB = 0
+if (-not $SkipTemp) {
 Get-ChildItem -LiteralPath $env:TEMP -Force -ErrorAction SilentlyContinue |
   Where-Object { $_.LastWriteTime -lt $now.AddDays(-$TempAgeDays) -and $_.Name -ne 'claude' } |
   ForEach-Object {
@@ -351,8 +369,10 @@ if (Test-Path -LiteralPath $claudeTmp) {
   }
 }
 
+}
+
 # 4) package-manager caches (re-downloadable)
-if ($Apply) {
+if ($Apply -and -not $SkipTemp) {
   if (Get-Command pnpm -ErrorAction SilentlyContinue) { pnpm store prune 2>$null | Out-Null }
   if (Get-Command npm -ErrorAction SilentlyContinue) { npm cache clean --force 2>$null | Out-Null }
 }

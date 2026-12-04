@@ -86,6 +86,8 @@ Codex など Claude の hook が効かない頭脳は AGENTS.md の同じ1行で
 - 移した先に `_MOVED-FROM.txt`（元の場所・戻し方・外したジャンクション）、`claude-ops\offloaded.log` に1行残す。
   戻すとき: `robocopy "<移した先>" "<元の場所>" /E /MOVE`。
 - D が無い・D の空きが `-OffloadKeepFreeGB`（既定100GB）を切る・使用中で一部残った、のときは移さず残して報告する。
+- 移し先の名前は「親--名前--元の場所のハッシュ--日時」。同じ名前の別フォルダや、同じフォルダの2回目が、前の移し先と控えを上書きしない（既にある名前は使わず -2 を付ける。#305 の版は上書きしたので 12/4 に止めて直した）。控え（rescue）の置き場所も同じ決め方。
+- 確かめ方: `pwsh -NoProfile -File templates/pc-janitor/disk-janitor.test.ps1`（D に架空のフォルダを作り、重なり・控えが変わらないこと・戻すと元と1バイトも違わないことを見る。D が無ければ SKIPPED で失敗扱い）。
 - 作る側の決まり（CLAUDE.md・AGENTS.md）: 何GBにもなる中間ファイルは `D:\ai-scratch\<作業名>` に置き、終わったら消す。キャッシュ名に `hash()` を使わない。
 - 長く置く大きなデータ（iPhone のバックアップ 48GB）は 12/4 に `D:\claude-offload\persistent\` へ移し、元の場所にジャンクションを置いた（アプリからは同じ場所に見える）。
 ## 使い方（AI が走らせる）
