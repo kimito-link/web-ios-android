@@ -574,13 +574,31 @@ def claude_credit_unavailable(now=None, ledger=None):
     if not os.environ.get("ANTHROPIC_CREDIT_API_KEY"):
         return "ANTHROPIC_CREDIT_API_KEY not set"
     try:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("claude_credit", CLAUDE_CREDIT_SCRIPT)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod.over_budget(now, ledger)
+        return _claude_credit().over_budget(now, ledger)
     except Exception:
         return None  # 帳簿が読めないだけで止めない（組織の月上限 $200 と自動チャージ off が Console 側で効いている）
+
+
+def _claude_credit():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("claude_credit", CLAUDE_CREDIT_SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def auto_chain(now=None, ledger=None):
+    """auto の順番。月の API クレジットが消える前の数日（付与日の4日前から）は claude-api を先頭へ出す。
+    2026-12-05 りんく「月間くれじっとを有効活用したい」: 3番目のままだと Codex・Neon が動く限り回らず、
+    10月分と同じくほぼ使わないまま消える。鍵が無い・上限に達したときは、ふだんの順番のまま。"""
+    import datetime
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    try:
+        if claude_credit_unavailable(now, ledger) is None and _claude_credit().in_last_days(now):
+            return ["claude-api"] + [b for b in AUTO_CHAIN if b != "claude-api"]
+    except Exception:
+        pass
+    return list(AUTO_CHAIN)
 
 
 def run_one(brain, task, cwd, allowed, timeout, model=None):
@@ -1106,7 +1124,7 @@ def main():
         warn = cf_over_budget()
         if warn:
             say(f"[dispatch] WARNING: {warn}")
-    chain = (TEXT_CHAIN if a.text else AUTO_CHAIN) if a.brain == "auto" else [a.brain]
+    chain = (TEXT_CHAIN if a.text else auto_chain()) if a.brain == "auto" else [a.brain]
     for brain in chain:
         if a.brain == "auto" and len(chain) > 1:
             gone = brain_unavailable(brain)
