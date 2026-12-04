@@ -751,6 +751,17 @@ export const PAIRS = [
     copies: [
       resolve(GH_ROOT, 'henshin-hisho/backend/src/shared/ai-triage/draft-tone.mjs')
     ]
+  },
+  {
+    /*
+     * ★2026-12-04 登録。動画の計器。ouenmovie は git リポではないので、正本（テスト付き）はこのキットに置き、
+     *   会社PCの ouenmovie/bin へは写しを置く。AI が使い捨ての python -c で同じ確認を書き直さないための置き場所。
+     */
+    label: '動画の計器（check-video）',
+    canonical: resolve(KIT_ROOT, 'templates/video-check/check-video.mjs'),
+    copies: [
+      resolve(GH_ROOT, 'ouenmovie/bin/check-video.mjs')
+    ]
   }
 ];
 

@@ -613,6 +613,16 @@
       "scopePaths": [
         "templates/scripts/lib/play-trader.mjs,templates/scripts/check-play-trader.mjs"
       ]
+    },
+    {
+      "at": "2026-12-04T20:05:16.955Z",
+      "responsibility": "video-quality-check",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/video-check/check-video.mjs",
+      "scopePaths": [
+        "templates/video-check/check-video.mjs",
+        "templates/video-check/check-video.test.mjs"
+      ]
     }
   ]
 }

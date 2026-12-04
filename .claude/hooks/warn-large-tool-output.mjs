@@ -65,7 +65,7 @@ export function judgeRepeat(input, state = {}) {
       msg =
         `[決まった処理はプログラムへ] 同じ形のコマンドを${n}回目に走らせています（${k.slice(0, 60)}…）。` +
         `繰り返す手順・待つ確認は1本のスクリプト（ループ・until・Monitor）にまとめ、AI は結果の1行だけ読んでください。` +
-        `まず既存の道具が無いか探し（スキル一覧・リポの scripts・templates/・ai-hub find）、無ければ作ってリポに残すと次回から AI を呼ばずに済みます。`;
+        `まず既存の道具が無いか探し（スキル一覧・リポの scripts・templates/・ai-hub find）、無ければリポの scripts/ に「動詞-対象.mjs＋隣にテスト」で作って PR で残すと、次回から AI を呼ばずに済みます（使い捨ての python -c にしない）。`;
   }
   if (msg && st.repeatWarned >= MAX_REPEAT_WARN) msg = null;
   if (msg) st.repeatWarned++;
