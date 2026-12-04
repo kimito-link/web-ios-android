@@ -89,6 +89,18 @@ class Build(unittest.TestCase):
         self.assertLess(chain.index("neon"), chain.index("claude-api"))
         self.assertLess(chain.index("claude-api"), chain.index("grok"))
 
+    def test_credit_first_only_in_last_days(self):
+        path = tempfile.mktemp(suffix=".jsonl")
+        self.assertEqual(dispatch.auto_chain(at(2026, 12, 5), path), dispatch.AUTO_CHAIN)
+        self.assertEqual(dispatch.auto_chain(at(2026, 12, 15), path)[0], "claude-api")
+        self.assertEqual(sorted(dispatch.auto_chain(at(2026, 12, 15), path)), sorted(dispatch.AUTO_CHAIN))
+        with open(path, "w", encoding="utf-8") as f:  # 上限($195)に達したら、ふだんの順番に戻す
+            f.write(json.dumps({"at": at(2026, 12, 14).isoformat(), "cost_usd": 196}) + "\n")
+        self.assertEqual(dispatch.auto_chain(at(2026, 12, 15), path), dispatch.AUTO_CHAIN)
+        os.remove(path)
+        os.environ.pop("ANTHROPIC_CREDIT_API_KEY")
+        self.assertEqual(dispatch.auto_chain(at(2026, 12, 15)), dispatch.AUTO_CHAIN)
+
     def test_skipped_without_key(self):
         os.environ.pop("ANTHROPIC_CREDIT_API_KEY")
         ok, info, _, _ = dispatch.run_one("claude-api", "x", HERE, "", 10)

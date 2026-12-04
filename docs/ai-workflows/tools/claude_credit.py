@@ -22,7 +22,8 @@
 
 使ってよい額（帳簿の合計で判断。組織の月上限 $200・自動チャージ off は Console 側で別に効いている）:
   - ふだん: $140 まで（ワークスペース kimito-Link-Voice の月上限 $60 を本番の声のアプリに残す）
-  - 次の付与日（毎月18日）の4日前から: $195 まで（残しても消えるので使い切る。声のアプリは 12/5 時点で $0.01 しか使っていない）
+  - 次の付与日（毎月18日）の4日前から: $195 まで（残しても消えるので使い切る。声のアプリは 12/5 時点で $0.01 しか使っていない）。
+    この期間は dispatch の auto も claude-api を先頭にする（dispatch.py の auto_chain）
 """
 import argparse, datetime, json, os, re, subprocess, sys, time
 
@@ -58,9 +59,14 @@ def cycle_bounds(now):
     return start, datetime.datetime(y, m, CYCLE_DAY, tzinfo=JST)
 
 
-def budget_now(now):
+def in_last_days(now):
+    """次の付与日まで LAST_DAYS 日以内か（残しても消える期間）。"""
     _, nxt = cycle_bounds(now)
-    return LAST_DAYS_BUDGET_USD if (nxt - now.astimezone(JST)).total_seconds() <= LAST_DAYS * 86400 else BUDGET_USD
+    return (nxt - now.astimezone(JST)).total_seconds() <= LAST_DAYS * 86400
+
+
+def budget_now(now):
+    return LAST_DAYS_BUDGET_USD if in_last_days(now) else BUDGET_USD
 
 
 def spent_this_cycle(now, path=None):

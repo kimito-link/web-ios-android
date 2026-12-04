@@ -467,7 +467,7 @@ Console の表示も「適用対象: Agent SDK / API / Batch API / Playground / 
 **仕組み**
 - `docs/ai-workflows/tools/claude_credit.py` が Agent SDK（`pip install claude-agent-sdk`）で仕事をする。鍵はユーザー環境変数 `ANTHROPIC_CREDIT_API_KEY` に置き、このスクリプトの子プロセスにだけ `ANTHROPIC_API_KEY` として渡す
 - `dispatch.py --brain claude-api`（auto の3番目＝Codex・Neon の次、さくら・Grok より前）。既定 Opus 5.5（$4/$20 per MTok）、1回 $5 で SDK が止める。拒否リストは他の Claude の頭脳と同じ（push・gh・デプロイを通さない）
-- 帳簿 `<LOCALAPPDATA>/llm-proxy/claude-credit-ledger.jsonl` に1回ごとの費用。毎月18日（JST）から数えて **$140 まで**（声のアプリのワークスペース上限 $60 を残す）、**付与日の4日前からは $195 まで**（残しても消えるので使い切る）。超えたら dispatch が飛ばす。`python claude_credit.py status` で残りを見る
+- 帳簿 `<LOCALAPPDATA>/llm-proxy/claude-credit-ledger.jsonl` に1回ごとの費用。毎月18日（JST）から数えて **$140 まで**（声のアプリのワークスペース上限 $60 を残す）、**付与日の4日前からは $195 まで**（残しても消えるので使い切る）。この4日間は auto の順番でも `claude-api` を先頭に出す（`dispatch.py` の `auto_chain`、12/5 追加。3番目のままだと Codex・Neon が動く限り回らず消える）。超えたら dispatch が飛ばす。`python claude_credit.py status` で残りを見る
 - Console 側の安全装置はそのまま: 組織の月上限 $200・自動チャージ off（増額・自動チャージ on はお金が増えるので、りんくの OK が要る）
 - 鍵の受け取り: りんくが Console で鍵を1本作ってコピー → AI が Remote Control で `python claude_credit.py receive-key` を走らせる（クリップボードの `sk-ant-` を Haiku で試し呼びしてから、コマンドラインに載せずにユーザー環境変数へ書き、クリップボードを消す。画面に鍵は出さない）
 - 量の多い機械的な仕事（会議の席・大量の分類）は、急がないものなら Batch API（半額）でこのクレジットを使える。会議ハーネスへの組み込みは別の PR で
