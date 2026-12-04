@@ -202,6 +202,7 @@ iPhone / Android のアプリがストアで公開中のサービスの Web（LP
 - [`templates/pc-janitor/README.md`](templates/pc-janitor/README.md) — Cドライブを AI の作業の残りで一杯にしない
 - [`templates/stripe-checkout-email/README.md`](templates/stripe-checkout-email/README.md) — Stripe決済→購入完了メール送信の金型
 - [`templates/vercel/README.md`](templates/vercel/README.md) — Vercel のビルド代を「要るビルドだけ」にする金型
+- [`templates/video-check/README.md`](templates/video-check/README.md) — video-check（動画の計器）
 - [`templates/web/README.md`](templates/web/README.md) — Web→アプリDL導線の金型
 
 <!-- agents-map:end -->
