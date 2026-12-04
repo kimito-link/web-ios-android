@@ -465,6 +465,8 @@ Console の表示も「適用対象: Agent SDK / API / Batch API / Playground / 
 - 帳簿 `<LOCALAPPDATA>/llm-proxy/claude-credit-ledger.jsonl` に1回ごとの費用。毎月18日（JST）から数えて **$140 まで**（声のアプリのワークスペース上限 $60 を残す）、**付与日の4日前からは $195 まで**（残しても消えるので使い切る）。超えたら dispatch が飛ばす。`python claude_credit.py status` で残りを見る
 - Console 側の安全装置はそのまま: 組織の月上限 $200・自動チャージ off（増額・自動チャージ on はお金が増えるので、りんくの OK が要る）
 - 鍵の受け取り: りんくが Console で鍵を1本作ってコピー → AI が Remote Control で `python claude_credit.py receive-key` を走らせる（クリップボードの `sk-ant-` を Haiku で試し呼びしてから、コマンドラインに載せずにユーザー環境変数へ書き、クリップボードを消す。画面に鍵は出さない）
+- **鍵の作り直しを年1回以下にする（Issue #310）**: 鍵は Console の画面でしか作れない（Admin API は一覧・無効化のみ）ので、頼むときは「期限なし」（選べなければ1年）で作ってもらい、`receive-key --expires none|YYYY-MM-DD` で期限を `<LOCALAPPDATA>/llm-proxy/claude-credit-auth.json` に残す（鍵の中身は書かず、sha256 の先頭12字だけ）。`status` の `renewDue` が true になるのは期限の30日前・期限切れ・API が 401 を返した鍵のときだけ。その時だけ頼む（Console の鍵の画面: https://platform.claude.com/settings/keys ）。期限切れ・401 の鍵では `run` せず、dispatch は claude-api を飛ばして次の頭脳へ進む
+- **鍵そのものを無くす道（PC で実測してから使う）**: `ant auth login` のプロフィール（OAuth・鍵なし）で Agent SDK が besttrust 組織のクレジットに課金されるなら鍵は要らない。AI が Remote Control で `python claude_credit.py probe-profile`（Haiku 1回・$0.05 上限。使われた認証 `apiKeySource` を残す）→ Console の使用量（https://platform.claude.com/usage ）をその時刻で読み、クレジットから引かれていれば `confirm-profile --billed-to-credit yes`。以後は鍵が無い・切れていてもプロフィールで動き、`renewDue` も立たない。**確かめるまではプロフィールを使わない**（サブスクの週の枠や購入残高から引かれる道を、確かめずに開けない）
 - 量の多い機械的な仕事（会議の席・大量の分類）は、急がないものなら Batch API（半額）でこのクレジットを使える。会議ハーネスへの組み込みは別の PR で
 
 ### 1d. Workflowツール（dynamic workflow）は使わないのが既定（2026-09-25確定）

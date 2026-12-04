@@ -14,6 +14,8 @@ def load(name):
     return mod
 
 
+_TMP = tempfile.mkdtemp()
+os.environ["LOCALAPPDATA"] = _TMP   # 本物の帳簿・状態ファイル（PC の確かめ済みプロフィール等）に左右されない
 dispatch = load("dispatch")
 credit = load("claude_credit")
 JST = credit.JST
@@ -97,6 +99,75 @@ class Build(unittest.TestCase):
 
     def test_credit_out_falls_through(self):
         self.assertTrue(dispatch.fail_marked("claude-api", "Credit balance too low · Add funds: https://platform.claude.com/spending/billing"))
+
+
+class KeyLifetime(unittest.TestCase):
+    """Issue #310: 鍵は期限なし（か1年）で受け取り、期限の30日前から作り直しを知らせる。プロフィールは確かめてから使う。"""
+    KEY = "sk-ant-api03-" + "k" * 40
+
+    def st(self, expires="none", **extra):
+        return {"key": dict({"expires": expires, "fingerprint": credit.fingerprint(self.KEY)}, **extra)}
+
+    def test_no_expiry_key_is_used_and_not_due(self):
+        self.assertEqual(credit.choose_auth(at(2026, 12, 5), self.st(), self.KEY), ("key", self.KEY))
+        self.assertFalse(credit.status_dict(at(2026, 12, 5), self.st(), self.KEY)["renewDue"])
+
+    def test_renew_due_30_days_before_expiry(self):
+        st = self.st("2027-12-05")
+        self.assertFalse(credit.status_dict(at(2027, 11, 1), st, self.KEY)["renewDue"])
+        d = credit.status_dict(at(2027, 11, 10), st, self.KEY)
+        self.assertTrue(d["renewDue"])
+        self.assertEqual(d["auth"], "key")   # 期限前はまだ使う
+
+    def test_expired_key_is_not_used(self):
+        mode, reason = credit.choose_auth(at(2027, 12, 6), self.st("2027-12-05"), self.KEY)
+        self.assertIsNone(mode)
+        self.assertIn("expired", reason)
+
+    def test_new_key_is_not_blocked_by_old_record(self):
+        other = "sk-ant-api03-" + "n" * 40
+        self.assertEqual(credit.choose_auth(at(2027, 12, 6), self.st("2027-12-05", invalid=True), other)[0], "key")
+
+    def test_rejected_key_is_skipped(self):
+        mode, reason = credit.choose_auth(at(2026, 12, 5), self.st(invalid=True), self.KEY)
+        self.assertIsNone(mode)
+        self.assertIn("401", reason)
+
+    def test_profile_only_after_billing_confirmed(self):
+        probed = {"profile": {"ok": True, "verified": False}}
+        self.assertIsNone(credit.choose_auth(at(2026, 12, 5), probed, "")[0])
+        verified = {"profile": {"ok": True, "verified": True}}
+        self.assertEqual(credit.choose_auth(at(2026, 12, 5), verified, ""), ("profile", None))
+        # 確かめ済みのプロフィールがあれば、鍵が無くても作り直しを頼まない
+        self.assertFalse(credit.status_dict(at(2026, 12, 5), verified, "")["renewDue"])
+        self.assertTrue(credit.status_dict(at(2026, 12, 5), {}, "")["renewDue"])
+
+    def test_profile_env_has_no_key(self):
+        os.environ["ANTHROPIC_PROFILE"] = "besttrust"
+        os.environ["ANTHROPIC_API_KEY"] = "sk-ant-should-not-leak"
+        try:
+            env = credit.sdk_env(None)
+            self.assertNotIn("ANTHROPIC_API_KEY", env)
+            self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+            self.assertEqual(env.get("ANTHROPIC_PROFILE"), "besttrust")
+        finally:
+            os.environ.pop("ANTHROPIC_PROFILE", None)
+            os.environ.pop("ANTHROPIC_API_KEY", None)
+
+    def test_state_file_never_holds_the_key(self):
+        path = tempfile.mktemp(suffix=".json")
+        try:
+            credit.save_auth_state(self.st(), path)
+            with open(path, encoding="utf-8") as f:
+                self.assertNotIn(self.KEY, f.read())
+        finally:
+            os.remove(path)
+
+    def test_expires_arg(self):
+        self.assertEqual(credit.expires_arg("none"), "none")
+        self.assertEqual(credit.expires_arg("2027-12-05"), "2027-12-05")
+        with self.assertRaises(ValueError):
+            credit.expires_arg("next year")
 
 
 class Env(unittest.TestCase):
