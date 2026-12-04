@@ -74,7 +74,7 @@ export function budgetMode(usage, nowMs) {
 /** 段階ごとの振り分け（セッションに渡す文）。上の段階は下の段階の決まりも含む。 */
 const LEVEL_LINES = {
   save: [
-    "実装・テスト追加・定型修正は自分で書かず `python docs/ai-workflows/tools/dispatch.py --cwd <dir> --verify \"<合否を決めるコマンド>\" \"<やること>\"`（auto: Codex が先頭、次に Antigravity の Gemini 4 Neon＝AI Pro の定額枠。枠切れの頭脳は自動で飛ばす）へ。自分で直すのは1〜2ファイル・10分ほどのものだけ。",
+    "実装・テスト追加・定型修正は自分で書かず `python docs/ai-workflows/tools/dispatch.py --cwd <dir> --verify \"<合否を決めるコマンド>\" \"<やること>\"`（auto: Codex が先頭、次に Antigravity の Gemini 4 Neon＝AI Pro の定額枠、3番目が `claude-api`＝月$200のAPIクレジットで動く Opus。枠切れの頭脳は自動で飛ばす）へ。自分で直すのは1〜2ファイル・10分ほどのものだけ。",
     "1ファイルで済む単体テスト・型付けは `dispatch.py --out <ファイル> --context <元のファイル> --verify \"<そのテスト>\"`（無料の Groq → Ollama → Gemini。通るまで dispatch が確かめる。外に出せないコードは `--brain ollama`）へ。",
     "合否をコマンドで決められない仕事（設計・見た目・審査・法令）は渡さない（dispatch も断る）。自分でやる。",
     "文章だけの仕事（要約・翻訳・下書き）は `dispatch.py --text`（Gemini・Groq の無料枠）へ。",
@@ -84,7 +84,8 @@ const LEVEL_LINES = {
     "Claude（自分）は、判断・差分の検品・マージ・報告だけにする。読むときは grep・jq で要る行だけ。",
   ],
   empty: [
-    "新しい作業は始めない。手を動かす仕事は dot の Issue か夜の一括（job-runner・`brain: local`）に積み、検品は枠が戻ってから。",
+    "週の枠が尽きても手を動かす仕事は止めない: `dispatch.py --brain claude-api --cwd <dir> --verify \"…\" \"…\"`（月$200のAPIクレジット＝週の枠と別の財布。Agent SDK＋Opus 5.5・1回$5まで）へ。★Claude Code に API キーを入れて続けるのは禁止（クレジットの対象外で、購入残高を使ってから止まる）。",
+    "API クレジットも尽きたら（dispatch が「上限に達した」と飛ばす）、新しい作業は始めない。手を動かす仕事は dot の Issue か夜の一括（job-runner・`brain: local`）に積み、検品は枠が戻ってから。",
   ],
 };
 /**

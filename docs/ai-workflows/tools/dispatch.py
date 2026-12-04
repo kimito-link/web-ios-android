@@ -1,7 +1,7 @@
 """
 dispatch.py - run one task headlessly on a free/cheap brain, with automatic fallback.
 
-  python dispatch.py "task text"                         # --brain auto: AUTO_CHAIN below (codex -> neon -> sakura -> grok -> ... -> local)
+  python dispatch.py "task text"                         # --brain auto: AUTO_CHAIN below (codex -> neon -> claude-api -> sakura -> grok -> ... -> local)
   python dispatch.py --brain codex --cwd <dir> "task"    # OpenAI Codex CLI (ChatGPT plan quota, separate from Claude's weekly limit)
   python dispatch.py --brain grok  --cwd <dir> "task"    # Grok Build headless (--always-approve so file edits do not block)
   python dispatch.py --brain qwen  --cwd <dir> "task"    # Claude Code + Alibaba (model chain, skips exhausted quotas; via local relay)
@@ -16,6 +16,7 @@ dispatch.py - run one task headlessly on a free/cheap brain, with automatic fall
   python dispatch.py --brain local --cwd <dir> "task"    # Claude Code + local Ollama (free, slow)
   python dispatch.py --brain agy   --cwd <dir> "task"    # Antigravity CLI headless (Opus 5.5 etc. on the Google quota; explicit only)
   python dispatch.py --brain neon  --cwd <dir> "task"    # = agy with gemini-4-neon-medium (AI Pro flat fee, Gemini pool; 2nd in auto)
+  python dispatch.py --brain claude-api --cwd <dir> "task"  # Claude Agent SDK on the Ultra plan's monthly $200 API credit (3rd in auto)
   python dispatch.py --cwd <dir> --verify "npm test" "task"   # auto needs a pass/fail command ("delegate only what a machine can judge")
   python dispatch.py --cwd <dir> --out tests/x.test.mjs --context src/x.mjs --verify "npx vitest run tests/x.test.mjs" "unit tests for x"
                                                               # one file, machine-checked: FILE_CHAIN (Groq -> local Ollama -> Gemini, all free)
@@ -61,7 +62,13 @@ QWEN_CHAIN = ["kimi-k3", "glm-5.2", "deepseek-v4.1-flash", "qwen3.8-27b", "qwen3
 # first costs at most one failed try before the chain moves on; it cannot ship a wrong answer. Rule: among brains that
 # pass the same --verify, a free quota that expires goes before a paid or finite one. sakura still stops with 429 at
 # the cap (no billing), so the council's 2 reserve seats on the same pool only lose a seat, never cost money.
-AUTO_CHAIN = ["codex", "neon", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
+# claude-api after neon (2026-12-05 りんく「月間くれじっとを有効活用したい」): Agent SDK + Opus 5.5 on the Ultra plan's monthly
+# $200 API credit. The credit expires each cycle with no rollover (12/5 Console: $199.99 of $200 left, expires 12/21; the
+# October grant expired unused), and it is a wallet separate from Claude Code's weekly limit, so it is the reserve when the
+# week runs out. Agent SDK, not Claude Code: the credit does NOT cover Claude Code (official page, checked 12/5). After
+# codex/neon (flat fees already paid, renewing), ahead of sakura/grok (weaker; grok's credits end with 402).
+# claude_credit.py skips itself when the key is missing or this cycle's spend reached its cap.
+AUTO_CHAIN = ["codex", "neon", "claude-api", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
 # Text-only brains (one answer, no tools): used with --text. gemini = Gemini API free tier, groq = Groq free tier.
 TEXT_CHAIN = ["gemini", "groq", "qwen"]
 # One-file jobs with a pass/fail command (--out + --verify): unit tests, type annotations, small pure functions.
@@ -83,6 +90,8 @@ FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_fai
               # Grok Build の残高切れは "API error (status 402 ..." で、上の "API Error" と大文字小文字が違い拾えなかった。
               "auto-rejecting", "rejected permission to use this specific tool call", "Payment Required",
               "usage balance exhausted",
+              # 2026-12-05 claude-api: the monthly credit ran out (official wording on api-credits-for-subscribers).
+              "credit balance is too low", "Credit balance too low",
               # 2026-10-21 agy 実測: headless で許可の無いコマンドを自動拒否しても status=SUCCESS・rc=0 で終わる。
               "so it was auto-denied",
               # 2026-10-28 OpenCode Zen 実測: 無料モデルの枠切れと、上流(Meta 等)が止まっているときの返事。
@@ -95,7 +104,7 @@ FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_fai
               "The model is overloaded", '"status": "UNAVAILABLE"',
               # 2026-11-18 sakura: 無償プランは月3,000回を超えると課金でなく 429 で止まる（公式 manual 02-howto）。次の頭脳へ。
               "Too Many Requests"]
-TIMEOUTS = {"codex": 1800, "agy": 1800, "grok": 900, "gemini": 900, "groq": 600, "qwen": 900, "oc": 900, "cf": 600, "muse": 900, "nvidia": 900, "mistral": 900, "hydrogen": 1800, "sakura": 900, "glm": 900, "local": 1800, "ollama": 900}
+TIMEOUTS = {"codex": 1800, "claude-api": 1800, "agy": 1800, "grok": 900, "gemini": 900, "groq": 600, "qwen": 900, "oc": 900, "cf": 600, "muse": 900, "nvidia": 900, "mistral": 900, "hydrogen": 1800, "sakura": 900, "glm": 900, "local": 1800, "ollama": 900}
 
 
 def say(msg):
@@ -457,6 +466,13 @@ def build(brain, task, allowed, model=None, cwd=None):
         # 2026-11-18 PC 実走: Windows の shell=True(cmd.exe) は引数の改行でコマンドラインを打ち切る。前置きの改行で
         # 本文と --model 以降が消え、agy は前置き1行だけを受け取って止まった。改行は空白にして1行で渡す。
         cmd = [agy_exe(), "-p", agy_one_line(AGY_PREAMBLE + task), "--model", model, "--output-format", "json"]
+    elif brain == "claude-api":
+        # Claude Agent SDK (claude_credit.py) with the key in user env ANTHROPIC_CREDIT_API_KEY, which only that script
+        # turns into ANTHROPIC_API_KEY for its own child. Same deny list as the other Claude brains; the script's
+        # max-usd stops one run at $5. Cost of each run goes to <LOCALAPPDATA>/llm-proxy/claude-credit-ledger.jsonl.
+        model = model or CLAUDE_CREDIT_MODEL
+        cmd = [sys.executable, CLAUDE_CREDIT_SCRIPT, "run", "--cwd", os.path.abspath(cwd or os.getcwd()), "--model", model,
+               "--allowed", allowed or "", "--disallowed", ",".join(CLAUDE_DENY_TOOLS), task]
     elif brain == "codex":
         # OpenAI Codex CLI headless (PC-measured 2026-11-12, codex-cli 0.147.0, ChatGPT team login).
         # - The PC's config.toml default model (gpt-6.1-sol) answers model_not_found on a ChatGPT login: always pass -m.
@@ -549,8 +565,30 @@ def brain_unavailable(brain, now=None, fetch=None):
     return None
 
 
+CLAUDE_CREDIT_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude_credit.py")
+CLAUDE_CREDIT_MODEL = "claude-opus-5-5"
+
+
+def claude_credit_unavailable(now=None, ledger=None):
+    """claude-api を飛ばす理由（鍵が無い・このサイクルの上限に達した）。使えるなら None。"""
+    if not os.environ.get("ANTHROPIC_CREDIT_API_KEY"):
+        return "ANTHROPIC_CREDIT_API_KEY not set"
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("claude_credit", CLAUDE_CREDIT_SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.over_budget(now, ledger)
+    except Exception:
+        return None  # 帳簿が読めないだけで止めない（組織の月上限 $200 と自動チャージ off が Console 側で効いている）
+
+
 def run_one(brain, task, cwd, allowed, timeout, model=None):
     """Returns (ok, info, output, model). ok is None when the brain was skipped before running."""
+    if brain == "claude-api":
+        reason = claude_credit_unavailable()
+        if reason:
+            return None, reason, "", None
     if brain == "cf" and not ALLOW_CF:
         reason = cf_over_budget()
         if reason:
@@ -1027,7 +1065,7 @@ def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "--gemini-chat":
         sys.exit(gemini_chat(sys.argv[2], unspool(" ".join(sys.argv[3:]))))
     ap = argparse.ArgumentParser()
-    ap.add_argument("--brain", default="auto", choices=["auto", "codex", "neon", "agy", "grok", "gemini", "groq", "qwen", "oc", "cf", "muse", "nvidia", "mistral", "hydrogen", "sakura", "glm", "local", "ollama"])
+    ap.add_argument("--brain", default="auto", choices=["auto", "codex", "neon", "claude-api", "agy", "grok", "gemini", "groq", "qwen", "oc", "cf", "muse", "nvidia", "mistral", "hydrogen", "sakura", "glm", "local", "ollama"])
     ap.add_argument("--model", default=None, help="preferred model for the chosen brain (qwen: an Alibaba model id)")
     ap.add_argument("--cwd", default=os.getcwd())
     ap.add_argument("--allowed", default="Read,Write,Edit,Glob,Grep,Bash", help="Claude Code allowedTools (qwen/local)")
