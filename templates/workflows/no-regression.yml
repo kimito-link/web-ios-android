@@ -5,6 +5,8 @@
 #   1. このファイルを .github/workflows/no-regression.yml に置く。
 #   2. リポ直下に features.json（消えたら困る機能の一覧）を置く。形は 11_NO_REGRESSION.md §3。
 #   3. 本番の URL を下の SMOKE_URL に書く（無ければ空のまま。本番の確かめだけ飛ばす）。
+#   4. main の必須チェックに「no-regression」を足す（赤のままマージできないように。§5）。
+#   ★分数を増やさない: 1ジョブ・5分の中に段を足す形（非公開リポは Actions が有料。2026-12-05 Issue #329）。
 #
 # ■ ★検査の中身はコピーしない
 #   判定のスクリプトは web-ios-android（公開リポ）から毎回取ってくる。
@@ -17,6 +19,9 @@ on:
     types: [opened, synchronize, reopened, edited, ready_for_review]
   schedule:
     - cron: '30 0 * * 1'
+  # ★Vercel の自動デプロイは公開前に止める場所が無いので、本番デプロイが済んだ直後に smoke を回す（Issue #329）。
+  #   Vercel の GitHub 連携が出す deployment_status を拾う。Vercel でないリポでは起きないので分数は増えない。
+  deployment_status:
   workflow_dispatch:
 
 concurrency:
@@ -31,6 +36,8 @@ env:
 
 jobs:
   no-regression:
+    # deployment_status は「本番・成功」のときだけ走らせる（プレビューや途中経過で分数を使わない）。
+    if: github.event_name != 'deployment_status' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -63,9 +70,26 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node .no-regression-kit/templates/diagnostics/check-decisions-enforced.mjs . --base "origin/${{ github.base_ref }}" --declare-env PR_BODY
 
+      - name: 検査・CI の定義を弱めていないか（外すなら「消してよい:」で宣言）
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node .no-regression-kit/templates/diagnostics/check-gate-bypass.mjs . --base "origin/${{ github.base_ref }}" --declare-env PR_BODY
+
+      - name: テストが CI で走る対象に入っているか（vitest を使わないリポは skip）
+        if: github.event_name != 'deployment_status'
+        run: node .no-regression-kit/templates/diagnostics/check-tests-are-run.mjs .
+
       - name: 機能の一覧が全部そろっているか
+        if: github.event_name != 'deployment_status'
         run: node .no-regression-kit/templates/diagnostics/check-features-alive.mjs .
 
       - name: 本番で各ページが開けるか（週1・手動のときだけ）
-        if: github.event_name != 'pull_request' && env.SMOKE_URL != ''
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && env.SMOKE_URL != ''
         run: node .no-regression-kit/templates/diagnostics/check-features-alive.mjs . --smoke "$SMOKE_URL"
+
+      - name: 公開した直後の本番で各ページが開けるか（Vercel の本番デプロイ後）
+        if: github.event_name == 'deployment_status'
+        env:
+          DEPLOY_URL: ${{ github.event.deployment_status.environment_url }}
+        run: node .no-regression-kit/templates/diagnostics/check-features-alive.mjs . --smoke "${SMOKE_URL:-$DEPLOY_URL}"

@@ -29,13 +29,15 @@
 6. **直した後は、一覧とテストを全部通してから報告する。** 「直した所が動いた」だけで「直りました」と言わない。
    `node templates/diagnostics/check-features-alive.mjs .`（本番・プレビューがあれば `--smoke <URL>`）と、そのリポのテスト・E2E を走らせ、結果を報告に書く。
 
-## 2. 機械が止める4か所
+## 2. 機械が止める場所
 
 | いつ | 何が | 何を見るか | 止め方 |
 |---|---|---|---|
 | commit・push・PR 作成の直前 | hook [`guard-unrequested-removal.mjs`](../../.claude/hooks/guard-unrequested-removal.mjs)（PreToolUse(Bash)） | 差分から「消えたもの」（下の表）を拾い、コマンドの中のメッセージ・PR 本文と、これまでのコミットメッセージに宣言があるか | **拒否**。消えたものの一覧と直し方を返す |
 | PR を開いた・更新した・本文を直した | CI [`no-regression.yml`](../../.github/workflows/no-regression.yml)（他リポへは [`templates/workflows/no-regression.yml`](../../templates/workflows/no-regression.yml)） | 同じ判定を PR 全体に＋`features.json` の目印が全部残っているか | **赤**（チェックが赤の PR はマージしない＝CLAUDE.md の表） |
+| 同じ PR（2026-12-05・#329） | 同じ CI の [`check-gate-bypass.mjs --base`](../../templates/diagnostics/check-gate-bypass.mjs) | 検査を弱める変更: workflow から検査の run を外す・`continue-on-error: true`／`if: false`／検査に `\|\| true` を足す・検査の run をコメントアウト・workflow や check-*/verify-*/テストのファイルを消す・package.json の test/verify/lint/check の script を消す | **赤**（`消してよい: <ファイル名か外した中身>（理由）` で通る。人の承認ラベルは使わない） |
 | 週1・手動 | 同じ CI | `features.json` の smoke のページが本番で開けるか | **赤**（通知が飛ぶ） |
+| Vercel の本番デプロイ直後 | 同じ CI（`deployment_status`） | `features.json` の smoke が、公開したばかりの本番で開けるか | **赤**（公開前に止める場所が無い Vercel の代わり） |
 | Web を公開する直前・直後 | [`templates/deploy-guard/`](../../templates/deploy-guard/README.md)・`deploy-cloudflare-pages.mjs` | 直前: 本番の全ページと比べ、ページが無い・中身が大きく減った・「未収集」が出た・id/リンクが消えた。直後: 全ページが成果物と一致し smoke が通るか | **公開しない**／外れたら**直前の本番へ自動で戻す** |
 
 「消えたもの」とみなすもの（[`check-unrequested-removal.mjs`](../../templates/diagnostics/check-unrequested-removal.mjs)）:
@@ -86,6 +88,24 @@
 - [`check-decisions-enforced.mjs`](../../templates/diagnostics/check-decisions-enforced.mjs)（診断キット・CI `no-regression`）が赤にする: 止める検査も理由も無い／配線されていない・注意だけの hook／`unenforced` が比較元より増えた／宣言なしで件を消した（`消してよい: <id>（理由）`）／核の日付つき本人決定を指す件が無い。
 - 核に日付つきの本人決定を足すときは**先に台帳へ足す**。足していないと `check-new-rule-has-machine-check` hook が CLAUDE.md の編集を拒否する。
 - 結び方: `date` が同じで `quote` が核の引用の頭6字を含む。引用の無い決定は `marker` に核の文字を日付から書く。
+
+## 4.6 各リポへ広げる順番と1リポの手順（2026-12-05・Issue #329）
+
+会議（2026-12-05、tsuioku 無料会議・判断 Fable）の結論: **主な守りは手元の hook・文章ではなく、必ず通る CI と公開の関門に置く**。
+順番は売上・利用者のあるサービスから: line-bot → kimitolink-linktree → tsuioku-no-kirameki.com → reply-suggest → malwarecheck → 残り。
+1リポずつ下書き PR にし、検査が緑になってからマージして次へ進む（AI がやる。そのリポに書ける権限のあるセッションで）。
+
+1. `templates/workflows/no-regression.yml` を `.github/workflows/` に置き、`features.json`（消えたら困る機能の `anchors` と本番の `smoke`）を作る。本番 URL を `SMOKE_URL` に書く。
+2. 公開の道ごとに:
+   - Cloudflare Pages・wrangler … 公開スクリプトの生成の後・公開の前に `compare-production.mjs` を挟む（[`deploy-guard`](../../templates/deploy-guard/README.md)。比べる部品は web-ios-android から取る）。
+   - Vercel の自動デプロイ … 上の workflow の `deployment_status` の段が、本番デプロイ直後に smoke を回す（足す作業は無い）。
+3. テストがあるリポは、既にある CI の段で `vitest run`（か `npm test`）を走らせる。走っていないテストは workflow の `check-tests-are-run` が赤にする。
+4. main の必須チェックに `no-regression`（と既存の test のジョブ）を足す:
+   `gh api -X PATCH repos/kimito-link/<リポ>/branches/main/protection/required_status_checks -f strict=false -f 'contexts[]=no-regression'`
+   （保護がまだ無いリポは `PUT .../branches/main/protection` で作る。赤のままマージできなくなる）。
+5. CI の分数を増やさない: 新しいジョブを作らず、`no-regression` の1ジョブ（5分）の中の段で足す。非公開リポは Actions が有料。
+
+入れないと決めたもの: 人の承認ラベル（人に確認を求めない方針とぶつかる。`消してよい:` の宣言で代える）／E2E の結果を「元から動いていたもの」の正本にすること（壊れた機能が台帳から消える）／注意だけの hook。
 
 ## 5. 判定しないこと（機械の限界）
 
