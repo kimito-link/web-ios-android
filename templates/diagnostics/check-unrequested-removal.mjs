@@ -57,7 +57,8 @@ const CODE_EXT = new Set([
   '.html', '.htm', '.php', '.py', '.rb', '.go', '.rs', '.swift', '.kt', '.java', '.dart', '.ahk',
 ]);
 /** 生成物・依存の置き場。ここが消えても機能は消えない。 */
-const SKIP_PATH_RE = /(^|\/)(node_modules|dist|build|\.next|\.expo|coverage|vendor|\.vercel|\.turbo|out)\//;
+// prerendered/ は CI(prerender.yml)が作り直すHTMLの控え。中のビルド番号つき /assets/*.js が毎回変わるのは削除ではない（2026-12-05 partnership#467 で794件の誤検知）。
+const SKIP_PATH_RE = /(^|\/)(node_modules|dist|build|\.next|\.expo|coverage|vendor|\.vercel|\.turbo|out|prerendered)\//;
 const TEST_FILE_RE = /(\.|_)(test|spec)\.[cm]?[jt]sx?$|(^|\/)(__tests__|tests?|e2e)\//;
 
 export const LARGE_DELETION = Object.freeze({ minDeleted: 80, ratio: 3 });
@@ -403,6 +404,10 @@ export function runSelftest() {
     {
       name: '生成物(dist/node_modules)の削除は対象外',
       ok: () => findRemovals(parseUnifiedDiff(mkDiff('dist/app.js', ['export function a(){'], [], 'D'))).length === 0,
+    },
+    {
+      name: '生成物(prerendered/)の作り直しで変わったアセットのリンクは対象外',
+      ok: () => findRemovals(parseUnifiedDiff(mkDiff('prerendered/article/a/index.html', ['<link href="/assets/index-AAAA.css">'], ['<link href="/assets/index-BBBB.css">']))).length === 0,
     },
     {
       name: '宣言の書き方: 消してよい／削除OK／Removes: の3種と全角コロン',

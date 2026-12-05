@@ -276,7 +276,8 @@ ChatGPT の team プラン（**もう払っている定額**・Claude と別の�
   同じ決まりを `GIT_CONFIG_PARAMETERS` にも入れてある（`test_dispatch_codex.py` が本物の git で確かめる）
 - ★`-C <作業フォルダ>` を必ず付ける。無いとサンドボックスが `.git` への書き込みを断り、Codex は `.git` をコピーした `.git-codex` にコミットして「済み」と報告した（dispatch も DONE と読んだ）。今は `.git-*` のコピーと `index.lock': Permission denied` を失敗扱いにしている
 - ★書き込みを断られた Codex は、画面操作（computer-use）で git-gui.exe を動かそうとした。無人では `--disable plugins -c mcp_servers.node_repl.enabled=false` で画面・ブラウザの道具を全部切る（PC で3回試し、道具が読み込まれないことを確認）
-- ★`-C` 付きでも約11回に2回、`.git/index.lock` を断られた（原因不明）。そのときは Codex が回り道せず止まり、dispatch も failed と判定した。**commit が要る仕事は、司令塔が `git log` で本当に入ったかを見てから次へ進む**（job-runner はブランチが動いたかで判定済み）
+- ★`-C` 付きでも約11回に2回、`.git/index.lock` を断られた（2026-12-05 原因判明: worktree の index は本体の `.git/worktrees/<名前>/` にあり、サンドボックスが書かせる作業フォルダの外）。そのときは Codex が回り道せず止まり、dispatch も failed と判定した。**commit が要る仕事は、司令塔が `git log` で本当に入ったかを見てから次へ進む**（job-runner はブランチが動いたかで判定済み）
+- ★**commit は dispatch が代わりに行う**（2026-12-05）。.git をサンドボックスに開けない。手を動かす頭脳が終わって未コミットの変更が残り、`--verify` が通ったら、dispatch が `git add -A` して commit する（件名＝やることの1行目、本文に `担当AI: <頭脳>（commit は dispatch が代行）`、作者は git config のまま、hook も走る）。`.gitignore` の対象と秘密らしいファイル（判定の正本は `templates/diagnostics/check-secrets-not-tracked.mjs`）は入れない。`--verify` が無い・通らない・頭脳が自分で commit した・main/master の上、では commit しない（差分は残す）。index.lock だけで止まり変更が残った回は失敗にせず、この代行へ進む（変更が無ければ従来どおり失敗）。push はしない。テスト: `test_dispatch_commit_on_behalf.py`
 - ★毎回最初の1〜2分が空回りする（ログインシェルの起動待ち。原因は推測で未確認）。**小さな仕事を1件ずつではなく、まとめて1回で投げる**
 - ルールは AGENTS.md（リポ直下＋`~/.codex/AGENTS.md`）から届く。CLAUDE.md は読まない
 
@@ -302,8 +303,11 @@ ChatGPT の team プラン（**もう払っている定額**・Claude と別の�
 - ★**Codex の枠を自動とりんくで分ける**（2026-12-05 りんく「Codex もバランスよく使いたい」。会社PC の Codex アプリに「使用制限に達しました。続行するには、ワークスペースの利用設定を確認してください」が出た）。dispatch がやること:
   1. 枠切れの文（英語・日本語。文面は公式ソース [openai/codex `error.rs`](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/error.rs) の `UsageLimitReachedError`）を見たら `%LOCALAPPDATA%\llm-proxy\runs\codex-quota.json` に戻り時刻を書き、それまで Codex を起動せず0秒で次へ回す。agy の枠記録と同じ読み書き（`quota_record_*`）を使う。
      戻り時刻は「Try again at …」→ 使用量の記録で100%の窓の `resets_at` → どちらも無ければ 30分・1時間・2時間・4時間・8時間（上限）の順。時刻を過ぎれば何もしなくても先頭に戻り、成功したら記録を消す。推定の待ちは名指しの `--brain codex` を止めない
-  2. auto のときだけ、Codex が `~/.codex/sessions/**/rollout-*.jsonl` に残す使用率（`token_count` の `rate_limits`：`used_percent`・`window_minutes`・`resets_at`、公式 [`protocol.rs`](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/protocol.rs)）を読み、5時間枠70%・週80%以上なら Codex を飛ばしてりんくの手作業分に残す（ログに1行）。変えるときは環境変数 `DISPATCH_CODEX_SHORT_MAX_PCT`・`DISPATCH_CODEX_WEEKLY_MAX_PCT`。読めなければ1だけで動く
+  2. auto のときだけ、Codex が `~/.codex/sessions/**/rollout-*.jsonl` に残す使用率（`token_count` の `rate_limits`：`used_percent`・`window_minutes`・`resets_at`、公式 [`protocol.rs`](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/protocol.rs)）を読み、5時間枠50%・週80%以上なら Codex を飛ばしてりんくの手作業分に残す（ログに1行）。5時間枠は 2026-12-05 に70%から下げた（会社PCの実測: 1件・約14分で 59%→100%＝1件で約4割使う）。1件ごとの使用量を `runs/codex-run-use.jsonl` に残し、3件たまったら「100 − りんく用30 − 直近10件の1件あたり中央値」に自動で合わせる（`--quota` に今のしきい値が出る）。変えるときは環境変数 `DISPATCH_CODEX_SHORT_MAX_PCT`・`DISPATCH_CODEX_WEEKLY_MAX_PCT`。読めなければ1だけで動く。枠切れで終わっても作業フォルダに変更が残り `--verify` に合格すれば、dispatch が commit を代行して成功にする（止めの記録は書く。不合格・`--verify` 無しは失敗のまま変更を残す）
   3. 状態は `python dispatch.py --quota` で一覧（Codex の止め・使用率・agy の各枠・claude-api。頭脳は起動しない）
+  4. ★枠切れ・失敗の判定は **Codex 自身の言葉だけ**を見る（#339、2026-12-05）。Codex は `codex exec --json` で動かし、判定に使うのは `{"type":"error"}`・`{"type":"turn.failed"}` のイベントと JSON でない行（起動時のエラー）だけ。Codex が読んだファイル・コマンドの出力・Codex の作文は見ない（dispatch.py 自身を読ませると、中の決まり文句で「枠切れ」にされて止まっていた）。
+     `.git/index.lock` の拒否だけは、失敗したコマンドの出力の中で見る。Codex が書き込みを断られた（`file_change` が failed）ときは「WRITE REFUSED」として失敗にし、枠切れには数えない。ログの最後に `# codex final message:` で Codex の答えを書き足す
+  5. 下の階層に書けない（#340、Windows のサンドボックス）の切り分けは `python docs/ai-workflows/tools/codex-write-probe.py`（AI が Remote Control で会社PCに走らせる。新しい worktree で3か所に書かせ、前後の icacls と結果を `runs\codex-write-probe-*.json` に残す。Windows 以外では何もしない）
   - チームの「ワークスペースの利用設定を確認」は、5時間・週の枠を使い切った後にワークスペースのクレジット（[Business のクレジットと上限](https://help.openai.com/en/articles/20001155-managing-credits-and-spend-controls-in-chatgpt-business)）も無い／上限に達したときの文と見ている（推測。戻り時刻が出ないので2の段階待ち）。クレジットはお金なので、自動がクレジットに入る前に2で止める。テスト: `test_dispatch_codex.py`
 - 2台目PC（レッツノート）で dispatch を回すときは、環境変数 `DISPATCH_OLLAMA_URL=http://<会社PCの Tailscale 名>:11434` で会社PCの GPU を借りる（レッツノート内蔵GPUの Qwen3-8B は 8.4tok/s と遅い）。
 - 無料APIの枠を増やすための複数アカウントは規約違反なので使わない。
@@ -487,6 +491,19 @@ Console の表示も「適用対象: Agent SDK / API / Batch API / Playground / 
 - Console 側の安全装置はそのまま: 組織の月上限 $200・自動チャージ off（増額・自動チャージ on はお金が増えるので、りんくの OK が要る）
 - 鍵の受け取り: りんくが Console で鍵を1本作ってコピー → AI が Remote Control で `python claude_credit.py receive-key` を走らせる（クリップボードの `sk-ant-` を Haiku で試し呼びしてから、コマンドラインに載せずにユーザー環境変数へ書き、クリップボードを消す。画面に鍵は出さない）
 - 量の多い機械的な仕事（会議の席・大量の分類）は、急がないものなら Batch API（半額）でこのクレジットを使える。会議ハーネスへの組み込みは別の PR で
+
+### 1l. 同時にたくさん動かしても PC を重くしない（2026-12-05）
+
+りんく「複数起動してもオーケストレーションしてもおもくならないようにして」。会社PC（24コア）で Claude Code 7本＋dispatch＋動画の書き出しが重なり CPU 65〜96%。
+常駐の合計は約35%で、残りは重い仕事の山。何本同時に走るかの上限も、優先度の差も無かった。
+
+- **重い仕事は [`tools/heavy_slot.py`](tools/heavy_slot.py) を通す**。PC 全体で同時に `HEAVY_SLOTS` 本まで（既定は コア数÷6、最低2）、残りは順番待ち。
+  走るときは優先度を「通常以下」にするので、人が打っている Claude のセッションが先に CPU をもらえる。
+- `dispatch.py` は頭脳を起動するとき自動でこれを通す（設定不要）。待つときはログに `[heavy-slot] all N slots busy` と出る。
+- 動画の書き出し・Playwright の一括撮影・重いテストなど、dispatch 以外の重い処理も同じ枠に並べる:
+  `python docs/ai-workflows/tools/heavy_slot.py --name render -- ffmpeg ...`（終了コードはそのまま返る。`--status` で今だれが枠を持っているか）。
+- 落ちた仕事の枠は、持ち主のプロセスが消えていれば次の人が取り戻す（6時間より古い枠も）。2時間待っても空かなければ枠なしで走る（止めない）。
+- 止めたいとき: `HEAVY_SLOTS=0`（枠なし・優先度だけ下げる）、`HEAVY_PRIORITY=normal`（優先度も変えない）。
 
 ### 1d. Workflowツール（dynamic workflow）は使わないのが既定（2026-09-25確定）
 

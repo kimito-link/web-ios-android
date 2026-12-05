@@ -1,0 +1,32 @@
+# ★依存の更新 PR を「リポごとに1本」へまとめる金型（2026-12-05・Issue #355・決まり: docs/ai-rules/20_PR_SWEEP.md）。
+#
+# ■ なぜ要るか
+#   更新1件ごとに PR が1本立つと、開いた PR が積み上がり（2026-12-05 実測で組織245本）、PR ごとに Vercel のプレビュービルドと
+#   Actions の分数がかかる。groups で同じ種類（npm・github-actions）の更新を1本にまとめる。
+#   ★セキュリティ更新も同じ1本にまとめる（applies-to: security-updates）。止めはしない。
+#
+# ■ 使い方: このファイルをそのリポの .github/dependabot.yml に写す。npm を使わないリポは npm の段を消す。
+#   pr-sweep.mjs が「依存ボットの PR が2本以上あるリポ」を表の最後に出すので、そのリポから順に写す。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      npm-all:
+        applies-to: version-updates
+        patterns: ["*"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    groups:
+      actions-all:
+        patterns: ["*"]

@@ -31,6 +31,8 @@ Full output: %LOCALAPPDATA%\\llm-proxy\\runs\\<timestamp>-<brain>.log. Canonical
 Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_AI_TOKEN / OPENCODE_API_KEY etc.
 """
 import argparse, json, os, re, subprocess, sys, time, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import heavy_slot  # machine-wide slots + below-normal priority (2026-12-05: many sessions at once must not freeze the PC)
 
 RUNS = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "llm-proxy", "runs")
 os.makedirs(RUNS, exist_ok=True)
@@ -100,6 +102,7 @@ FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_fai
               # 2026-11-12 Codex CLI 0.147 実測: ChatGPT ログインで使えないモデルは model_not_found(rc=1)。枠切れの返事。
               "model_not_found", "hit your usage limit",
               # 2026-11-12: the sandbox refused the real .git (Codex then faked a commit in .git-codex).
+              # 2026-12-05: a changed tree with only this mark is committed by dispatch instead (commit_on_behalf).
               "index.lock': Permission denied",
               # 2026-11-17 hydrogen: Gemini API が混雑(503)のときの返事。会議の実測で10本中2〜3本出る。次の頭脳へ回す。
               "The model is overloaded", '"status": "UNAVAILABLE"',
@@ -226,8 +229,9 @@ def brief_task(brain, task, verify):
     if brain in TEXT_BRAINS:
         return task
     head = ("[dispatch brief] Before you start, read AGENTS.md in the repository root (the rules and a map of this kit; "
-            "if it is missing, read CLAUDE.md up to the core:end line). Commit on your work branch and stop there: never "
-            "push, merge, deploy or delete others' work. " + BRIEF_RULES)
+            "if it is missing, read CLAUDE.md up to the core:end line). Commit on your work branch and stop there; if the "
+            "commit is refused, leave the changes in place and finish - dispatch commits them for you after the check passes; "
+            "never push, merge, deploy or delete others' work. " + BRIEF_RULES)
     if verify:
         head += "Done means this command exits 0 in the working directory, and it is run after you finish: %s . " % verify
     return head + "Task: " + task
@@ -239,6 +243,23 @@ CODEX_DEFAULT_MODEL = "gpt-5.6-sol"  # ChatGPT-login models on 2026-11-12: gpt-5
 # "--disable plugins" removes every computer/browser/chrome/cua tool and skill (per-plugin -c did not remove cua_repl),
 # and node_repl (the base the screen tools run on) is a config.toml MCP server, switched off for this run only.
 CODEX_UNATTENDED_ARGS = ["--disable", "plugins", "-c", "mcp_servers.node_repl.enabled=false"]
+
+
+def codex_open_acl_inheritance(cwd):
+    """#340 (PC 2026-12-05, codex-write-probe): on this PC, folders created under github\\ and github\\_worktrees\\
+    get a protected DACL (inheritance off, explicit ACE copies). The Codex Windows sandbox grants write only on the
+    workspace root and relies on inheritance, so every subfolder failed with "Failed to write file" in all three
+    modes (default / elevated / unelevated). Turning inheritance back on (explicit ACEs are kept) made root,
+    docs/ai-workflows/tools and .claude/hooks writable. Windows only; any failure is ignored (Codex then reports
+    its own write failure as before)."""
+    if os.name != "nt":
+        return False
+    try:
+        r = subprocess.run(["icacls", os.path.abspath(cwd), "/inheritance:e", "/T", "/C", "/Q"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=300)
+        return r.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def codex_fake_git(cwd):
@@ -357,18 +378,120 @@ CODEX_LIMIT_MARKS = ["hit your usage limit", "Your workspace is out of credits",
 # No reset time in the text: wait 30m, 1h, 2h, 4h, then 8h at most, then try once more (a raised cap must not stay unseen).
 CODEX_BACKOFF = [1800, 3600, 7200, 14400, 28800]
 # Share kept for rinku's own Codex use: auto skips Codex above these (named --brain codex never skips). Env overrides.
-CODEX_SHORT_MAX_PCT = 70
+# 5h line 70 -> 50 (2026-12-05 company PC): one ~14 min job took the 5h window 59% -> 100% ("out of credits"; week
+# 25% -> 31%), so a job started just under 70% ended at 100% and left rinku nothing. The line has to leave room for one
+# job. Once runs have been measured the line follows them: 100 - CODEX_KEEP_FOR_RINKU_PCT - median of the recent
+# per-job use (codex_short_cap); 50 is the line until there are CODEX_RUN_USE_MIN measured jobs.
+CODEX_SHORT_MAX_PCT = 50
 CODEX_WEEKLY_MAX_PCT = 80
+CODEX_KEEP_FOR_RINKU_PCT = 30
+CODEX_RUN_USE_FILE = os.path.join(RUNS, "codex-run-use.jsonl")
+CODEX_RUN_USE_MIN = 3
+CODEX_RUN_USE_LAST = 10
 CODEX_NAMED = False  # main() sets it when the user named --brain codex
 _MONTHS = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
 
 
-def codex_limit_hit(body, prompt=""):
-    """True when Codex output says a usage limit / workspace credit cap stopped it. The prompt is cut out first:
-    codex exec echoes it, and a task about Codex limits must not read as a limit."""
+# ---- Codex: read only what Codex itself said, never what it read (#339, 2026-12-05) ----
+# 2026-12-05 16:56 PC run: Codex printed dispatch.py's own CODEX_LIMIT_MARKS line while working, the old whole-log
+# search took it as "hit your usage limit" and kept Codex off for 30 min (the 5h window was at 0%). Any task that reads
+# dispatch.py, a test of it, or an old run log tripped it. So the run uses `codex exec --json` and the verdict reads the
+# structure (openai/codex codex-rs/exec/src/exec_events.rs and event_processor_with_jsonl_output.rs, main 2026-12-05):
+# - one JSON event per stdout line ("In --json mode, stdout must be valid JSONL", exec/src/lib.rs);
+# - Codex's own errors are the top-level events {"type":"error","message":...} and {"type":"turn.failed","error":
+#   {"message":...}} (UsageLimitReached etc. arrive here), plus item.completed items of type "error";
+# - tool output lives inside item.* events (command_execution.aggregated_output, agent_message.text, ...) and is
+#   never Codex's verdict on itself;
+# - any non-JSON line comes from the codex process (stderr: start-up/auth errors) or the shell, not from a tool.
+# Logs from the human (non --json) format, e.g. an older checkout, fall back to the "ERROR:" lines the human printer
+# writes for the same two events (event_processor_with_human_output.rs) plus the last 3 lines.
+# Marks that are only meaningful inside a tool's output, and only when that command failed (exit code != 0).
+LOCK_MARK = "index.lock': Permission denied"
+CODEX_TOOL_FAIL_MARKS = [LOCK_MARK]
+
+
+def codex_events(body):
+    """(events, plain_lines): parsed JSONL events of `codex exec --json`, and the lines that are not JSON events."""
+    events, plain = [], []
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith("{"):
+            try:
+                ev = json.loads(s)
+            except ValueError:
+                ev = None
+            if isinstance(ev, dict) and isinstance(ev.get("type"), str):
+                events.append(ev)
+                continue
+        plain.append(line)
+    return events, plain
+
+
+def _item(ev):
+    it = ev.get("item") if ev.get("type") in ("item.completed", "item.updated", "item.started") else None
+    return it if isinstance(it, dict) else None
+
+
+def codex_own_text(body, prompt=""):
+    """Only what Codex itself said about the run: its error events and its own non-JSON lines. Never tool output,
+    file contents Codex read, or Codex's prose (agent_message / reasoning). The prompt is cut out first."""
     if prompt:
         body = body.replace(prompt, "")
-    return any(m in body for m in CODEX_LIMIT_MARKS)
+    events, plain = codex_events(body)
+    if not events:  # human-format log (no --json): Codex's "ERROR:" lines and its last words
+        lines = [l for l in plain if l.strip()]
+        return "\n".join([l for l in lines if l.lstrip().startswith("ERROR:")] + lines[-3:])
+    own = [l for l in plain if l.strip() and not l.startswith("# ")]  # "# ..." lines are dispatch's own notes
+    for ev in events:
+        if ev.get("type") == "error":
+            own.append(str(ev.get("message", "")))
+        elif ev.get("type") == "turn.failed":
+            err = ev.get("error")
+            own.append(str(err.get("message", "")) if isinstance(err, dict) else str(err))
+        elif ev.get("type") == "item.completed" and (_item(ev) or {}).get("type") == "error":
+            own.append(str(_item(ev).get("message", "")))
+    return "\n".join(own)
+
+
+def codex_failed_command_output(body):
+    """Output of commands Codex ran that failed (exit code != 0): `git commit` refused by the sandbox shows here.
+    A successful `cat dispatch.py` does not."""
+    out = []
+    for ev in codex_events(body)[0]:
+        it = _item(ev)
+        if ev.get("type") == "item.completed" and it and it.get("type") == "command_execution" \
+                and (it.get("status") == "failed" or it.get("exit_code") not in (0, None)):
+            out.append(str(it.get("aggregated_output", "")))
+    return "\n".join(out)
+
+
+def codex_write_failures(body):
+    """Paths of file edits that Codex's patch tool could not write (file_change items with status "failed").
+    #340: on Windows the sandbox refused docs\\ai-workflows\\tools\\ and .claude\\hooks\\; that is a permission
+    failure of the run, not a usage limit, and the result must not count as done."""
+    paths = []
+    for ev in codex_events(body)[0]:
+        it = _item(ev)
+        if ev.get("type") == "item.completed" and it and it.get("type") == "file_change" and it.get("status") == "failed":
+            paths += [str(c.get("path", "?")) for c in it.get("changes") or [] if isinstance(c, dict)] or ["?"]
+    return paths
+
+
+def codex_final_message(body):
+    """Codex's last agent_message, so the commander can read the answer without walking the JSONL."""
+    msg = ""
+    for ev in codex_events(body)[0]:
+        it = _item(ev)
+        if ev.get("type") == "item.completed" and it and it.get("type") == "agent_message":
+            msg = str(it.get("text", ""))
+    return msg
+
+
+def codex_limit_hit(body, prompt=""):
+    """True when Codex itself says a usage limit / workspace credit cap stopped it (see codex_own_text: text that
+    Codex read or printed from a file never counts). The prompt is cut out first: a task about limits is not a limit."""
+    own = codex_own_text(body, prompt)
+    return any(m in own for m in CODEX_LIMIT_MARKS)
 
 
 def _local_epoch(y, mo, d, h, mi):
@@ -392,6 +515,7 @@ def codex_reset_at(out, now=None):
 
 
 def codex_limit_reason(out):
+    """out: Codex's own words (run_one passes codex_own_text), never the whole log (#339)."""
     for line in out.splitlines():
         if any(m in line for m in CODEX_LIMIT_MARKS):
             return line.strip()[:200]
@@ -439,9 +563,12 @@ def codex_home():
     return os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
 
 
-def codex_recent_rollouts(home=None, limit=5):
-    """Newest rollout-*.jsonl files under <CODEX_HOME>/sessions (YYYY/MM/DD layout and the older flat one).
-    Only the newest day folders are listed, so months of history are not walked on every run."""
+def codex_recent_rollouts(home=None, limit=None, days_back=3):
+    """rollout-*.jsonl files under <CODEX_HOME>/sessions (YYYY/MM/DD layout and the older flat one) from the newest
+    `days_back` day folders, newest name first. Only those day folders are listed, so months of history are not walked.
+    ★File mtime is NOT used to pick files (2026-12-05 company PC): on Windows the Codex desktop app keeps one rollout
+    open and appends to it all day, and its mtime stays at the hour it was opened. Picking "the 5 newest by mtime" left
+    the desktop's 107 records out, and --quota said "読めない". Callers read the records' own timestamps instead."""
     sess = os.path.join(home or codex_home(), "sessions")
     found = []
 
@@ -464,19 +591,14 @@ def codex_recent_rollouts(home=None, limit=5):
             for d in subdirs(os.path.join(sess, y, mo)):
                 found += files_in(os.path.join(sess, y, mo, d))
                 days += 1
-                if days >= 3:
+                if days >= days_back:
                     break
-            if days >= 3:
+            if days >= days_back:
                 break
-        if days >= 3:
+        if days >= days_back:
             break
-
-    def mtime(p):
-        try:
-            return os.path.getmtime(p)
-        except OSError:
-            return 0
-    return sorted(found, key=mtime, reverse=True)[:limit]
+    found.sort(key=os.path.basename, reverse=True)  # rollout-<start time>-… : newest start first
+    return found[:limit] if limit else found
 
 
 def _find_key(obj, key):
@@ -495,11 +617,35 @@ def _find_key(obj, key):
     return None
 
 
-def codex_rate_limits(home=None):
-    """Latest rate_limits snapshot Codex wrote into its session rollouts, as (snapshot, file mtime), or None.
-    Official shape (openai/codex codex-rs/protocol/src/protocol.rs, TokenCountEvent -> RateLimitSnapshot):
-    primary/secondary = {used_percent, window_minutes, resets_at (unix seconds)}; rollouts keep TokenCount events
-    (codex-rs/rollout/src/policy.rs). Any missing piece means "unknown": nothing is skipped on a guess."""
+def _iso_epoch(text):
+    """Epoch seconds of a rollout line's "timestamp" (e.g. 2026-12-05T07:39:12.345Z), or None."""
+    import datetime
+    if not isinstance(text, str):
+        return None
+    m = re.match(r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$", text.strip())
+    if not m:
+        return None
+    try:
+        dt = datetime.datetime.strptime(m.group(1) + "T" + m.group(2), "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return None
+    tz = m.group(4)
+    if tz and tz != "Z":
+        sign = 1 if tz[0] == "+" else -1
+        hh, mm = int(tz[1:3]), int(tz[-2:])
+        dt -= datetime.timedelta(minutes=sign * (hh * 60 + mm))
+    epoch = dt.replace(tzinfo=datetime.timezone.utc).timestamp()
+    return epoch + (float("0." + m.group(3)) if m.group(3) else 0.0)
+
+
+def codex_rate_limit_records(home=None):
+    """{"usable": (snapshot, epoch)|None, "reached": (rate_limit_reached_type, epoch)|None} over every recent rollout.
+    usable = the snapshot with the newest record "timestamp" that has primary or secondary filled in.
+    reached = the newest record carrying rate_limit_reached_type (codex exec stopped by the cap writes
+    {"primary": null, "secondary": null, "rate_limit_reached_type": "workspace_owner_credits_depleted"}), kept only
+    when it is not older than the usable snapshot. A line without a readable timestamp falls back to the file mtime."""
+    best = None
+    reached = None
     for path in codex_recent_rollouts(home):
         try:
             with open(path, "rb") as f:
@@ -510,16 +656,35 @@ def codex_rate_limits(home=None):
             mt = os.path.getmtime(path)
         except OSError:
             continue
-        for line in reversed(lines):
+        for line in lines:
             if '"rate_limits"' not in line:
                 continue
             try:
-                snap = _find_key(json.loads(line), "rate_limits")
+                rec = json.loads(line)
             except ValueError:
                 continue
-            if snap and (isinstance(snap.get("primary"), dict) or isinstance(snap.get("secondary"), dict)):
-                return snap, mt
-    return None
+            snap = _find_key(rec, "rate_limits")
+            if not snap:
+                continue
+            ts = _iso_epoch(rec.get("timestamp")) if isinstance(rec, dict) else None
+            ts = ts if ts is not None else mt
+            if isinstance(snap.get("primary"), dict) or isinstance(snap.get("secondary"), dict):
+                if best is None or ts >= best[1]:
+                    best = (snap, ts)
+            kind = snap.get("rate_limit_reached_type")
+            if isinstance(kind, str) and kind and (reached is None or ts >= reached[1]):
+                reached = (kind, ts)
+    if reached and best and reached[1] < best[1]:
+        reached = None
+    return {"usable": best, "reached": reached}
+
+
+def codex_rate_limits(home=None):
+    """Latest rate_limits snapshot Codex wrote into its session rollouts, as (snapshot, record epoch), or None.
+    Official shape (openai/codex codex-rs/protocol/src/protocol.rs, TokenCountEvent -> RateLimitSnapshot):
+    primary/secondary = {used_percent, window_minutes, resets_at (unix seconds)}; rollouts keep TokenCount events
+    (codex-rs/rollout/src/policy.rs). Any missing piece means "unknown": nothing is skipped on a guess."""
+    return codex_rate_limit_records(home)["usable"]
 
 
 def codex_usage(now=None, home=None, found=None):
@@ -556,11 +721,54 @@ def _pct_env(name, default):
         return default
 
 
+def codex_run_use_record(before, after, path=None, now=None):
+    """Append how much of the 5h window one Codex job used (after - before, same window only). Returns the delta or None.
+    Skipped when either side is unreadable or the window reset during the job (the difference would mean nothing)."""
+    b, a = (before or {}).get("short"), (after or {}).get("short")
+    if not b or not a or b.get("resets_at") != a.get("resets_at") or a["used"] < b["used"]:
+        return None
+    delta = round(a["used"] - b["used"], 1)
+    try:
+        with open(path or CODEX_RUN_USE_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": int(now or time.time()), "before": b["used"], "after": a["used"], "used": delta}) + "\n")
+    except OSError:
+        return None
+    return delta
+
+
+def codex_short_cap(path=None):
+    """(5h line in %, how it was chosen). Env DISPATCH_CODEX_SHORT_MAX_PCT wins; with CODEX_RUN_USE_MIN or more
+    measured jobs: 100 - CODEX_KEEP_FOR_RINKU_PCT - median of the last CODEX_RUN_USE_LAST (kept within 10..90);
+    otherwise CODEX_SHORT_MAX_PCT."""
+    if os.environ.get("DISPATCH_CODEX_SHORT_MAX_PCT"):
+        cap = _pct_env("DISPATCH_CODEX_SHORT_MAX_PCT", None)
+        if cap is not None:
+            return cap, "環境変数"
+    used = []
+    try:
+        with open(path or CODEX_RUN_USE_FILE, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    v = json.loads(line).get("used")
+                except ValueError:
+                    continue
+                if isinstance(v, (int, float)) and v >= 0:
+                    used.append(float(v))
+    except OSError:
+        pass
+    used = used[-CODEX_RUN_USE_LAST:]
+    if len(used) < CODEX_RUN_USE_MIN:
+        return float(CODEX_SHORT_MAX_PCT), "既定"
+    import statistics
+    med = statistics.median(used)
+    return max(10.0, min(90.0, 100 - CODEX_KEEP_FOR_RINKU_PCT - med)), "直近%d件の1件あたり中央値 %.0f%%" % (len(used), med)
+
+
 def codex_share_reason(usage):
     """Why auto leaves Codex to rinku now (usage above the share line), or None."""
     if not usage:
         return None
-    limits = (("short", "5時間", _pct_env("DISPATCH_CODEX_SHORT_MAX_PCT", CODEX_SHORT_MAX_PCT)),
+    limits = (("short", "5時間", codex_short_cap()[0]),
               ("weekly", "週", _pct_env("DISPATCH_CODEX_WEEKLY_MAX_PCT", CODEX_WEEKLY_MAX_PCT)))
     for kind, label, cap in limits:
         w = usage.get(kind)
@@ -588,13 +796,19 @@ def quota_report(now=None, home=None):
         lines.append("codex: 止め中 → %s に戻る（%s）%s" % (_when(rec.get("until"), now), how, (" / " + rec["reason"]) if rec.get("reason") else ""))
     else:
         lines.append("codex: 使える（枠切れの記録なし）")
-    usage = codex_usage(now, home)
+    records = codex_rate_limit_records(home)
+    usage = codex_usage(now, home, found=records["usable"]) if records["usable"] else None
+    if records["reached"]:
+        kind, at = records["reached"]
+        lines.append("  枠切れの記録: %s（%s）" % (kind, time.strftime("%m/%d %H:%M", time.localtime(at))))
     if usage:
         for kind, label in (("short", "5時間"), ("weekly", "週")):
             w = usage.get(kind)
             if w:
                 lines.append("  %s枠 %.0f%% 使用・戻り %s" % (label, w["used"], _when(w.get("resets_at"), now)))
         share = codex_share_reason(usage)
+        cap, how = codex_short_cap()
+        lines.append("  5時間枠のしきい値 %.0f%%（%s）・週 %.0f%%" % (cap, how, _pct_env("DISPATCH_CODEX_WEEKLY_MAX_PCT", CODEX_WEEKLY_MAX_PCT)))
         lines.append("  auto: " + (share or "使う（りんくの分はしきい値の上に残る）"))
     else:
         lines.append("  使用率: 読めない（%s に rate_limits の記録なし）→ 枠切れの検知だけで動く" % os.path.join(codex_home(), "sessions"))
@@ -620,7 +834,7 @@ def agy_exe():
     return p if os.path.exists(p) else "agy"
 
 
-def fail_marked(brain, body):
+def fail_marked(brain, body, skip=()):
     """FAIL_MARKS（枠切れ・認証切れの決まり文句）が、頭脳の出力にあるか。
     2026-12-02 PC 実走: Antigravity が #273（gh の一覧取得の失敗を直す仕事）をテスト通過で終え status=SUCCESS を返したのに、
     応答の説明文や、ログ先頭に書いた依頼文の中の決まり文句に当たって「全頭脳失敗」にされ、キュー全体が止まった。
@@ -628,7 +842,13 @@ def fail_marked(brain, body):
     if brain == "agy" and agy_status(body) == AGY_OK_STATUS:
         import re
         body = re.sub(r'"response"\s*:\s*"(?:[^"\\]|\\.)*"', '"response":""', body)
-    return any(m in body for m in FAIL_MARKS)
+    if brain == "codex":
+        # #339: Codex shows what it reads (this file's FAIL_MARKS list included). Only Codex's own words count, and
+        # tool-only marks only inside a command that failed.
+        failed_cmds = codex_failed_command_output(body)
+        return (any(m in codex_own_text(body) for m in FAIL_MARKS if m not in skip)
+                or any(m in failed_cmds for m in CODEX_TOOL_FAIL_MARKS if m not in skip))
+    return any(m in body for m in FAIL_MARKS if m not in skip)
 
 
 def agy_status(out):
@@ -785,8 +1005,9 @@ def build(brain, task, allowed, model=None, cwd=None):
         model = model or CODEX_DEFAULT_MODEL
         # -C is required (PC 2026-11-12): without it the sandbox refused .git/index.lock, and Codex "committed" into a
         # copied .git-codex instead while reporting success. With -C the commit landed in the real repo.
+        # --json (#339): one event per line, so the verdict reads Codex's own error events, not file text it printed.
         cmd = ["codex", "exec", "-m", model, "--sandbox", "workspace-write", "--skip-git-repo-check",
-               "-C", os.path.abspath(cwd or os.getcwd())] + CODEX_UNATTENDED_ARGS + [task]
+               "-C", os.path.abspath(cwd or os.getcwd()), "--json"] + CODEX_UNATTENDED_ARGS + [task]
     elif brain == "grok":
         model = model or "grok-build"
         cmd = [os.path.expanduser("~/.grok/bin/grok.exe"), "-p", task, "--always-approve"]
@@ -948,6 +1169,9 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     # opencode は subprocess の cwd より環境変数 PWD を作業場所に使う（2026-10-18 実測）。Git Bash から呼ぶと
     # 呼び出し元の PWD が残り、--cwd と別のリポで branch を切って commit した。PWD を cwd に揃えて固定する。
     env["PWD"] = os.path.abspath(cwd)
+    usage_before = codex_usage() if brain == "codex" else None  # for the per-job use record (codex_run_use_record)
+    if brain == "codex":
+        codex_open_acl_inheritance(cwd)
     heads_before = None
     base_sha = head_sha(cwd)
     if not ALLOW_OUTWARD:
@@ -963,8 +1187,10 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         f.write(header)
         f.flush()
         try:
-            r = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
-                               timeout=timeout, shell=(os.name == "nt"))
+            # One of HEAVY_SLOTS machine-wide slots, at below-normal priority: parallel dispatch runs queue instead of
+            # all competing with the Claude sessions the person is typing into (heavy_slot.py).
+            r = heavy_slot.run(cmd, f"dispatch-{brain}", log=f, timeout=timeout, cwd=cwd, env=env,
+                               stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, shell=(os.name == "nt"))
             rc = r.returncode
         except subprocess.TimeoutExpired:
             rc = -1
@@ -972,14 +1198,42 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     with open(log, encoding="utf-8", errors="replace") as f:
         out = f.read()
     failed = rc != 0 or fail_marked(brain, out[len(header):])
+    # A commit refused on index.lock with the work left in the tree is not a failed run: dispatch commits it below
+    # once --verify passes. With nothing changed it stays a failure.
+    lock_only = (failed and rc == 0 and brain not in TEXT_BRAINS
+                 and not fail_marked(brain, out[len(header):], skip=(LOCK_MARK,)) and has_changes(cwd))
+    if lock_only:
+        failed = False
     if brain == "agy" and (agy_status(out) != AGY_OK_STATUS or agy_denied(out)):
         failed = True
     if brain == "agy" and failed:
         agy_remember_reset(out, model=model)
+    limit_salvage = False
     if brain == "codex":
-        if codex_limit_hit(out[len(header):], brief_task(brain, task, VERIFY_CMD)):
+        body = out[len(header):]
+        own = codex_own_text(body, brief_task(brain, task, VERIFY_CMD))
+        notes = ""
+        refused = codex_write_failures(body)
+        if refused:
             failed = True
-            until, known = codex_remember_limit(out, usage=codex_usage())
+            notes += ("\n# FAILED: WRITE REFUSED - Codex could not write %d file(s): %s. A sandbox permission failure, not a"
+                      " usage limit (#340; probe: codex-write-probe.py).\n" % (len(refused), ", ".join(refused[:10])))
+        final = codex_final_message(body)
+        if final:
+            notes += "\n# codex final message:\n%s\n" % final[-2000:]
+        if notes:
+            out += notes
+            with open(log, "a", encoding="utf-8", errors="replace") as f:
+                f.write(notes)
+        usage_after = codex_usage()
+        codex_run_use_record(usage_before, usage_after)
+        if any(m in own for m in CODEX_LIMIT_MARKS):
+            # 2026-12-05 company PC: Codex ran out of credits at the very end of a ~14 min job whose work was done (the
+            # --verify command passed by hand), and the diff was left uncommitted. A limit with changes left in the tree
+            # goes on to --verify below; the limit record (Codex kept off) is written either way.
+            limit_salvage = rc != -1 and not refused and has_changes(cwd)  # not a timeout, not a refused write
+            failed = True
+            until, known = codex_remember_limit(own, usage=usage_after)
             say("[dispatch] codex: usage limit, kept off until %s (%s)" % (time.strftime("%m/%d %H:%M", time.localtime(until)),
                                                                           "Codex's own reset time" if known else "backoff guess"))
         elif not failed:
@@ -987,11 +1241,13 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     if heads_before is not None:
         leaked = pushed_from_here(heads_before, remote_heads(cwd), cwd)
         if leaked:
-            failed = True
+            failed, limit_salvage = True, False
             out += "\n# FAILED: OUTWARD PUSH DETECTED - the brain pushed %s itself. Check for PRs/merges it made before trusting anything.\n" % ", ".join(leaked)
     if brain == "codex" and codex_fake_git(cwd):
-        failed = True
+        failed, limit_salvage = True, False
         out += "\n# FAILED: .git-codex found - Codex committed into a copy of .git, not the real repo\n"
+    if limit_salvage:
+        failed = False  # judged by the checks and --verify below, like any finished run
     # The brain's own word is not the result (2026-11-26 cost council): the checks it was judged by must be intact, and
     # the pass/fail command must pass. Both go into the run log so the commander sees why (the usage page still
     # counts only FAIL_MARKS = availability, not quality).
@@ -1007,6 +1263,22 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         if vrc != 0:
             failed = True
             extra += "# FAILED: VERIFY - the pass/fail command did not pass\n"
+        else:
+            note = commit_on_behalf(cwd, base_sha, brain, task)
+            extra += note
+            if ("# FAILED:" in note or ((lock_only or limit_salvage) and head_sha(cwd) == base_sha)
+                    or (limit_salvage and has_changes(cwd))):
+                failed = True
+            elif limit_salvage:
+                extra += "# 枠切れで終わったが検査に合格したので commit を代行 (usage limit hit, --verify passed, committed on behalf)\n"
+    elif not failed and lock_only:
+        failed = True
+        extra += "\n# FAILED: COMMIT REFUSED (index.lock) and no --verify - dispatch commits only what a check passed; the diff is left as is.\n"
+    elif not failed and limit_salvage:
+        failed = True
+        extra += "\n# FAILED: USAGE LIMIT with changes left and no --verify - nothing checks them, so the diff is left as is.\n"
+    if limit_salvage and failed and VERIFY_CMD:
+        extra += "# FAILED: USAGE LIMIT - the work left in the tree did not pass; the diff is left as is.\n"
     if extra:
         out += extra
         with open(log, "a", encoding="utf-8", errors="replace") as f:
@@ -1146,6 +1418,79 @@ def delegation_verdict(task, verify, text_only=False, override=None):
     if not verify:
         return "need_verify", "合否を決めるコマンドが無い。--verify \"<テスト・型検査など>\" を付ける（決められないなら Claude が自分でやる）"
     return "ok", ""
+
+
+# The commit the brain could not make (2026-12-05): Codex's Windows sandbox grants writes on the workspace only, and a
+# worktree's index lives in the main repo's .git/worktrees/<name>/ - outside it - so `git commit` fails on index.lock
+# (the "about 2 in 11" refusals of 11/12 were this). We do not open .git to the sandbox; dispatch, which runs as the user,
+# commits instead, and only what the --verify command has passed.
+SECRET_CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "templates", "diagnostics",
+                            "check-secrets-not-tracked.mjs")
+PROTECTED_BRANCHES = ("main", "master")
+
+
+def _git(cwd, *args, stdin=None):
+    try:
+        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=120, input=stdin)
+        return r.returncode, r.stdout, r.stderr
+    except Exception as e:
+        return -1, "", str(e)
+
+
+def has_changes(cwd):
+    rc, out, _ = _git(cwd, "status", "--porcelain")
+    return rc == 0 and bool(out.strip())
+
+
+def secret_like(paths):
+    """Which of these paths look like secrets. The patterns live in one place, check-secrets-not-tracked.mjs
+    (looksLikeSecretFile); this asks it instead of copying them. None when it cannot be asked: then commit nothing."""
+    if not paths:
+        return []
+    url = "file:///" + os.path.abspath(SECRET_CHECK).replace("\\", "/").lstrip("/")
+    js = ("import {looksLikeSecretFile} from %s; let s='';process.stdin.on('data',d=>s+=d).on('end',()=>"
+          "console.log(JSON.stringify(JSON.parse(s).filter(looksLikeSecretFile))))" % json.dumps(url))
+    try:
+        r = subprocess.run(["node", "--input-type=module", "-e", js], input=json.dumps(paths), capture_output=True,
+                           text=True, encoding="utf-8", timeout=60)
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def commit_on_behalf(cwd, base_sha, brain, task):
+    """Commit what the brain left uncommitted, after --verify passed. Returns a line for the run log ("" = nothing to do).
+    Never on main/master or a detached HEAD, never when the brain committed itself, never secret-like files
+    (.gitignore is honoured by `git add -A`). Author is whoever git config names; hooks run (no --no-verify)."""
+    if brain in TEXT_BRAINS or not base_sha or head_sha(cwd) != base_sha or not has_changes(cwd):
+        return ""
+    rc, branch, _ = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+    branch = branch.strip()
+    if rc != 0 or branch in ("HEAD",) + PROTECTED_BRANCHES:
+        return "\n# NOT COMMITTED: on %s - dispatch commits for a brain only on a work branch; the diff is left as is.\n" % (branch or "?")
+    rc, _, err = _git(cwd, "add", "-A")
+    if rc != 0:
+        return "\n# NOT COMMITTED: git add failed: %s\n" % err.strip()[-500:]
+    _, staged, _ = _git(cwd, "diff", "--cached", "--name-only", "-z")
+    staged = [x for x in staged.split("\0") if x]
+    secrets = secret_like(staged)
+    if secrets is None:
+        _git(cwd, "reset", "-q")
+        return "\n# NOT COMMITTED: could not run the secret-file check (node + %s); the diff is left as is.\n" % SECRET_CHECK
+    if secrets:
+        _git(cwd, "reset", "-q", "--", *secrets)
+    if len(secrets) == len(staged):
+        return "\n# NOT COMMITTED: only secret-like files changed (%s); left unstaged.\n" % ", ".join(secrets)
+    subject = (task.strip().splitlines() or ["dispatch"])[0][:100]
+    msg = "%s\n\n担当AI: %s（commit は dispatch が代行）\n" % (subject, brain)
+    rc, _, err = _git(cwd, "commit", "-q", "-F", "-", stdin=msg)
+    if rc != 0:
+        return "\n# FAILED: COMMIT ON BEHALF - git commit failed: %s\n" % err.strip()[-800:]
+    note = "\n# committed on behalf of %s: %s on %s\n" % (brain, (head_sha(cwd) or "?")[:12], branch)
+    if secrets:
+        note += "# left out as secret-like: %s\n" % ", ".join(secrets)
+    return note
 
 
 def head_sha(cwd):

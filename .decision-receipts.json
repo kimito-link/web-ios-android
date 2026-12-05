@@ -717,6 +717,46 @@
       ]
     },
     {
+      "at": "2026-12-05T08:12:27.343Z",
+      "responsibility": "codex-windows-sandbox-write-probe",
+      "decision": "LOCAL",
+      "canonicalSource": "docs/ai-workflows/tools/dispatch.py",
+      "scopePaths": [
+        "docs/ai-workflows/tools/codex-write-probe.py"
+      ]
+    },
+    {
+      "at": "2026-12-05T08:35:04.005Z",
+      "responsibility": "open-pr-triage",
+      "decision": "CONTRACT",
+      "canonicalSource": ".claude/hooks/check-human-handoff.mjs",
+      "scopePaths": [
+        "templates/scripts/pr-sweep.mjs",
+        "templates/scripts/lib/pr-sweep-core.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T08:46:15.135Z",
+      "responsibility": "auto-issue-upsert",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/scripts/lib/issue-upsert.mjs",
+      "scopePaths": [
+        "templates/scripts/lib/issue-upsert.mjs",
+        "templates/scripts/issue-upsert.mjs",
+        "templates/scripts/lib/issue-upsert.test.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T09:25:04.291Z",
+      "responsibility": "asc-reject-issue-dedupe-and-resolve",
+      "decision": "REUSE",
+      "canonicalSource": "templates/scripts/lib/issue-upsert.mjs",
+      "scopePaths": [
+        "templates/scripts/lib/asc-reject-issues.mjs",
+        "templates/scripts/lib/asc-reject-issues.test.mjs"
+      ]
+    },
+    {
       "at": "2026-12-05T08:12:54.995Z",
       "responsibility": "extension-deploy-browser-busy-guard",
       "decision": "ESTABLISH_REHOME",

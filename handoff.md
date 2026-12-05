@@ -9,6 +9,37 @@
 
 # Handoff — web-ios-android（AI開発総合ルール正本＋ストア申請自動化キット）
 
+## 最新作業: 指示改善の比較実験（2026-11-27）
+
+STATUS: 比較実験と独立採点完了。今回の1課題では成功率向上を確認できず。
+WORKED_BY: Codex（親＋会話履歴を共有しない独立エージェント4試行、同一継承モデル条件）
+FILES_CHANGED: _docs/DESIGN-codex-instruction-benchmark-2026-11-27.md; handoff.md（この本体リポ）。実験用の修正は github/_scratch/codex-instruction-benchmark-20261127/controlled/r1〜r4 に隔離。
+TESTS_RUN: 初期Gitオブジェクト比較（A/Bの差はAGENTS.mdとスキル入口4件のみ）。各試行が npm run diagnosis-shell:selftest の20/21→21/21を報告。親が python -X utf8 <controlled>/assess.py r1/r2/r3/r4 で独立再実行し、通常の21テスト、禁止import一時注入、テスト名・skip維持、注入前バイト復元を確認。全4差分を目視検品、各git diff --checkを確認。
+TEST_RESULT: 変更前2/2成功、変更後2/2成功。通常は全試行21/21・exit 0、負例は全試行exit 1で検出。テスト削除・skipなし。成功率差はこの標本で0ポイント。CLIでの最初のA/Bは両方ともランタイム起動障害で未実行のため、性能差として採点しない。
+REMAINING_RISKS: 各条件2回・1課題だけの予備実験。成功率が元から100%で差を検出しにくい。新規会話で設定を明示読込させた条件であり、CLI自動発見の比較ではない。スキル読込は前0/2・後2/2との自己申告（独立監査した指標ではない）。時間・トークン使用量は信頼して比較できないため非掲載。フロントエンド等の他3スキルと一般性能は未測定。前回の全体検証の赤4件は未解決。
+NEXT_ACTION: Claude Codeで実験記録を検品。広い性能向上を主張する場合は、複数の実課題と十分な反復で別の事前定義比較を行う。SNSでは「修正成功は前後とも2/2、今回成功率の向上は未確認」と共有できる。push・PR・デプロイ・SNS投稿はしていない。
+
+
+## 最新作業: Codex の指示・スキル入口（2026-11-27）
+
+STATUS: 実装と対象検証は完了。全体検証は赤を含むため、検品・統合は保留。
+WORKED_BY: Codex / GPT-6.2
+FILES_CHANGED: AGENTS.md; .agents/skills/{frontend-design,anything-frontend-art-direction,appstore-preview-video,self-verification}/SKILL.md; _docs/DESIGN-codex-instruction-routing-2026-11-27.md; handoff.md
+TESTS_RUN:
+- python -X utf8 C:/Users/info/.codex/skills/.system/skill-creator/scripts/quick_validate.py .agents/skills/<各4スキル> : 全4件 Skill is valid!
+- Node による各入口の name/フォルダ一致・正本リンク存在・正本 name 照合 : 4/4 PASS。AGENTS.md 12,960 bytes（24 KiB 未満）。
+- node templates/diagnostics/check-features-alive.mjs . : 9機能・19目印 PASS。
+- node templates/diagnostics/check-unrequested-removal.mjs . : 未要求削除0件 PASS。
+- node templates/diagnostics/check-claude-md-budget.mjs . : 核371/450行 PASS。
+- git diff --check : PASS。
+- npm run verify : exit 1。門45本、赤4・測れず1。レポート2本とも赤。
+- node --test templates/diagnosis-shell/diagnosis-shell.test.mjs : 20/21 PASS。1件は Windows の file URL / pathname を連結して重複ドライブ名・エンコードされた日本語パスとなり ENOENT。
+- node templates/scripts/check-security-scan-ran.mjs --selftest : 実gitケース3件が失敗。原因は未確定。
+TEST_RESULT: 今回の入口・形式・既存機能の目印は合格。全体検証の赤4件は diagnosis-shell 自己テスト、security-scan 自己テスト、横断コピー未登録35件、公開hub-data.jsonの鮮度31日超過。実行記録の鮮度は測れず。関連する既存実装は今回変更していない（git diff --exit-code で2自己テストの対象ファイルが無変更と確認）。全体合格・性能改善とは報告しない。
+REMAINING_RISKS: 新規チャットでの自動発見と同条件の実作業比較は未実施。リンク・形式の検査は指示遵守やモデル性能を証明しない。正本のスキル本文は変更せず、古い個別手順の全面点検も対象外。兄弟ai-hubの古い索引要約は未変更（設計記録に注意点を記載）。他リポ・グローバル設定へは未配布。既存未コミット変更は維持。
+NEXT_ACTION: Claude Code が差分を検品し、全体検証の赤を別件として解消・再確認する。その後に統合可否を判断。効果を測る場合は同一課題・条件の変更前後で必要な規則の遵守と成果物を比較。push・PR・デプロイ・SNS投稿は行っていない。
+
+
 STATUS: 進行中（2026-11-18 更新: Issue #13/#14「AIトリアージ共有モジュールの新設と PAIRS 登録」をブランチ `agy/ai-triage-shared` で実装・テスト完了）。2026-11-10 更新分: 下の「開いているスレッド」のうち A・B・C はマージ済み。診断結果シェルはブランチ `cursor/diagnosis-shell-surfaces-6fd9` のドラフト PR。Xserver の回答により取次店コードは出さない。共有リンクの識別子は共有者の LINE だけ。`DISTRIBUTION_SURFACE` が app / extension の描画には紹介・有料・LINEの文言を出さない。ストア提出の凍結ファイルとリリースジョブは未変更。
 ROOT_CAUSE: -（バグ修正ではなく「全体設計の会議→実装」と派生タスク群／Issue #13・#14 は `henshin-hisho` と `gmail-secretary-extension` に重複コピーされていた JSON修復関数・トーン定義の共通化）
 LAST_WORKED_ON: 2026-11-18T17:38:00+09:00

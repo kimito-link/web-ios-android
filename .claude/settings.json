@@ -34,6 +34,12 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-claude-md-budget-ratchet.mjs\"",
             "timeout": 10,
             "statusMessage": "核の予算(ratchet)チェック中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
           }
         ]
       },
@@ -206,6 +212,139 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-scratch-clone.mjs\"",
             "timeout": 5,
             "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*>*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*mkdir*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*touch*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*tee *)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*cp *)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*mv *)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*--out*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*--dest*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*-o *)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*>*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*mkdir*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*New-Item*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Out-File*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Set-Content*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Add-Content*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Copy-Item*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Move-Item*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*--out*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*-o *)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
           }
         ]
       },
@@ -260,6 +399,16 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-dot-findings.mjs\"",
             "timeout": 15,
             "statusMessage": "dot の指摘(ai-hub#4)を確認中..."
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
+            "timeout": 5,
+            "statusMessage": "github 直下の散らかりを確認中..."
           }
         ]
       }

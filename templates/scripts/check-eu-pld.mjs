@@ -5,7 +5,8 @@
 // 使い方:
 //   node scripts/check-eu-pld.mjs                          # アプリのリポ: 依存の自動更新・productLiability(lint CHECK 40 と同じ判定)
 //   node templates/scripts/check-eu-pld.mjs --registry     # このキット: 決定の記録(eu-pld.json)
-//   node templates/scripts/check-eu-pld.mjs --registry --online   # 上に加えて、全サービスの利用規約を本番で読み、丸ごと免責を探す
+//   node templates/scripts/check-eu-pld.mjs --registry --online   # 上に加えて、全サービスの利用規約を本番で読み、アプリごとに丸ごと免責の合否を出す
+//     --json <file>  結果を JSON でも書く(週1の app-link-watch.yml が、ok 以外の行を Issue にする)
 //   node templates/scripts/check-eu-pld.mjs --selftest     # 一時フォルダで、そろったリポが通り・欠けたリポが赤になるか
 // 終了コード: 0 = ok / warn / skip、1 = fail
 
@@ -14,7 +15,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { checkEuPldApp, checkEuPldRecord, termsLiabilityProblems } from './lib/eu-pld.mjs';
+import { checkEuPldApp, checkEuPldRecord, termsLiabilityProblems, termsTargets } from './lib/eu-pld.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const UPDATE_CONFIGS = ['.github/dependabot.yml', '.github/dependabot.yaml', 'renovate.json', 'renovate.json5', '.github/renovate.json', '.renovaterc', '.renovaterc.json'];
@@ -51,19 +52,18 @@ async function pageText(url) {
 }
 
 async function onlineTerms() {
-  const services = [...(readLib('app-links.json')?.services ?? []), ...(readLib('play-trader.json')?.otherPlayApps ?? [])];
-  const urls = [...new Set(services.map((s) => s.termsUrl).filter(Boolean))];
   const out = [];
-  for (const url of urls) {
+  for (const { url, names, repo } of termsTargets({ appLinks: readLib('app-links.json'), playTrader: readLib('play-trader.json') })) {
+    const row = (level, msg) => out.push({ url, names, repo, level, msg });
     try {
       const text = await pageText(url);
-      if (text.trim().length < 200) { out.push({ url, level: 'warn', msg: `本文が読めない(${text.trim().length} 文字)` }); continue; }
+      if (text.trim().length < 200) { row('warn', `本文が読めない(${text.trim().length} 文字)`); continue; }
       const { problems, warnings } = termsLiabilityProblems(text);
-      for (const p of problems) out.push({ url, level: 'fail', msg: p });
-      for (const w of warnings) out.push({ url, level: 'warn', msg: w });
-      if (!problems.length && !warnings.length) out.push({ url, level: 'ok', msg: '丸ごと免責なし' });
+      for (const p of problems) row('fail', p);
+      for (const w of warnings) row('warn', w);
+      if (!problems.length && !warnings.length) row('ok', '丸ごと免責なし');
     } catch (e) {
-      out.push({ url, level: 'warn', msg: `開けない(${e.message})` });
+      row('warn', `開けない(${e.message})`);
     }
   }
   return out;
@@ -110,11 +110,19 @@ async function main() {
     const r = checkEuPldRecord({ record: readLib('eu-pld.json') });
     let status = r.status;
     console.log(`${mark[r.status]} EU 製造物責任の決定: ${r.detail}`);
+    let terms = [];
     if (process.argv.includes('--online')) {
-      for (const t of await onlineTerms()) {
-        console.log(`${mark[t.level]} 利用規約 ${t.url}: ${t.msg}`);
+      terms = await onlineTerms();
+      for (const t of terms) {
+        console.log(`${mark[t.level]} 利用規約 ${t.names.join('・')} ${t.url}${t.level === 'ok' ? '' : `（直す場所: ${t.repo ?? '不明'}）`}: ${t.msg}`);
         if (t.level === 'fail') status = 'fail';
       }
+      const count = (lv) => new Set(terms.filter((t) => t.level === lv).map((t) => t.url)).size;
+      console.log(`  → 利用規約 ${new Set(terms.map((t) => t.url)).size} 件: 丸ごと免責 ${count('fail')} 件・要確認 ${count('warn')} 件`);
+    }
+    const jsonAt = process.argv.indexOf('--json');
+    if (jsonAt !== -1 && process.argv[jsonAt + 1]) {
+      fs.writeFileSync(process.argv[jsonAt + 1], `${JSON.stringify({ checkedAt: new Date().toISOString(), record: r, terms }, null, 2)}\n`);
     }
     return status === 'fail' ? 1 : 0;
   }
