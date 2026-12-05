@@ -607,7 +607,19 @@ function main() {
 function findRepoRootFromRoot(root) {
   // root(web-ios-android) の親が github/ のはず。念のためfindRepoRoot型で.gitを遡る。
   const kitRoot = findRepoRoot(root);
-  return resolve(kitRoot, '..');
+  const sibling = resolve(kitRoot, '..');
+  if (existsSync(join(sibling, 'ai-hub', 'index.json'))) return sibling;
+  // git worktree（CLAUDE.md の決まりで github\_worktrees\web-ios-android\<作業名> に置く）では
+  // 親は github/ ではない。worktree が共有する本体の .git（--git-common-dir）から github/ を引く。
+  // 2026-12-05: main-latest worktree からの deploy:site がここで止まった。
+  try {
+    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd: kitRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    const mainGithub = resolve(common, '..', '..');
+    if (existsSync(join(mainGithub, 'ai-hub', 'index.json'))) return mainGithub;
+  } catch { /* git が無い等は従来どおり sibling を返し、loadHubData が fail-closed で止める */ }
+  return sibling;
 }
 
 /** --selftest: 毒(ai-hub不在を模した一時パス)を与えてfail-closedになるか確認する。 */
