@@ -220,6 +220,98 @@ class CodexShareForRinku(unittest.TestCase):
         self.assertIsNone(dispatch.codex_share_reason(None))
 
 
+def _iso(epoch):
+    return time.strftime("%Y-%m-%dT%H:%M:%S.123Z", time.gmtime(epoch))
+
+
+def _named_rollout(home, name, lines, day=("2026", "12", "05"), mtime=None):
+    d = os.path.join(home, "sessions", *day)
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, name)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(x) for x in lines) + "\n")
+    if mtime is not None:
+        os.utime(p, (mtime, mtime))
+    return p
+
+
+class CodexRolloutChoice(unittest.TestCase):
+    """#336: --quota が「読めない」と出た2つの原因を再現する。
+    1) Windows では Codex デスクトップが開いたまま書き足す rollout の更新時刻が進まない（新しい記録が古い mtime のファイルにある）。
+    2) 枠切れで止まった codex exec の記録は primary/secondary が null（rate_limit_reached_type だけ入る）。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = self.tmp.name
+        self.now = time.time()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def rec(self, at, short, weekly):
+        return {"timestamp": _iso(at), "type": "event_msg", "payload": {"type": "token_count", "info": None, "rate_limits": {
+            "limit_id": "codex",
+            "primary": {"used_percent": short, "window_minutes": 300, "resets_at": int(self.now + 3600)},
+            "secondary": {"used_percent": weekly, "window_minutes": 10080, "resets_at": int(self.now + 86400)}}}}
+
+    def depleted(self, at):
+        return {"timestamp": _iso(at), "type": "event_msg", "payload": {"type": "token_count", "info": None, "rate_limits": {
+            "limit_id": "premium", "primary": None, "secondary": None,
+            "rate_limit_reached_type": "workspace_owner_credits_depleted"}}}
+
+    def test_open_file_with_old_mtime_still_wins_by_record_time(self):
+        old = self.now - 5 * 3600
+        # デスクトップの rollout: 朝に作られ mtime も朝のまま、でも中身の最新記録は今
+        _named_rollout(self.home, "rollout-2026-12-05T06-00-00-desktop.jsonl",
+                       [self.rec(old, 50, 50), self.rec(self.now - 60, 0, 16)], mtime=old)
+        # その後に作られて閉じた codex exec の rollout が6件（旧実装の上位5件をすべて占める）
+        for i in range(6):
+            t = self.now - 3600 + i * 60
+            _named_rollout(self.home, "rollout-2026-12-05T1%d-00-00-exec%d.jsonl" % (i, i), [self.rec(t, 30, 40)], mtime=t)
+        u = dispatch.codex_usage(self.now, self.home)
+        self.assertEqual((u["short"]["used"], u["weekly"]["used"]), (0.0, 16.0))
+
+    def test_null_records_are_skipped_and_depleted_is_reported(self):
+        _named_rollout(self.home, "rollout-2026-12-05T06-00-00-desktop.jsonl",
+                       [self.rec(self.now - 7200, 12, 34)], mtime=self.now - 7200)
+        for i in range(6):  # 新しい rollout が6件とも枠切れの null 記録だけ
+            t = self.now - 600 + i * 60
+            _named_rollout(self.home, "rollout-2026-12-05T2%d-00-00-dead%d.jsonl" % (i, i), [self.depleted(t)], mtime=t)
+        state = dispatch.codex_rate_limit_state(self.home)
+        self.assertEqual(state["reached"], "workspace_owner_credits_depleted")
+        u = dispatch.codex_usage(self.now, self.home)
+        self.assertEqual((u["short"]["used"], u["weekly"]["used"]), (12.0, 34.0))
+        lines = dispatch.quota_report(self.now, self.home)
+        self.assertTrue(any("枠切れ: workspace_owner_credits_depleted" in l for l in lines), lines)
+        self.assertTrue(any("5時間枠 12%" in l for l in lines), lines)
+
+    def test_null_after_numbers_in_one_file(self):
+        _named_rollout(self.home, "rollout-2026-12-05T06-00-00-x.jsonl",
+                       [self.rec(self.now - 300, 70, 80), self.depleted(self.now - 10)])
+        state = dispatch.codex_rate_limit_state(self.home)
+        self.assertEqual(state["reached"], "workspace_owner_credits_depleted")
+        self.assertEqual(state["snapshot"]["primary"]["used_percent"], 70)
+
+    def test_numbers_after_depleted_clear_the_flag(self):
+        _named_rollout(self.home, "rollout-2026-12-05T06-00-00-x.jsonl",
+                       [self.depleted(self.now - 300), self.rec(self.now - 10, 5, 6)])
+        state = dispatch.codex_rate_limit_state(self.home)
+        self.assertIsNone(state["reached"])
+        self.assertFalse(any("枠切れ:" in l for l in dispatch.quota_report(self.now, self.home)))
+
+    def test_only_depleted_records_say_so(self):
+        _named_rollout(self.home, "rollout-2026-12-05T06-00-00-x.jsonl", [self.depleted(self.now - 10)])
+        self.assertIsNone(dispatch.codex_usage(self.now, self.home))
+        lines = dispatch.quota_report(self.now, self.home)
+        self.assertTrue(any("枠切れの記録だけで数値なし" in l for l in lines), lines)
+
+    def test_record_time_parsing(self):
+        self.assertAlmostEqual(dispatch._record_time({"timestamp": "2026-12-05T07:39:12.123456789Z"}),
+                               1796456352.123, delta=0.01)
+        self.assertIsNone(dispatch._record_time({"timestamp": "x"}))
+        self.assertIsNone(dispatch._record_time({}))
+
+
 class CodexRunOne(unittest.TestCase):
     """run_one の中で: 止め中は0秒で飛ばす／しきい値は auto だけ／枠切れの出力を記録する。Codex 本体は起動しない。"""
 
