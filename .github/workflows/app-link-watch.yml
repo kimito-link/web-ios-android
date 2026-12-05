@@ -15,6 +15,11 @@
 # ■ ★この workflow が判定しないこと
 #   導線の置き場所・文言・見た目の良し悪し（金型 templates/web/ と KB _docs/web-to-app-install-best-practices.md）。
 #   一覧に無いサービスは見ない → 新しいアプリを出したら app-links.json に1行足す（決まり: docs/ai-rules/15_APP_LINK_FROM_WEB.md）。
+#
+# ■ 同じ週1で、全アプリの利用規約の「丸ごと免責」も見る（2026-12-05、Issue #342）
+#   EU の改正製造物責任指令（2026-12-09〜）では規約の免責は効かない（第15条）。app-links.json・play-trader.json に載った
+#   全アプリの termsUrl を本番で描画して読み（check-eu-pld.mjs --registry --online）、ok 以外のアプリがあれば Issue にする。
+#   ブラウザは上と同じものを使うので新しいジョブは作らない。決まり: docs/ai-rules/19_EU_PRODUCT_LIABILITY.md。
 
 name: app-link-watch (Webからアプリへの導線の見張り)
 
@@ -28,6 +33,10 @@ on:
       - 'templates/scripts/lib/app-links.json'
       - 'templates/scripts/check-app-link.mjs'
       - 'templates/scripts/lib/app-link-check.mjs'
+      - 'templates/scripts/lib/play-trader.json'
+      - 'templates/scripts/lib/eu-pld.json'
+      - 'templates/scripts/lib/eu-pld.mjs'
+      - 'templates/scripts/check-eu-pld.mjs'
 
 permissions:
   contents: read
@@ -74,6 +83,41 @@ jobs:
             echo ""
             echo '```'
             cat watch-output.txt
+            echo '```'
+          } > body.md
+          # 同じ鍵なら1件にまとめる・直ったら下の段で閉じる（共通部品 issue-upsert、#352）
+          node templates/scripts/issue-upsert.mjs upsert --key "eu-pld:terms" --title "$title" --body-file body.md --label ai-task
+
+      - name: 規約がすべて ok に戻ったら Issue を閉じる
+        if: steps.terms.outputs.attention == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node templates/scripts/issue-upsert.mjs resolve --key "eu-pld:terms" --comment "週1の見張りで、登録された全アプリの利用規約が ok に戻ったので閉じます。"
+
+      - name: 全アプリの利用規約を本番で読み、丸ごと免責を探す（EU 製造物責任）
+        id: terms
+        run: |
+          set +e
+          node templates/scripts/check-eu-pld.mjs --registry --online --json eu-pld-result.json | tee terms-output.txt
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          echo "attention=$(jq '[.terms[] | select(.level != "ok")] | length' eu-pld-result.json 2>/dev/null || echo 1)" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: 丸ごと免責・要確認の規約があれば Issue にする
+        if: steps.terms.outputs.attention != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create ai-task --color 5319e7 --description "AI が受け持つ作業" --force >/dev/null
+          title="利用規約に EU で効かない免責が残っている（app-link-watch の規約検査）"
+          {
+            echo "週1の見張り（\`check-eu-pld.mjs --registry --online\`）が、登録された全アプリの利用規約を本番で読み、ok でないものを見つけました。"
+            echo ""
+            echo "やること: ✗・! の行の「直す場所」のリポで、規約の免責を 19章 §4 のひな型（法令で外せない責任は残す）に置きかえて本番へ出し、\`npm run eu-pld:check\` で ✓ になるのを確かめる。「本文が読めない」はページが壊れていないかを先に見る。"
+            echo "決まり: [docs/ai-rules/19_EU_PRODUCT_LIABILITY.md](../blob/main/docs/ai-rules/19_EU_PRODUCT_LIABILITY.md)"
+            echo ""
+            echo '```'
+            cat terms-output.txt
             echo '```'
           } > body.md
           num=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
