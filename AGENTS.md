@@ -73,8 +73,8 @@ dot はクラウドで動き、司令塔に commit を渡せないので、`dot/
 
 ## 作業用の別フォルダ（git worktree）の置き場所（2026-11-16）
 
-worktree は `github\_worktrees\<リポ名>\<作業名>` に作る（例: `git -C line-bot worktree add ../_worktrees/line-bot/consult -b codex/consult origin/main`）。`github` 直下に `<リポ>-wt-*` や `_wt-*` を作らない。動かすときは `git worktree move`。
-リポのコピーを `C:\tmp`・`/tmp` に clone しない（2026-12-03 に会社PCの C を1日で20GB以上埋めた）。PR を読むだけなら `gh pr diff` / `gh pr view`。
+worktree は `github\_worktrees\<リポ名>\<作業名>` に作る。`github` 直下に `<リポ>-wt-*` や `_wt-*` を作らない。動かすときは `git worktree move`。
+リポのコピーを `C:\tmp`・`/tmp` に clone しない（2026-12-03 C が埋まった）。PR を読むだけなら `gh pr diff` / `gh pr view`。
 何GBにもなる中間ファイルは `D:\ai-scratch\<作業名>` に置き、終わったら消す。キャッシュのフォルダ名に Python の `hash()` を使わない。
 一時ファイル・ログ・パッチは `github\_scratch\`、退避コピーは `github\_archive\`。正本: [`docs/claude-md/15-parallel-sessions.md`](docs/claude-md/15-parallel-sessions.md)・`CLAUDE.md`「置き場所」。
 
@@ -87,9 +87,8 @@ git config user.name  "kimito-link"
 git config user.email "222187038+kimito-link@users.noreply.github.com"
 ```
 
-- **メールを自分で作らない**（`noreply@kimito-link.local` など）。GitHub のアカウントに結びつかないメールだと、
-  Vercel が「チームのメンバーではない人のコミット」とみなしてデプロイを止める（2026-11-05 に PR #213 で実際に止まった）。
-- AI の名前を残したいときは、作者ではなくコミット文の末尾に `Co-authored-by:` や `担当AI: Grok Bot` と書く。
+- **メールを自分で作らない**（`noreply@kimito-link.local` など）。アカウントに結びつかないメールだと Vercel がデプロイを止める（2026-11-05 PR #213）。
+- AI の名前はコミット文の末尾に `Co-authored-by:` や `担当AI: Grok Bot` で残す。
 
 ## 作業別の決まり（入る前に正本を読む。本文は下の台帳と地図から）
 
@@ -131,6 +130,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - [`docs/ai-rules/17_AUTO_DEBUG.md`](docs/ai-rules/17_AUTO_DEBUG.md) — 17. 自動デバッグ：本番を自動で歩き回り、見つけて・記録して・再現して・直ったかまで機械が確かめる
 - [`docs/ai-rules/18_PLAY_TRADER_STATUS.md`](docs/ai-rules/18_PLAY_TRADER_STATUS.md) — 18. Google Play の「事業者／非事業者」申告（2026-12-01）
 - [`docs/ai-rules/19_EU_PRODUCT_LIABILITY.md`](docs/ai-rules/19_EU_PRODUCT_LIABILITY.md) — 19. EU の改正製造物責任指令（PLD）に備える（2026-12-05）
+- [`docs/ai-rules/20_PR_SWEEP.md`](docs/ai-rules/20_PR_SWEEP.md) — 20. 開いたままの PR を片づける（pr-sweep、2026-12-05・Issue #355）
 
 ### 進め方（`docs/ai-workflows/`）
 
@@ -195,5 +195,6 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `programs-for-fixed-work`: 決まった処理はスクリプトに残し、AI は判断が要る所だけ見る。画面は文字で読み、大きな出力は絞っ…（機械では止められない）
 - `opus-default-fable-plan`: 既定のモデルは claude-opus-5-5。深い設計のときだけ同じ会話で Fable に切り…（check-default-model）
 - `codex-balanced-use`: 自動（dispatch の auto）は Codex の枠切れを記録して戻るまで起動せず、使用率…（CI verify）
+- `pr-sweep`: 開いた PR は pr-sweep で5つに分けてから進める。「状態: 確認待ち」は「確認が要る…（CI verify）
 
 <!-- agents-map:end -->

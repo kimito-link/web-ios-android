@@ -724,6 +724,16 @@
       "scopePaths": [
         "docs/ai-workflows/tools/codex-write-probe.py"
       ]
+    },
+    {
+      "at": "2026-12-05T08:35:04.005Z",
+      "responsibility": "open-pr-triage",
+      "decision": "CONTRACT",
+      "canonicalSource": ".claude/hooks/check-human-handoff.mjs",
+      "scopePaths": [
+        "templates/scripts/pr-sweep.mjs",
+        "templates/scripts/lib/pr-sweep-core.mjs"
+      ]
     }
   ]
 }
