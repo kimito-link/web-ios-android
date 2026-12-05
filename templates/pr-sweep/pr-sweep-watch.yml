@@ -14,6 +14,8 @@
 # ■ ★この workflow はマージも閉じるもしない。表を見て、対象リポを付けたスレッドの Claude が入れる・確かめる・閉じる。
 # ■ ★見えるのはトークンが読めるリポだけ。secrets.PR_SWEEP_TOKEN（組織の PR を読める読み取り専用トークン）が無ければ
 #   github.token で公開リポだけを見る（表の最後の「見えたリポ」で分かる）。
+# ■ ★置き場所: これは .github/workflows/ に置いて動く。Issue から動く Actions のトークンは workflow ファイルを書けないので、
+#   workflows 権限のある AI のセッションが `git mv templates/pr-sweep/pr-sweep-watch.yml .github/workflows/` で移す（docs/ai-rules/20_PR_SWEEP.md）。
 # ■ 費用: このリポは公開なので Actions は無料。週1・1〜3分。
 
 name: pr-sweep-watch (開いたままの PR の見回り)

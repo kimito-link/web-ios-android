@@ -58,7 +58,7 @@ project-root/
 18. ★**EU に出すアプリ・サービスは** `19_EU_PRODUCT_LIABILITY.md`。2026-12-09 より後に出すソフトは無過失責任（データ消失も損害・規約の免責は効かない・安全の更新を出さないと免責されない）。
    依存の自動更新・データを無料で取り戻せる道・規約の「法令で外せない責任は残す」をそろえる。点検は `check-eu-pld.mjs`（lint CHECK 40・`--registry --online` で全サービスの規約）
 19. ★**開いたままの PR は** `20_PR_SWEEP.md`。AI が1本ずつ目で見ず、`templates/scripts/pr-sweep.mjs` で「入れる／確かめてから入れる／直す／古くなった／りんくの一言待ち」に分けてから進める。
-   「状態: 確認待ち」は「確認が要る理由:」があるときだけ。依存の更新 PR は `templates/dependabot/` でリポごとに1本へ。週1の `pr-sweep-watch.yml` が30日超の本数を記録し、増えたら赤
+   「状態: 確認待ち」は「確認が要る理由:」があるときだけ。依存の更新 PR は `templates/dependabot/` でリポごとに1本へ。週1の `pr-sweep-watch.yml`（`templates/pr-sweep/`・`.github/workflows/` へ移す）が30日超の本数を記録し、増えたら赤
 
 ## 固定のWebルール
 

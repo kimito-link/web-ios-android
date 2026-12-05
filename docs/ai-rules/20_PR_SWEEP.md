@@ -44,8 +44,11 @@
 
 ## 止める検査
 
-- 週1の [`.github/workflows/pr-sweep-watch.yml`](../../.github/workflows/pr-sweep-watch.yml) が表を Issue #355 にコメントし、
+- 週1の見回り [`pr-sweep-watch.yml`](../../templates/pr-sweep/pr-sweep-watch.yml) が表を Issue #355 にコメントし、
   「30日より古い開いた PR」の本数が前の回より増えた、または理由なしの「確認待ち」があれば赤にする。
+  ★いまは `templates/pr-sweep/` に置いてあるだけ。Issue から動く Actions のトークンは workflow ファイルを書けない（`workflows` 権限が無い）ので、
+  `workflows` 権限のある AI のセッション（りんくの PC の Claude など）が `git mv templates/pr-sweep/pr-sweep-watch.yml .github/workflows/` して PR にする。
+  移したら `decisions.json` の `pr-sweep` の `enforcedBy` をその workflow に替える。
 - 分け方の単体テスト [`pr-sweep-core.test.mjs`](../../templates/scripts/lib/pr-sweep-core.test.mjs)（緑・赤・衝突・提出が走る の4つの例ほか。CI の vitest が走らせる）。
 
 ## 判定しないこと

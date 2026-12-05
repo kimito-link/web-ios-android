@@ -236,9 +236,9 @@
       "rule": "開いた PR は pr-sweep で5つに分けてから進める。「状態: 確認待ち」は「確認が要る理由: お金／消す／戻せない」があるときだけ。30日より古い開いた PR を前の週より増やさない",
       "source": "docs/ai-rules/20_PR_SWEEP.md",
       "enforcedBy": [
-        { "kind": "ci", "path": ".github/workflows/pr-sweep-watch.yml", "mode": "gate" }
+        { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
       ],
-      "$comment": "週1の pr-sweep-watch が、30日超の本数が前の回より増えた・理由なしの「状態: 確認待ち」がある、で赤にする。分けた後に実際にマージ・閉じたかは見ない（本数の増減で間接に見る）"
+      "$comment": "verify.yml の vitest が templates/scripts/lib/pr-sweep-core.test.mjs（分け方・理由なしの「状態: 確認待ち」を赤にする・30日超が増えたら赤）を走らせる。週1の見回り templates/pr-sweep/pr-sweep-watch.yml は workflows 権限のあるセッションが .github/workflows/ へ移すまで置いてあるだけ（Actions のトークンは workflow ファイルを書けない）。移したら enforcedBy をそちらに替える。分けた後に実際にマージ・閉じたかは見ない"
     }
 ]
 }
