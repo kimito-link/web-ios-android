@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook } from './web-ios-android-relay.mjs';
-import { projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
+import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
 import { loadRules } from '../auto-mode/install.mjs';
 import { readdirSync } from 'node:fs';
 
@@ -184,6 +184,48 @@ describe('install: 配線', () => {
     expect(readFileSync(join(claudeDir, 'settings.json'), 'utf8')).toBe(after1);
     expect(readdirSync(claudeDir).filter((n) => n.startsWith('settings.json.bak'))).toHaveLength(1);
   });
+  it('呼んでいるファイルが無い hook を見つける（文字化けしたパス等）。変数入り・相対パスは判定しない', () => {
+    const s = {
+      hooks: {
+        PostToolUse: [
+          {
+            matcher: '*',
+            hooks: [
+              { type: 'command', command: 'node "C:/Users/x/繧ｭ/hook.cjs"' },
+              { type: 'command', command: 'node "/home/u/ok.mjs" a' },
+              { type: 'command', command: 'node "${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"' },
+            ],
+          },
+        ],
+      },
+    };
+    const b = findBrokenHooks(s, (f) => f === '/home/u/ok.mjs');
+    expect(b.map((x) => x.file)).toEqual(['C:/Users/x/繧ｭ/hook.cjs']);
+  });
+  it('if 付きの行は (matcher, if) ごとに1本入り、if の無い古い relay 行は置き換わる・2回目は何も変えない', () => {
+    const relay = '/home/u/.claude/hooks/web-ios-android-relay.mjs';
+    const project = {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: 'Bash',
+            hooks: [
+              { type: 'command', if: 'Bash(*push*)', command: 'node "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs"', timeout: 10 },
+              { type: 'command', if: 'Bash(*merge*)', command: 'node "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs"', timeout: 10 },
+            ],
+          },
+        ],
+      },
+    };
+    const user = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: relayCommand(relay, 'guard-external-actions.mjs') }] }] } };
+    const once = applyHooks(user, projectHookEntries(project), relay);
+    expect(once.replaced).toHaveLength(1);
+    expect(once.settings.hooks.PreToolUse[0].hooks.map((h) => h.if)).toEqual(['Bash(*push*)', 'Bash(*merge*)']);
+    const twice = applyHooks(once.settings, projectHookEntries(project), relay);
+    expect(twice.added).toHaveLength(0);
+    expect(twice.replaced).toHaveLength(0);
+    expect(twice.settings).toEqual(once.settings);
+  });
   it('1本の入口で、プロジェクトに配線された hook 全部・env・auto mode の許可が入る', () => {
     const claudeDir = join(tmp, 'home-all', '.claude');
     install({ claudeDir, processEnv: {}, log: () => {} });
@@ -191,8 +233,11 @@ describe('install: 配線', () => {
     const want = projectHookEntries(JSON.parse(readFileSync(join(REPO_ROOT, '.claude', 'settings.json'), 'utf8')));
     const relay = join(claudeDir, 'hooks', 'web-ios-android-relay.mjs');
     for (const e of want) {
-      const cmds = s.hooks[e.event].flatMap((g) => g.hooks.map((h) => h.command));
-      expect(cmds.filter((c) => c === relayCommand(relay, e.hookName)), e.hookName).toHaveLength(1);
+      // (matcher, if) ごとにちょうど1本。if もプロジェクトと同じものが付く（関係ないコマンドで node を起動しない）
+      const same = s.hooks[e.event].flatMap((g) =>
+        g.hooks.filter((h) => g.matcher === e.matcher && h.command === relayCommand(relay, e.hookName) && (h.if ?? null) === (e.if ?? null)),
+      );
+      expect(same, `${e.hookName} ${e.if ?? ''}`).toHaveLength(1);
     }
     expect(s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe(ENV_DEFAULTS.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
     const rules = loadRules();

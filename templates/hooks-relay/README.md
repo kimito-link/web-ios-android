@@ -48,6 +48,16 @@ checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` �
   「同じ hook」と見なすのは、そのプロジェクトが web-ios-android の checkout のときか、プロジェクトの hook ファイルの中身が本体と同じとき。
   古いコピーを配線したプロジェクトでは、正本の方も走らせる。relay 経由の行は「直接の配線」に数えない。
 
+## 関係あるコマンドのときだけ起動する（`if`、2026-12-05）
+
+hook は1本ごとに node を1つ起動する。会社PCで8セッション同時に動かしたとき、Bash 1回で node 約10個（CPU 約2.6秒分）を起動し、
+CPU 約90% の一因になっていた（判定そのものは数ミリ秒で、重いのは起動）。そこで「git push のときだけ」のような hook には、
+プロジェクトの `.claude/settings.json` で Claude Code の [`if`](https://code.claude.com/docs/en/hooks)（権限ルールの書き方。`Bash(*push*)` など）を付ける。
+- install.mjs は `if` も relay 行へ写す。1つの hook が `if` 違いで何行にもなるので、(matcher, if) ごとに1本で数える。`if` の無い古い relay 行は置き換える。
+- `if` は狭くしすぎると守りが消える。キーワードを含むかだけの広い形（`*push*`）にし、[`hook-if-filters.test.mjs`](../../.claude/hooks/hook-if-filters.test.mjs) が「hook が反応する見本のコマンドで必ず起動する」「echo 等では起動しない」を確かめる。
+- 新しい hook を足すとき、特定のコマンドにしか反応しないなら `if` を付け、その見本を同じテストに足す。どのツールでも見る hook（会話ログを数える等）は付けない。
+- install はついでに、呼んでいるファイルが無い hook（文字化けしたパス等。毎回失敗して起動の分だけ無駄）を `★注意` で知らせる。
+
 ## テスト
 
 ```
