@@ -233,6 +233,10 @@ const CHECKS = [
   //   実損: 本人の決定が CLAUDE.md・メモリの文章にしか無く、別のセッションの AI が繰り返し破った。注意だけの hook は 13 日出続けても効かなかった。
   //   止める検査の無い件(unenforced)は理由つきで数え、比較元より増えたら赤。核の本人決定を台帳が指していなければ赤。decisions.json が無いリポは skip。
   { name: 'check-decisions-enforced', path: join(__dirname, 'check-decisions-enforced.mjs') },
+  // ★既定のモデルが本人の決定(decisions.json の opus-default-fable-plan)と同じ値で入るか(2026-12-05追加)。
+  //   .claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT・cloud-env が同じ入口を呼ぶかを見る。
+  //   実損の形: 決定が unenforced のままで、設定がずれても全セッションが黙って別のモデルで始まる。★kitRoot: キット自身を見る(決定が無いリポは skip)。
+  { name: 'check-default-model', path: join(__dirname, 'check-default-model.mjs'), kitRoot: true },
 ];
 
 console.log(`[diagnostics] 対象: ${TARGET_DIR}`);

@@ -10,6 +10,7 @@
 //        別の場所の relay を呼ぶ PC の旧 relay 行など）は消してから、新しい relay 行を1本だけ足す（二重に走らせない）
 //      - 同じ matcher のまとまりがあればそこへ、無ければまとまりを新しく作る。ほかの hook・設定には触らない
 //   2.5 env の既定（ENV_DEFAULTS）と、auto mode の常設の許可（templates/auto-mode/rules.json → autoMode）を入れる
+//   2.6 既定のモデル（MODEL_DEFAULT＝claude-opus-5-5）を、model が未設定の PC だけに入れる（2026-12-05。決定 opus-default-fable-plan）
 //   3. 書き換えるときだけ、前の settings.json を settings.json.bak-hooks-relay-<日時> に残す
 //   4. このリポの .claude/skills/<名前>/ を <~/.claude>/skills/<名前>/ へ丸ごと写す（2026-11-23）
 //      - Personal スキルとして全プロジェクトで効かせるため。正本はリポ側（check-drift の PAIRS と同じ向き）なので上書きする
@@ -178,6 +179,25 @@ export function applyEnv(userSettings, defaults = ENV_DEFAULTS, processEnv = {})
   return { settings: s, added };
 }
 
+/**
+ * 既定のモデル（2026-11-11 りんく「全体採用に」: 既定は Opus、深い設計のときだけ同じ会話で Fable に切り替えて戻す）。
+ * プロジェクトの .claude/settings.json の model と同じ値。templates/diagnostics/check-default-model.mjs が揃っているかを見る。
+ */
+export const MODEL_DEFAULT = 'claude-opus-5-5';
+
+/**
+ * user settings に model が無ければ MODEL_DEFAULT を足す（純関数）。
+ * 足さないとき: 既に model がある（人が決めた値）／ANTHROPIC_MODEL が環境にある（起動側が決めた値）／
+ * クラウドのセッション（CLAUDE_CODE_REMOTE=true。モデルは claude.ai の画面で選ぶので、設定で上書きしない）。
+ */
+export function applyModel(userSettings, model = MODEL_DEFAULT, processEnv = {}) {
+  const s = structuredClone(userSettings && typeof userSettings === 'object' ? userSettings : {});
+  const skip = (typeof s.model === 'string' && s.model) || processEnv.ANTHROPIC_MODEL || processEnv.CLAUDE_CODE_REMOTE === 'true';
+  if (skip) return { settings: s, added: false };
+  s.model = model;
+  return { settings: s, added: true };
+}
+
 /** リポの .claude/skills/ 直下のスキル名（SKILL.md があるフォルダだけ）。 */
 export function repoSkillNames(repoRoot) {
   const base = join(repoRoot, '.claude', 'skills');
@@ -237,8 +257,10 @@ export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log =
   const { added, skipped, replaced } = hooked;
   const enved = applyEnv(hooked.settings, ENV_DEFAULTS, processEnv);
   const envAdded = enved.added;
-  const settings = applyRules(enved.settings, loadRules());
-  const autoModeChanged = JSON.stringify(settings.autoMode) !== JSON.stringify(enved.settings.autoMode);
+  const modeled = applyModel(enved.settings, MODEL_DEFAULT, processEnv);
+  if (modeled.added) log(`[hooks-relay] 既定のモデルを入れる: model=${MODEL_DEFAULT}`);
+  const settings = applyRules(modeled.settings, loadRules());
+  const autoModeChanged = JSON.stringify(settings.autoMode) !== JSON.stringify(modeled.settings.autoMode);
   for (const k of envAdded) log(`[hooks-relay] env を足す: ${k}=${settings.env[k]}`);
 
   for (const r of replaced) log(`[hooks-relay] 古い行を消す: ${r.event} ${r.hookName} ← ${r.command}`);
@@ -250,7 +272,7 @@ export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log =
   }
   const changed = JSON.stringify(settings) !== JSON.stringify(userSettings);
   const skills = syncSkills({ repoRoot, claudeDir: dir, dryRun, log });
-  const summary = { target, relayPath, added, skipped, replaced, envAdded, autoModeChanged, skills };
+  const summary = { target, relayPath, added, skipped, replaced, envAdded, modelAdded: modeled.added, autoModeChanged, skills };
   if (dryRun) {
     log(`[hooks-relay] --dry-run: 何も書いていません（足す ${added.length} 件・古い行を消す ${replaced.length} 件・既にある ${skipped.length} 件・settings.json は${changed ? '変わる' : '変わらない'}・relay の置き場所 ${relayPath}）`);
     return { ...summary, wrote: false, backup: null };

@@ -26,8 +26,26 @@ class Brief(unittest.TestCase):
             self.assertEqual(dispatch.brief_task(brain, "do x", "npm test"), "do x")
 
     def test_brief_is_short(self):
-        # トークン節約: 前置きは地図への入口だけ。決まりの本文は AGENTS.md に置く。
-        self.assertLess(len(dispatch.brief_task("codex", "", "npm test")), 600)
+        # トークン節約: 前置きは地図への入口と、よく破られた決まりの一行ずつだけ。決まりの本文は AGENTS.md に置く。
+        # 2026-12-05: 「聞かずに決める・消さない・テストを弱めない・置き場所」を足したので 600 → 1000 字（増やした分は BRIEF_RULES だけ）。
+        self.assertLess(len(dispatch.brief_task("codex", "", "npm test")), 1000)
+
+    def test_brief_carries_the_rules_other_ais_broke(self):
+        # 2026-12-05 監査: Claude 以外の AI は CLAUDE.md と hook を読まない。前置きで届ける決まり。
+        t = dispatch.brief_task("sakura", "do x", "npm test")
+        for must in ("Do not stop to ask a human", "消してよい:", "Do not weaken or skip tests", "bypass checks",
+                     "github/_scratch", "github/_worktrees/"):
+            self.assertIn(must, t, must)
+
+    def test_brief_has_no_cmd_special_characters(self):
+        # 入っていると Windows では毎回 task をファイル経由にしてしまう（spool_task）。
+        self.assertIsNone(dispatch.CMD_SPECIAL.search(dispatch.brief_task("codex", "", None)))
+
+    def test_file_prompt_carries_the_rules(self):
+        p = dispatch.file_prompt("do x", "a.mjs", [], None)
+        self.assertIn("weaken any test", p)
+        self.assertIn("Keep every existing feature and test", p)
+        self.assertIn("root cause", p)
 
     def test_run_one_passes_the_brief_to_build(self):
         src = open(os.path.join(os.path.dirname(__file__), "dispatch.py"), encoding="utf-8").read()
