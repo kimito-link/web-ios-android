@@ -169,6 +169,7 @@ iPhone / Android のアプリがストアで公開中のサービスの Web（LP
 - [`docs/ai-rules/16_VERCEL_BUILD_COST.md`](docs/ai-rules/16_VERCEL_BUILD_COST.md) — Vercel は「サイトが変わるときだけ」ビルドする（全プロジェクト共通）
 - [`docs/ai-rules/17_AUTO_DEBUG.md`](docs/ai-rules/17_AUTO_DEBUG.md) — 17. 自動デバッグ：本番を自動で歩き回り、見つけて・記録して・再現して・直ったかまで機械が確かめる
 - [`docs/ai-rules/18_PLAY_TRADER_STATUS.md`](docs/ai-rules/18_PLAY_TRADER_STATUS.md) — 18. Google Play の「事業者／非事業者」申告（2026-12-01）
+- [`docs/ai-rules/19_EU_PRODUCT_LIABILITY.md`](docs/ai-rules/19_EU_PRODUCT_LIABILITY.md) — 19. EU の改正製造物責任指令（PLD）に備える（2026-12-05）
 
 ### 進め方（`docs/ai-workflows/`）
 

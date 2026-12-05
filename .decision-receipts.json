@@ -641,6 +641,19 @@
       "scopePaths": [
         "scripts/lib/git-worktree-fixture.mjs"
       ]
+    },
+    {
+      "at": "2026-12-05T06:22:44.299Z",
+      "responsibility": "eu-product-liability-check（EU改正PLDへの備え。play-trader と同じ形だが責務は別）",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/scripts/lib/eu-pld.mjs",
+      "scopePaths": [
+        "templates/scripts/lib/eu-pld.mjs",
+        "templates/scripts/check-eu-pld.mjs",
+        "templates/scripts/lib/eu-pld.test.mjs",
+        "templates/scripts/lib/eu-pld.json",
+        "docs/ai-rules/19_EU_PRODUCT_LIABILITY.md"
+      ]
     }
   ]
 }

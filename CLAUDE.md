@@ -78,7 +78,7 @@ Enter・スクショを頼む前に、①もう保管されていないか ②�
 |---|---|---|---|
 | ストアへ提出・更新する前（2026-11-09 本人「CVRにも影響しそう」） | 任意の欄も言われなくても全部埋める（空きを検査で出し、素材を作って入れる）。スクショは明るい背景・短い見出しが既定（2026-11-25） | [`10_STORE_FIELDS.md`](docs/ai-rules/10_STORE_FIELDS.md) | `templates/scripts/check-store-fields.mjs`・lint CHECK 38・週1の `watch-store-fields.mjs` |
 | アプリ・拡張・サービスの名前を決めたら（2026-11-21 本人「これも全体設定に」） | ストアに出す前に J-PlatPat（りんくの PC の内蔵ブラウザで。クラウドからは弾かれる）で第9類・第42類の商標を調べて `store-assets/trademark-check.json` に残す。かぶったら名前を変える（出願はお金がかかるので提案まで） | [`14_TRADEMARK_CHECK.md`](docs/ai-rules/14_TRADEMARK_CHECK.md) | `check-trademark.mjs`（lint CHECK 36） |
-| Google Play に出すアプリ（2026-12-01） | 「事業者／非事業者」を 2027-02-01 までに申告する。りんくの組織アカウント（`kimito-link`）は全アプリ事業者・全世界配信のままで、アプリごとに `contact.termsUrl` を埋める | [`18_PLAY_TRADER_STATUS.md`](docs/ai-rules/18_PLAY_TRADER_STATUS.md) | lint CHECK 39・`npm run play-trader:check` |
+| ストア・EU に出すアプリの法令（2026-12-01・12-05） | Play の「事業者」申告を 2027-02-01 までに（組織アカウントは全アプリ事業者・全世界配信のまま、アプリごとに `contact.termsUrl`）。EU の改正製造物責任指令（2026-12-09〜、無過失・データ消失も損害・規約の免責は効かない）には依存の自動更新・データを無料で取り戻す道・`productLiability`・規約の「法令で外せない責任は残す」で備える | [`18_PLAY_TRADER_STATUS.md`](docs/ai-rules/18_PLAY_TRADER_STATUS.md)・[`19_EU_PRODUCT_LIABILITY.md`](docs/ai-rules/19_EU_PRODUCT_LIABILITY.md) | lint CHECK 39・40・`npm run play-trader:check`・`npm run eu-pld:check` |
 | アプリがある Web サービス（2026-11-22 本人「アプリがあるものは必ずアプリへの導線を入れて欲しい」） | LP・サイト・Web 版に公式バッジと `apple-itunes-app` を金型 [`templates/web/`](templates/web/README.md) で置く。新しいアプリは `templates/scripts/lib/app-links.json` に1行足す | [`15_APP_LINK_FROM_WEB.md`](docs/ai-rules/15_APP_LINK_FROM_WEB.md) | `check-app-link.mjs`（lint CHECK 37）・週1の `app-link-watch.yml` |
 | Vercel にビルドさせるリポ（2026-11-24 本人「Vercelのビルド費用を減らす」） | サイトが変わるときだけビルドする。[`vercel-ignore-build.mjs`](templates/vercel/README.md) を `ignoreCommand` で呼び、1リポ1ブランチを2プロジェクトにつながない | [`16_VERCEL_BUILD_COST.md`](docs/ai-rules/16_VERCEL_BUILD_COST.md) | `check-vercel-build-skip.mjs` |
 | 本番の不具合（2026-11-27 本人「自動デバッグシステムも活用されてないような」） | 人が見る前に機械が見つける。毎晩 `auto-debug-watch.yml` が全 web を歩いて Issue にし、直ったら同じ手順で確かめる。直した後「見てください」と人に頼まない | [`17_AUTO_DEBUG.md`](docs/ai-rules/17_AUTO_DEBUG.md) | `auto-debug-watch.yml` |
@@ -95,7 +95,7 @@ github/配下に散らばっていたルール文書・ノウハウ・手順を�
 | 種類 | 正本の場所 | 公開可否 |
 |---|---|---|
 | 非交渉ルール・判断の軸 | このファイル（`CLAUDE.md` の核）。4基準・5類型の本文は [`docs/claude-md/09-ai-guidelines.md`](docs/claude-md/09-ai-guidelines.md) | 公開 |
-| 規則本文（00〜18。核から直接指していない 00・02〜06・09・12＝入口・進め方・レビュー・自己検証・画面の渡し方・ブラウザの安全・LINE の試し方もここから引く） | [`docs/ai-rules/README.md`](docs/ai-rules/README.md)（ファイル一覧は [`docs/ai-rules/`](docs/ai-rules/)） | 公開 |
+| 規則本文（00〜19。核から直接指していない 00・02〜06・09・12＝入口・進め方・レビュー・自己検証・画面の渡し方・ブラウザの安全・LINE の試し方もここから引く） | [`docs/ai-rules/README.md`](docs/ai-rules/README.md)（ファイル一覧は [`docs/ai-rules/`](docs/ai-rules/)） | 公開 |
 | 進め方HOWTO（council-fable / wayfinder-to-spec / **マルチ頭脳**＝手を動かす仕事を `dispatch.py --brain auto` で定額・無料枠の頭脳から順に回し、Claude の週間上限に縛られない運用（順番の正本は `AUTO_CHAIN`） ／ **デザイン名前の翻訳**＝曖昧な見た目依頼を定着したデザイン用語に翻訳し3方向を出す・[`DESIGN-NAMING-PROMPT.md`](docs/ai-workflows/DESIGN-NAMING-PROMPT.md)） | [`docs/ai-workflows/`](docs/ai-workflows/)（[`MULTI-BRAIN-HOWTO.md`](docs/ai-workflows/MULTI-BRAIN-HOWTO.md)） | 公開 |
 | 金型・出荷ゲート | [`templates/`](templates/) | 公開 |
 | ロゴ運用ルール | [`docs/brand/LOGO-RULES.md`](docs/brand/LOGO-RULES.md) | 公開 |
