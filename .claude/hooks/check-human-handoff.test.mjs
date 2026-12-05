@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { findHumanHandoff, findTextFileAttachments, findConfirmationAsk, findCommandWithoutPlace, findWeakReason } from "./check-human-handoff.mjs";
+import { findHumanHandoff, findTextFileAttachments, findConfirmationAsk, findCommandWithoutPlace, findWeakReason, findKeyAskWithoutMcp } from "./check-human-handoff.mjs";
 
 const HOOK = fileURLToPath(new URL("./check-human-handoff.mjs", import.meta.url));
 const run = (input, env = {}) =>
@@ -145,5 +145,23 @@ describe("findWeakReason（理由の一行を通行証にしない）", () => {
   it("hook: 弱い理由は deny、手当て付きは通す", () => {
     expect(decision(run(post(schtasks)))).toBe("deny");
     expect(decision(run(post(schtasks + "\n塞ぐ手当て: #301")))).toBeUndefined();
+  });
+});
+
+describe("findKeyAskWithoutMcp（鍵を人に聞かない・2026-12-05）", () => {
+  it("2026-12-05 の実例を拾う", () => {
+    expect(findKeyAskWithoutMcp(["Cloudflare の鍵(APIトークン)を、どこに保管しているか教えてください。"])).not.toBeNull();
+    expect(findKeyAskWithoutMcp(["保管している所から鍵をコピーして「クリップボードから取って」と言ってください"])).not.toBeNull();
+    expect(findKeyAskWithoutMcp(["トークンの入っているファイルを教えてください"])).not.toBeNull();
+  });
+  it("MCP を試した一行があれば通す・報告は拾わない", () => {
+    expect(findKeyAskWithoutMcp(["鍵の置き場所を教えてください。\nMCPで試した: Cloudflare MCP で POST /user/tokens は権限なしの403"])).toBeNull();
+    expect(findKeyAskWithoutMcp(["鍵は使わず、Cloudflare を GitHub に直接つなぎました。"])).toBeNull();
+    expect(findKeyAskWithoutMcp(["これで鍵は一切いらなくなります。GitHub の許可を足してください。"])).toBeNull();
+  });
+  it("hook として「人に頼む理由:」があっても拒否する", () => {
+    const r = run(post("鍵の置き場所を教えてください。\n人に頼む理由: PC の安全判定が止めるため。塞ぐ手当て: #386"));
+    expect(decision(r)).toBe("deny");
+    expect(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason).toMatch(/MCPで試した/);
   });
 });
