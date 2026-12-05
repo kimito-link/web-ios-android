@@ -489,22 +489,39 @@ def codex_final_message(body):
     return msg
 
 
+def _last_json_object(body):
+    """Return the last JSON object emitted on one line, or None for an unknown/non-JSON shape."""
+    for line in reversed(body.splitlines()):
+        start = line.find("{")
+        if start < 0:
+            continue
+        try:
+            value = json.loads(line[start:])
+            if isinstance(value, dict):
+                return value
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
 def brain_result_text(brain, body):
-    """Return the brain's result text, excluding dispatch's task header and Codex tool/event chatter."""
+    """Return only a known final response; unknown output formats deliberately return None."""
     if brain == "codex":
-        return codex_final_message(body) or ""
+        return codex_final_message(body)
     if brain == "agy":
-        for line in reversed(body.splitlines()):
-            start = line.find("{")
-            if start < 0:
-                continue
-            try:
-                response = json.loads(line[start:]).get("response")
-                if isinstance(response, str):
-                    return response
-            except (json.JSONDecodeError, AttributeError):
-                continue
-    return body.strip()
+        value = _last_json_object(body)
+        response = value.get("response") if value else None
+        return response if isinstance(response, str) else None
+    if brain in ("qwen", "local"):
+        value = _last_json_object(body)
+        result = value.get("result") if value else None
+        return result if isinstance(result, str) else None
+    # These commands have a narrow stdout contract: one chat response, with no tool/event stream.
+    if brain in TEXT_BRAINS or brain == "grok":
+        return body.strip() or None
+    # OpenCode and claude-api currently mix progress/tool output with assistant text. Until dispatch requests a
+    # structured final-result format from them, skipping the check is safer than treating the whole log as a reply.
+    return None
 
 
 def check_handoff_violation(text, run=None):
@@ -941,7 +958,7 @@ def build(brain, task, allowed, model=None, cwd=None):
     task = spool_task(task, brain)
     if brain == "qwen":
         env.update(CLAUDE_COMMON, ANTHROPIC_BASE_URL=RELAY, ANTHROPIC_AUTH_TOKEN=env.get("DASHSCOPE_API_KEY", ""), ANTHROPIC_MODEL=model)
-        cmd = ["claude", "-p", task, "--model", model] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
+        cmd = ["claude", "-p", task, "--model", model, "--output-format", "json"] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
     elif brain == "local":
         # 2026-12-05 PC run (RTX 4070 Ti, Ollama 0.40.21, same slugify node:test job, --brain local): qwen4:35b-a3b passed
         # in 904s and caught all 4 broken versions; qwen3.6:35b-a3b failed in 523s (a wrong expected value, never ran green).
@@ -953,7 +970,7 @@ def build(brain, task, allowed, model=None, cwd=None):
         # e.g. http://<company-pc-tailscale-name>:11434 (2026-11-11: reachable from other devices). Default = this PC.
         env.update(CLAUDE_COMMON, ANTHROPIC_BASE_URL=os.environ.get("DISPATCH_OLLAMA_URL", "http://127.0.0.1:11434"),
                    ANTHROPIC_AUTH_TOKEN="ollama", ANTHROPIC_MODEL=model)
-        cmd = ["claude", "-p", task, "--model", model] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
+        cmd = ["claude", "-p", task, "--model", model, "--output-format", "json"] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
     elif brain == "oc":
         model = model or "alibaba/qwen3.8-27b"
         cmd = ["opencode", "run", "-m", model, task]

@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { findHumanHandoff, findTextFileAttachments, findConfirmationAsk, findCommandWithoutPlace, findWeakReason, findResultHandoffViolation, findKeyAskWithoutMcp } from "./check-human-handoff.mjs";
+import { findHumanHandoff, findTextFileAttachments, findConfirmationAsk, findCommandWithoutPlace, findWeakReason, findHandoffViolation, findResultHandoffViolation, findKeyAskWithoutMcp } from "./check-human-handoff.mjs";
 
 const HOOK = fileURLToPath(new URL("./check-human-handoff.mjs", import.meta.url));
 const run = (input, env = {}) =>
@@ -17,6 +17,9 @@ describe("結果文の判定入口（dispatch など hook が届かない頭脳�
     spawnSync(process.execPath, [HOOK, "--check-text"], { input: text, encoding: "utf8", env: { ...process.env, ...env } });
 
   it("既存の判定部品で確認依頼と人への手作業依頼を拾う", () => {
+    expect(findHandoffViolation({ texts: ["鍵の置き場所を教えてください。"] })?.kind).toBe("key_ask");
+    expect(findResultHandoffViolation("鍵の置き場所を教えてください。")?.kind).toBe("key_ask");
+    expect(findHandoffViolation({ texts: ["このまま進めてよいですか？"] })?.kind).toBe("confirmation_ask");
     expect(findResultHandoffViolation("このまま進めてよいですか？")?.kind).toBe("confirmation_ask");
     expect(findResultHandoffViolation("本番に反映したので画面を開いて確認してください")?.kind).toBe("human_handoff");
     expect(findResultHandoffViolation("実装と自動テストが完了しました。")).toBeNull();

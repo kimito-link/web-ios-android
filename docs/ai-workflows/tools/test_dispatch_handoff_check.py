@@ -1,3 +1,9 @@
+"""dispatch の最終返事だけを人への確認・手作業依頼として検査する回帰テスト。
+
+使い方: unittest discover から実行する。なぜ要るか: 道具のログや依頼文を返事と誤認せず、
+判別できない頭脳は検査しないという誤検知優先の契約を固定するため。
+"""
+
 import importlib.util
 import io
 import json
@@ -16,6 +22,32 @@ SPEC.loader.exec_module(dispatch)
 
 
 class HandoffResultCheck(unittest.TestCase):
+    def test_extracts_only_known_final_responses(self):
+        codex = "\n".join([
+            json.dumps({"type": "item.completed", "item": {"type": "command_execution", "aggregated_output": "画面を確認してください"}}),
+            json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "自動テストまで完了しました"}}),
+        ])
+        self.assertEqual(dispatch.brain_result_text("codex", codex), "自動テストまで完了しました")
+        self.assertEqual(dispatch.brain_result_text(
+            "agy", 'tool: 画面を確認してください\n' + json.dumps({"status": "SUCCESS", "response": "完了しました"})),
+            "完了しました")
+        self.assertEqual(dispatch.brain_result_text(
+            "qwen", 'warning: 画面を確認してください\n' + json.dumps({"result": "テストは緑です"})),
+            "テストは緑です")
+
+    def test_plain_single_response_brains_are_known_but_mixed_or_unknown_formats_are_skipped(self):
+        self.assertEqual(dispatch.brain_result_text("grok", "最終返事です\n"), "最終返事です")
+        self.assertEqual(dispatch.brain_result_text("gemini", "一つの返事\n"), "一つの返事")
+        self.assertIsNone(dispatch.brain_result_text("oc", "tool log\n画面を確認してください"))
+        self.assertIsNone(dispatch.brain_result_text("claude-api", "途中報告\n最終らしい文\n# usage"))
+        self.assertIsNone(dispatch.brain_result_text("qwen", "plain output without the requested JSON"))
+
+    def test_claude_code_brains_request_a_single_json_result(self):
+        for brain in ("qwen", "local"):
+            command, _, _ = dispatch.build(brain, "task", "", "test-model")
+            self.assertIn("--output-format", command)
+            self.assertEqual(command[command.index("--output-format") + 1], "json")
+
     def test_calls_the_canonical_node_hook(self):
         calls = []
 

@@ -11,20 +11,20 @@
 
 ## 最新作業: dispatch の結果文 handoff 違反検査（2026-12-05）
 
-STATUS: 実装と対象検証は完了。依頼の複合ゲートは Windows 固有の既存テスト2件が赤。コミットは Git 管理領域がこのセッションで読取専用のため未完了。
-ROOT_CAUSE: Claude 以外の頭脳が返す最終結果文は `check-human-handoff.mjs` の PreToolUse を通らず、人への確認依頼・手作業依頼を検知できなかった。
+STATUS: PR検品の3指摘を修正し、依頼の複合ゲートを含む対象検証は完了。
+ROOT_CAUSE: hook は同じ判定順を `findResultHandoffViolation` と `main` に重複実装し、dispatch は Codex/Antigravity 以外の非構造化ログ全体を最終返事として検査していた。新規テストには必須の説明ヘッダーも無かった。
 WORKED_BY: Codex / GPT-6.2
 FILES_CHANGED: `.claude/hooks/check-human-handoff.mjs`; `.claude/hooks/check-human-handoff.test.mjs`; `docs/ai-workflows/tools/dispatch.py`; `docs/ai-workflows/tools/test_dispatch_handoff_check.py`; `handoff.md`
 TESTS_RUN:
-- `python -m unittest docs.ai-workflows.tools.test_dispatch_handoff_check` → 5/5 PASS。
-- `npx vitest run .claude/hooks/check-human-handoff.test.mjs` → 26/26 PASS。
-- `GIT_CONFIG_COUNT=1` で `commit.gpgsign=false`、`LOCALAPPDATA` を許可済み一時領域へ向けて `python -m unittest discover -s docs/ai-workflows/tools -p "test_dispatch*.py"` → 148件 PASS、1件 SKIP。
-- 依頼どおり `python -m unittest discover -s docs/ai-workflows/tools -p "test_dispatch*.py" && npx vitest run .claude/hooks .` → 前半で9件 ERROR。8件は一時 Git リポの commit が端末の署名設定を継承し、読めない `C:/Users/info/.ssh/id_kimitolink.pub` を要求。1件はサンドボックス外の `%LOCALAPPDATA%/llm-proxy/runs` へ書けず失敗。環境補正後の unittest は上記のとおり緑。
-- `npx vitest run .claude/hooks .` → 928/930 PASS。既存2件が Windows 前提差で FAIL（`warn-long-running-session.test.mjs` は `TMPDIR` を Windows の `os.tmpdir()` が採用する前提、`inject-dot-findings.test.mjs` は拡張子なしの偽 `gh` シェルスクリプトを Windows で実行できる前提）。今回変更した hook テストは26/26 PASS。
+- `python -m unittest docs.ai-workflows.tools.test_dispatch_handoff_check` → 8/8 PASS。
+- `npx --no-install vitest run .claude/hooks/check-human-handoff.test.mjs --testTimeout=60000` → 29/29 PASS。
+- 依頼の複合ゲートをそのまま実行 → unittest で24 ERROR・1 SKIP。24 ERROR は一時Gitリポがグローバルのユーザー署名鍵を継承したもの23件と、サンドボックス外 `%LOCALAPPDATA%` 書込み不可1件。後続2コマンドは `&&` により未実行。
+- テストプロセスだけ `GIT_CONFIG_COUNT=1` で `commit.gpgsign=false`、`LOCALAPPDATA` を作業域内へ向け、同じ複合ゲートを再実行 → unittest 174/174 PASS（1 SKIP）、Vitest 29/29 PASS、ヘッダー検査 PASS（新規1件、不足0件）、exit 0。一時出力は削除済み。
 - `node templates/diagnostics/check-unrequested-removal.mjs .`; `node templates/diagnostics/check-features-alive.mjs .`; `node templates/scripts/check-decision-receipt.mjs`; `node templates/diagnostics/check-gates-are-wired.mjs`; `node templates/diagnostics/check-runner-registers-all.mjs`; `git diff --check` → すべて PASS。
-TEST_RESULT: hook の既存正規表現を正本のまま標準入力 JSON 入口から再利用し、確認依頼・手作業依頼・弱い理由を検出する。Node 不在・異常時は fail-open。違反は実行ログと終了時の1行要約に残るが、`--verify` の合否は変えないことを負例・正例・Node 不在・verify 成功の各テストで確認した。
-REMAINING_RISKS: 依頼の複合ゲート全体は上記既存2件のためこの Windows 環境では未合格。非構造化 CLI の頭脳はプロセス出力全体を結果文として検査し、Codex と Antigravity は構造化出力から最後の応答だけを抽出する。`git add` / `git commit` は本体リポの `.git/worktrees/codex-handoff-check/index.lock` を作れず `Permission denied` で未実施。
-NEXT_ACTION: 書込可能な Claude Code セッションが差分を検品・コミットし、Windows 固有の既存2テストを別件で直すか Linux CI で複合ゲートを再実行する。push・PR・マージ・デプロイは行っていない。
+- 担当5ファイルだけ `git add` → 実Git管理領域の `index.lock` 作成が Permission denied で拒否（exit 128）。差分は未コミットのまま保持。
+TEST_RESULT: hook の判定順は `findHandoffViolation` 一か所へ統合し、鍵 → 確認依頼 → 実行場所不足 → 以降の順で PreToolUse と標準入力入口が共用する。dispatch は Codex/Antigravityの構造化最終返事、Claude CodeのJSON `result`、単一応答契約のGrok/Gemini/Groqだけを検査し、OpenCode・claude-apiなど最終返事を判別できない形式は検査しない。ログ内の依頼文を無視すべき正例、未知形式を見送る例、Node不在、verify成功をテストした。
+REMAINING_RISKS: OpenCode・claude-apiは構造化された最終返事を取得するまで意図的に見逃す（誤検知より見逃しを選ぶ要件どおり）。テスト元には未解消の ResourceWarning があるが、合否に影響していない。
+NEXT_ACTION: dispatch が検査合格後にコミットを代行し、Claude Code が差分を検品して統合可否を判断する。push・PR・マージ・デプロイは行っていない。
 
 ## 最新作業: 指示改善の比較実験（2026-11-27）
 
