@@ -86,7 +86,7 @@ AI はこのボタンを押せない（普段の Chrome にリモートデバッ
 - **AI が普段の Chrome を閉じる（CDP の `Browser.close`）は採らない**（[`11-verification-rules.md`](../../docs/claude-md/11-verification-rules.md)「AI は人の普段の Chrome に繋がない」）。
 
 入れ方（拡張のリポごとに1回・AI がやる）:
-1. `browser-guard.mjs` と [`browser-guard.test.mjs`](browser-guard.test.mjs) を拡張のリポの `scripts/` へそのまま写す（配布境界をまたぐ意図的な複製。直すときはキット側を先に直す）。
+1. `browser-guard.mjs` と [`browser-guard.test.mjs`](browser-guard.test.mjs) を拡張のリポの `scripts/` へそのまま写す（配布境界をまたぐ意図的な複製。直すときはキット側を先に直す）。★写し先の vitest の `include` が `*.test.js` だけのリポ（追憶など）では、試験は `browser-guard.test.js` に名前を変えて置く（`.mjs` のままだと走らない。追憶 #883 で実際に踏んだ）。
 2. `copy-ext.mjs` の `browserIsRunning()` を次に置き換える:
    ```js
    import { tmpdir } from 'node:os';
