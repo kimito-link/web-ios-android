@@ -44,7 +44,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { classifyGate } from './lib/architecture-map-core.mjs';
 import { fetchVisibilityFromGitHub, readVisibilityCache, writeVisibilityCache, isPublishable } from './lib/architecture-map-visibility.mjs';
 import { TREE_VIEW_CSS, buildTree } from './lib/tree-view-component.mjs';
-import { findRepoRoot } from './lib/repo-root.mjs';
+import { findGithubRootWithAiHub, findMainWorktreeRoot, findRepoRoot } from './lib/repo-root.mjs';
 import { buildArchitectureMap, annotateNodes, summarizeSharedParts } from './lib/architecture-map-aggregate.mjs';
 import { buildPublicView } from './lib/architecture-map-public-view.mjs';
 
@@ -238,7 +238,11 @@ if (isMain && argv.includes('--selftest')) {
 
 /* ── 実行 ────────────────────────────────────────────────────── */
 if (isMain && !argv.includes('--selftest')) {
-  const githubRoot = resolve(findRepoRoot(HERE), '..');
+  // ★「リポの親＝github/」と決め打ちしない（github/_worktrees/<リポ>/<作業名> から走らせると
+  // _worktrees/<リポ>/ を解析してしまう、2026-12-05）。ai-hub を祖先へさかのぼって探し、
+  // 無ければ同じリポの本体の作業ツリーの親、それも無ければ従来どおりリポの親。
+  const githubRoot = findGithubRootWithAiHub(HERE).dir
+    ?? resolve(findMainWorktreeRoot(HERE) ?? findRepoRoot(HERE), '..');
   console.log(`[generate-architecture-map] 解析対象: ${githubRoot}`);
 
   const t0 = Date.now();

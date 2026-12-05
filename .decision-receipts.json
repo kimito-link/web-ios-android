@@ -634,6 +634,15 @@
       ]
     },
     {
+      "at": "2026-12-05T06:10:54.639Z",
+      "responsibility": "selftest用: 本物の git worktree で本体＋linked worktree を一時フォルダに作る",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "scripts/lib/git-worktree-fixture.mjs"
+      ]
+    },
+    {
       "at": "2026-12-05T06:22:44.299Z",
       "responsibility": "eu-product-liability-check（EU改正PLDへの備え。play-trader と同じ形だが責務は別）",
       "decision": "KEEP_SEPARATE",
