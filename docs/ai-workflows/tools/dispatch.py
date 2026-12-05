@@ -31,6 +31,8 @@ Full output: %LOCALAPPDATA%\\llm-proxy\\runs\\<timestamp>-<brain>.log. Canonical
 Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_AI_TOKEN / OPENCODE_API_KEY etc.
 """
 import argparse, json, os, re, subprocess, sys, time, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import heavy_slot  # machine-wide slots + below-normal priority (2026-12-05: many sessions at once must not freeze the PC)
 
 RUNS = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "llm-proxy", "runs")
 os.makedirs(RUNS, exist_ok=True)
@@ -1185,8 +1187,10 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         f.write(header)
         f.flush()
         try:
-            r = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
-                               timeout=timeout, shell=(os.name == "nt"))
+            # One of HEAVY_SLOTS machine-wide slots, at below-normal priority: parallel dispatch runs queue instead of
+            # all competing with the Claude sessions the person is typing into (heavy_slot.py).
+            r = heavy_slot.run(cmd, f"dispatch-{brain}", log=f, timeout=timeout, cwd=cwd, env=env,
+                               stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, shell=(os.name == "nt"))
             rc = r.returncode
         except subprocess.TimeoutExpired:
             rc = -1
