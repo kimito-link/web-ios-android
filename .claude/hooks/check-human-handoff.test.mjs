@@ -29,6 +29,13 @@ describe("findHumanHandoff", () => {
     expect(findHumanHandoff(["マージしてよいか教えてください。"])).toBeNull();
     expect(findHumanHandoff(["LINEシミュレーションで本番の webhook に送って確かめました。39/39 です。"])).toBeNull();
   });
+  it("テスト版・本番を人に確かめさせる依頼を拾う（2026-11-30 本人「テスト版のたしかめめんどう」・11-27 自動デバッグ）", () => {
+    expect(findHumanHandoff(["TestFlight のテスト版を入れて確かめてください"])).not.toBeNull();
+    expect(findHumanHandoff(["本番に反映したので画面を開いて確認してください"])).not.toBeNull();
+    expect(findHumanHandoff(["直しました。本番で見てみてください"])).not.toBeNull();
+    expect(findHumanHandoff(["Appium でテスト版を入れて確かめました。12/12 画面とも合格です。"])).toBeNull();
+    expect(findHumanHandoff(["本番に反映し、Playwright で全ページ確認しました。"])).toBeNull();
+  });
 });
 
 describe("hook", () => {

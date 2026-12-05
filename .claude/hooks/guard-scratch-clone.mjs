@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // guard-scratch-clone.mjs — リポの作業用コピーを C:\tmp や /tmp に作る git clone / git worktree add を止めるフック。
+//   2026-12-05 から、worktree を github\_worktrees の外（github 直下の <リポ>-wt-* 等）に作る git worktree add も止める。
 //
 // なぜ要るか(2026-12-03・会社PCのC容量):
 //   AI のセッションが C:\tmp にリポを丸ごと clone し、1件ずつ npm install していた。tsuioku だけで1日約40件・1件0.35〜2GB。
@@ -19,10 +20,35 @@ const GIT_COPY = /\bgit(\.exe)?\s+((-C\s+("[^"]*"|'[^']*'|\S+)|-c\s+\S+)\s+)*(cl
 // 行き先が C:\tmp・/c/tmp・/tmp(Git Bash では %TEMP%)のもの。区切りの直後にだけ数える(foo/tmp/ は数えない)。
 const SCRATCH_DIR = /(^|[\s"'=(])((?:[a-z]:)?[\\/]+tmp|\/[a-z]\/tmp)([\\/]|(?=[\s"')]|$))/i;
 
+// git worktree add の行き先（最初の位置引数）。値を取るオプション（-b/-B/--reason）は値ごと飛ばす。
+const WORKTREE_ADD = /\bgit(\.exe)?\s+((-C\s+("[^"]*"|'[^']*'|\S+)|-c\s+\S+)\s+)*worktree\s+add\s+([^;&|\n]*)/i;
+export function worktreeDest(command) {
+  const m = WORKTREE_ADD.exec(command);
+  if (!m) return null;
+  const toks = (m[5].match(/"[^"]*"|'[^']*'|\S+/g) || []).map((t) => t.replace(/^["']|["']$/g, ''));
+  for (let i = 0; i < toks.length; i++) {
+    if (/^(-b|-B|--reason)$/.test(toks[i])) { i++; continue; }
+    if (toks[i].startsWith('-')) continue;
+    return toks[i];
+  }
+  return null;
+}
+
 // 純関数。返り値 null=通す / 文字列=拒否理由。
 export function decide(toolName, toolInput) {
   if (toolName !== 'Bash' && toolName !== 'PowerShell') return null;
   const command = toolInput && typeof toolInput.command === 'string' ? toolInput.command : '';
+  // worktree を github\_worktrees の外（github 直下の <リポ>-wt-* など）に作るのも止める
+  // （2026-11-16 りんく「github直下にたくさんできたのをまとめたい」。2026-12-05 に拒否へ）。
+  const dest = worktreeDest(command);
+  if (dest && !SCRATCH_DIR.test(command) && !dest.split(/[\\/]/).includes('_worktrees')) {
+    return (
+      `git worktree を _worktrees の外（${dest}）に作ろうとしています。止めました。\n` +
+      'worktree の置き場所は github\\_worktrees\\<リポ名>\\<作業名> に決まっています(2026-11-16 りんく「github直下にたくさんできたのをまとめたい」)。\n' +
+      '  git -C <github>\\<リポ名> worktree add ..\\_worktrees\\<リポ名>\\<作業名> -b claude/<作業名> origin/<既定ブランチ>\n' +
+      '置き場所の決まり: web-ios-android/CLAUDE.md「置き場所」'
+    );
+  }
   if (!GIT_COPY.test(command) || !SCRATCH_DIR.test(command)) return null;
   return (
     'リポの作業用コピーを C:\\tmp(または /tmp)に作ろうとしています。止めました。\n' +
