@@ -329,6 +329,41 @@ describe('install: 配線', () => {
     expect(r.status).toBe(0);
     expect(r.stderr).not.toMatch(/見つからない/);
   });
+  it('日本語を含むパス（OneDrive\\デスクトップ 等）でも、書いた relay 行のファイルが実在し、そのまま起動できる（reply-suggest #796 と同じ壊れ方の防止）', () => {
+    const base = join(tmp, 'OneDrive', 'デスクトップ', 'Resilio', 'github');
+    const repoRoot = join(base, 'web-ios-android');
+    fakeCheckout(repoRoot);
+    writeFileSync(
+      join(repoRoot, '.claude', 'settings.json'),
+      JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR}/.claude/hooks/echo-hook.mjs"' }] }] } }),
+    );
+    const claudeDir = join(base, 'ホーム', '.claude');
+    install({ claudeDir, repoRoot, processEnv: {}, log: () => {} });
+    const written = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8'));
+    const cmd = written.hooks.PreToolUse.flatMap((g) => g.hooks).find((h) => h.command.includes('echo-hook.mjs')).command;
+    const relayPath = /^node "([^"]+)"/.exec(cmd)[1];
+    expect(relayPath).toBe(join(claudeDir, 'hooks', 'web-ios-android-relay.mjs'));
+    expect(relayPath).toContain('デスクトップ');
+    expect(existsSync(relayPath)).toBe(true);
+    expect(findBrokenHooks(written)).toEqual([]);
+    expect(JSON.parse(readFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), 'utf8')).root).toBe(resolve(repoRoot));
+    const r = spawnSync(process.execPath, [relayPath, 'echo-hook.mjs'], {
+      input: JSON.stringify({ code: 0, cwd: join(tmp, 'elsewhere') }),
+      cwd: tmp,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: join(tmp, 'nohome'), USERPROFILE: join(tmp, 'nohome'), WEB_IOS_ANDROID_DIR: '', CLAUDE_PROJECT_DIR: '' },
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('OUT:');
+  });
+  it('文字化けしたパス（デスクトップ を CP932 で読んだもの）の hook は findBrokenHooks が拾う', () => {
+    const good = join(tmp, 'デスクトップ', 'hook.cjs');
+    mkdirSync(join(tmp, 'デスクトップ'), { recursive: true });
+    writeFileSync(good, '');
+    const garbled = join(tmp, '繝・せ繧ｯ繝医ャ繝・', 'hook.cjs');
+    const s = { hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: `node "${good}"` }, { type: 'command', command: `node "${garbled}"` }] }] } };
+    expect(findBrokenHooks(s).map((b) => b.file)).toEqual([garbled]);
+  });
 });
 
 describe('relay: プロジェクトが同じ hook を直接配線しているときは走らせない（二重実行の防止）', () => {
