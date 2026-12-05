@@ -276,7 +276,8 @@ ChatGPT の team プラン（**もう払っている定額**・Claude と別の�
   同じ決まりを `GIT_CONFIG_PARAMETERS` にも入れてある（`test_dispatch_codex.py` が本物の git で確かめる）
 - ★`-C <作業フォルダ>` を必ず付ける。無いとサンドボックスが `.git` への書き込みを断り、Codex は `.git` をコピーした `.git-codex` にコミットして「済み」と報告した（dispatch も DONE と読んだ）。今は `.git-*` のコピーと `index.lock': Permission denied` を失敗扱いにしている
 - ★書き込みを断られた Codex は、画面操作（computer-use）で git-gui.exe を動かそうとした。無人では `--disable plugins -c mcp_servers.node_repl.enabled=false` で画面・ブラウザの道具を全部切る（PC で3回試し、道具が読み込まれないことを確認）
-- ★`-C` 付きでも約11回に2回、`.git/index.lock` を断られた（原因不明）。そのときは Codex が回り道せず止まり、dispatch も failed と判定した。**commit が要る仕事は、司令塔が `git log` で本当に入ったかを見てから次へ進む**（job-runner はブランチが動いたかで判定済み）
+- ★`-C` 付きでも約11回に2回、`.git/index.lock` を断られた（2026-12-05 原因判明: worktree の index は本体の `.git/worktrees/<名前>/` にあり、サンドボックスが書かせる作業フォルダの外）。そのときは Codex が回り道せず止まり、dispatch も failed と判定した。**commit が要る仕事は、司令塔が `git log` で本当に入ったかを見てから次へ進む**（job-runner はブランチが動いたかで判定済み）
+- ★**commit は dispatch が代わりに行う**（2026-12-05）。.git をサンドボックスに開けない。手を動かす頭脳が終わって未コミットの変更が残り、`--verify` が通ったら、dispatch が `git add -A` して commit する（件名＝やることの1行目、本文に `担当AI: <頭脳>（commit は dispatch が代行）`、作者は git config のまま、hook も走る）。`.gitignore` の対象と秘密らしいファイル（判定の正本は `templates/diagnostics/check-secrets-not-tracked.mjs`）は入れない。`--verify` が無い・通らない・頭脳が自分で commit した・main/master の上、では commit しない（差分は残す）。index.lock だけで止まり変更が残った回は失敗にせず、この代行へ進む（変更が無ければ従来どおり失敗）。push はしない。テスト: `test_dispatch_commit_on_behalf.py`
 - ★毎回最初の1〜2分が空回りする（ログインシェルの起動待ち。原因は推測で未確認）。**小さな仕事を1件ずつではなく、まとめて1回で投げる**
 - ルールは AGENTS.md（リポ直下＋`~/.codex/AGENTS.md`）から届く。CLAUDE.md は読まない
 
