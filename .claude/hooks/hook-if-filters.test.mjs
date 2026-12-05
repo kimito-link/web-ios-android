@@ -18,12 +18,14 @@ import { decide as decideAgentDesktop } from './guard-agent-desktop.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const settings = JSON.parse(readFileSync(join(HERE, '..', 'settings.json'), 'utf8'));
 
-/** settings.json から hook 名 → [{tool, re}]（if の一覧）。if の無い行がある hook は null（いつも走る）。 */
-function ifRulesFor(hookName) {
+/** settings.json から hook 名 → [{tool, re}]（if の一覧）。if の無い行がある hook は null（いつも走る）。
+ * tool を渡すと、matcher がその道具に当たるグループだけを見る（同じ hook を Write 用に if なしで配線していても、Bash の if を測れるように）。 */
+function ifRulesFor(hookName, tool) {
   const rules = [];
   let always = false;
   for (const groups of Object.values(settings.hooks)) {
     for (const g of groups) {
+      if (tool && !(g.matcher && new RegExp(`^(${g.matcher})$`).test(tool))) continue;
       for (const h of g.hooks) {
         if (!h.command.includes(`/hooks/${hookName}`)) continue;
         if (!h.if) {
@@ -41,7 +43,7 @@ function ifRulesFor(hookName) {
 }
 
 function runs(hookName, tool, command) {
-  const rules = ifRulesFor(hookName);
+  const rules = ifRulesFor(hookName, tool);
   if (rules === null) return true;
   return rules.some((r) => r.tool === tool && r.re.test(command));
 }
@@ -77,6 +79,23 @@ describe('hook の if が、hook の反応するコマンドを取りこぼさ�
   });
   it('guard-agent-desktop', () => {
     for (const c of CORPUS) if (decideAgentDesktop('Bash', { command: c })) expect(runs('guard-agent-desktop.mjs', 'Bash', c), c).toBe(true);
+  });
+  it('guard-github-root（github 直下への書き出し。止める見本は guard-github-root.test.mjs と同じ）', () => {
+    for (const c of [
+      'python media.py > ../_audio-affiliate/log.txt',
+      'node council.mjs --out ../_council-outputs/x.md',
+      'mkdir ../_tmp_check',
+      'mkdir _row-contract-2026-11-15',
+      'npm run build > _scratch_build.log 2>&1',
+      'cp a.zip _dl.zip',
+      'mv x _y',
+      'tee _z.log',
+      'curl -o _dl.zip https://example.com/a.zip',
+    ]) {
+      expect(runs('guard-github-root.mjs', 'Bash', c), c).toBe(true);
+    }
+    expect(runs('guard-github-root.mjs', 'PowerShell', 'New-Item -ItemType Directory -Path _new-out')).toBe(true);
+    for (const c of ['echo hi', 'ls -la', 'npm test', 'cat README.md']) expect(runs('guard-github-root.mjs', 'Bash', c), c).toBe(false);
   });
   it('見本の中に、実際に各 hook が反応するものがある（見本が古くなって素通りの検査にならない）', () => {
     expect(CORPUS.filter((c) => detectRisky(c).length).length).toBeGreaterThan(10);

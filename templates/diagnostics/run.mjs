@@ -237,6 +237,10 @@ const CHECKS = [
   //   .claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT・cloud-env が同じ入口を呼ぶかを見る。
   //   実損の形: 決定が unenforced のままで、設定がずれても全セッションが黙って別のモデルで始まる。★kitRoot: キット自身を見る(決定が無いリポは skip)。
   { name: 'check-default-model', path: join(__dirname, 'check-default-model.mjs'), kitRoot: true },
+  // ★github 直下（リポが並ぶ親フォルダ）に決まりに無いものが無いか(2026-12-05追加・decisions.json の github-root-layout)。
+  //   実損: AI の作業出力・直下の worktree・hook の台帳で直下が 93 項目に散らかった。hook(guard-github-root)は書く瞬間しか見えないので、
+  //   スクリプトやほかのツールが作ったものはここで拾う。github 直下が無い環境（クラウド）は skip。★kitRoot: キットの位置から github 直下を探す。
+  { name: 'check-github-root', path: join(__dirname, 'check-github-root.mjs'), kitRoot: true },
 ];
 
 console.log(`[diagnostics] 対象: ${TARGET_DIR}`);
