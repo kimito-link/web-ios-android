@@ -275,5 +275,127 @@ class CodexRunOne(unittest.TestCase):
         self.assertTrue(any(l.startswith("claude-api") for l in lines))
 
 
+def ev(**kw):
+    return json.dumps(kw, ensure_ascii=False)
+
+
+def cmd_item(output, exit_code=0):
+    return ev(type="item.completed", item={"id": "i1", "type": "command_execution", "command": "x",
+                                           "aggregated_output": output, "exit_code": exit_code,
+                                           "status": "completed" if exit_code == 0 else "failed"})
+
+
+# dispatch.py の CODEX_LIMIT_MARKS の行を Codex が表示したときの、実際のログ 1782 行目と同じ形（2026-12-05 16:56 PC）。
+SOURCE_LINE = 'CODEX_LIMIT_MARKS = ["hit your usage limit", "Your workspace is out of credits", "hit your spend cap",\n' \
+              '              "model_not_found", "hit your usage limit",\n' \
+              '              "index.lock\': Permission denied",'
+
+
+class CodexOwnWordsOnly(unittest.TestCase):
+    """#339: Codex が読んだファイルの中身・コマンドの出力・Codex の作文は「枠切れ」「失敗」の印にしない。
+    印にするのは codex exec --json の error / turn.failed イベント（openai/codex exec_events.rs）と、JSON でない行だけ。"""
+
+    def success_reading_source(self):
+        return "\n".join([ev(type="thread.started", thread_id="t"), ev(type="turn.started"), cmd_item(SOURCE_LINE),
+                          ev(type="item.completed", item={"id": "i2", "type": "agent_message",
+                                                          "text": "hit your usage limit の判定を直した。model_not_found も見る。"}),
+                          ev(type="turn.completed", usage={"input_tokens": 1, "cached_input_tokens": 0, "output_tokens": 1})])
+
+    def test_reading_dispatch_source_is_not_a_limit(self):
+        out = self.success_reading_source()
+        self.assertFalse(dispatch.codex_limit_hit(out))
+        self.assertFalse(dispatch.fail_marked("codex", out))
+
+    def test_real_limit_event_is_caught(self):
+        for out in (ev(type="error", message="You\u2019ve hit your usage limit. Try again at 3:07 PM."),
+                    ev(type="turn.failed", error={"message": "Your workspace is out of credits. Ask your workspace owner to refill in order to continue."})):
+            out = self.success_reading_source() + "\n" + out
+            self.assertTrue(dispatch.codex_limit_hit(out), out)  # run_one は codex_limit_hit 側で失敗にする
+            self.assertIn("usage limit" if "usage" in out.splitlines()[-1] else "out of credits",
+                          dispatch.codex_limit_reason(dispatch.codex_own_text(out)))
+
+    def test_startup_error_on_stderr_is_caught(self):
+        # --json でも、セッション前のエラー（認証・モデル）は JSON でない行で出る。
+        self.assertTrue(dispatch.fail_marked("codex", 'Error: unexpected status 404: {"error":{"code":"model_not_found"}}'))
+
+    def test_tool_only_mark_needs_a_failed_command(self):
+        self.assertFalse(dispatch.fail_marked("codex", cmd_item("fatal: Unable to create '.git/index.lock': Permission denied", 0)))
+        self.assertTrue(dispatch.fail_marked("codex", cmd_item("fatal: Unable to create '.git/index.lock': Permission denied", 128)))
+
+    def test_human_format_log_reads_error_lines_and_the_end(self):
+        human = "exec\ncat dispatch.py\n succeeded in 3ms:\n" + SOURCE_LINE + "\ncodex\ndone\ntokens used\n120"
+        self.assertFalse(dispatch.codex_limit_hit(human))
+        self.assertTrue(dispatch.codex_limit_hit(human + "\nERROR: You've hit your usage limit. Try again later."))
+
+    def test_write_failures_and_final_message(self):
+        out = "\n".join([ev(type="item.completed", item={"id": "f", "type": "file_change", "status": "failed",
+                                                          "changes": [{"path": "docs/ai-workflows/tools/x.py", "kind": "add"}]}),
+                         ev(type="item.completed", item={"id": "f2", "type": "file_change", "status": "completed",
+                                                         "changes": [{"path": "ok.txt", "kind": "add"}]}),
+                         ev(type="item.completed", item={"id": "m", "type": "agent_message", "text": "done"})])
+        self.assertEqual(dispatch.codex_write_failures(out), ["docs/ai-workflows/tools/x.py"])
+        self.assertEqual(dispatch.codex_final_message(out), "done")
+        self.assertEqual(dispatch.codex_write_failures(self.success_reading_source()), [])
+
+    def test_runs_with_json_events(self):
+        cmd, _, _ = dispatch.build("codex", "do x", "", None)
+        self.assertIn("--json", cmd)
+        self.assertEqual(cmd[-1], "do x")
+
+
+class CodexRunOneOwnWords(unittest.TestCase):
+    """run_one 全体で: ソースを読んだ成功は成功のまま・止めない／書き込み拒否は失敗だが枠切れにしない。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = (dispatch.CODEX_QUOTA_FILE, dispatch.CODEX_NAMED, dispatch.RUNS, dispatch.codex_usage, dispatch.build)
+        dispatch.CODEX_QUOTA_FILE = os.path.join(self.tmp.name, "codex-quota.json")
+        dispatch.RUNS = self.tmp.name
+        dispatch.CODEX_NAMED = True
+        dispatch.codex_usage = lambda *a, **k: None
+
+    def tearDown(self):
+        (dispatch.CODEX_QUOTA_FILE, dispatch.CODEX_NAMED, dispatch.RUNS, dispatch.codex_usage, dispatch.build) = self.saved
+        self.tmp.cleanup()
+
+    def fake(self, lines):
+        dispatch.build = lambda brain, task, allowed, model=None, cwd=None: (
+            [sys.executable, "-c", "import sys; sys.stdout.write(%r)" % ("\n".join(lines) + "\n")], dict(os.environ), "gpt-test")
+
+    def test_success_that_read_the_source_stays_a_success(self):
+        self.fake([cmd_item(SOURCE_LINE), ev(type="item.completed", item={"id": "m", "type": "agent_message", "text": "done"})])
+        ok, _, out, _ = dispatch.run_one("codex", "do x", self.tmp.name, "", 60)
+        self.assertTrue(ok)
+        self.assertFalse(os.path.exists(dispatch.CODEX_QUOTA_FILE))
+        self.assertIn("# codex final message:\ndone", out)
+
+    def test_refused_write_fails_without_a_limit_record(self):
+        self.fake([ev(type="item.completed", item={"id": "f", "type": "file_change", "status": "failed",
+                                                   "changes": [{"path": ".claude/hooks/x.mjs", "kind": "add"}]})])
+        ok, _, out, _ = dispatch.run_one("codex", "do x", self.tmp.name, "", 60)
+        self.assertFalse(ok)
+        self.assertIn("WRITE REFUSED", out)
+        self.assertFalse(os.path.exists(dispatch.CODEX_QUOTA_FILE))
+
+    def test_limit_event_is_recorded_with_codex_words_as_reason(self):
+        self.fake([cmd_item(SOURCE_LINE), ev(type="turn.failed", error={"message": "You've hit your usage limit. Try again at 3:07 PM."})])
+        ok, _, _, _ = dispatch.run_one("codex", "do x", self.tmp.name, "", 60)
+        self.assertFalse(ok)
+        rec = dispatch.quota_record_read(dispatch.CODEX_QUOTA_FILE)
+        self.assertTrue(rec["known"])
+        self.assertTrue(rec["reason"].startswith("You've hit your usage limit"), rec["reason"])
+
+
+class CodexWriteProbe(unittest.TestCase):
+    """#340 の切り分け道具は Windows 専用。ほかの OS では何も作らずに終わる。"""
+
+    @unittest.skipIf(os.name == "nt", "Windows では本当に codex を動かすため")
+    def test_does_nothing_off_windows(self):
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "codex-write-probe.py")],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("skipped", json.loads(r.stdout))
+
+
 if __name__ == "__main__":
     unittest.main()
