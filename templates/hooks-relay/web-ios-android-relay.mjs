@@ -38,7 +38,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const SIDECAR_NAME = 'web-ios-android-relay.json';
 const HOOK_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:mjs|cjs|js)$/;
@@ -194,11 +194,24 @@ export function findHook(hookName, opts) {
   return null;
 }
 
+/**
+ * hook を relay と同じ node の中で走らせてよいか（ソースの形だけで判定）。
+ * 共通部品 lib/transcript-reads.mjs の readStdin で入力を読み、stdin を直接読まない hook だけ。
+ * ★なぜ（2026-12-05 会社PC実測）: relay は hook ごとに node をもう1つ起動していた（Bash 1回で node 約10本・1本約243ms）。
+ *   同じ node で走らせれば起動は半分になる。stdin を自分で読む hook は relay が読み切った後なので、従来どおり別の node で走らせる。
+ */
+export function canRunInProcess(src) {
+  if (typeof src !== 'string') return false;
+  return /\breadStdin\b/.test(src)
+    && /lib\/transcript-reads\.mjs/.test(src)
+    && !/readFileSync\(\s*0\b|process\.stdin|\/dev\/stdin/.test(src);
+}
+
 function note(msg) {
   process.stderr.write(`[web-ios-android-relay] ${msg}\n`);
 }
 
-function main() {
+async function main() {
   const [hookName, ...rest] = process.argv.slice(2);
   if (!isValidHookName(hookName)) {
     note(`hook 名が不正なので起動しません（ファイル名だけを渡す）: ${JSON.stringify(hookName ?? null)}`);
@@ -229,6 +242,18 @@ function main() {
   const event = typeof input.hook_event_name === 'string' ? input.hook_event_name : undefined;
   const toolName = typeof input.tool_name === 'string' ? input.tool_name : undefined;
   if (projectRunsSameHook({ projectRoot, found, hookName, event, toolName })) process.exit(0); // プロジェクト側が走らせる（二重に走らせない）
+  let src = '';
+  try {
+    src = readFileSync(found.file, 'utf8');
+  } catch {
+    // 読めなければ別の node で走らせる
+  }
+  if (process.env.WIA_RELAY_SPAWN !== '1' && canRunInProcess(src)) {
+    globalThis.__WIA_RELAY_STDIN__ = stdin.toString('utf8');
+    process.argv = [process.argv[0], found.file, ...rest]; // hook の「直接起動されたか」の判定を合わせる
+    await import(pathToFileURL(found.file).href);
+    return; // 終了コード・出力は hook 自身が出す
+  }
   const r = spawnSync(process.execPath, [found.file, ...rest], { input: stdin, stdio: ['pipe', 'inherit', 'inherit'] });
   if (r.error) {
     note(`${hookName} を起動できませんでした: ${r.error.message}`);
@@ -237,4 +262,9 @@ function main() {
   process.exit(typeof r.status === 'number' ? r.status : 1);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((e) => {
+    note(`hook の実行で例外が出たので素通しします: ${e?.message ?? e}`);
+    process.exit(0);
+  });
+}

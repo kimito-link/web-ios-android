@@ -83,7 +83,7 @@
 本人が決めたことは、文章（CLAUDE.md・メモリ）に書くだけでは別のセッションの AI に破られる（注意だけの hook は 13 日出続けても効かなかった）。
 そこでリポ直下の [`decisions.json`](../../decisions.json) に1件ずつ `{ id, date, quote, rule, source, enforcedBy:[{kind,path,mode}] }` を書き、
 **実際に拒否する hook（`mode: deny`）か赤にする検査（`mode: gate`）に結び付ける**。止める検査が作れない決定だけ `unenforced` に理由を書く（嘘の enforcedBy を書かない）。
-- [`check-decisions-enforced.mjs`](../../templates/diagnostics/check-decisions-enforced.mjs)（診断キット・CI `no-regression`）が赤にする: 止める検査も理由も無い／配線されていない・注意だけの hook／`unenforced` が比較元より増えた／宣言なしで件を消した（`消してよい: <id>（理由）`）／核の日付つき本人決定を指す件が無い。
+- [`check-decisions-enforced.mjs`](../../templates/diagnostics/check-decisions-enforced.mjs)（診断キット・CI `no-regression`）が赤にする: 止める検査も理由も無い／配線されていない・注意だけの hook／`unenforced` が比較元より増えた／宣言なしで件を消した（`消してよい: <id>（理由）`）／核の日付つき本人決定を指す件が無い／核の「作業別の決まり」の表の行の正本を `source` にする件が無い（本人印の無い行も拾う。2026-12-05）。
 - 核に日付つきの本人決定を足すときは**先に台帳へ足す**。足していないと `check-new-rule-has-machine-check` hook が CLAUDE.md の編集を拒否する。
 - 結び方: `date` が同じで `quote` が核の引用の頭6字を含む。引用の無い決定は `marker` に核の文字を日付から書く。
 

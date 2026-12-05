@@ -25,6 +25,9 @@ export function normalizeWindowsPath(p) {
 }
 
 export function readStdin() {
+  // relay（templates/hooks-relay）が同じ node の中で hook を走らせるとき、stdin は relay が先に読み切っている。
+  // そのとき relay が置いた中身を返す（2026-12-05: hook 1本ごとに node を2つ起動していたのを1つにするため）。
+  if (typeof globalThis.__WIA_RELAY_STDIN__ === 'string') return globalThis.__WIA_RELAY_STDIN__;
   try {
     return readFileSync(0, 'utf8');
   } catch {

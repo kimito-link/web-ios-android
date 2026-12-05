@@ -24,6 +24,7 @@ PC では AI が Remote Control でこの checkout の上で走らせる。ク�
   一覧は手で持たない。hook を増やしたら、プロジェクトの `.claude/settings.json` に配線してもう一度走らせるだけで PC にもクラウドにも届く。
 - 同じイベントで同じ hook 名を呼ぶ古い行（旧クラウドの `~/.claude/hooks/<名前>.mjs` 直書き・別の場所の旧 relay 行）は消して、relay 行1本にする。ほかの hook・設定には触らない。
 - `env` に `CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000` を足す（settings.json にも、走らせている環境の変数にも値が無いときだけ。クラウドは環境の既定 500000 のまま）。
+- `model` に既定のモデル `claude-opus-5-5`（`MODEL_DEFAULT`）を入れる。`model` が既にある PC・`ANTHROPIC_MODEL` がある環境・クラウド（`CLAUDE_CODE_REMOTE=true`。画面で選ぶ）では入れない。決定 `opus-default-fable-plan`、ずれは `check-default-model` が赤にする（2026-12-05）。
 - `autoMode` に本人の常設の許可（[`../auto-mode/rules.json`](../auto-mode/README.md)）を入れる。既定の `$defaults` は残す。
 - このリポの `.claude/skills/` を `~/.claude/skills/` へ写す（下の「スキルもそろえる」）。
 - 書き換えるときだけ、前の設定を `settings.json.bak-hooks-relay-<日時>` に残す。2回目は何も書かない（バックアップも増えない）。
@@ -40,6 +41,7 @@ checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` �
 5. `~/.claude/web-ios-android`（hook 専用の浅い clone）
 
 - stdin・stdout・stderr・終了コードはそのまま通す。止めるかどうかは起動した hook だけが決める。
+- 共通部品 `lib/transcript-reads.mjs` の `readStdin` で入力を読む hook は、relay と**同じ node の中で**走らせる（2026-12-05。以前は hook ごとに node をもう1つ起動していた＝起動が2倍）。stdin を自分で読む hook（UserPromptSubmit の2本など）は従来どおり別の node。判定は `canRunInProcess`、戻すときは環境変数 `WIA_RELAY_SPAWN=1`。
 - 引数はファイル名だけ。パス区切り・`..` は受け付けない。
 - checkout が無い・hook が無い・引数が不正のときは、既存の hook 群と同じく fail-open（起動せず exit 0、stderr に1行）。
 - ★二重に走らせない（2026-12-05）: いまのプロジェクト（`CLAUDE_PROJECT_DIR`、無ければ stdin の `cwd` の git の最上位）が、

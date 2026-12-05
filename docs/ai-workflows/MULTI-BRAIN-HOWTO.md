@@ -299,6 +299,12 @@ ChatGPT の team プラン（**もう払っている定額**・Claude と別の�
   使えるモデル slug: `claude-opus-5-5-{low,medium,high}`・`claude-sonnet-5-5-*`・`gemini-4-neon-{low,medium,high,xhigh}`（2026-11-25 追加・Gemini 側の主力）・`gemini-4-carbon-*`・`gemini-4-argon-*`・`gemini-4-hydrogen-*`・`gemini-3.8-flash-*`・`gpt-oss-120b-medium`。
   自動の順番（`AUTO_CHAIN`）には、枠が戻って commit と push 止めを PC で確かめてから Codex の次に入れる（返事が来た頭脳だけ順番に入れる決まり）
 
+- ★**Codex の枠を自動とりんくで分ける**（2026-12-05 りんく「Codex もバランスよく使いたい」。会社PC の Codex アプリに「使用制限に達しました。続行するには、ワークスペースの利用設定を確認してください」が出た）。dispatch がやること:
+  1. 枠切れの文（英語・日本語。文面は公式ソース [openai/codex `error.rs`](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/error.rs) の `UsageLimitReachedError`）を見たら `%LOCALAPPDATA%\llm-proxy\runs\codex-quota.json` に戻り時刻を書き、それまで Codex を起動せず0秒で次へ回す。agy の枠記録と同じ読み書き（`quota_record_*`）を使う。
+     戻り時刻は「Try again at …」→ 使用量の記録で100%の窓の `resets_at` → どちらも無ければ 30分・1時間・2時間・4時間・8時間（上限）の順。時刻を過ぎれば何もしなくても先頭に戻り、成功したら記録を消す。推定の待ちは名指しの `--brain codex` を止めない
+  2. auto のときだけ、Codex が `~/.codex/sessions/**/rollout-*.jsonl` に残す使用率（`token_count` の `rate_limits`：`used_percent`・`window_minutes`・`resets_at`、公式 [`protocol.rs`](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/protocol.rs)）を読み、5時間枠70%・週80%以上なら Codex を飛ばしてりんくの手作業分に残す（ログに1行）。変えるときは環境変数 `DISPATCH_CODEX_SHORT_MAX_PCT`・`DISPATCH_CODEX_WEEKLY_MAX_PCT`。読めなければ1だけで動く
+  3. 状態は `python dispatch.py --quota` で一覧（Codex の止め・使用率・agy の各枠・claude-api。頭脳は起動しない）
+  - チームの「ワークスペースの利用設定を確認」は、5時間・週の枠を使い切った後にワークスペースのクレジット（[Business のクレジットと上限](https://help.openai.com/en/articles/20001155-managing-credits-and-spend-controls-in-chatgpt-business)）も無い／上限に達したときの文と見ている（推測。戻り時刻が出ないので2の段階待ち）。クレジットはお金なので、自動がクレジットに入る前に2で止める。テスト: `test_dispatch_codex.py`
 - 2台目PC（レッツノート）で dispatch を回すときは、環境変数 `DISPATCH_OLLAMA_URL=http://<会社PCの Tailscale 名>:11434` で会社PCの GPU を借りる（レッツノート内蔵GPUの Qwen3-8B は 8.4tok/s と遅い）。
 - 無料APIの枠を増やすための複数アカウントは規約違反なので使わない。
 
@@ -451,14 +457,19 @@ python docs/ai-workflows/tools/dispatch.py --cwd <dir> --out scripts/lib/x.test.
 
 りんく「ほかのAIもちゃんとキットの仕組みが理解できるようにしておいてほしい」。頭脳ごとに読む指示ファイルが違う:
 Codex・Antigravity（Neon）・OpenCode 系（hydrogen・さくら・oc・cf・nvidia ほか）・dot は `AGENTS.md`、Claude Code CLI（qwen・local）は `CLAUDE.md`、
-Grok Build は公式に書かれていない。`groq`・`gemini`・`--out`・`--text` はリポを見ない文章だけの頭脳。
+Grok Build は Agents Window の説明に `AGENTS.md` を読むとある（[docs.grok.com](https://docs.grok.com/build/agents-window/rules)、2026-12-05。CLI 側は未確認）。`groq`・`gemini`・`--out`・`--text` はリポを見ない文章だけの頭脳。
 
 - **入口は1か所**: `dispatch.py` の `brief_task()` が、手を動かす頭脳すべての依頼文の前に短い前置き `[dispatch brief]`
   （`AGENTS.md` を読む・commit で止めて push しない・`--verify` のコマンドが合否）を付ける。どの CLI が何を読むかに頼らない。
 - **地図は自動生成**: `AGENTS.md` 末尾の「キットの地図」は `templates/diagnostics/check-agents-md-map.mjs . --write` が
   `docs/ai-rules/`・`docs/ai-workflows/`・`templates/*/README.md` の見出しから作る。決まり・HOWTO・金型を足したり見出しを変えたりして
   書き直し忘れると `npm run verify`（CI）が赤になる。地図に載る題は各ファイルの先頭の `# 名前 — 説明` の説明部分なので、見出しに一行で中身を書く。
-- テスト: `docs/ai-workflows/tools/test_dispatch_brief.py`・`npm run agents-md-map:selftest`。
+- **決めたこと台帳も自動で載る**（2026-12-05）: 同じ `--write` が `decisions.json` の各決定を「id: 決まり（止める検査）」で地図の後ろに並べる。
+  前置きには「聞かずに決めて報告・`消してよい:` なしで消さない・テストを弱めない・写しは `_scratch`・worktree は `_worktrees`」も入る。
+- **ツールの設定も配る**（2026-12-05）: dispatch を通さずにツールを直接開いても止まるように、AI が `node templates/agents-config/install.mjs <リポ>` で
+  `GEMINI.md`（`@AGENTS.md`）と `opencode.json`（dispatch の拒否の型の写し）をリポ直下に置く。既にあれば上書きせず差分を知らせる。
+  型を変えたら AI が `dispatch.py --print-opencode-permission` で写しを書き直す（ずれは Python のテストが赤）。中身と作らないものの理由: [`templates/agents-config/`](../../templates/agents-config/README.md)。
+- テスト: `docs/ai-workflows/tools/test_dispatch_brief.py`・`test_dispatch_outward_guard.py`・`npm run agents-md-map:selftest`・`templates/agents-config/install.test.mjs`。
 
 ### 1k. 月$200の API クレジットを週の枠の予備にする（2026-12-05）
 
