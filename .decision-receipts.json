@@ -724,6 +724,18 @@
       "scopePaths": [
         "docs/ai-workflows/tools/codex-write-probe.py"
       ]
+    },
+    {
+      "at": "2026-12-05T08:32:25.579Z",
+      "responsibility": "gmail-line-oauth-scopes-and-thread-reply",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/shared/gmail-line/gmail-scopes.mjs",
+      "scopePaths": [
+        "templates/shared/gmail-line/gmail-scopes.mjs",
+        "templates/shared/gmail-line/gmail-reply.mjs",
+        "templates/shared/gmail-line/check-gmail-scopes.mjs",
+        "templates/shared/gmail-line/gmail-line.test.mjs"
+      ]
     }
   ]
 }
