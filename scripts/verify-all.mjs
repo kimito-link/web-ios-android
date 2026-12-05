@@ -141,6 +141,10 @@ export const TASKS = Object.freeze([
     cmd: ['node', 'templates/diagnostics/check-agents-md-map.mjs', '.']
   },
   {
+    kind: 'gate', label: '頭脳の自動の順番（AUTO_CHAIN）と手順書・核の書き写しが揃っているか',
+    cmd: ['node', 'templates/diagnostics/check-brain-chain-doc.mjs', '.']
+  },
+  {
     kind: 'gate', label: '公開ダッシュボードの鮮度',
     cmd: ['node', 'scripts/check-hub-page-freshness.mjs', '--root', '.', '--data', 'site/hub/hub-data.json']
   },

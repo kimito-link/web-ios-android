@@ -214,6 +214,10 @@ const CHECKS = [
   //   Codex・Antigravity・OpenCode 系は CLAUDE.md を読まず AGENTS.md だけを読む。手書きの橋渡しでは新しい決まりが漏れた。
   //   地図は各ファイルの見出しから機械で作る(--write)。AGENTS.md も docs/ai-rules/ も無いリポは対象外。
   { name: 'check-agents-md-map', path: join(__dirname, 'check-agents-md-map.mjs') },
+  // ★頭脳の自動の順番(dispatch.py の AUTO_CHAIN)と、MULTI-BRAIN-HOWTO のマーカー内の書き写しが一致しているか、
+  //   CLAUDE.md の核に順番の書き写しが無いか(2026-12-05追加)。実損: 核に「Codex→Grok→Kiro→Ollama」が残り、HOWTO の表は
+  //   claude-api が抜けていた＝説明が実物より遅れる同じ型。★kitRoot: キット自身の dispatch.py を見る(無いリポは skip)。
+  { name: 'check-brain-chain-doc', path: join(__dirname, 'check-brain-chain-doc.mjs'), kitRoot: true },
   // ★AIの修正で「頼まれていない機能」が消えていないか(2026-11-14追加・りんく「これがおこらないようにして」「サイト全体で」)。
   //   実損の形: AI にバグを直させたら、元々動いていたログイン・検索・設定が消えた。
   //   既定ブランチとの差分から、消えたボタン・リンク・関数・テスト・ファイル・大きな削除を拾い、

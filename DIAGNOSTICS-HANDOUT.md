@@ -61,6 +61,7 @@ node "C:/Users/info/OneDrive/デスクトップ/Resilio/github/web-ios-android/t
 | `check-auth-domains-allowed` | **アプリ内ログインが外部ブラウザへ飛ぶ設定**（Capacitor の `allowNavigation` に、使っているログイン手段のドメインが無い。iOS で「ログインを押した瞬間にアプリの外へ出る」）。使っていない手段は要求しない |
 | `check-file-header-comment` | **新しく追加したソースの先頭に、役割・使い方・なぜ要るかのコメントが無い**もの（新規だけ。既存は対象外。コメントの中身の正しさは見ない） |
 | `check-claude-md-budget` | **指示書(CLAUDE.md)の「必読の核」が太りすぎ**ているもの(`<!-- core:end` までの行数が上限450行を超える。核の宣言が無いリポは対象外。内容の良し悪しは見ない) |
+| `check-brain-chain-doc` | **頭脳の自動の順番（`dispatch.py` の `AUTO_CHAIN`）と、手順書の書き写しがずれている**もの（手順書のマーカー内の並びが違う・抜けている、指示書の核に順番が書かれている。キット自身だけを見る） |
 
 ## いちばん大事な設計：3値で答えます
 

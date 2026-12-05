@@ -375,6 +375,11 @@
           <td><code>check-claude-md-budget</code></td>
           <td>★<b>指示書(CLAUDE.md)の「必ず読む核」が太りすぎている状態</b>を数えます。<code>core:end</code> マーカーまでの行数が上限(450行)を超えると赤。マーカーが無いプロジェクトは対象外です。核に入れる内容の良し悪しは見ません。</td>
         </tr>
+        <!-- 出典: templates/diagnostics/check-brain-chain-doc.mjs（2026-12-05追加・頭脳の自動の順番の書き写しのずれの機械検査。核に古い順番が残り、手順書の表は1つ抜けていた実損から） -->
+        <tr>
+          <td><code>check-brain-chain-doc</code></td>
+          <td>★<b>頭脳の自動の順番（<code>dispatch.py</code> の <code>AUTO_CHAIN</code>）と、手順書に書き写した順番がずれている状態</b>を見つけます。手順書のマーカーの中の並びが違う・抜けている、または指示書の「必ず読む核」に順番が書かれていると赤。このキット自身だけを見ます。順番の良し悪しは見ません。</td>
+        </tr>
       </table>
 
       <div class="code-block">

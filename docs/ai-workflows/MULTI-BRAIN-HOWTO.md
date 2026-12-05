@@ -26,10 +26,15 @@ Grok Bot（常駐アプリ・SpaceXAI製）      … 進行役。ファイル読
         ▼
 実行係 job-runner.py（Task Scheduler 10分毎） … inbox のジョブを dispatch.py で実行し、本当に済んだものだけ done・それ以外は failed に結果を返す
         ▼
-dispatch.py（tools/）  … 無料の頭脳を選んで実行（下表）。auto は `AUTO_CHAIN`（codex→neon→sakura→grok→hydrogen→qwen→oc→cf→nvidia→mistral→glm→local）を自動フォールバック
+dispatch.py（tools/）  … 無料の頭脳を選んで実行（下表）。auto は `AUTO_CHAIN`（順番は図の下の1行）を自動フォールバック
         ▼
 codex(ChatGPT定額) / grok / qwen(Alibaba) / oc / cf(Cloudflare) / local(Ollama)  … 実際に手を動かす。文章は gemini/groq(--text)
 ```
+
+<!-- auto-chain:begin -->
+**`--brain auto` の順番**（正本は `dispatch.py` の `AUTO_CHAIN`。ここはその書き写しの唯一の場所で、ずれると `templates/diagnostics/check-brain-chain-doc.mjs` が赤）: codex→neon→claude-api→sakura→grok→hydrogen→qwen→oc→cf→nvidia→mistral→glm→local。
+月の API クレジットの付与日の4日前からは `claude-api` を先頭に出す（`dispatch.py` の `auto_chain()`・§1k）。`--verify "<合否を決めるコマンド>"` が無いと auto は動かない（§1h）。
+<!-- auto-chain:end -->
 
 **なぜ Grok Bot を挟むか**: Grok Bot はPCに常駐して「ずっと動いてくれる」（本人の要望 2026-09-16）。ただし
 そのローカルシェルは `Can't find Bash` で自分ではコマンドを打てない。そこで **Grok Bot は指示書とジョブファイルを
@@ -193,7 +198,7 @@ python docs/ai-workflows/tools/dispatch.py --cwd <作業フォルダ> "<やる�
 python docs/ai-workflows/tools/dispatch.py --brain <grok|qwen|oc|cf|glm|local> --cwd <作業フォルダ> "<やること>"
 ```
 
-**`--brain auto`（既定）は grok → qwen → oc → cf → glm → local の順に試し、失敗したら次へ自動で移る**（2026-09-16 追加、glm は 2026-10-08 追加）。
+**`--brain auto`（既定）は `AUTO_CHAIN` の順に試し、失敗したら次へ自動で移る**（2026-09-16 追加。今の順番は §0 の図の下の1行。下の文は 2026-10-08 時点の経緯）。
 glm は無料枠（grok/qwen/oc/cf）を尽くした後・遅い local の前に入れている（格安だが従量課金なので無料の後、Opus 級なので遅い local より先）。
 失敗の判定は「終了コード≠0／タイムアウト／出力に `insufficient_quota`・`data_inspection_failed`・`API Error` 等」。
 `qwen` は Alibaba のモデルを kimi-k3 → glm-5.2 → deepseek-v4.1-flash → qwen3.8-27b → max → flash の順に**1トークンの探りを打って枠が残っているものだけ**使う。
@@ -225,7 +230,7 @@ Grok Build の headless はファイル編集で権限プロンプトが出て�
 「Alibaba Model Studio」= Qwen を作っている Alibaba Cloud の AI サービス。OpenAI 互換と Anthropic 互換の両方の口がある。
 「OpenCode」= 無料のオープンソース版 Claude Code（好きなモデルを差し替えられる）。「Ollama」= 自分のPCでモデルを動かす土台。
 
-### 1c. Grok Build と Antigravity の使い分け（2026-09-23確立、正本は`CLAUDE.md`セッション開始時アクション5番）
+### 1c. Grok Build と Antigravity の使い分け（2026-09-23確立。`CLAUDE.md` セッション開始時アクション5番は要約、細目はここ）
 
 Grok Build（`--brain grok`）と Antigravity は、どちらも「難しい実装」を任せられる先頭集団の頭脳だが、
 **呼び出し方が非対称**: Grok Buildは司令塔（本物のClaude）が`dispatch.py`で自動的に呼べる＝人間は
@@ -282,7 +287,7 @@ ChatGPT の team プラン（**もう払っている定額**・Claude と別の�
 | 深い設計・方針の判断（間違えると高くつく） | Fable 5.2（プランモード） | 計画の文章だけ。小さな直しでは入らない ファイルの読み回し・コマンド・コードは Opus／Codex へ（hook `guard-fable-manual-work` が止める、2026-11-16） |
 | 計画の確定後の検品・PR・マージ・りんくへの報告 | Opus 5.5（司令塔） | 差分を見て外へ出す判断は司令塔だけ |
 | 実装・テスト追加・定型修正・調査のまとめ | **Codex**（`--brain codex`、auto の先頭） | 定額・別財布・賢い |
-| Codex の枠切れ・失敗時 | grok → qwen → oc → cf → nvidia → mistral（無料API）→ glm → local（auto が自動で次へ） | 既存の順番のまま |
+| Codex の枠切れ・失敗時 | `AUTO_CHAIN` の2番目以降（§0 の図の下の1行。auto が自動で次へ） | 順番は dispatch.py だけで決める |
 | 文章だけの仕事（要約・翻訳・下書き・SNS文・調べた結果のまとめ） | **無料API**（`--text`＝Gemini 無料枠 → Groq 無料枠 → Qwen） | ファイルを触らない仕事に Codex の枠を使わない |
 | 外に出せないもの（鍵・顧客データ・未公開の中身） | **ローカルLLM**（`--brain local`、会社PCの Ollama・RTX 4070 Ti） | 無料APIは送った内容が学習に使われるものがある。手元から出さない |
 | 量が多くて急がないもの（夜の一括・大量の下書き） | **ローカルLLM**（ジョブに `brain: local`、夜に job-runner が回す） | 無料・無制限。遅い分は寝ている間に回す |
