@@ -59,6 +59,20 @@ describe("classifyPr（Issue #355 の4つの例）", () => {
 });
 
 describe("classifyPr（そのほかの分け方）", () => {
+  it("緑・衝突なしでも、必須チェックの結果が無く GitHub が止めている（BLOCKED）なら「直す」", () => {
+    const r = classifyPr(pr({ mergeStateStatus: "BLOCKED" }), { now: NOW });
+    expect(r.bucket).toBe("fix");
+    expect(r.reasons[0]).toMatch(/main を取り込む/);
+  });
+
+  it("main に遅れている（BEHIND）なら「直す」", () => {
+    expect(classifyPr(pr({ mergeStateStatus: "BEHIND" }), { now: NOW }).bucket).toBe("fix");
+  });
+
+  it("GitHub が通す（CLEAN）なら「入れる」のまま", () => {
+    expect(classifyPr(pr({ mergeStateStatus: "CLEAN" }), { now: NOW }).bucket).toBe("merge");
+  });
+
   it("本文に「確認が要る理由: 課金」があれば触らない", () => {
     expect(classifyPr(pr({ body: "確認が要る理由: 課金（有料プランに上げる）" }), { now: NOW }).bucket).toBe("owner");
   });
