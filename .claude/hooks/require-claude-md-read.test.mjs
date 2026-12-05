@@ -13,6 +13,7 @@ const MD = "# ルール\nline2\n";
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "rcm-"));
   mkdirSync(join(dir, ".git"));
+  writeFileSync(join(dir, ".git", "HEAD"), "ref: refs/heads/main\n"); // 本物の git に見せる（偽の .git は台帳の書き先にしない・2026-12-05）
   writeFileSync(join(dir, "CLAUDE.md"), MD);
   return dir;
 }

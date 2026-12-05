@@ -246,7 +246,7 @@ github/配下に散らばっていたルール文書・ノウハウ・手順を�
 **置き場所**:
 - ★★**git worktree は `github\_worktrees\<リポ名>\<作業名>` に作る**（2026-11-16 りんく「github直下にたくさんできたのをまとめたい」）。`github` 直下に `<リポ>-wt-*`・`_wt-*` を作らない。
   例: `git -C line-bot worktree add ../_worktrees/line-bot/consult -b claude/consult origin/main`。既存のものは `git worktree move`（`mv` は使わない。未commitの変更ごと移る）で寄せ、使用中のもの（Permission denied）だけ残す。
-- 一時ファイル・ログ・パッチ・調査用フォルダ（`_tmp_*` など）は `github\_scratch\`、退避コピーは `github\_archive\` に置く（`github` 直下に置かない）。
+- 残す出力（会議の記録・動画や音声の書き出し）は `github\_outputs\<種類>\`、一時ファイル・ログ・zip・調査用は `github\_scratch\`、退避コピーは `github\_archive\` に置く。`github` 直下に新しい名前を作らない（2026-12-05 りんく「今後ばらばらにならないように」。`guard-github-root` hook が拒否し `check-github-root` が赤。決まりは `.claude/hooks/lib/github-root-layout.mjs`）。
 - ★リポのコピーを `C:\tmp`・`/tmp` に clone しない（2026-12-03、1日約40件・20GB超で C が埋まった）。PR を見るだけなら `gh pr diff`。`guard-scratch-clone` hook が拒否し、残ったコピーは `templates/pc-janitor` が7日後に控えを取ってから片づける。
 - ★何GBにもなる中間ファイル（動画のコマ画像・ブラウザのプロファイルのコピー・書き出し途中のファイル）は C に置かず、D があれば `D:\ai-scratch\<作業名>` に置いて終わったら消す（2026-12-04）。
   キャッシュのフォルダ名に Python の `hash()` を使わない（実行のたびに変わり増え続ける）。C の空きが少ないと `templates/pc-janitor` が2日さわっていない git でないフォルダを `D:\claude-offload` へ移す。
