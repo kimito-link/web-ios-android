@@ -105,6 +105,9 @@ export async function walk(browser, { startUrl, seed, steps, replay }) {
     }
   };
   const ctx = await browser.newContext({ userAgent: 'kimito-auto-debug/1 (+https://github.com/kimito-link/web-ios-android)' });
+  // 人のブラウザでは「コピー」ボタンの押下でクリップボードに書ける。ヘッドレスだけ許可が無く、writeText が
+  // 「Write permission denied」で落ちて、不具合でない物を2サイトで起票した（2026-12-05 #352）。人と同じ条件にそろえる
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
   const page = await ctx.newPage();
   const findings = [];
   const trail = [];
