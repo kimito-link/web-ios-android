@@ -102,6 +102,7 @@ FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_fai
               # 2026-11-12 Codex CLI 0.147 実測: ChatGPT ログインで使えないモデルは model_not_found(rc=1)。枠切れの返事。
               "model_not_found", "hit your usage limit",
               # 2026-11-12: the sandbox refused the real .git (Codex then faked a commit in .git-codex).
+              # 2026-12-05: a changed tree with only this mark is committed by dispatch instead (commit_on_behalf).
               "index.lock': Permission denied",
               # 2026-11-17 hydrogen: Gemini API が混雑(503)のときの返事。会議の実測で10本中2〜3本出る。次の頭脳へ回す。
               "The model is overloaded", '"status": "UNAVAILABLE"',
@@ -228,8 +229,9 @@ def brief_task(brain, task, verify):
     if brain in TEXT_BRAINS:
         return task
     head = ("[dispatch brief] Before you start, read AGENTS.md in the repository root (the rules and a map of this kit; "
-            "if it is missing, read CLAUDE.md up to the core:end line). Commit on your work branch and stop there: never "
-            "push, merge, deploy or delete others' work. " + BRIEF_RULES)
+            "if it is missing, read CLAUDE.md up to the core:end line). Commit on your work branch and stop there; if the "
+            "commit is refused, leave the changes in place and finish - dispatch commits them for you after the check passes; "
+            "never push, merge, deploy or delete others' work. " + BRIEF_RULES)
     if verify:
         head += "Done means this command exits 0 in the working directory, and it is run after you finish: %s . " % verify
     return head + "Task: " + task
@@ -396,7 +398,8 @@ _MONTHS = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "J
 # Logs from the human (non --json) format, e.g. an older checkout, fall back to the "ERROR:" lines the human printer
 # writes for the same two events (event_processor_with_human_output.rs) plus the last 3 lines.
 # Marks that are only meaningful inside a tool's output, and only when that command failed (exit code != 0).
-CODEX_TOOL_FAIL_MARKS = ["index.lock': Permission denied"]
+LOCK_MARK = "index.lock': Permission denied"
+CODEX_TOOL_FAIL_MARKS = [LOCK_MARK]
 
 
 def codex_events(body):
@@ -819,7 +822,7 @@ def agy_exe():
     return p if os.path.exists(p) else "agy"
 
 
-def fail_marked(brain, body):
+def fail_marked(brain, body, skip=()):
     """FAIL_MARKS（枠切れ・認証切れの決まり文句）が、頭脳の出力にあるか。
     2026-12-02 PC 実走: Antigravity が #273（gh の一覧取得の失敗を直す仕事）をテスト通過で終え status=SUCCESS を返したのに、
     応答の説明文や、ログ先頭に書いた依頼文の中の決まり文句に当たって「全頭脳失敗」にされ、キュー全体が止まった。
@@ -831,8 +834,9 @@ def fail_marked(brain, body):
         # #339: Codex shows what it reads (this file's FAIL_MARKS list included). Only Codex's own words count, and
         # tool-only marks only inside a command that failed.
         failed_cmds = codex_failed_command_output(body)
-        return any(m in codex_own_text(body) for m in FAIL_MARKS) or any(m in failed_cmds for m in CODEX_TOOL_FAIL_MARKS)
-    return any(m in body for m in FAIL_MARKS)
+        return (any(m in codex_own_text(body) for m in FAIL_MARKS if m not in skip)
+                or any(m in failed_cmds for m in CODEX_TOOL_FAIL_MARKS if m not in skip))
+    return any(m in body for m in FAIL_MARKS if m not in skip)
 
 
 def agy_status(out):
@@ -1180,6 +1184,12 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         out = f.read()
     result_text = brain_result_text(brain, out[len(header):])
     failed = rc != 0 or fail_marked(brain, out[len(header):])
+    # A commit refused on index.lock with the work left in the tree is not a failed run: dispatch commits it below
+    # once --verify passes. With nothing changed it stays a failure.
+    lock_only = (failed and rc == 0 and brain not in TEXT_BRAINS
+                 and not fail_marked(brain, out[len(header):], skip=(LOCK_MARK,)) and has_changes(cwd))
+    if lock_only:
+        failed = False
     if brain == "agy" and (agy_status(out) != AGY_OK_STATUS or agy_denied(out)):
         failed = True
     if brain == "agy" and failed:
@@ -1236,6 +1246,14 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         if vrc != 0:
             failed = True
             extra += "# FAILED: VERIFY - the pass/fail command did not pass\n"
+        else:
+            note = commit_on_behalf(cwd, base_sha, brain, task)
+            extra += note
+            if "# FAILED:" in note or (lock_only and head_sha(cwd) == base_sha):
+                failed = True
+    elif not failed and lock_only:
+        failed = True
+        extra += "\n# FAILED: COMMIT REFUSED (index.lock) and no --verify - dispatch commits only what a check passed; the diff is left as is.\n"
     if extra:
         out += extra
         with open(log, "a", encoding="utf-8", errors="replace") as f:
@@ -1375,6 +1393,79 @@ def delegation_verdict(task, verify, text_only=False, override=None):
     if not verify:
         return "need_verify", "合否を決めるコマンドが無い。--verify \"<テスト・型検査など>\" を付ける（決められないなら Claude が自分でやる）"
     return "ok", ""
+
+
+# The commit the brain could not make (2026-12-05): Codex's Windows sandbox grants writes on the workspace only, and a
+# worktree's index lives in the main repo's .git/worktrees/<name>/ - outside it - so `git commit` fails on index.lock
+# (the "about 2 in 11" refusals of 11/12 were this). We do not open .git to the sandbox; dispatch, which runs as the user,
+# commits instead, and only what the --verify command has passed.
+SECRET_CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "templates", "diagnostics",
+                            "check-secrets-not-tracked.mjs")
+PROTECTED_BRANCHES = ("main", "master")
+
+
+def _git(cwd, *args, stdin=None):
+    try:
+        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=120, input=stdin)
+        return r.returncode, r.stdout, r.stderr
+    except Exception as e:
+        return -1, "", str(e)
+
+
+def has_changes(cwd):
+    rc, out, _ = _git(cwd, "status", "--porcelain")
+    return rc == 0 and bool(out.strip())
+
+
+def secret_like(paths):
+    """Which of these paths look like secrets. The patterns live in one place, check-secrets-not-tracked.mjs
+    (looksLikeSecretFile); this asks it instead of copying them. None when it cannot be asked: then commit nothing."""
+    if not paths:
+        return []
+    url = "file:///" + os.path.abspath(SECRET_CHECK).replace("\\", "/").lstrip("/")
+    js = ("import {looksLikeSecretFile} from %s; let s='';process.stdin.on('data',d=>s+=d).on('end',()=>"
+          "console.log(JSON.stringify(JSON.parse(s).filter(looksLikeSecretFile))))" % json.dumps(url))
+    try:
+        r = subprocess.run(["node", "--input-type=module", "-e", js], input=json.dumps(paths), capture_output=True,
+                           text=True, encoding="utf-8", timeout=60)
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def commit_on_behalf(cwd, base_sha, brain, task):
+    """Commit what the brain left uncommitted, after --verify passed. Returns a line for the run log ("" = nothing to do).
+    Never on main/master or a detached HEAD, never when the brain committed itself, never secret-like files
+    (.gitignore is honoured by `git add -A`). Author is whoever git config names; hooks run (no --no-verify)."""
+    if brain in TEXT_BRAINS or not base_sha or head_sha(cwd) != base_sha or not has_changes(cwd):
+        return ""
+    rc, branch, _ = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+    branch = branch.strip()
+    if rc != 0 or branch in ("HEAD",) + PROTECTED_BRANCHES:
+        return "\n# NOT COMMITTED: on %s - dispatch commits for a brain only on a work branch; the diff is left as is.\n" % (branch or "?")
+    rc, _, err = _git(cwd, "add", "-A")
+    if rc != 0:
+        return "\n# NOT COMMITTED: git add failed: %s\n" % err.strip()[-500:]
+    _, staged, _ = _git(cwd, "diff", "--cached", "--name-only", "-z")
+    staged = [x for x in staged.split("\0") if x]
+    secrets = secret_like(staged)
+    if secrets is None:
+        _git(cwd, "reset", "-q")
+        return "\n# NOT COMMITTED: could not run the secret-file check (node + %s); the diff is left as is.\n" % SECRET_CHECK
+    if secrets:
+        _git(cwd, "reset", "-q", "--", *secrets)
+    if len(secrets) == len(staged):
+        return "\n# NOT COMMITTED: only secret-like files changed (%s); left unstaged.\n" % ", ".join(secrets)
+    subject = (task.strip().splitlines() or ["dispatch"])[0][:100]
+    msg = "%s\n\n担当AI: %s（commit は dispatch が代行）\n" % (subject, brain)
+    rc, _, err = _git(cwd, "commit", "-q", "-F", "-", stdin=msg)
+    if rc != 0:
+        return "\n# FAILED: COMMIT ON BEHALF - git commit failed: %s\n" % err.strip()[-800:]
+    note = "\n# committed on behalf of %s: %s on %s\n" % (brain, (head_sha(cwd) or "?")[:12], branch)
+    if secrets:
+        note += "# left out as secret-like: %s\n" % ", ".join(secrets)
+    return note
 
 
 def head_sha(cwd):
