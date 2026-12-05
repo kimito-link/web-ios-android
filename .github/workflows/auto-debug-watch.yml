@@ -25,6 +25,8 @@ on:
     branches: [main]
     paths:
       - 'templates/auto-debug/**'
+      - 'templates/scripts/lib/issue-upsert.mjs'
+      - 'templates/scripts/issue-upsert.mjs'
       - '.github/workflows/auto-debug-watch.yml'
 
 permissions:
@@ -66,6 +68,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node templates/auto-debug/report.mjs --in auto-debug-out
+
+      # 自動で立った Issue が山になったら赤にする（#352: 351件中 約290件が自動起票で本物が埋もれた）。
+      # 赤になったら、まとめ方・閉じ方の無い見張りを templates/scripts/issue-upsert.mjs に通す。
+      - name: 自動起票の Issue が山になっていないか数える
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node templates/scripts/issue-upsert.mjs pile --max 30
 
       - name: 証拠（スクリーンショット・再現手順）を残す
         if: always()

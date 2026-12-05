@@ -724,6 +724,17 @@
       "scopePaths": [
         "docs/ai-workflows/tools/codex-write-probe.py"
       ]
+    },
+    {
+      "at": "2026-12-05T08:44:50.827Z",
+      "responsibility": "auto-issue-upsert",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/scripts/lib/issue-upsert.mjs",
+      "scopePaths": [
+        "templates/scripts/lib/issue-upsert.mjs",
+        "templates/scripts/issue-upsert.mjs",
+        "templates/scripts/lib/issue-upsert.test.mjs"
+      ]
     }
   ]
 }
