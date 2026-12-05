@@ -150,6 +150,16 @@
        `~/.claude/CLAUDE.md`「クリップボード経由」節の手順（クリップボード→Bash環境変数、
        ファイルに書かない・会話に残さない）に従う。MCPは疎通・認証にのみ使い、
        秘密の値そのものはMCP呼び出しの引数に載せない。
+    2.5 **新しい鍵を GitHub Actions の secret に入れるときは、MCP の中で作って暗号化したまま入れる**
+       （2026-12-05 りんく「全部MCPで鍵のやり取りなど面倒くさいのを無くすのを共通ルールにしたはず」）。
+       `node templates/scripts/seal-github-secret.mjs cf-code --repo <owner/repo> --perm "Pages Write"` が出す JS を
+       Cloudflare MCP の execute に渡すと、MCP の中で権限を絞ったトークンを作り、GitHub リポの公開鍵で
+       sealed box に暗号化して**暗号文だけ**を返す（値は会話にも画面にも出ない。人にコピーを頼まない）。
+       その暗号文を `gh api -X PUT repos/<owner/repo>/actions/secrets/<NAME> -f encrypted_value=… -f key_id=…` で入れる。
+       暗号化が libsodium と同じ結果になることは `seal-github-secret.test.mjs` が既知の答えで確かめる。
+       MCP 接続に「API Tokens（編集）」が無いと作成が 403（No OAuth scope）になる。そのときだけ
+       https://claude.ai/settings/connectors で一度つなぎ直してもらう（人の手: MCP の権限を足すのは本人のログイン画面だけ）。
+       PC のファイルから既存の鍵を探し回るのは auto mode が止める（2026-12-05 実測）ので、この道を先に使う。
     3. 公式MCPが無い・接続されていない場合のみ、ブラウザ自動操作またはクリップボード
        経由の手順に切り替える。その際も「1回だけ人間に発行してもらう→以降はAIが
        API/CLIで完結する」という設計（上の「Webの独自ドメイン接続は1コマンド」節と同型）
