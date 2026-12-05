@@ -100,6 +100,22 @@ export async function checkSmoke(registry, baseUrl, fetcher) {
   return { exit: checked === 0 ? EXIT.INCONCLUSIVE : missing.length ? EXIT.FAIL : EXIT.PASS, missing, checked };
 }
 
+// ── 呼び出し元の workflow の形（2026-12-05 #329） ─────────────────────────
+// ★必須チェック「no-regression」は「頼まれていない削除」を見た実行だけが名乗る。
+//   各リポの .github/workflows/no-regression.yml は写しなので、古い形のままだと
+//   週1・公開後の実行（削除を見ない）や手動実行の緑で必須チェックを通せてしまう。
+//   この検査は全リポで毎回走るので、ここで写しの形を確かめて、古い写しを赤にする。
+export const WORKFLOW_NAME_GUARD = "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && 'no-regression' || format('no-regression ({0})', github.event_name)";
+export function checkWorkflowGuard(text) {
+  if (text == null) return { exit: EXIT.PASS, reason: 'no-regression.yml が無い（手元の実行）' };
+  const t = String(text).replace(/\r\n/g, '\n');
+  const problems = [];
+  if (!t.includes(WORKFLOW_NAME_GUARD)) problems.push('job の name: が「削除を見た実行だけ no-regression と名乗る」形になっていない');
+  const removalIf = /check-unrequested-removal\.mjs/.test(t) && !/if: github\.event_name == 'pull_request'\n/.test(t);
+  if (!removalIf) problems.push('「頼まれていない削除」の段が PR だけで走る古い形（手動実行でも走らせる）');
+  return { exit: problems.length ? EXIT.FAIL : EXIT.PASS, problems };
+}
+
 // ── selftest（★毒→赤） ──────────────────────────────────────────────────
 
 async function runSelftest() {
@@ -108,6 +124,9 @@ async function runSelftest() {
   const reg = (anchors) => ({ features: [{ name: 'ログイン', anchors }] });
   const fake = (map) => async (url) => map[url] || { status: 404, text: '' };
   const cases = [
+    { name: '★古い写しの workflow（必須の名前を誰でも名乗る）は赤', ok: async () => checkWorkflowGuard("jobs:\n  no-regression:\n    steps:\n      - name: x\n        if: github.event_name == 'pull_request'\n        run: node check-unrequested-removal.mjs\n").exit === EXIT.FAIL },
+    { name: '新しい形の workflow は緑', ok: async () => checkWorkflowGuard(`jobs:\n  no-regression:\n    name: \${{ ${WORKFLOW_NAME_GUARD} }}\n    steps:\n      - name: x\n        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'\n        run: node check-unrequested-removal.mjs\n`).exit === EXIT.PASS },
+    { name: '★名前だけ直して削除の段が PR だけのままなら赤', ok: async () => checkWorkflowGuard(`  name: \${{ ${WORKFLOW_NAME_GUARD} }}\n        if: github.event_name == 'pull_request'\n        run: node check-unrequested-removal.mjs\n`).exit === EXIT.FAIL },
     { name: '目印が全部あれば緑', ok: async () => checkAnchors(reg([{ file: 'a.tsx', contains: 'data-testid="login"' }]), read).exit === EXIT.PASS },
     { name: '★目印の文字列が消えたら赤', ok: async () => checkAnchors(reg([{ file: 'a.tsx', contains: 'href="/settings"' }]), read).exit === EXIT.FAIL },
     { name: '★ファイルごと消えたら赤', ok: async () => checkAnchors(reg([{ file: 'gone.tsx' }]), read).exit === EXIT.FAIL },
@@ -170,6 +189,12 @@ if (isMain) {
   const a = checkAnchors(registry, read);
   let exit = a.exit;
   const missing = [...a.missing];
+  const wf = join(root, '.github/workflows/no-regression.yml');
+  const g = checkWorkflowGuard(existsSync(wf) ? readFileSync(wf, 'utf8') : null);
+  if (g.exit === EXIT.FAIL) {
+    exit = EXIT.FAIL;
+    for (const pr of g.problems) missing.push(`.github/workflows/no-regression.yml: ${pr}（web-ios-android templates/workflows/no-regression.yml の形に合わせる）`);
+  }
   let smokeChecked = 0;
   if (smokeUrl) {
     const s = await checkSmoke(registry, smokeUrl, async (url) => {
