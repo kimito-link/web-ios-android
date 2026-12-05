@@ -765,11 +765,12 @@ def codex_usage(now=None, home=None, found=None):
         kind = default if mins is None else ("short" if mins <= 24 * 60 else "weekly")
         resets = w.get("resets_at") if isinstance(w.get("resets_at"), (int, float)) else None
         used = float(w["used_percent"])
-        if resets is not None and resets <= now:
+        passed = resets is not None and resets <= now
+        if passed:
             used = 0.0
         elif resets is None and (mins is None or now - mt > mins * 60):
             continue
-        out[kind] = {"used": used, "window_minutes": mins, "resets_at": resets}
+        out[kind] = {"used": used, "window_minutes": mins, "resets_at": resets, "seen_at": mt, "reset_passed": passed}
     return out if (out["short"] or out["weekly"]) else None
 
 
@@ -781,16 +782,31 @@ def _pct_env(name, default):
         return default
 
 
-def codex_run_use_record(before, after, path=None, now=None):
-    """Append how much of the 5h window one Codex job used (after - before, same window only). Returns the delta or None.
-    Skipped when either side is unreadable or the window reset during the job (the difference would mean nothing)."""
+def codex_run_use_record(before, after, path=None, now=None, started=None):
+    """Append how much of the 5h window one Codex job used. Returns the delta or None (nothing written).
+    before/after come from codex_usage, the same reading --quota shows (a window past its reset time is 0%).
+    - Same window: after - before.
+    - The window had already reset when the job started (before = 0% by reset_passed) and Codex wrote a new window
+      during the job: after - 0 (2026-12-05 company PC: --quota 0% -> 13%, but 80 -> 80 was recorded, #393).
+    - A window that reset during the job, an unreadable side, or (with `started`) an "after" snapshot older than the
+      job start (Codex had not written the new value yet, so after is just the stale before again): not recorded."""
     b, a = (before or {}).get("short"), (after or {}).get("short")
-    if not b or not a or b.get("resets_at") != a.get("resets_at") or a["used"] < b["used"]:
+    if not b or not a:
         return None
-    delta = round(a["used"] - b["used"], 1)
+    if started is not None and not (isinstance(a.get("seen_at"), (int, float)) and a["seen_at"] >= started):
+        return None
+    if b.get("resets_at") == a.get("resets_at") and not (b.get("reset_passed") and not a.get("reset_passed")):
+        base = b["used"]
+    elif b.get("reset_passed") and not a.get("reset_passed") and (a.get("resets_at") or 0) > (b.get("resets_at") or 0):
+        base = 0.0
+    else:
+        return None
+    if a["used"] < base:
+        return None
+    delta = round(a["used"] - base, 1)
     try:
         with open(path or CODEX_RUN_USE_FILE, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"at": int(now or time.time()), "before": b["used"], "after": a["used"], "used": delta}) + "\n")
+            f.write(json.dumps({"at": int(now or time.time()), "before": base, "after": a["used"], "used": delta}) + "\n")
     except OSError:
         return None
     return delta
@@ -1229,6 +1245,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     # opencode は subprocess の cwd より環境変数 PWD を作業場所に使う（2026-10-18 実測）。Git Bash から呼ぶと
     # 呼び出し元の PWD が残り、--cwd と別のリポで branch を切って commit した。PWD を cwd に揃えて固定する。
     env["PWD"] = os.path.abspath(cwd)
+    codex_started = time.time()
     usage_before = codex_usage() if brain == "codex" else None  # for the per-job use record (codex_run_use_record)
     if brain == "codex":
         codex_open_acl_inheritance(cwd)
@@ -1287,7 +1304,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
             with open(log, "a", encoding="utf-8", errors="replace") as f:
                 f.write(notes)
         usage_after = codex_usage()
-        codex_run_use_record(usage_before, usage_after)
+        codex_run_use_record(usage_before, usage_after, started=codex_started)
         if any(m in own for m in CODEX_LIMIT_MARKS):
             # 2026-12-05 company PC: Codex ran out of credits at the very end of a ~14 min job whose work was done (the
             # --verify command passed by hand), and the diff was left uncommitted. A limit with changes left in the tree
