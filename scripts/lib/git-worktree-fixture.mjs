@@ -22,15 +22,16 @@ import { join } from 'node:path';
  * git が呼べない環境では null を返す（呼び出し側は「測れなかった」と明示する。緑にしない）。
  *
  * @param {string} prefix  一時フォルダ名の頭
+ * @param {{ worktreeRel?: string[] }} [opts]  worktree の置き場所（base からの相対。既定は決まりどおりの場所）
  * @returns {{ base: string, main: string, worktree: string, cleanup: () => void } | null}
  */
-export function makeLinkedWorktreeFixture(prefix) {
+export function makeLinkedWorktreeFixture(prefix, opts = {}) {
   const base = mkdtempSync(join(tmpdir(), prefix));
   const cleanup = () => { try { rmSync(base, { recursive: true, force: true }); } catch { /* OS temp */ } };
   const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
   try {
     const main = join(base, 'github', 'web-ios-android');
-    const worktree = join(base, 'github', '_worktrees', 'web-ios-android', 'main-latest');
+    const worktree = join(base, ...(opts.worktreeRel ?? ['github', '_worktrees', 'web-ios-android', 'main-latest']));
     execFileSync('git', ['init', '-q', main], { stdio: 'ignore' });
     writeFileSync(join(main, 'README.md'), 'fixture\n', 'utf8');
     git(main, 'add', 'README.md');

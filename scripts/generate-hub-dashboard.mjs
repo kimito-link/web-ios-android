@@ -713,6 +713,34 @@ function runSelfTest() {
     }
   }
 
+  // 対照C・毒7: worktree が github/ の外にあっても、git の共有 .git（本体）の親から見つかる（PR #324 の意図）
+  {
+    const fx = makeLinkedWorktreeFixture('hub-root-common-', { worktreeRel: ['elsewhere', 'wt'] });
+    if (!fx) {
+      console.log('[generate-hub-dashboard] 🟡 共有 .git からの探索は測れませんでした(git が呼べない環境。緑ではなく未検証)');
+    } else {
+      try {
+        const gh = dirname(fx.main);
+        mkdirSync(join(gh, 'ai-hub'), { recursive: true });
+        writeFileSync(join(gh, 'ai-hub', 'index.json'), '{"entries":[]}', 'utf8');
+        const d = findGithubRootWithAiHub(fx.worktree);
+        if (d.dir !== gh) fails.push(`common-dir(外の worktree): 本体の親 github/ を見つけられなかった (got ${d.dir})`);
+        if (d.searched[d.searched.length - 1] !== join(gh, 'ai-hub', 'index.json')) {
+          fails.push('common-dir(外の worktree): 祖先を探し終えてから本体の親を見る順になっていない');
+        }
+        // 毒7: 本体の親にも無い → fail-closed で、祖先＋本体の親を全部返す
+        rmSync(join(gh, 'ai-hub'), { recursive: true, force: true });
+        const e = findGithubRootWithAiHub(fx.worktree);
+        if (e.dir !== null) fails.push(`poison(common-dir no ai-hub): 無いのに見つかったことになった (got ${e.dir})`);
+        if (!e.searched.includes(join(gh, 'ai-hub', 'index.json')) || !e.searched.includes(join(fx.base, 'ai-hub', 'index.json'))) {
+          fails.push(`poison(common-dir no ai-hub): 探した場所の一覧に祖先か本体の親が無い (${e.searched.length}件)`);
+        }
+      } finally {
+        fx.cleanup();
+      }
+    }
+  }
+
   // 毒3〜5: kit-matrixの検知が効いているか（一時ディレクトリに毒フィクスチャを作る）
   {
     const tmpRoot = mkdtempSync(join(tmpdir(), 'hub-matrix-selftest-'));

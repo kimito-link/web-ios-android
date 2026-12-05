@@ -34,7 +34,8 @@ export function findRepoRoot(startDir) {
  * `_worktrees/web-ios-android/ai-hub/index.json` を探して止まった実損を受けて追加。
  * 本体（github/web-ios-android）からは従来どおり最初の1段目（../ai-hub）で見つかる。
  *
- * 探す順: <リポ>/../ai-hub → <リポ>/../../ai-hub → … → ドライブの根。
+ * 探す順: <リポ>/../ai-hub → <リポ>/../../ai-hub → … → ドライブの根
+ *   → 無ければ git の共有 .git（本体の作業ツリー）の親/ai-hub（findAncestorWithMarker の2段目）。
  * 見つからなければ dir=null と探した場所の一覧を返す（呼び出し側で fail-closed にする）。
  *
  * ★templates/scripts/move-doc.mjs の findGithubRoot も同じ探し方をするが、配布物は
@@ -55,6 +56,12 @@ export function findGithubRootWithAiHub(startDir) {
  * ★目印は「_worktrees/<リポ名>/ の箱」と取り違えない深さのファイルにする
  * （`_worktrees/best-trust/` という箱はあり得るので、`best-trust` だけでは誤検出する）。
  *
+ * ★探す順は2段（探し方はこの1か所だけ。呼び出し側で別の探し方を足さない）:
+ *   1. 祖先をさかのぼる（決まりどおりの github/_worktrees/<リポ>/<作業名> はここで見つかる）
+ *   2. 無ければ git の共有 .git が指す本体の作業ツリーの親（worktree が github/ の外にあるとき）
+ * ★2026-12-05、同じ「worktree から ai-hub が見つからない」を PR #324（共有 .git から引く）と
+ * このブランチ（祖先をさかのぼる）が別々に直したのを、ここへ1つにまとめた。
+ *
  * @param {string} startDir
  * @param {string} marker  例: 'ai-hub/index.json'
  * @returns {{ dir: string|null, searched: string[] }}
@@ -70,6 +77,15 @@ export function findAncestorWithMarker(startDir, marker) {
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;
+  }
+  const main = findMainWorktreeRoot(kitRoot);
+  if (main) {
+    const mainParent = dirname(resolve(main));
+    const p = join(mainParent, marker);
+    if (!searched.includes(p)) {
+      searched.push(p);
+      if (existsSync(p)) return { dir: mainParent, searched };
+    }
   }
   return { dir: null, searched };
 }
