@@ -210,6 +210,27 @@ class CodexShareForRinku(unittest.TestCase):
         os.environ["DISPATCH_CODEX_SHORT_MAX_PCT"] = "40"
         self.assertEqual(dispatch.codex_short_cap(), (40.0, "環境変数"))
 
+    def test_run_use_is_read_like_quota(self):
+        # #393 2026-12-05 会社PC: --quota は前 0%・後 13% なのに、記録は 80 → 80（古い枠の値）だった。
+        t0 = self.now
+        iso = lambda e: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(e))
+        stale = self.snap(80, 10, short_reset=-60)  # 前の窓は戻り時刻を過ぎている＝0%
+        stale["timestamp"] = iso(t0 - 3600)
+        _rollout(self.home, [stale])
+        before = dispatch.codex_usage(t0, self.home)
+        self.assertEqual(before["short"]["used"], 0.0)
+        # 終わった直後に Codex がまだ新しい値を書いていない（同じ古い記録しか読めない）→ 記録しない
+        self.assertIsNone(dispatch.codex_run_use_record(before, dispatch.codex_usage(t0 + 900, self.home), started=t0))
+        # 仕事中に新しい窓の値（13%）が書かれた → 0 → 13 を記録
+        later = self.snap(13, 12, short_reset=18000)
+        later["timestamp"] = iso(t0 + 600)
+        _rollout(self.home, [stale, later])
+        after = dispatch.codex_usage(t0 + 900, self.home)
+        self.assertEqual(dispatch.codex_run_use_record(before, after, started=t0), 13.0)
+        # 仕事の途中で窓が切り替わった（前は 80% のまま有効だった）→ 差に意味が無いので記録しない
+        mid = dict(before["short"], used=80.0, reset_passed=False)
+        self.assertIsNone(dispatch.codex_run_use_record({"short": mid}, after, started=t0))
+
     def snap(self, short, weekly, short_reset=3600, weekly_reset=86400):
         return {"timestamp": "x", "type": "event_msg", "payload": {"type": "token_count", "info": None, "rate_limits": {
             "primary": {"used_percent": short, "window_minutes": 300, "resets_at": int(self.now + short_reset)},
