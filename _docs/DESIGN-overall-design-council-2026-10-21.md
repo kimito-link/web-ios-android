@@ -118,6 +118,7 @@
 | P10 ✅(設計) | JIT注入三層の設計。**完了 2026-10-21**: `_docs/DESIGN-jit-injection-three-tier-2026-10-21.md`(常時核/着手直前JIT/検索任せ の三層・第2層はポインタ注入でなく本文注入しない・不変条件4点・実装は実損ドリブンで据え置く理由)。council どおり**設計のみ・実装はしない**(先に機構を建てると核肥大の口実になる) | context | — | — | L（P1 完了後） |
 
 - P3 追記: 結末台帳は注意系も warn で記録する（2026-12-05）。deny だけでは注意 hook の効き目・空振り率が測れず、P8 の昇格判断にも使えないため（集計は `.claude/hooks/lib/report-hook-outcomes.mjs`）。
+- P3 追記: 注意だけの hook 5本の格上げ/廃止は `node .claude/hooks/lib/report-hook-outcomes.mjs --days 14 --decide` が決まりどおりに判定する（2026-12-05・Issue #320）。promote＝出たセッションの半分以上で2回以上（読まれていない→拒否か CI へ）／keep＝大半が1回で済む／retire＝他は5セッション以上出ているのに0件／defer＝5セッション未満。2026-12-19 以降に会社PCの台帳で走らせ、結果どおりに hook を直す。
 
 **第一手は P0 一択**。残りは全部「足す」（台帳・manifest・preamble）で、ratchet が無い状態で入れるとキット自身の病で核へ吸収される。P0 は既存部品（`judge()`・`core:end`・settings 配線パターン）の接続だけ＝新規基盤ゼロ・半日・可逆・外しても無害＝100年設計の見本。
 

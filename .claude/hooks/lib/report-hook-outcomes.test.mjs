@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { summarize, formatTable } from "./report-hook-outcomes.mjs";
+import { summarize, formatTable, decide, formatVerdicts } from "./report-hook-outcomes.mjs";
 
 const TOOL = fileURLToPath(new URL("./report-hook-outcomes.mjs", import.meta.url));
 const rec = (o) => ({ schema: 1, hook: "check-write-preceded-by-search", decision: "warn", sessionId: "s1", toolUseId: "t1", reasonCategory: "no-search", at: "2026-12-05T00:00:00.000Z", ...o });
@@ -36,5 +36,38 @@ describe("道具として起動", () => {
     const r = spawnSync(process.execPath, [TOOL, dir, "--json"], { encoding: "utf8" });
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).rows[0]).toMatchObject({ hook: "check-write-preceded-by-search", total: 1 });
+  });
+});
+
+describe("decide（Issue #320: 注意だけの hook の格上げ/廃止判定）", () => {
+  const many = (hook, sessions, perSession) =>
+    Array.from({ length: sessions }, (_, i) => Array.from({ length: perSession(i) }, (_, j) => rec({ hook, sessionId: `${hook}-s${i}`, toolUseId: `t${j}` }))).flat();
+  it("同じセッションで何度も出る hook は promote、1回で済む hook は keep、0件は retire、少なすぎは defer", () => {
+    const rows = summarize([
+      ...many("check-write-preceded-by-search", 6, () => 3),
+      ...many("check-target-file-reachability", 6, (i) => (i === 0 ? 2 : 1)),
+      ...many("check-commit-preceded-by-verification", 2, () => 4),
+    ]);
+    const v = Object.fromEntries(decide(rows).map((x) => [x.hook, x.verdict]));
+    expect(v).toEqual({
+      "check-write-preceded-by-search": "promote",
+      "check-target-file-reachability": "keep",
+      "check-commit-preceded-by-verification": "defer",
+      "check-new-rule-has-machine-check": "retire",
+      "warn-large-tool-output": "retire",
+    });
+    expect(formatVerdicts(decide(rows))).toContain("check-write-preceded-by-search | promote | 18 | 6 | 6");
+  });
+  it("台帳が育っていなければ全部 defer（0件を廃止と誤判定しない）", () => {
+    expect(decide([]).every((x) => x.verdict === "defer")).toBe(true);
+    expect(decide(summarize([rec({ hook: "warn-large-tool-output" })])).every((x) => x.verdict === "defer")).toBe(true);
+  });
+  it("--decide --json で verdicts を返す", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rho-"));
+    mkdirSync(join(dir, ".loop"));
+    writeFileSync(join(dir, ".loop", "hook-outcomes.jsonl"), JSON.stringify(rec({})) + "\n");
+    const r = spawnSync(process.execPath, [TOOL, dir, "--decide", "--json"], { encoding: "utf8" });
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout).verdicts).toHaveLength(5);
   });
 });
