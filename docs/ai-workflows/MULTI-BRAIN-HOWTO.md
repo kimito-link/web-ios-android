@@ -304,6 +304,9 @@ ChatGPT の team プラン（**もう払っている定額**・Claude と別の�
      戻り時刻は「Try again at …」→ 使用量の記録で100%の窓の `resets_at` → どちらも無ければ 30分・1時間・2時間・4時間・8時間（上限）の順。時刻を過ぎれば何もしなくても先頭に戻り、成功したら記録を消す。推定の待ちは名指しの `--brain codex` を止めない
   2. auto のときだけ、Codex が `~/.codex/sessions/**/rollout-*.jsonl` に残す使用率（`token_count` の `rate_limits`：`used_percent`・`window_minutes`・`resets_at`、公式 [`protocol.rs`](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/protocol.rs)）を読み、5時間枠70%・週80%以上なら Codex を飛ばしてりんくの手作業分に残す（ログに1行）。変えるときは環境変数 `DISPATCH_CODEX_SHORT_MAX_PCT`・`DISPATCH_CODEX_WEEKLY_MAX_PCT`。読めなければ1だけで動く
   3. 状態は `python dispatch.py --quota` で一覧（Codex の止め・使用率・agy の各枠・claude-api。頭脳は起動しない）
+  4. ★枠切れ・失敗の判定は **Codex 自身の言葉だけ**を見る（#339、2026-12-05）。Codex は `codex exec --json` で動かし、判定に使うのは `{"type":"error"}`・`{"type":"turn.failed"}` のイベントと JSON でない行（起動時のエラー）だけ。Codex が読んだファイル・コマンドの出力・Codex の作文は見ない（dispatch.py 自身を読ませると、中の決まり文句で「枠切れ」にされて止まっていた）。
+     `.git/index.lock` の拒否だけは、失敗したコマンドの出力の中で見る。Codex が書き込みを断られた（`file_change` が failed）ときは「WRITE REFUSED」として失敗にし、枠切れには数えない。ログの最後に `# codex final message:` で Codex の答えを書き足す
+  5. 下の階層に書けない（#340、Windows のサンドボックス）の切り分けは `python docs/ai-workflows/tools/codex-write-probe.py`（AI が Remote Control で会社PCに走らせる。新しい worktree で3か所に書かせ、前後の icacls と結果を `runs\codex-write-probe-*.json` に残す。Windows 以外では何もしない）
   - チームの「ワークスペースの利用設定を確認」は、5時間・週の枠を使い切った後にワークスペースのクレジット（[Business のクレジットと上限](https://help.openai.com/en/articles/20001155-managing-credits-and-spend-controls-in-chatgpt-business)）も無い／上限に達したときの文と見ている（推測。戻り時刻が出ないので2の段階待ち）。クレジットはお金なので、自動がクレジットに入る前に2で止める。テスト: `test_dispatch_codex.py`
 - 2台目PC（レッツノート）で dispatch を回すときは、環境変数 `DISPATCH_OLLAMA_URL=http://<会社PCの Tailscale 名>:11434` で会社PCの GPU を借りる（レッツノート内蔵GPUの Qwen3-8B は 8.4tok/s と遅い）。
 - 無料APIの枠を増やすための複数アカウントは規約違反なので使わない。

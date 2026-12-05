@@ -363,12 +363,105 @@ CODEX_NAMED = False  # main() sets it when the user named --brain codex
 _MONTHS = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
 
 
-def codex_limit_hit(body, prompt=""):
-    """True when Codex output says a usage limit / workspace credit cap stopped it. The prompt is cut out first:
-    codex exec echoes it, and a task about Codex limits must not read as a limit."""
+# ---- Codex: read only what Codex itself said, never what it read (#339, 2026-12-05) ----
+# 2026-12-05 16:56 PC run: Codex printed dispatch.py's own CODEX_LIMIT_MARKS line while working, the old whole-log
+# search took it as "hit your usage limit" and kept Codex off for 30 min (the 5h window was at 0%). Any task that reads
+# dispatch.py, a test of it, or an old run log tripped it. So the run uses `codex exec --json` and the verdict reads the
+# structure (openai/codex codex-rs/exec/src/exec_events.rs and event_processor_with_jsonl_output.rs, main 2026-12-05):
+# - one JSON event per stdout line ("In --json mode, stdout must be valid JSONL", exec/src/lib.rs);
+# - Codex's own errors are the top-level events {"type":"error","message":...} and {"type":"turn.failed","error":
+#   {"message":...}} (UsageLimitReached etc. arrive here), plus item.completed items of type "error";
+# - tool output lives inside item.* events (command_execution.aggregated_output, agent_message.text, ...) and is
+#   never Codex's verdict on itself;
+# - any non-JSON line comes from the codex process (stderr: start-up/auth errors) or the shell, not from a tool.
+# Logs from the human (non --json) format, e.g. an older checkout, fall back to the "ERROR:" lines the human printer
+# writes for the same two events (event_processor_with_human_output.rs) plus the last 3 lines.
+# Marks that are only meaningful inside a tool's output, and only when that command failed (exit code != 0).
+CODEX_TOOL_FAIL_MARKS = ["index.lock': Permission denied"]
+
+
+def codex_events(body):
+    """(events, plain_lines): parsed JSONL events of `codex exec --json`, and the lines that are not JSON events."""
+    events, plain = [], []
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith("{"):
+            try:
+                ev = json.loads(s)
+            except ValueError:
+                ev = None
+            if isinstance(ev, dict) and isinstance(ev.get("type"), str):
+                events.append(ev)
+                continue
+        plain.append(line)
+    return events, plain
+
+
+def _item(ev):
+    it = ev.get("item") if ev.get("type") in ("item.completed", "item.updated", "item.started") else None
+    return it if isinstance(it, dict) else None
+
+
+def codex_own_text(body, prompt=""):
+    """Only what Codex itself said about the run: its error events and its own non-JSON lines. Never tool output,
+    file contents Codex read, or Codex's prose (agent_message / reasoning). The prompt is cut out first."""
     if prompt:
         body = body.replace(prompt, "")
-    return any(m in body for m in CODEX_LIMIT_MARKS)
+    events, plain = codex_events(body)
+    if not events:  # human-format log (no --json): Codex's "ERROR:" lines and its last words
+        lines = [l for l in plain if l.strip()]
+        return "\n".join([l for l in lines if l.lstrip().startswith("ERROR:")] + lines[-3:])
+    own = [l for l in plain if l.strip() and not l.startswith("# ")]  # "# ..." lines are dispatch's own notes
+    for ev in events:
+        if ev.get("type") == "error":
+            own.append(str(ev.get("message", "")))
+        elif ev.get("type") == "turn.failed":
+            err = ev.get("error")
+            own.append(str(err.get("message", "")) if isinstance(err, dict) else str(err))
+        elif ev.get("type") == "item.completed" and (_item(ev) or {}).get("type") == "error":
+            own.append(str(_item(ev).get("message", "")))
+    return "\n".join(own)
+
+
+def codex_failed_command_output(body):
+    """Output of commands Codex ran that failed (exit code != 0): `git commit` refused by the sandbox shows here.
+    A successful `cat dispatch.py` does not."""
+    out = []
+    for ev in codex_events(body)[0]:
+        it = _item(ev)
+        if ev.get("type") == "item.completed" and it and it.get("type") == "command_execution" \
+                and (it.get("status") == "failed" or it.get("exit_code") not in (0, None)):
+            out.append(str(it.get("aggregated_output", "")))
+    return "\n".join(out)
+
+
+def codex_write_failures(body):
+    """Paths of file edits that Codex's patch tool could not write (file_change items with status "failed").
+    #340: on Windows the sandbox refused docs\\ai-workflows\\tools\\ and .claude\\hooks\\; that is a permission
+    failure of the run, not a usage limit, and the result must not count as done."""
+    paths = []
+    for ev in codex_events(body)[0]:
+        it = _item(ev)
+        if ev.get("type") == "item.completed" and it and it.get("type") == "file_change" and it.get("status") == "failed":
+            paths += [str(c.get("path", "?")) for c in it.get("changes") or [] if isinstance(c, dict)] or ["?"]
+    return paths
+
+
+def codex_final_message(body):
+    """Codex's last agent_message, so the commander can read the answer without walking the JSONL."""
+    msg = ""
+    for ev in codex_events(body)[0]:
+        it = _item(ev)
+        if ev.get("type") == "item.completed" and it and it.get("type") == "agent_message":
+            msg = str(it.get("text", ""))
+    return msg
+
+
+def codex_limit_hit(body, prompt=""):
+    """True when Codex itself says a usage limit / workspace credit cap stopped it (see codex_own_text: text that
+    Codex read or printed from a file never counts). The prompt is cut out first: a task about limits is not a limit."""
+    own = codex_own_text(body, prompt)
+    return any(m in own for m in CODEX_LIMIT_MARKS)
 
 
 def _local_epoch(y, mo, d, h, mi):
@@ -392,6 +485,7 @@ def codex_reset_at(out, now=None):
 
 
 def codex_limit_reason(out):
+    """out: Codex's own words (run_one passes codex_own_text), never the whole log (#339)."""
     for line in out.splitlines():
         if any(m in line for m in CODEX_LIMIT_MARKS):
             return line.strip()[:200]
@@ -628,6 +722,11 @@ def fail_marked(brain, body):
     if brain == "agy" and agy_status(body) == AGY_OK_STATUS:
         import re
         body = re.sub(r'"response"\s*:\s*"(?:[^"\\]|\\.)*"', '"response":""', body)
+    if brain == "codex":
+        # #339: Codex shows what it reads (this file's FAIL_MARKS list included). Only Codex's own words count, and
+        # tool-only marks only inside a command that failed.
+        failed_cmds = codex_failed_command_output(body)
+        return any(m in codex_own_text(body) for m in FAIL_MARKS) or any(m in failed_cmds for m in CODEX_TOOL_FAIL_MARKS)
     return any(m in body for m in FAIL_MARKS)
 
 
@@ -785,8 +884,9 @@ def build(brain, task, allowed, model=None, cwd=None):
         model = model or CODEX_DEFAULT_MODEL
         # -C is required (PC 2026-11-12): without it the sandbox refused .git/index.lock, and Codex "committed" into a
         # copied .git-codex instead while reporting success. With -C the commit landed in the real repo.
+        # --json (#339): one event per line, so the verdict reads Codex's own error events, not file text it printed.
         cmd = ["codex", "exec", "-m", model, "--sandbox", "workspace-write", "--skip-git-repo-check",
-               "-C", os.path.abspath(cwd or os.getcwd())] + CODEX_UNATTENDED_ARGS + [task]
+               "-C", os.path.abspath(cwd or os.getcwd()), "--json"] + CODEX_UNATTENDED_ARGS + [task]
     elif brain == "grok":
         model = model or "grok-build"
         cmd = [os.path.expanduser("~/.grok/bin/grok.exe"), "-p", task, "--always-approve"]
@@ -977,9 +1077,24 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     if brain == "agy" and failed:
         agy_remember_reset(out, model=model)
     if brain == "codex":
-        if codex_limit_hit(out[len(header):], brief_task(brain, task, VERIFY_CMD)):
+        body = out[len(header):]
+        own = codex_own_text(body, brief_task(brain, task, VERIFY_CMD))
+        notes = ""
+        refused = codex_write_failures(body)
+        if refused:
             failed = True
-            until, known = codex_remember_limit(out, usage=codex_usage())
+            notes += ("\n# FAILED: WRITE REFUSED - Codex could not write %d file(s): %s. A sandbox permission failure, not a"
+                      " usage limit (#340; probe: codex-write-probe.py).\n" % (len(refused), ", ".join(refused[:10])))
+        final = codex_final_message(body)
+        if final:
+            notes += "\n# codex final message:\n%s\n" % final[-2000:]
+        if notes:
+            out += notes
+            with open(log, "a", encoding="utf-8", errors="replace") as f:
+                f.write(notes)
+        if any(m in own for m in CODEX_LIMIT_MARKS):
+            failed = True
+            until, known = codex_remember_limit(own, usage=codex_usage())
             say("[dispatch] codex: usage limit, kept off until %s (%s)" % (time.strftime("%m/%d %H:%M", time.localtime(until)),
                                                                           "Codex's own reset time" if known else "backoff guess"))
         elif not failed:

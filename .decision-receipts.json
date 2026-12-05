@@ -715,6 +715,15 @@
         "opencode.json",
         "GEMINI.md"
       ]
+    },
+    {
+      "at": "2026-12-05T08:12:27.343Z",
+      "responsibility": "codex-windows-sandbox-write-probe",
+      "decision": "LOCAL",
+      "canonicalSource": "docs/ai-workflows/tools/dispatch.py",
+      "scopePaths": [
+        "docs/ai-workflows/tools/codex-write-probe.py"
+      ]
     }
   ]
 }
