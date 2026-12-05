@@ -128,6 +128,8 @@ export function judge(input, entries) {
 
 function main() {
   if (process.env.FABLE_GUARD_OFF === '1' || process.env.FABLE_MANUAL_WORK_OK === '1') return;
+  // ★標準入力を lib/transcript-reads.mjs の readStdin で読まないのは意図的: このファイルは templates/cloud-env/setup.sh で
+  //   ~/.claude/hooks/ に単独で写されて動くため、相対 import を持てない（standalone-hooks.test.mjs が見張る）。
   let input;
   try { input = JSON.parse(readFileSync(0, 'utf8')); } catch { return; }
   const tp = transcriptFor(input);

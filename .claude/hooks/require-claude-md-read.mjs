@@ -15,7 +15,7 @@
 // SHA256を計算し、現在ディスク上のCLAUDE.mdのSHA256と比較する。
 
 import { readFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   describeCoverageGap,
   findReadCoverage,
@@ -59,9 +59,11 @@ function main() {
       ? input.tool_input.file_path
       : null;
   if (editTargetRaw) {
+    // ★区切り文字は path.relative に任せる（2026-12-05）。以前は「\\」決め打ちで比べていたため、
+    //   区切りが「/」の Linux（クラウド）では、リポの中のファイルも「外」と判定して検査ごと素通りしていた。
     const editTarget = resolve(normalizeWindowsPath(editTargetRaw));
-    const repoRootResolved = resolve(repoRoot) + '\\';
-    if (!(editTarget + '\\').startsWith(repoRootResolved) && editTarget !== resolve(repoRoot)) {
+    const rel = relative(resolve(repoRoot), editTarget);
+    if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) {
       process.exit(0);
     }
   }

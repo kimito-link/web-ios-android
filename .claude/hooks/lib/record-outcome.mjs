@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * record-outcome.mjs — ブロッキング hook の結末(deny 等)を結末台帳へ1行追記する I/O 薄皮。
+ * record-outcome.mjs — hook の結末(deny・注意の warn 等)を結末台帳へ1行追記する I/O 薄皮。
  *   判定は outcome-ledger-core.mjs(純関数)。ここはファイルの読み書きだけ。
  *
  * ★最重要の約束: この関数は絶対に例外を投げない・hook の判定を変えない(観測であって強制ではない)。

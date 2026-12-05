@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { detectRisky, failingChecks, parseLeadingCd, parsePrMerge, parsePushTarget, PROTECTED_BRANCHES, stripQuotedAndHeredocs } from "./guard-external-actions.mjs";
+import { detectRisky, failingChecks, parseLeadingCd, parsePrMerge, parsePushTarget, PROTECTED_BRANCHES, pushTargetsOnlyWorkBranches, stripQuotedAndHeredocs } from "./guard-external-actions.mjs";
 
 const HOOK = resolve(fileURLToPath(new URL("./guard-external-actions.mjs", import.meta.url)));
 
@@ -147,9 +147,33 @@ describe("実プロセス（毒テスト＝止まること／緑＝通ること�
     const t = transcript(dir, readClaude(dir, "# 古い版\nold\n"));
     expect(denied(run(dir, "gh pr merge 1 -R o/r", t, { GUARD_TEST_CHECKS_JSON: "[]" }))).toBe(true);
   });
-  it("【毒】coord.md に触れていなければ止める", () => {
+  it("【毒】正本を動かす操作（マージ・workflow 実行）は、coord.md に触れていなければ止める", () => {
     const dir = makeRepo();
-    const r = run(dir, "git push origin x", transcript(dir, readClaude(dir)));
+    const t = transcript(dir, readClaude(dir));
+    for (const cmd of ["gh pr merge 74 -R o/r --squash", "gh workflow run release.yml"]) {
+      const r = run(dir, cmd, t, { GUARD_TEST_CHECKS_JSON: "[]" });
+      expect(denied(r), cmd).toBe(true);
+      expect(r.out, cmd).toContain("coord.md");
+    }
+  });
+  it("★作業ブランチへの git push は coord.md に触れていなくても通す（核の表: 作業ブランチの push は確認なし、2026-12-05）", () => {
+    const dir = makeRepo();
+    const t = transcript(dir, readClaude(dir));
+    expect(run(dir, "git push -u origin claude/opt-hooks", t)).toEqual({ out: "", rc: 0 });
+    expect(run(dir, "git push origin HEAD:claude/x && gh pr create --draft --title t", t)).toEqual({ out: "", rc: 0 });
+  });
+  it("【毒】押し先が読めない git push（ブランチ名が取れない・--all）は、従来どおり coord.md を求める（fail-closed）", () => {
+    const dir = makeRepo(); // .git はただのフォルダなので今いるブランチは読めない
+    const t = transcript(dir, readClaude(dir));
+    for (const cmd of ["git push", "git push -u origin HEAD", "git push --all origin"]) {
+      const r = run(dir, cmd, t);
+      expect(denied(r), cmd).toBe(true);
+      expect(r.out, cmd).toContain("coord.md");
+    }
+  });
+  it("【毒】作業ブランチの push と一緒に正本を動かす操作があれば coord.md を求める", () => {
+    const dir = makeRepo();
+    const r = run(dir, "git push origin claude/x && gh workflow run deploy.yml", transcript(dir, readClaude(dir)));
     expect(denied(r)).toBe(true);
     expect(r.out).toContain("coord.md");
   });
@@ -247,5 +271,28 @@ describe("★cd 先のブランチを見る（セッションの cwd ではな�
 
   it("cd が無ければ null（呼び出し側が repoRoot に倒す）", () => {
     expect(parseLeadingCd("git push -u origin HEAD")).toBe(null);
+  });
+});
+
+describe("pushTargetsOnlyWorkBranches（coord を求めなくてよい push か・2026-12-05）", () => {
+  it("既定ブランチ以外へ押すと読み切れれば true", () => {
+    expect(pushTargetsOnlyWorkBranches("git push -u origin claude/x", "main")).toBe(true);
+    expect(pushTargetsOnlyWorkBranches("git push", "claude/x")).toBe(true);
+    expect(pushTargetsOnlyWorkBranches("git push -u origin HEAD", "feat/a")).toBe(true);
+    expect(pushTargetsOnlyWorkBranches("git push origin +feat/a refs/heads/feat/b", "main")).toBe(true);
+    expect(pushTargetsOnlyWorkBranches("git -C ../r push origin feat/a", null)).toBe(true);
+  });
+  it("main/master へ押す・押し先が読めないものは false（fail-closed）", () => {
+    expect(pushTargetsOnlyWorkBranches("git push origin main", "feat/a")).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git push origin feat/a:master", "feat/a")).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git push origin +main", "feat/a")).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git push -u origin HEAD", "main")).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git push", null)).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git -C ../r push", "feat/a")).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git push --all origin", "feat/a")).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git push --tags", "feat/a")).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git push origin feat/a && git push origin main", "feat/a")).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git push origin refs/tags/v1", "feat/a")).toBe(false);
+    expect(pushTargetsOnlyWorkBranches("git status", "feat/a")).toBe(false);
   });
 });

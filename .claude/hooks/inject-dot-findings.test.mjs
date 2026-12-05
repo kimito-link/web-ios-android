@@ -1,11 +1,13 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { mkdtempSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, chmodSync } from 'node:fs';
+import { join, delimiter } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { run, parseFindings, matchesRepo } from './inject-dot-findings.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'dot-hook-'));
+// キャッシュは import の時点で場所が決まるので、先に置き場所を差し替えてから読み込む（本物の一時フォルダを汚さない）
+process.env.DOT_FINDINGS_CACHE_DIR = join(dir, 'cache');
+const { run, parseFindings, matchesRepo, readCache } = await import('./inject-dot-findings.mjs');
 const file = join(dir, 'issue.json');
 const repoDir = (name) => {
   const d = join(dir, name);
@@ -56,5 +58,43 @@ describe('inject-dot-findings', () => {
     expect(matchesRepo(f[1], 'web-ios-android')).toBe(true);
     expect(matchesRepo({ title: 'x', body: 'linebot #5' }, 'linebot')).toBe(true);
     expect(matchesRepo({ title: 'x', body: 'not-linebot #5' }, 'linebot')).toBe(false);
+  });
+});
+
+describe('inject-dot-findings のキャッシュ（2026-12-05 速さ）', () => {
+  it('cwd のリポ名は覚えて、新しい間は git を呼ばない', () => {
+    process.env.DOT_FINDINGS_FILE = file;
+    write();
+    const cwd = repoDir('linebot');
+    expect(run({ session_id: `t-${Math.random()}`, cwd }, 1_000_000)).toContain('メールを見分けられない');
+    expect(readCache().repos[cwd].repos).toEqual(['linebot']);
+    // remote を外しても、キャッシュが新しい間は前のリポ名のまま（= git を呼んでいない）
+    execFileSync('git', ['remote', 'remove', 'origin'], { cwd });
+    expect(run({ session_id: `t-${Math.random()}`, cwd }, 1_000_000 + 60_000)).toContain('メールを見分けられない');
+    // 10分を過ぎたら測り直す（remote が無いのでフォルダ名で見る）
+    run({ session_id: `t-${Math.random()}`, cwd }, 1_000_000 + 11 * 60_000);
+    expect(readCache().repos[cwd].at).toBe(1_000_000 + 11 * 60_000);
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/kimito-link/linebot.git'], { cwd });
+  });
+  it('gh が失敗しても失敗を10分覚え、そのあいだ gh を呼び直さない', () => {
+    delete process.env.DOT_FINDINGS_FILE;
+    const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
+    const count = join(bin, 'count');
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho x >> "${count}"\necho "not enabled for this session" >&2\nexit 1\n`);
+    chmodSync(join(bin, 'gh'), 0o755);
+    const oldPath = process.env.PATH;
+    process.env.PATH = bin + delimiter + oldPath;
+    try {
+      const cwd = repoDir('linebot');
+      const t0 = 50_000_000;
+      const first = run({ session_id: 'gh-fail-1', cwd }, t0);
+      expect(first).toContain('付いていない');
+      expect(run({ session_id: 'gh-fail-2', cwd }, t0 + 5 * 60_000)).toContain('付いていない');
+      expect(readFileSync(count, 'utf8').trim().split('\n')).toHaveLength(1);
+      run({ session_id: 'gh-fail-3', cwd }, t0 + 11 * 60_000);
+      expect(readFileSync(count, 'utf8').trim().split('\n')).toHaveLength(2);
+    } finally {
+      process.env.PATH = oldPath;
+    }
   });
 });

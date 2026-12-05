@@ -47,6 +47,8 @@ export function leadingCd(cmd) {
   return m ? m[1] || m[2] || m[3] : null;
 }
 
+// ★標準入力を lib/transcript-reads.mjs の readStdin で読まないのは意図的: このファイルは templates/cloud-env/setup.sh で
+//   ~/.claude/hooks/ に単独で写されて動くため、相対 import を持てない（standalone-hooks.test.mjs が見張る）。
 function readStdin() {
   try { return readFileSync(0, 'utf8'); } catch { return ''; }
 }

@@ -17,9 +17,10 @@
 // 近くにあるかという事実だけ(ハイブリッド型)。誤魔化しの一文(キーワードだけ書いて
 // 中身が伴わない)は検出できない、という限界がある。
 //
-// 標準入力(JSON): session_id, tool_name, tool_input.file_path, tool_input.new_string / content
+// 標準入力(JSON): session_id, tool_name, tool_input.file_path, tool_input.new_string / content, cwd
+// 注意を出したら結末台帳(lib/record-outcome.mjs)に decision:'warn' で残す。
 
-import { readFileSync } from 'node:fs';
+import { normalizeWindowsPath, readStdin } from './lib/transcript-reads.mjs';
 
 // 「〜すること」「〜しないこと」「〜する」等の命令形で終わる行を規範文の候補とみなす。
 // 粗い正規表現であり、単なる説明文(「〜である」等)は拾わない設計だが、
@@ -28,21 +29,6 @@ const NORMATIVE_PATTERN = /(すること|しないこと|してはいけない|�
 
 // 対応する機械検査への言及、または機械化できない理由の明示とみなすキーワード。
 const MACHINE_CHECK_MENTION = /check-[\w-]+\.mjs|機械化できない|自然言語判断|意味判断|ハイブリッド型|性善説の登録簿依存/;
-
-function normalizeWindowsPath(p) {
-  if (process.platform !== 'win32' || typeof p !== 'string') return p;
-  const m = /^\/([a-zA-Z])\/(.*)$/.exec(p);
-  if (m) return `${m[1]}:\\${m[2].replace(/\//g, '\\')}`;
-  return p;
-}
-
-function readStdin() {
-  try {
-    return readFileSync(0, 'utf8');
-  } catch {
-    return '';
-  }
-}
 
 function isTargetFile(filePath) {
   if (typeof filePath !== 'string') return false;
@@ -60,7 +46,7 @@ function extractAddedText(toolInput) {
   return '';
 }
 
-function main() {
+async function main() {
   const stdin = readStdin();
   let input;
   try {
@@ -94,6 +80,9 @@ function main() {
   if (hasMention) {
     process.exit(0);
   }
+
+  // 台帳の部品は注意を出すときだけ読む（黙って通る大半の呼び出しで読み込み時間を払わない）。fail-open。
+  await import('./lib/record-outcome.mjs').then((m) => m.recordOutcome(input, { hook: 'check-new-rule-has-machine-check', decision: 'warn', reasonCategory: 'no-machine-check' })).catch(() => {});
 
   const output = {
     hookSpecificOutput: {

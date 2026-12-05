@@ -73,6 +73,9 @@ export function findWeakReason(texts) {
 // 人に確認・許可・選択を求める文（2026-11-16 りんく「全体設定として人間に確認をもとめさせない」、CLAUDE.md 核の表）。
 // 止まってよいのは お金がかかる・消す・戻せない 操作だけ。その一行「確認が要る理由: …」があれば通す。
 const CONFIRM_RE = /(と(一言|ひとこと)?(書いて|言って|返信して|返事して|伝えて)|(OK|ＯＫ|許可|承認|了承|ゴーサイン|返事|返答|ご判断|ご確認)を?(ください|下さい|お願い|いただけ|もらえ|ほしい)|(よろしい|いい|良い|大丈夫)(ですか|でしょうか)|(進めて|マージして|続けて|やって)(も)?(よい|いい|良い)(ですか|でしょうか)|どちら(に|が)(しますか|よいですか|いいですか)|どれ(に|が)(しますか|よいですか|いいですか)|ご指示(を|ください)|待っています|お待ちしています)/;
+// ★聞いてよい理由のタグはこの1か所だけ（2026-12-05）。check-ask-preceded-by-research.mjs もここから import する。
+//   lib/ に置かないのは、このファイルが templates/cloud-env/setup.sh で ~/.claude/hooks/ に単独で写されて動くため
+//   （相対 import があると写した先で読み込みに失敗し、hook ごと効かなくなる。standalone-hooks.test.mjs が見張る）。
 export const CONFIRM_REASON_RE = /確認が要る理由[:：]\s*\S*(お金|課金|費用|有料|契約|消す|削除|停止|戻せない|取り消せない|secret|シークレット|審査|提出|外への送信|投稿|自動の安全確認)/i;
 const ALWAYS_CONFIRM_TOOLS = new Set(['AskUserQuestion', 'mcp__hearthbot__request_decision']);
 
@@ -150,6 +153,8 @@ export function findHumanHandoff(texts) {
 }
 
 function main() {
+  // ★標準入力を lib/transcript-reads.mjs の readStdin で読まないのは意図的: このファイルは templates/cloud-env/setup.sh で
+  //   ~/.claude/hooks/ に単独で写されて動くため、相対 import を持てない（standalone-hooks.test.mjs が見張る）。
   let input;
   try {
     input = JSON.parse(readFileSync(0, 'utf8'));

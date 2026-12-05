@@ -52,6 +52,7 @@ import { createInterface } from 'node:readline';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+import { normalizeWindowsPath, readStdin } from './lib/transcript-reads.mjs';
 import { pathToFileURL } from 'node:url';
 
 // ★警告を出す閾値。実測した実損(26日間)より大幅に短い12時間に設定する。
@@ -64,27 +65,13 @@ const WARN_THRESHOLD_HOURS = 12;
 //   13日続いたセッションで毎ターン出ていたのに一度も行動に繋がらなかった(「非ブロッキングの
 //   警告は、読まれなければ形だけ」の実証)。初回だけ出し、セッションごとの印(tmpdir のマーカー)で
 //   二度目以降は黙る。マーカーの中身がそのまま「いつ・なぜ出したか」の記録(台帳)になる。
-//   P3 の結末台帳(hook-outcomes.jsonl)はブロッキング hook 専用なので、警告系はそこに混ぜない。
+//   P3 の結末台帳(hook-outcomes.jsonl)には、この hook は入れない(このマーカーが既に記録を兼ねるため。
+//   注意系の5本は 2026-12-05 から decision:'warn' で台帳に入る)。
 export function sanitizeSessionId(id) {
   return String(id == null ? '' : id).replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 160);
 }
 export function markerPathFor(base, sessionId) {
   return join(base, 'claude-hook-markers', 'warn-long-running', sanitizeSessionId(sessionId) + '.json');
-}
-
-function normalizeWindowsPath(p) {
-  if (process.platform !== 'win32' || typeof p !== 'string') return p;
-  const m = /^\/([a-zA-Z])\/(.*)$/.exec(p);
-  if (m) return `${m[1]}:\\${m[2].replace(/\//g, '\\')}`;
-  return p;
-}
-
-function readStdin() {
-  try {
-    return readFileSync(0, 'utf8');
-  } catch {
-    return '';
-  }
 }
 
 // transcriptの先頭行だけを読み、最初に見つかった有効なtimestampを返す。
@@ -158,7 +145,7 @@ function findWebIosAndroidRoot() {
 // ★機械化できる理由: 「hookファイルが最後にいつ変わったか」は客観的事実。
 //   「セッションの起動タイミングがそれより前だったか」も日時比較だけで判定できる。
 // 取得できない場合（gitが無い・浅いclone等）はnullを返しfail-openにする。
-function readCanonicalLastUpdatedMs(repoRoot) {
+function readCanonicalLastUpdatedMsUncached(repoRoot) {
   try {
     const iso = execFileSync(
       'git',
@@ -171,6 +158,30 @@ function readCanonicalLastUpdatedMs(repoRoot) {
   } catch {
     return null;
   }
+}
+
+// ★毎プロンプトの git log を短い間だけ使い回す（2026-12-05）。正本の更新は分単位でしか起きないので、
+//   60秒古い値で判定が1プロンプト遅れても実害は無い（次のプロンプトで拾う）。キャッシュが壊れていれば測り直す。
+export const CANONICAL_CACHE_MS = 60 * 1000;
+export function canonicalCachePath(base, repoRoot) {
+  return join(base, 'claude-hook-markers', 'warn-long-running', 'canonical-' + sanitizeSessionId(repoRoot) + '.json');
+}
+function readCanonicalLastUpdatedMs(repoRoot, now = Date.now()) {
+  const cache = canonicalCachePath(tmpdir(), repoRoot);
+  try {
+    const c = JSON.parse(readFileSync(cache, 'utf8'));
+    if (typeof c.at === 'number' && now - c.at >= 0 && now - c.at < CANONICAL_CACHE_MS) return c.ms ?? null;
+  } catch {
+    // 無い・壊れている → 測り直す
+  }
+  const ms = readCanonicalLastUpdatedMsUncached(repoRoot);
+  try {
+    mkdirSync(dirname(cache), { recursive: true });
+    writeFileSync(cache, JSON.stringify({ at: now, ms }));
+  } catch {
+    // 使い回せないだけ
+  }
+  return ms;
 }
 
 async function main() {
@@ -190,6 +201,12 @@ async function main() {
 
   const elapsedHours = (Date.now() - startMs) / (1000 * 60 * 60);
 
+  // ★1回/セッション(P7): この session_id で既に出していれば黙る(マーカーの存在で判定)。
+  //   git log より先に見る(既に出したセッションでは測る必要が無い・2026-12-05)。
+  const sessionId = typeof input.session_id === 'string' ? input.session_id : '';
+  const markerPath = sessionId ? markerPathFor(tmpdir(), sessionId) : null;
+  if (markerPath && existsSync(markerPath)) process.exit(0);
+
   // ★2026-09-30追加: 経過時間のしきい値とは独立に、「セッション開始時点より後に
   //   正本(hook本体・CLAUDE.md)が更新されたか」を実測する。これが真の危険信号
   //   （soushin-suggest.link実損の再発防止）。経過時間が短くても、セッション
@@ -203,10 +220,6 @@ async function main() {
     process.exit(0);
   }
 
-  // ★1回/セッション(P7): この session_id で既に出していれば黙る(マーカーの存在で判定)。
-  const sessionId = typeof input.session_id === 'string' ? input.session_id : '';
-  const markerPath = sessionId ? markerPathFor(tmpdir(), sessionId) : null;
-  if (markerPath && existsSync(markerPath)) process.exit(0);
 
   const elapsedDays = (elapsedHours / 24).toFixed(1);
   const messages = [];
