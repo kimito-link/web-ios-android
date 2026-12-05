@@ -29,13 +29,14 @@
 6. **直した後は、一覧とテストを全部通してから報告する。** 「直した所が動いた」だけで「直りました」と言わない。
    `node templates/diagnostics/check-features-alive.mjs .`（本番・プレビューがあれば `--smoke <URL>`）と、そのリポのテスト・E2E を走らせ、結果を報告に書く。
 
-## 2. 機械が止める3か所
+## 2. 機械が止める4か所
 
 | いつ | 何が | 何を見るか | 止め方 |
 |---|---|---|---|
 | commit・push・PR 作成の直前 | hook [`guard-unrequested-removal.mjs`](../../.claude/hooks/guard-unrequested-removal.mjs)（PreToolUse(Bash)） | 差分から「消えたもの」（下の表）を拾い、コマンドの中のメッセージ・PR 本文と、これまでのコミットメッセージに宣言があるか | **拒否**。消えたものの一覧と直し方を返す |
 | PR を開いた・更新した・本文を直した | CI [`no-regression.yml`](../../.github/workflows/no-regression.yml)（他リポへは [`templates/workflows/no-regression.yml`](../../templates/workflows/no-regression.yml)） | 同じ判定を PR 全体に＋`features.json` の目印が全部残っているか | **赤**（チェックが赤の PR はマージしない＝CLAUDE.md の表） |
 | 週1・手動 | 同じ CI | `features.json` の smoke のページが本番で開けるか | **赤**（通知が飛ぶ） |
+| Web を公開する直前・直後 | [`templates/deploy-guard/`](../../templates/deploy-guard/README.md)・`deploy-cloudflare-pages.mjs` | 直前: 本番の全ページと比べ、ページが無い・中身が大きく減った・「未収集」が出た・id/リンクが消えた。直後: 全ページが成果物と一致し smoke が通るか | **公開しない**／外れたら**直前の本番へ自動で戻す** |
 
 「消えたもの」とみなすもの（[`check-unrequested-removal.mjs`](../../templates/diagnostics/check-unrequested-removal.mjs)）:
 
@@ -66,7 +67,7 @@
 ```
 
 - `anchors` … そのファイルがあり、その文字列を含むこと（コードの中に入口が残っているか）。消えにくく、機能に固有の文字列を選ぶ（`data-testid`・ルート・関数名）。
-- `smoke` … `--smoke <URL>` を付けたときだけ、そのページが 200 で返り、その文字列を含むこと（本番・プレビューで開けるか）。
+- `smoke` … `--smoke <URL>` を付けたときだけ、そのページが 200 で返り、その文字列を含むこと（本番・プレビューで開けるか）。`notContains` に書いた文字（「未収集」など）が出たら赤。
 - 例: このリポの [`features.json`](../../features.json)。
 
 ## 4. 入れ方（各リポ・全サービス）
@@ -80,7 +81,8 @@
 ## 5. 判定しないこと（機械の限界）
 
 - **消さずに中身を書き換えて壊したもの**は拾えない（ボタンは残っているが押しても動かない）。それはテスト・E2E の仕事なので、§1-6 のとおり全部走らせる。
-- `features.json` に**書いていない機能**は見ない。だから §1-1・§1-5 で一覧を育てる。
+  Web の公開に限っては、中身が空・大きく減った公開を deploy-guard が本番との比較で止める（量と目印まで。正しさは見ない）。
+- `features.json` に**書いていない機能**は、コードの差分では見ない（Web は公開前に本番そのものと比べるので、本番にあれば守られる）。
 - 名前の一致しか見ない。別名で出直したものは「消えた」と出る（宣言すれば通る）。
 - 宣言の理由が本当かは見ない。書いた事実がコミット・PR に残る＝後から検査できる、までが限界。
 - 判定スクリプトの自己検査: `node templates/diagnostics/check-unrequested-removal.mjs --selftest`・`check-features-alive.mjs --selftest`（`npm run verify` が毎回走らせる）。

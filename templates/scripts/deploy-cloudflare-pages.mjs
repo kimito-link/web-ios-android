@@ -34,17 +34,34 @@
  *   中身が一致するかをSHA-256で比較する。不一致ならexit 1（fail-closed）。
  *   直接デプロイURLが取得できない・カスタムドメイン未設定の場合は検証をスキップし、
  *   その旨を明示する（測れなかったことを緑にしない）。
+ *
+ * ★公開後の全ページ確かめ＋自動で戻す（2026-12-05追加）:
+ *   index.html 1枚の一致だけでは、ほかのページが「未収集」の空ページに置き換わった公開を通してしまった
+ *   （kimito-skill.link の /hub/status/・/hub/revenue/ 事故）。公開後は
+ *     ①公開フォルダの全 HTML（上限 --verify-max-pages、既定 300）が、カスタムドメインで成果物と一致する
+ *       （Cloudflare がカスタムドメインでだけ行うメール難読化は、両方をそろえてから比べる）
+ *     ②リポ直下の features.json の smoke（notContains も）が本番で全部通る
+ *   を確かめ、1つでも外れたら Cloudflare Pages API で**公開前に控えた直前の本番デプロイへ自動ロールバック**して exit 1。
+ *   ロールバックには CLOUDFLARE_API_TOKEN（Pages 編集権限）が要る。CLOUDFLARE_ACCOUNT_ID は無ければトークンから引く。
+ *   トークンが無い・API が失敗したときは、その旨と手で戻す画面の URL を出して exit 1（黙って緑にしない）。
+ *   API: POST /accounts/{account_id}/pages/projects/{project_name}/deployments/{deployment_id}/rollback
+ *   （https://developers.cloudflare.com/api/resources/pages/subresources/projects/subresources/deployments/methods/rollback/
+ *    ・対象は成功した本番デプロイのみ。2026-12-05 WebFetch で確認）
+ *   全ページ確かめの部品は templates/deploy-guard/compare-production.mjs（配布先で見つからなければ従来の1枚比較に戻り、その旨を出す）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { cfg, getProjectRoot } from './lib/app-config.mjs';
 
 const ROOT = getProjectRoot();
+const CF_API = 'https://api.cloudflare.com/client/v4';
+const isMain = Boolean(process.argv[1]) && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 
-const { values } = parseArgs({
+const { values } = isMain ? parseArgs({
   options: {
     dir: { type: 'string' },
     project: { type: 'string' },
@@ -52,12 +69,13 @@ const { values } = parseArgs({
     'dry-run': { type: 'boolean' },
     'verify-path': { type: 'string' },
     'no-verify': { type: 'boolean' },
+    'verify-max-pages': { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
   strict: true,
-});
+}) : { values: {} };
 
-if (values.help) {
+if (isMain && values.help) {
   console.log(
     [
       'deploy-cloudflare-pages: `npx wrangler pages deploy` のラップ。',
@@ -65,7 +83,7 @@ if (values.help) {
       '  認証はしない（先に cloudflare-auth.mjs を実行しておくこと）。',
       '',
       'オプション: --dir <path> / --project <name> / --branch <name> / --dry-run /',
-      '           --verify-path <path> / --no-verify',
+      '           --verify-path <path> / --no-verify / --verify-max-pages <n>',
       '',
       '  --branch は既定 main。Pages の本番ブランチと一致させること。',
       '  一致しないと preview 扱いになり、成功ログが出るのに本番が更新されない。',
@@ -74,6 +92,9 @@ if (values.help) {
       '  --verify-path（既定 index.html）を取得し、中身が一致するか確認する。',
       '  一致しない場合はexit 1（成功ログが出ていても本番未反映を検出する）。',
       '  --no-verify でスキップできる。',
+      '',
+      '  さらに公開フォルダの全 HTML と features.json の smoke を本番で確かめ、外れたら',
+      '  直前の本番デプロイへ自動ロールバックして exit 1（CLOUDFLARE_API_TOKEN が要る）。',
     ].join('\n'),
   );
   process.exit(0);
@@ -130,6 +151,11 @@ async function main() {
     return;
   }
 
+  // ★公開前に「戻す先」（今の本番デプロイ）を控える。控えられなくても公開は止めないが、はっきり出す。
+  const rollback = await prepareRollback({ projectName });
+  if (rollback.previousId) console.log(`  控え  失敗時の戻し先: 今の本番デプロイ ${rollback.previousId}`);
+  else console.log(`  !     失敗しても自動では戻せません: ${rollback.reason}`);
+
   const { ok, deployUrl } = await runWrangler(args);
   if (!ok) {
     console.error('  FAIL  デプロイに失敗しました。');
@@ -147,13 +173,170 @@ async function main() {
   const verifyPath = values['verify-path'] || 'index.html';
   console.log(`\n  反映確認: ${verifyPath} を直接デプロイURLとカスタムドメインから取得して比較します…`);
   const verify = await verifyDeployment({ deployUrl, customDomain, verifyPath });
+  const failures = [];
   if (verify.verdict === 'pass') {
     console.log(`  OK    ${verify.detail}`);
   } else if (verify.verdict === 'inconclusive') {
     console.log(`  ?     測れませんでした: ${verify.detail}`);
   } else {
     console.error(`  FAIL  ${verify.detail}`);
+    failures.push(verify.detail);
+  }
+
+  if (customDomain) {
+    console.log(`\n  全ページ確かめ: 公開フォルダの全 HTML がカスタムドメインで成果物と一致するか、features.json の smoke が通るかを見ます…`);
+    const all = await verifyAllPages({ dir, baseUrl: `https://${customDomain}`, maxPages: Number(values['verify-max-pages'] || 300) });
+    for (const line of all.lines) console.log(line);
+    if (all.verdict === 'fail') failures.push(...all.failures);
+  }
+
+  if (failures.length) {
+    console.error(`\n  FAIL  公開後の確かめで ${failures.length} 件外れました。直前の本番デプロイへ戻します。`);
+    const rb = await rollbackToDeployment({ ...rollback, projectName });
+    if (rb.ok) console.error(`  戻した  ${rb.detail}`);
+    else console.error(`  FAIL  自動ロールバックできませんでした: ${rb.detail}`);
     process.exit(1);
+  }
+}
+
+/**
+ * 公開フォルダの全 HTML が本番（カスタムドメイン）で成果物と一致し、features.json の smoke が通るか。
+ * 部品（templates/deploy-guard/compare-production.mjs・templates/diagnostics/check-features-alive.mjs）は
+ * キットの並びと、配布先で scripts/ に同居させた並びの両方から探す。
+ * @returns {Promise<{verdict:'pass'|'fail'|'inconclusive', failures:string[], lines:string[]}>}
+ */
+export async function verifyAllPages({ dir, baseUrl, maxPages = 300, retries = 3, retryDelayMs = 5000, fetcher = fetch, root = ROOT }) {
+  const lines = [];
+  const failures = [];
+  const guard = await importFirst(['../deploy-guard/compare-production.mjs', './compare-production.mjs']);
+  if (!guard) {
+    lines.push('  ?     全ページ確かめの部品（compare-production.mjs）が見つからないため、上の1枚比較だけです（測れなかった）。');
+    return { verdict: 'inconclusive', failures, lines };
+  }
+  const hash = (s) => createHash('sha256').update(guard.normalizeEdgeRewrites(s)).digest('hex');
+  let pages = guard.listLocalPages(dir);
+  if (pages.length > maxPages) {
+    lines.push(`  !     HTML が ${pages.length} 枚あるため、先頭 ${maxPages} 枚だけ確かめます（--verify-max-pages で変えられる）。`);
+    pages = pages.slice(0, maxPages);
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let pending = pages.map((p) => ({ ...p, want: hash(fs.readFileSync(p.file, 'utf8')) }));
+  let lastReason = new Map();
+  for (let attempt = 1; attempt <= retries && pending.length; attempt += 1) {
+    const still = [];
+    await Promise.all(pending.map(async (p) => {
+      try {
+        const res = await fetcher(`${baseUrl}${p.served}`, { cache: 'no-store', redirect: 'follow' });
+        const body = await res.text();
+        if (!res.ok) { lastReason.set(p.key, `HTTP ${res.status}`); still.push(p); return; }
+        if (hash(body) !== p.want) { lastReason.set(p.key, '中身が成果物と違う'); still.push(p); return; }
+      } catch (e) { lastReason.set(p.key, `繋がらない（${e.message}）`); still.push(p); }
+    }));
+    pending = still;
+    if (pending.length && attempt < retries) {
+      lines.push(`  ...   ${pending.length} ページが未一致（${attempt}/${retries}回目）。CDN 伝播待ちの可能性があるため ${retryDelayMs / 1000}秒待って再確認します。`);
+      await sleep(retryDelayMs);
+    }
+  }
+  for (const p of pending) failures.push(`${p.served}: ${lastReason.get(p.key)}`);
+  if (pending.length) {
+    lines.push(`  FAIL  ${pending.length}/${pages.length} ページが本番で成果物と一致しません:`);
+    for (const p of pending.slice(0, 20)) lines.push(`          - ${p.served}: ${lastReason.get(p.key)}`);
+  } else {
+    lines.push(`  OK    全 ${pages.length} ページが本番で成果物と一致しました`);
+  }
+
+  const featuresPath = path.join(root, 'features.json');
+  if (fs.existsSync(featuresPath)) {
+    const alive = await importFirst(['../diagnostics/check-features-alive.mjs', './check-features-alive.mjs']);
+    if (!alive) {
+      lines.push('  FAIL  features.json はあるが check-features-alive.mjs が見つからず、smoke を確かめられません。');
+      failures.push('features.json の smoke を確かめられない');
+    } else {
+      const registry = JSON.parse(fs.readFileSync(featuresPath, 'utf8'));
+      const s = await alive.checkSmoke(registry, baseUrl, async (url) => {
+        const res = await fetcher(url, { cache: 'no-store', redirect: 'follow' });
+        return { status: res.status, text: await res.text() };
+      });
+      if (s.checked === 0) lines.push('  -     features.json に smoke がありません（ページの一致だけ確かめた）');
+      else if (s.missing.length) {
+        lines.push(`  FAIL  features.json の smoke ${s.missing.length}/${s.checked} 件が通りません:`);
+        for (const m of s.missing) lines.push(`          - ${m}`);
+        failures.push(...s.missing);
+      } else lines.push(`  OK    features.json の smoke ${s.checked} 件が本番で全部通りました`);
+    }
+  }
+  return { verdict: failures.length ? 'fail' : 'pass', failures, lines };
+}
+
+async function importFirst(candidates) {
+  for (const rel of candidates) {
+    const url = new URL(rel, import.meta.url);
+    if (fs.existsSync(url)) return import(url.href);
+  }
+  return null;
+}
+
+// ── Cloudflare Pages API（ロールバック） ────────────────────────────────
+
+async function cfApi(pathname, { token, method = 'GET', fetcher = fetch } = {}) {
+  const res = await fetcher(`${CF_API}${pathname}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } });
+  let json = null;
+  try { json = await res.json(); } catch { /* 本文が JSON でない */ }
+  if (!res.ok || !json || json.success === false) {
+    const msg = json?.errors?.map((e) => `${e.code}: ${e.message}`).join(' / ') || `HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return json;
+}
+
+/**
+ * 公開前に、今の本番デプロイ（成功したものの最新）を控える。
+ * @returns {Promise<{token?:string, accountId?:string, previousId?:string, reason?:string}>}
+ */
+export async function prepareRollback({ projectName, env = process.env, fetcher = fetch }) {
+  const token = env.CLOUDFLARE_API_TOKEN;
+  if (!token) return { reason: 'CLOUDFLARE_API_TOKEN が未設定（Pages の編集権限つきトークンがあれば、公開後の確かめに外れたとき自動で戻せる）' };
+  let accountId = env.CLOUDFLARE_ACCOUNT_ID;
+  try {
+    if (!accountId) {
+      const acc = await cfApi('/accounts?per_page=50', { token, fetcher });
+      if (acc.result?.length !== 1) return { token, reason: `CLOUDFLARE_ACCOUNT_ID が未設定で、トークンから引けるアカウントが ${acc.result?.length ?? 0} 件（1件に決まらない）` };
+      accountId = acc.result[0].id;
+    }
+    // ★「今の本番」はプロジェクトの canonical_deployment（ロールバック後は最新と限らない）。無ければ一覧から選ぶ。
+    //   2026-12-05 kimito-skill で実測: canonical_deployment.environment=production・latest_stage.status=success が返る。
+    const proj = await cfApi(`/accounts/${accountId}/pages/projects/${encodeURIComponent(projectName)}`, { token, fetcher });
+    let prev = pickCurrentProduction([proj.result?.canonical_deployment].filter(Boolean));
+    if (!prev) {
+      const list = await cfApi(`/accounts/${accountId}/pages/projects/${encodeURIComponent(projectName)}/deployments?env=production&per_page=25`, { token, fetcher });
+      prev = pickCurrentProduction(list.result || []);
+    }
+    if (!prev) return { token, accountId, reason: '成功した本番デプロイが見つからない（初回公開）' };
+    return { token, accountId, previousId: prev.id };
+  } catch (e) {
+    return { token, accountId, reason: `Cloudflare API で本番デプロイの一覧を読めなかった（${e.message}）` };
+  }
+}
+
+/** 一覧から「成功した本番デプロイの最新」を選ぶ（API は並び順を約束していないので自分で並べる）。 */
+export function pickCurrentProduction(deployments) {
+  return [...deployments]
+    .filter((d) => d && d.environment === 'production' && !d.is_skipped && d.latest_stage?.status === 'success')
+    .sort((a, b) => String(b.created_on).localeCompare(String(a.created_on)))[0] || null;
+}
+
+/** 控えた本番デプロイへ戻す。 */
+export async function rollbackToDeployment({ token, accountId, previousId, reason, projectName, fetcher = fetch }) {
+  const dash = `https://dash.cloudflare.com/${accountId ? `${accountId}/` : '?to=/:account/'}pages/view/${projectName}`;
+  if (!token || !accountId || !previousId) {
+    return { ok: false, detail: `${reason || '戻し先を控えられていない'}。手で戻す: ${dash} の Deployments で直前の本番の「Rollback to this deployment」` };
+  }
+  try {
+    const r = await cfApi(`/accounts/${accountId}/pages/projects/${encodeURIComponent(projectName)}/deployments/${previousId}/rollback`, { token, method: 'POST', fetcher });
+    return { ok: true, detail: `本番を ${previousId} に戻しました（新しい本番: ${r.result?.id || '?'}）。${dash}` };
+  } catch (e) {
+    return { ok: false, detail: `ロールバック API が失敗（${e.message}）。手で戻す: ${dash}` };
   }
 }
 
@@ -200,7 +383,7 @@ function runWrangler(args) {
  *
  * @returns {Promise<{verdict: 'pass'|'fail'|'inconclusive', detail: string}>}
  */
-async function verifyDeployment({ deployUrl, customDomain, verifyPath, retries = 3, retryDelayMs = 5000 }) {
+export async function verifyDeployment({ deployUrl, customDomain, verifyPath, retries = 3, retryDelayMs = 5000 }) {
   if (!deployUrl) {
     return { verdict: 'inconclusive', detail: '直接デプロイURLをwranglerの出力から取得できませんでした（出力形式が変わった可能性）' };
   }
@@ -244,4 +427,4 @@ async function verifyDeployment({ deployUrl, customDomain, verifyPath, retries =
   };
 }
 
-main();
+if (isMain) main();

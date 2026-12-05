@@ -16,12 +16,14 @@
  *       {
  *         "name": "ログイン",
  *         "anchors": [ { "file": "src/components/Header.tsx", "contains": "data-testid=\"login\"" } ],
- *         "smoke":   [ { "path": "/login", "contains": "ログイン" } ]
+ *         "smoke":   [ { "path": "/login", "contains": "ログイン", "notContains": ["未収集"] } ]
  *       }
  *     ]
  *   }
  *   anchors … ファイルがあり、その文字列を含むこと（コードの中に機能の入口が残っているか）。
  *   smoke   … --smoke <URL> を付けたときだけ、そのページが 200 で返り、その文字列を含むこと（本番・プレビューで動いているか）。
+ *             notContains（文字列か配列）を書くと、その文字列が**出たら赤**（「未収集」など空を示す目印。2026-12-05
+ *             本番 /hub/status が 200 のまま「未収集」ページに置き換わった事故は、contains だけでは拾えなかった）。
  *
  * ■ ★この検査が判定しないこと
  *   ・一覧に**書いていない**機能は見ない。新しい機能を作ったら一覧に足すところまでが作業。
@@ -85,6 +87,11 @@ export async function checkSmoke(registry, baseUrl, fetcher) {
         const r = await fetcher(url);
         if (r.status < 200 || r.status >= 300) missing.push(`${f.name}: ${url} が ${r.status}`);
         else if (s.contains && !r.text.includes(s.contains)) missing.push(`${f.name}: ${url} に「${s.contains}」が無い`);
+        else {
+          const bad = (Array.isArray(s.notContains) ? s.notContains : s.notContains ? [s.notContains] : [])
+            .filter((w) => w && r.text.includes(String(w)));
+          if (bad.length) missing.push(`${f.name}: ${url} に出てはいけない「${bad.join('」「')}」が出た`);
+        }
       } catch (e) {
         missing.push(`${f.name}: ${url} に繋がらない（${e.message}）`);
       }
@@ -116,6 +123,16 @@ async function runSelftest() {
         return a.exit === EXIT.FAIL && b.exit === EXIT.FAIL && c.exit === EXIT.PASS;
       },
     },
+    {
+      name: '★200 で目印もあるのに「出てはいけない文字」（未収集など）が出たら赤 / 出なければ緑',
+      ok: async () => {
+        const r = { features: [{ name: '稼働状態', anchors: [], smoke: [{ path: '/s/', contains: '稼働状態', notContains: ['未収集', 'まだ収集されていません'] }] }] };
+        const a = await checkSmoke(r, 'https://x.test', fake({ 'https://x.test/s/': { status: 200, text: '<title>稼働状態（未収集）</title>' } }));
+        const b = await checkSmoke(r, 'https://x.test', fake({ 'https://x.test/s/': { status: 200, text: '稼働状態 🟢 正常' } }));
+        const c = await checkSmoke({ features: [{ name: 'x', anchors: [], smoke: [{ path: '/s/', notContains: 'no data' }] }] }, 'https://x.test', fake({ 'https://x.test/s/': { status: 200, text: 'no data yet' } }));
+        return a.exit === EXIT.FAIL && b.exit === EXIT.PASS && c.exit === EXIT.FAIL;
+      },
+    },
   ];
   const failed = [];
   for (const c of cases) { try { if (!(await c.ok())) failed.push(c.name); } catch { failed.push(c.name); } }
@@ -124,7 +141,7 @@ async function runSelftest() {
     for (const f of failed) console.error(`  - ${f}`);
     process.exit(EXIT.FAIL);
   }
-  console.log(`[check-features-alive] ✅ selftest 合格（${cases.length}件: 目印・ファイル・ページが消えたら赤 / 一覧が空なら緑にしない）`);
+  console.log(`[check-features-alive] ✅ selftest 合格（${cases.length}件: 目印・ファイル・ページが消えたら赤 / 出てはいけない文字が出たら赤 / 一覧が空なら緑にしない）`);
   process.exit(EXIT.PASS);
 }
 

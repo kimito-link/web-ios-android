@@ -191,6 +191,7 @@ iPhone / Android のアプリがストアで公開中のサービスの Web（LP
 - [`templates/auto-mode/README.md`](templates/auto-mode/README.md) — auto mode に「本人の言葉」を先に入れておく（2026-11-16）
 - [`templates/cloud-env/README.md`](templates/cloud-env/README.md) — クラウドのセッションに全体の hook を配線する
 - [`templates/colab-lab/README.md`](templates/colab-lab/README.md) — Colab で新しいモデルを試すひな型
+- [`templates/deploy-guard/README.md`](templates/deploy-guard/README.md) — 公開の前に本番と比べて、元から動いていたものを消す公開を止める
 - [`templates/diagnosis-shell/README.md`](templates/diagnosis-shell/README.md) — 診断アプリの結果シェル
 - [`templates/diagnostics/README.md`](templates/diagnostics/README.md) — 汎用コード診断キット
 - [`templates/expo-native/README.md`](templates/expo-native/README.md) — Expo prebuild でネイティブアプリを出す金型
