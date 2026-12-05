@@ -36,7 +36,8 @@ $HeavyExes = @('llama-server.exe', 'ollama_llama_server.exe', 'ffmpeg.exe')
 # Engines whose exe name is too generic for IFEO (VOICEVOX's engine is "run.exe"), matched by install path
 # instead. Only the 15-minute layer lowers these (no admin needed). 2026-12-05: VOICEVOX run.exe used ~11
 # cores for video narration while the PC sat at 99%.
-$HeavyPathPatterns = @('(?i)\\VOICEVOX\\', '(?i)\\voicevox_engine\\')
+# Engine only, not the VOICEVOX editor window (VOICEVOX.exe under Programs\VOICEVOX barely uses CPU).
+$HeavyPathPatterns = @('(?i)\\vvpp-engines\\', '(?i)\\voicevox_engine\\', '(?i)\\VOICEVOX\\vv-engine\\')
 $IfeoRoot = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
 $BelowNormal = 5   # IFEO CpuPriorityClass: 1 Idle, 2 Normal, 3 High, 5 BelowNormal, 6 AboveNormal
 
@@ -49,7 +50,7 @@ if ($SelfTest) {
     if ((Test-TooHigh $c[0]) -ne $c[1]) { $fail++; "FAIL $($c[0])" }
   }
   foreach ($n in $HeavyExes) { if ($n -notmatch '^[\w.-]+\.exe$' -or $n -match '^(chrome|node|python|claude)\.exe$') { $fail++; "FAIL name $n" } }
-  foreach ($c in @(@('C:\Users\a\AppData\Local\Programs\VOICEVOX\vv-engine\run.exe', $true), @('C:\Program Files\Google\Chrome\Application\chrome.exe', $false), @('C:\tools\run.exe', $false))) {
+  foreach ($c in @(@('C:\Users\a\AppData\Local\Programs\VOICEVOX\vv-engine\run.exe', $true), @('C:\Users\a\AppData\Roaming\voicevox\vvpp-engines\VOICEVOX_Engine+x\run.exe', $true), @('C:\Users\a\AppData\Local\Programs\VOICEVOX\VOICEVOX.exe', $false), @('C:\Program Files\Google\Chrome\Application\chrome.exe', $false), @('C:\tools\run.exe', $false))) {
     $hit = $false; foreach ($pat in $HeavyPathPatterns) { if ($c[0] -match $pat) { $hit = $true } }
     if ($hit -ne $c[1]) { $fail++; "FAIL path $($c[0])" }
   }
