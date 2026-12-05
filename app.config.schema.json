@@ -161,6 +161,20 @@
       }
     },
 
+    "productLiability": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "EU の改正製造物責任指令(Directive (EU) 2024/2853)への備え。lint CHECK 40・docs/ai-rules/19_EU_PRODUCT_LIABILITY.md",
+      "properties": {
+        "_note": { "type": "string" },
+        "distributesInEu": { "type": "boolean", "description": "EU に配信するか。既定は true(全世界配信)。false にするのはりんくが決めたときだけ" },
+        "userData": { "type": "string", "enum": ["none", "device", "server", "both"], "description": "利用者のデータ(写真・記録・設定など)をどこに持つか" },
+        "recovery": { "type": ["string", "null"], "description": "そのデータが消えたとき利用者が無料で取り戻す方法(サーバーのバックアップ・書き出し・端末のバックアップ対象など)" },
+        "injuryRisk": { "type": "string", "enum": ["none", "possible"], "description": "使い方しだいでけが・健康被害につながりうるか(登山・移動・運動・健康など)" },
+        "safetyNotice": { "type": ["string", "null"], "description": "injuryRisk が possible のとき、アプリ内の注意表示の場所(画面名・ファイル)" }
+      }
+    },
+
     "businessModel": {
       "type": "object",
       "required": ["hasInAppPurchase", "hasSubscription", "hasPaidContent", "summaryEn", "summaryJa"],

@@ -1,0 +1,13 @@
+{
+  "_readme": "EU の改正製造物責任指令(Directive (EU) 2024/2853)への備えの決定の正本。決め方とルールは docs/ai-rules/19_EU_PRODUCT_LIABILITY.md。check-eu-pld.mjs --registry が読み、--online で app-links.json と play-trader.json の全サービスの利用規約を本番で読む。",
+  "euDistribution": "keep",
+  "decidedAt": "2026-12-05",
+  "reason": "EU を配信国から外すと市場が減る(北極星 LTV÷CPA の分母が減る)うえ、外しても日本の消費者契約法8条で丸ごと免責は元々効かず、やるべき中身(更新を出し続ける・データを取り戻せる・規約の書き方)は同じ。だから外さずに中身をそろえる。Google Play の事業者申告(18番)で全世界配信のままと決めたのとも合わせる。",
+  "insurance": {
+    "status": "undecided",
+    "note": "海外(EU)での製造物責任・データ消失を補償する賠償保険(IT業務賠償・サイバー保険の海外 PL 特約など)。お金がかかるのでりんくの判断待ち。まず今の保険の補償範囲(海外・ソフトウェア・データ損壊)を保険会社に確かめる。"
+  },
+  "highRisk": [
+    { "name": "富士山コンパス", "playPackageName": "com.kimito.link.fujisancompass", "repo": "kimito-link/compass", "why": "登山で使う方位・位置のアプリ。けが(第6条(1)(a))につながりうる。利用規約に丸ごと免責があった(2026-12-05 本番で確認)" }
+  ]
+}
