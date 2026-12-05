@@ -225,6 +225,10 @@ const CHECKS = [
   { name: 'check-unrequested-removal', path: join(__dirname, 'check-unrequested-removal.mjs') },
   // ★「今動いている機能の一覧」(features.json)が全部そろっているか(同日追加)。一覧が無いリポは 2(測れず)。
   { name: 'check-features-alive', path: join(__dirname, 'check-features-alive.mjs') },
+  // ★テストらしきファイルが「CI の vitest」か「理由つきの代わり(NOT_RUN_BY_VITEST)」のどちらかで走るか(2026-12-05追加・Issue #309)。
+  //   実損: vitest の 72 ファイル・819 件が CI のどこでも走らず、7 ファイルが壊れたまま誰も気づかなかった。
+  //   check-gates-are-wired は検査(check-*/verify-*)の配線を見る。テストファイルは見ないので別の検査にした。vitest を使わないリポは skip。
+  { name: 'check-tests-are-run', path: join(__dirname, 'check-tests-are-run.mjs') },
 ];
 
 console.log(`[diagnostics] 対象: ${TARGET_DIR}`);
