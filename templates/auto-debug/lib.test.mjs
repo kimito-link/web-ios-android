@@ -6,7 +6,6 @@ import {
   groupFindings,
   isNoiseMessage,
   isSafeTarget,
-  isThirdPartyNoise,
   pickTarget,
   planActions,
   planResign,
@@ -285,17 +284,14 @@ test('既存 Issue 一覧の取得が失敗・空出力・壊れた JSON なら 
   );
 });
 
-test('外部部品の下調べ(Turnstile)は数えず、自分のサイトのエラーは数える', () => {
+test('Turnstile の data: 下調べの CSP 止めは雑音・自分の API の CSP 止めは数える', () => {
   for (const t of [
-    '%c%d font-size:0;color:transparent NaN',
-    '%c%o font-size:0;color:transparent {}',
     "Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com\"",
     "Fetch API cannot load data:,. Refused to connect because it violates the document's Content Security Policy.",
-  ]) assert.equal(isThirdPartyNoise(t), true, t);
+  ]) assert.equal(isNoiseMessage(t), true, t);
   for (const t of [
-    "Error: Unable to find tRPC Context. Did you forget to wrap your App inside 'withTRPC' HoC?",
     "Connecting to 'https://api.example.com/' violates the following Content Security Policy directive",
-    'Fetch API cannot load https://kimito.link/api. Refused to connect',
-    '%c見出し font-size:20px',
-  ]) assert.equal(isThirdPartyNoise(t), false, t);
+    'Fetch API cannot load https://kimito.link/api. Refused to connect because it violates the document\'s Content Security Policy.',
+    "Error: Unable to find tRPC Context. Did you forget to wrap your App inside 'withTRPC' HoC?",
+  ]) assert.equal(isNoiseMessage(t), false, t);
 });

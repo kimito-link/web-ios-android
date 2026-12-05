@@ -20,25 +20,6 @@ export const SEVERITY = {
   'request-failed': 'low', // 同じサイトへの通信が途中で切れた
 };
 
-/**
- * 外の部品（ボット対策の Cloudflare Turnstile。Clerk のサインアップ画面などが読み込む）が出す「直しようのない」コンソールの error。
- * なぜ要るか: 2026-11-30〜12-03 に kimito.link/sign-up・voice.kimito.link/app で同じ4種が毎晩 Issue になり（#243 #244 #246 #247 #281 #284 #286 #287 #303 #304）、
- *   自分のコードの不具合と見分けが付かなくなった。どれも Turnstile の中の「開発者ツールが開いているか」「data: へ通信できるか」の下調べで、
- *   CSP を緩めると守りが弱くなるだけで、利用者には何も起きない。
- * 足すときは: 出どころ（どの外部部品か）と、自分のコードでは出ない理由を1行ずつ書く。自分のサイトのエラー文は足さない。
- */
-export const THIRD_PARTY_NOISE = [
-  // 開発者ツール検知: 見えない文字(font-size:0)で値を出し、開いているかを測る。自分のコードは見えないログを出さない
-  /^%c%[dosi] font-size:0;color:transparent\b/,
-  // data: への通信の下調べが CSP の connect-src で止められたもの（Turnstile が使える機能を確かめる）
-  /^Connecting to 'data:,' violates the following Content Security Policy directive/,
-  /^Fetch API cannot load data:,\. Refused to connect because it violates the document's Content Security Policy/,
-];
-
-export function isThirdPartyNoise(text) {
-  return THIRD_PARTY_NOISE.some((re) => re.test(String(text)));
-}
-
 export function severityOf(type) {
   return SEVERITY[type] ?? 'medium';
 }
@@ -73,11 +54,15 @@ export function normalizePath(url) {
  * わざと見えなくした・本体の異常の「おまけ」の行なので、異常として数えない文言（2026-12-05 #352）。
  * - `%c…font-size:0;color:transparent` は開発者ツールを開いたかを調べる仕掛けの出力で、不具合ではない（voice・sign-up で4件立った）
  * - `[ErrorBoundary]… Component stack:` は、直前の本物の例外に付いてくる呼び出し履歴の見出し
+ * - `data:,` への通信が CSP で止められた2行（Connecting to 'data:,' violates… / Fetch API cannot load data:,…）は、ボット対策の
+ *   Cloudflare Turnstile（Clerk のサインアップ画面が読み込む）が「通信できるか」を下調べしたもの。利用者には何も起きず、CSP に data: を
+ *   足すと守りが弱くなるだけなので直さない（sign-up で毎晩4件立った: #243 #244 #286 #287）。自分の API が CSP で止まるのは数える
  */
 export function isNoiseMessage(msg) {
   const first = String(msg ?? '').split('\n')[0];
   if (/^%c/.test(first) && /font-size:\s*0|color:\s*transparent/i.test(first)) return true;
   if (/^(\[[^\]]+\]\s*)+Component stack:/i.test(first)) return true;
+  if (/^Connecting to 'data:,?' violates .*Content Security Policy/i.test(first) || /^Fetch API cannot load data:,?\.? Refused to connect because it violates .*Content Security Policy/i.test(first)) return true;
   return false;
 }
 

@@ -125,7 +125,7 @@ export async function walk(browser, { startUrl, seed, steps, replay }) {
     return route.continue();
   });
   page.on('pageerror', (e) => add('js-exception', e.message));
-  page.on('console', (m) => m.type() === 'error' && !/^Failed to load resource/.test(m.text()) && !isThirdPartyNoise(m.text()) && add('console-error', m.text())); // 読み込み失敗は response 側で数える・外部部品の下調べ(lib.mjs THIRD_PARTY_NOISE)は数えない
+  page.on('console', (m) => m.type() === 'error' && !/^Failed to load resource/.test(m.text()) && add('console-error', m.text())); // 読み込み失敗は response 側で数える
   page.on('response', (r) => {
     if (!isOwn(r.url())) return;
     if (r.status() >= 500) add('server-5xx', `${r.status()} ${r.request().method()}`, r.url());
