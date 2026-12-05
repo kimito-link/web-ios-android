@@ -41,6 +41,7 @@ checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` �
 5. `~/.claude/web-ios-android`（hook 専用の浅い clone）
 
 - stdin・stdout・stderr・終了コードはそのまま通す。止めるかどうかは起動した hook だけが決める。
+- `~/.claude/hooks/` の relay は写しにすぎず、記録した checkout（`web-ios-android-relay.json` の root）に新しい `templates/hooks-relay/web-ios-android-relay.mjs` があれば、そちらへ処理を渡す（2026-12-05 Issue #335）。relay の改善は checkout の `git pull` だけで各PCに届き、`~/.claude/hooks/` を書き換える手作業（auto mode が AI に許さない）が要らない。止めるときは `WIA_RELAY_NO_DELEGATE=1`。
 - 共通部品 `lib/transcript-reads.mjs` の `readStdin` で入力を読む hook は、relay と**同じ node の中で**走らせる（2026-12-05。以前は hook ごとに node をもう1つ起動していた＝起動が2倍）。stdin を自分で読む hook（UserPromptSubmit の2本など）は従来どおり別の node。判定は `canRunInProcess`、戻すときは環境変数 `WIA_RELAY_SPAWN=1`。
 - 引数はファイル名だけ。パス区切り・`..` は受け付けない。
 - checkout が無い・hook が無い・引数が不正のときは、既存の hook 群と同じく fail-open（起動せず exit 0、stderr に1行）。
