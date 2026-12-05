@@ -435,6 +435,105 @@ def codex_quota_wait(now=None, path=None, named=False):
     return wait
 
 
+# ---- Codex: the Windows sandbox refused writes inside the work folder (2026-12-05, #340) ----
+# Company PC, codex-cli 0.170.0, fresh worktree: Codex designed the change, then every write under docs\ai-workflows\tools\
+# and .claude\hooks\ failed with "Failed to write file" (writes in the folder root went through), rc=0, nothing changed.
+# icacls showed CodexSandboxUsers:(OI)(CI)(RX) and Everyone:(CI)(DENY)(DC) on those folders. Same failure in older logs
+# (20261204-210135 compass, 20261203-103005 surechigai, 20261130-230151 tsuioku), all counted as plain failures.
+# What the official source says (openai/codex, read 2026-12-05):
+# - workspace-write keeps only .git / .agents / .codex / .aws under the work folder read-only
+#   (codex-rs/protocol/src/permissions.rs PROTECTED_METADATA_*). docs\ and .claude\ are meant to be writable.
+# - CodexSandboxUsers + (OI)(CI)(RX) is the "elevated" sandbox's read-root grant (windows-sandbox-rs/src/
+#   setup_provisioning.rs apply_read_acls); the write grant goes on the root for that group and a capability SID
+#   (ensure_allow_write_aces). Subfolders ending up with only the read grant = that sandbox's ACL setup went wrong
+#   (the same symptom: openai/codex#34958, community "apply_patch ... Failed to write file" with setup error 5).
+# - The documented fallback when elevated setup misbehaves is `[windows] sandbox = "unelevated"` (still a sandbox:
+#   restricted token + ACL boundaries; https://learn.chatgpt.com/docs/windows/windows-sandbox). -C / --add-dir do not
+#   help: the folder already is the writable root.
+# So dispatch tells this apart from a usage limit (no quota record, own log line and record), and on Windows retries once
+# with the unelevated sandbox. Neither ever drops the sandbox (danger-full-access / bypass stay unused).
+CODEX_WRITE_DENIED_MARKS = ["Failed to write file", "Access is denied. (os error 5)", "writing is blocked by read-only sandbox"]
+CODEX_SANDBOX_FILE = "codex-sandbox-denied.jsonl"  # under RUNS, joined at use (tests move RUNS)
+CODEX_WINDOWS_FALLBACK_SANDBOX = "unelevated"
+# None = Codex's own choice (config.toml [windows] sandbox, elevated by default). Env pins it for every run.
+CODEX_WINDOWS_SANDBOX = os.environ.get("DISPATCH_CODEX_WINDOWS_SANDBOX") or None
+CODEX_DENIED_TAG = "# FAILED: CODEX SANDBOX WRITE DENIED"
+
+
+def _cut_prompt(body, prompt):
+    return body.replace(prompt, "") if prompt else body
+
+
+def codex_write_denied(body, prompt=""):
+    """True when Codex output says the sandbox refused a file write. The prompt is cut out first (codex exec echoes it)."""
+    body = _cut_prompt(body, prompt)
+    return any(m in body for m in CODEX_WRITE_DENIED_MARKS)
+
+
+def worktree_changed(cwd, base_sha):
+    """True when the brain left anything behind: a new commit or uncommitted changes. Unknown (not git) counts as
+    changed, so a denied-write line never fails a run that may have done its work after a retry of its own."""
+    try:
+        if base_sha and head_sha(cwd) != base_sha:
+            return True
+        r = subprocess.run(["git", "status", "--porcelain"], cwd=cwd, capture_output=True, text=True, timeout=60)
+        return r.returncode != 0 or bool(r.stdout.strip())
+    except Exception:
+        return True
+
+
+def codex_denied_lines(body, prompt=""):
+    seen = []
+    for line in _cut_prompt(body, prompt).splitlines():
+        s = line.strip()[:300]
+        if any(m in s for m in CODEX_WRITE_DENIED_MARKS) and s not in seen:
+            seen.append(s)
+    return seen[:10]
+
+
+def codex_remember_denied(cwd, log, lines, mode, path=None, now=None):
+    """One line per denied run, kept apart from codex-quota.json: this is not a limit, and waiting does not fix it."""
+    rec = {"at": now or time.time(), "cwd": os.path.abspath(cwd or os.getcwd()), "log": log,
+           "sandbox": mode or "default", "lines": lines}
+    try:
+        with open(path or os.path.join(RUNS, CODEX_SANDBOX_FILE), "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def codex_recent_denied(now=None, path=None, days=7):
+    now = now or time.time()
+    out = []
+    try:
+        with open(path or os.path.join(RUNS, CODEX_SANDBOX_FILE), encoding="utf-8") as f:
+            for line in f:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if float(rec.get("at", 0) or 0) > now - days * 86400:
+                    out.append(rec)
+    except OSError:
+        pass
+    return out
+
+
+def codex_denied_note(cwd, mode):
+    d = os.path.abspath(cwd or os.getcwd())
+    return ("%s (sandbox=%s) - the Windows sandbox refused writes inside the work folder. Not a usage limit: no quota "
+            "record, Codex stays in the chain. Look: icacls \"%s\" /T | findstr /I \"CodexSandbox DENY\" and %s . "
+            "Pin the fallback: DISPATCH_CODEX_WINDOWS_SANDBOX=%s (MULTI-BRAIN-HOWTO.md, #340)\n"
+            % (CODEX_DENIED_TAG, mode or "default", d, os.path.join(codex_home(), ".sandbox", "sandbox.log"),
+               CODEX_WINDOWS_FALLBACK_SANDBOX))
+
+
+def codex_should_retry_unelevated(out, mode=None, is_windows=None):
+    """Retry once with the unelevated sandbox: only on Windows, only for a denied write, only if not already on it."""
+    is_windows = (os.name == "nt") if is_windows is None else is_windows
+    return bool(is_windows and CODEX_DENIED_TAG in (out or "") and (mode or "") != CODEX_WINDOWS_FALLBACK_SANDBOX)
+
+
 def codex_home():
     return os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
 
@@ -598,6 +697,12 @@ def quota_report(now=None, home=None):
         lines.append("  auto: " + (share or "使う（りんくの分はしきい値の上に残る）"))
     else:
         lines.append("  使用率: 読めない（%s に rate_limits の記録なし）→ 枠切れの検知だけで動く" % os.path.join(codex_home(), "sessions"))
+    denied = codex_recent_denied(now)
+    if denied:
+        last = denied[-1]
+        lines.append("  書き込み拒否（サンドボックスの権限・枠切れではない）: 7日で%d回、最後 %s sandbox=%s %s"
+                     % (len(denied), time.strftime("%m/%d %H:%M", time.localtime(last.get("at", now))),
+                        last.get("sandbox", "default"), last.get("cwd", "")))
     for p in sorted(glob.glob(os.path.join(RUNS, "agy-quota-*.json"))):
         pool = os.path.basename(p)[len("agy-quota-"):-len(".json")]
         w = quota_wait(p, now)
@@ -785,8 +890,10 @@ def build(brain, task, allowed, model=None, cwd=None):
         model = model or CODEX_DEFAULT_MODEL
         # -C is required (PC 2026-11-12): without it the sandbox refused .git/index.lock, and Codex "committed" into a
         # copied .git-codex instead while reporting success. With -C the commit landed in the real repo.
+        # windows.sandbox only when set (DISPATCH_CODEX_WINDOWS_SANDBOX, or main()'s one retry after a denied write, #340).
+        sandbox = ["-c", "windows.sandbox=%s" % CODEX_WINDOWS_SANDBOX] if CODEX_WINDOWS_SANDBOX else []
         cmd = ["codex", "exec", "-m", model, "--sandbox", "workspace-write", "--skip-git-repo-check",
-               "-C", os.path.abspath(cwd or os.getcwd())] + CODEX_UNATTENDED_ARGS + [task]
+               "-C", os.path.abspath(cwd or os.getcwd())] + CODEX_UNATTENDED_ARGS + sandbox + [task]
     elif brain == "grok":
         model = model or "grok-build"
         cmd = [os.path.expanduser("~/.grok/bin/grok.exe"), "-p", task, "--always-approve"]
@@ -982,8 +1089,22 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
             until, known = codex_remember_limit(out, usage=codex_usage())
             say("[dispatch] codex: usage limit, kept off until %s (%s)" % (time.strftime("%m/%d %H:%M", time.localtime(until)),
                                                                           "Codex's own reset time" if known else "backoff guess"))
-        elif not failed:
-            codex_clear_limit()
+        else:
+            if not failed:
+                codex_clear_limit()
+            # A refused write is a sandbox permission failure, not a limit (#340). Codex exits 0 after it, so without this
+            # the run counted as done with nothing changed. Only when nothing was left behind: a write Codex retried
+            # its own way and then finished is still judged by --verify.
+            prompt = brief_task(brain, task, VERIFY_CMD)
+            if codex_write_denied(out[len(header):], prompt) and not worktree_changed(cwd, base_sha):
+                failed = True
+                codex_remember_denied(cwd, log, codex_denied_lines(out[len(header):], prompt), CODEX_WINDOWS_SANDBOX)
+                note = codex_denied_note(cwd, CODEX_WINDOWS_SANDBOX)
+                out += "\n" + note
+                with open(log, "a", encoding="utf-8", errors="replace") as f:
+                    f.write("\n" + note)
+                say("[dispatch] codex: sandbox refused file writes (sandbox=%s), not a usage limit"
+                    % (CODEX_WINDOWS_SANDBOX or "default"))
     if heads_before is not None:
         leaked = pushed_from_here(heads_before, remote_heads(cwd), cwd)
         if leaked:
@@ -1455,7 +1576,7 @@ def main():
     ap.add_argument("--delegate-anyway", default=None, metavar="REASON", help="run a job dispatch would keep for Claude; the reason goes to the log")
     ap.add_argument("task")
     a = ap.parse_args()
-    global ALLOW_OUTWARD, ALLOW_CF, VERIFY_CMD, ALLOW_CHECK_EDITS, CODEX_NAMED
+    global ALLOW_OUTWARD, ALLOW_CF, VERIFY_CMD, ALLOW_CHECK_EDITS, CODEX_NAMED, CODEX_WINDOWS_SANDBOX
     ALLOW_OUTWARD = a.allow_outward
     CODEX_NAMED = a.brain == "codex"
     VERIFY_CMD = a.verify
@@ -1492,6 +1613,11 @@ def main():
                 continue
         real, fixed_model = BRAIN_ALIASES.get(brain, (brain, None))
         ok, info, out, model = run_one(real, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[real], fixed_model or a.model)
+        if real == "codex" and ok is False and codex_should_retry_unelevated(out, CODEX_WINDOWS_SANDBOX):
+            # The official fallback for a misbehaving elevated sandbox, once (#340). Still a sandbox.
+            say(f"[dispatch] codex: retrying once with windows.sandbox={CODEX_WINDOWS_FALLBACK_SANDBOX}")
+            CODEX_WINDOWS_SANDBOX = CODEX_WINDOWS_FALLBACK_SANDBOX
+            ok, info, out, model = run_one(real, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[real], fixed_model or a.model)
         if brain == "agy" and ok is False and agy_pool_exhausted(out, model):
             say(f"[dispatch] agy {model}: quota exhausted ({info}); retrying on the Gemini pool with {AGY_FALLBACK_MODEL}")
             ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], AGY_FALLBACK_MODEL)

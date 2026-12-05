@@ -275,5 +275,102 @@ class CodexRunOne(unittest.TestCase):
         self.assertTrue(any(l.startswith("claude-api") for l in lines))
 
 
+class CodexSandboxWriteDenied(unittest.TestCase):
+    """#340: Codex の Windows サンドボックスが作業フォルダの下への書き込みを断った（rc=0・変更なし）。
+    枠切れと混ぜず権限の失敗として記録し、Windows では公式の代わり（unelevated）で1回だけやり直す。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = (dispatch.CODEX_QUOTA_FILE, dispatch.CODEX_NAMED, dispatch.RUNS, dispatch.codex_usage, dispatch.build,
+                      dispatch.CODEX_WINDOWS_SANDBOX)
+        dispatch.CODEX_QUOTA_FILE = os.path.join(self.tmp.name, "codex-quota.json")
+        dispatch.RUNS = self.tmp.name
+        dispatch.codex_usage = lambda *a, **k: None
+        dispatch.CODEX_NAMED = True
+        dispatch.CODEX_WINDOWS_SANDBOX = None
+        self.work = os.path.join(self.tmp.name, "work")
+        os.mkdir(self.work)
+        subprocess.run(["git", "init", "-q", self.work], check=True)
+        subprocess.run(["git", "-C", self.work, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q",
+                        "--allow-empty", "-m", "base"], check=True)
+
+    def tearDown(self):
+        (dispatch.CODEX_QUOTA_FILE, dispatch.CODEX_NAMED, dispatch.RUNS, dispatch.codex_usage, dispatch.build,
+         dispatch.CODEX_WINDOWS_SANDBOX) = self.saved
+        self.tmp.cleanup()
+
+    def fake_codex(self, text, touch=None):
+        code = "print(%r)" % text
+        if touch:
+            code += "; open(%r, 'w').write('x')" % touch
+        dispatch.build = lambda brain, task, allowed, model=None, cwd=None: (
+            [sys.executable, "-c", code], dict(os.environ), "gpt-test")
+
+    DENIED = "apply_patch: Failed to write file C:\\w\\docs\\ai-workflows\\tools\\dispatch.py"
+
+    def test_denied_write_with_nothing_changed_fails_as_permission_not_limit(self):
+        self.fake_codex(self.DENIED)
+        ok, _, out, _ = dispatch.run_one("codex", "do x", self.work, "", 60)
+        self.assertFalse(ok)
+        self.assertIn(dispatch.CODEX_DENIED_TAG, out)
+        self.assertFalse(os.path.exists(dispatch.CODEX_QUOTA_FILE), "a refused write is not a usage limit")
+        recs = dispatch.codex_recent_denied()
+        self.assertEqual(len(recs), 1)
+        self.assertEqual(recs[0]["sandbox"], "default")
+        self.assertIn("Failed to write file", recs[0]["lines"][0])
+        self.assertTrue(any("書き込み拒否" in l for l in dispatch.quota_report()))
+
+    def test_denied_line_then_real_change_is_left_to_verify(self):
+        # Codex が一度断られても別の手で書けたなら、権限の失敗にしない（合否は --verify が決める）。
+        self.fake_codex(self.DENIED, touch=os.path.join(self.work, "done.txt"))
+        ok, _, out, _ = dispatch.run_one("codex", "do x", self.work, "", 60)
+        self.assertTrue(ok)
+        self.assertNotIn(dispatch.CODEX_DENIED_TAG, out)
+
+    def test_task_text_is_not_a_denial(self):
+        self.assertFalse(dispatch.codex_write_denied("Task: fix 'Failed to write file' in dispatch",
+                                                     "Task: fix 'Failed to write file' in dispatch"))
+        self.assertTrue(dispatch.codex_write_denied("error: Failed to write file x"))
+
+    def test_retry_only_once_and_only_on_windows(self):
+        out = "x\n" + dispatch.codex_denied_note(self.work, None)
+        self.assertTrue(dispatch.codex_should_retry_unelevated(out, None, is_windows=True))
+        self.assertFalse(dispatch.codex_should_retry_unelevated(out, None, is_windows=False))
+        self.assertFalse(dispatch.codex_should_retry_unelevated(out, "unelevated", is_windows=True))
+        self.assertFalse(dispatch.codex_should_retry_unelevated("usage limit", None, is_windows=True))
+
+    def test_fallback_mode_reaches_the_command_and_keeps_the_sandbox(self):
+        dispatch.build = self.saved[4]
+        cmd, _, _ = dispatch.build("codex", "do x", "", None, self.work)
+        self.assertNotIn("windows.sandbox=unelevated", cmd)
+        dispatch.CODEX_WINDOWS_SANDBOX = "unelevated"
+        cmd, _, _ = dispatch.build("codex", "do x", "", None, self.work)
+        self.assertEqual(cmd[cmd.index("windows.sandbox=unelevated") - 1], "-c")
+        self.assertIn("workspace-write", cmd)
+        self.assertEqual(cmd[-1], "do x")
+        for bad in ("--dangerously-bypass-approvals-and-sandbox", "danger-full-access"):
+            self.assertNotIn(bad, cmd)
+
+    def test_main_retries_once_with_unelevated(self):
+        seen = []
+        saved = (dispatch.run_one, dispatch.codex_should_retry_unelevated)
+        def fake_run_one(brain, task, cwd, allowed, timeout, model=None):
+            seen.append(dispatch.CODEX_WINDOWS_SANDBOX)
+            if dispatch.CODEX_WINDOWS_SANDBOX is None:
+                return False, "rc=0", dispatch.codex_denied_note(cwd, None), "gpt-test"
+            return True, "rc=0", "done", "gpt-test"
+        dispatch.run_one = fake_run_one
+        dispatch.codex_should_retry_unelevated = lambda out, mode=None: saved[1](out, mode, is_windows=True)
+        argv = sys.argv
+        sys.argv = ["dispatch.py", "--brain", "codex", "--cwd", self.work, "--verify", "true", "add a test"]
+        try:
+            rc = dispatch.main()
+        finally:
+            sys.argv = argv
+            dispatch.run_one, dispatch.codex_should_retry_unelevated = saved
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen, [None, "unelevated"])
+
+
 if __name__ == "__main__":
     unittest.main()
