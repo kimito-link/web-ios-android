@@ -34,7 +34,7 @@ env:
 
 jobs:
   no-regression:
-    # プレビューの公開・成功以外の報告では走らせない（Actions の分数を使わない）
+    # 本番への公開が済んだという報告のときだけ走らせる（Actions の分数を使わない）
     if: >-
       github.event_name != 'deployment_status' ||
       (github.event.deployment_status.state == 'success' && contains(fromJSON('["Production","production"]'), github.event.deployment.environment))
