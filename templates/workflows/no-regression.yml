@@ -34,10 +34,11 @@ env:
 
 jobs:
   no-regression:
-    # ★必須チェック「no-regression」は PR の実行だけが名乗る（2026-12-05 #329）。
-    #   手動・週1・公開後の実行は「頼まれていない削除」を見ないので、同じ名前だとPRのブランチで手動実行した緑や
-    #   プレビュー公開の skipped で必須チェックを通せてしまう。名前を分けて、PR以外の実行では必須を満たせなくする。
-    name: ${{ github.event_name == 'pull_request' && 'no-regression' || format('no-regression ({0})', github.event_name) }}
+    # ★必須チェック「no-regression」は「頼まれていない削除」を見た実行だけが名乗る（2026-12-05 #329）。
+    #   PR と手動実行は削除を見る（手動は既定ブランチとの差分＋コミットメッセージの宣言で）。
+    #   週1・公開後の実行は削除を見ないので別の名前にし、その緑や skipped で必須チェックを満たせないようにする。
+    #   手動実行も名乗るのは、GITHUB_TOKEN で作ったPR（検査が自動で走らない）をこの手動実行で通すため。
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && 'no-regression' || format('no-regression ({0})', github.event_name) }}
     # 本番への公開が済んだという報告のときだけ走らせる（Actions の分数を使わない）
     if: >-
       github.event_name != 'deployment_status' ||
@@ -63,16 +64,16 @@ jobs:
           node-version: '22'
 
       - name: 頼まれていない削除が無いか
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: node .no-regression-kit/templates/diagnostics/check-unrequested-removal.mjs . --base "origin/${{ github.base_ref }}" --declare-env PR_BODY
+        run: node .no-regression-kit/templates/diagnostics/check-unrequested-removal.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
 
       - name: 決めたこと台帳（decisions.json）が止める検査に結び付いているか（台帳の無いリポは skip）
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: node .no-regression-kit/templates/diagnostics/check-decisions-enforced.mjs . --base "origin/${{ github.base_ref }}" --declare-env PR_BODY
+        run: node .no-regression-kit/templates/diagnostics/check-decisions-enforced.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
 
       - name: 機能の一覧が全部そろっているか
         if: github.event_name != 'deployment_status'
