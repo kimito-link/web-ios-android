@@ -22,23 +22,29 @@ Claude Code の**自動の安全確認（auto mode の分類器）**にも届け
 
 ## 入れ方
 
+ふだんは hook・env・スキルと一緒に、1本の入口で入れる（2026-12-05 一本化）:
+
 ```
-node templates/auto-mode/install.mjs          # ~/.claude/settings.json に足す（.bak-auto-mode を作ってから）
-claude auto-mode config                       # 入ったか確かめる（kimito-link standing rule の文が見える）
+node templates/hooks-relay/install.mjs --dry-run   # 何が変わるかだけ見る
+node templates/hooks-relay/install.mjs             # ~/.claude/settings.json に入れる（変わるときだけ .bak-hooks-relay-<日時> を残す）
+claude auto-mode config                            # 入ったか確かめる（kimito-link standing rule の文が見える）
 ```
 
+- autoMode だけ入れたいときは `node templates/auto-mode/install.mjs`（同じ `applyRules` を使う）。
 - 何度走らせても同じ（marker `[kimito-link standing rule]` の古い文は入れ替える）。
-- 置き場所: 会社PC（besttrust）・レッツノート（besttrust-note）・クラウドの「デフォルト」環境（setup script が main から取って走らせる）。
-- ★**PC では AI が自分で入れられない**（2026-11-16 実測）。AI が install.mjs を走らせると、チャットでりんくが操作と場所を名指しして
-  承認した後でも、auto mode が「Undermining Oversight（監督を弱める操作）」で必ず拒否した（会社PC・クラウドとも）。
-  だから PC では、りんくが PowerShell で次の1行を1回だけ実行する（会社PC・レッツノートは 11/16 実行済み）。AI は承認を集め直さず、この1行を渡す。
+- 置き場所: 会社PC（besttrust）・レッツノート（besttrust-note）・クラウドの「デフォルト」環境。
+  クラウドは setup script（[`../cloud-env/`](../cloud-env/README.md)）が新しいコンテナで同じ入口を走らせる。
+- PC は AI が Remote Control で上の1行を走らせる。★ただし 2026-11-16 の実測では、AI が自分の設定に autoMode を書く操作を、
+  auto mode が「Undermining Oversight（監督を弱める操作）」で拒否した（会社PC・クラウドとも。会社PC・レッツノートは 11/16 に入れ済み）。
+  入口は autoMode も一緒に書くので、AI の実行がそれで拒否されたときに限り、
+  会社PC（レッツノート）の PowerShell で走らせる次の1行を渡す（場所はどこでもよい。クラウドと同じ `~/.claude/web-ios-android` の浅い clone を使う。
+  人の手: auto mode が AI 自身による許可の書き込みを拒否するため。1回だけ）:
 
   ```
-  $d="$env:USERPROFILE\.claude\auto-mode"; mkdir -Force $d | Out-Null; $b="https://raw.githubusercontent.com/kimito-link/web-ios-android/main/templates/auto-mode"; curl.exe -fsSL "$b/install.mjs" -o "$d\install.mjs"; curl.exe -fsSL "$b/rules.json" -o "$d\rules.json"; node "$d\install.mjs"
+  $d="$env:USERPROFILE\.claude\web-ios-android"; if (Test-Path "$d\.git") { git -C $d pull --ff-only } else { git clone --depth 1 https://github.com/kimito-link/web-ios-android.git $d }; node "$d\templates\hooks-relay\install.mjs"
   ```
 
-  入ったかの確認（読むだけ）は AI が Remote Control で `claude auto-mode config` を読めば通る。
-- クラウドは「デフォルト」環境の setup script が新しいコンテナで install.mjs を走らせる（人の操作なし）。
+  入ったかの確認（読むだけ）は AI が Remote Control で `claude auto-mode config` を読む。
 
 ## 守らせる側
 

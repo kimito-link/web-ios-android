@@ -23,6 +23,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
+import { readStdin } from './lib/transcript-reads.mjs';
 
 export const WARN_AT = 8;
 export const DENY_AT = 16;
@@ -129,7 +130,7 @@ export function judge(input, entries) {
 function main() {
   if (process.env.FABLE_GUARD_OFF === '1' || process.env.FABLE_MANUAL_WORK_OK === '1') return;
   let input;
-  try { input = JSON.parse(readFileSync(0, 'utf8')); } catch { return; }
+  try { input = JSON.parse(readStdin()); } catch { return; }
   const tp = transcriptFor(input);
   if (!tp) return;
   const r = judge(input, readJsonl(tp));

@@ -8,19 +8,26 @@
   中継（relay）が web-ios-android の checkout を探して、その `.claude/hooks/<hook名.mjs>` を起動する。
 - 以前は relay の実体が PC の `~/.claude/hooks/` にだけあり、新しい PC のたびに人の手と記憶に頼っていた。今はこのフォルダが正本。
 
-## 入れ方（新しい PC で1回）
+## 入れ方（新しい PC・クラウド環境は、この1コマンドで全部）
 
 ```
-node templates/hooks-relay/install.mjs --dry-run   # 何を足すかだけ見る
-node templates/hooks-relay/install.mjs             # 入れる（settings.json.bak-hooks-relay を作ってから）
+node templates/hooks-relay/install.mjs --dry-run   # 何を足す・消すかだけ見る（何も書かない）
+node templates/hooks-relay/install.mjs             # 入れる
 ```
+
+PC では AI が Remote Control でこの checkout の上で走らせる。クラウドは [`../cloud-env/setup.sh`](../cloud-env/README.md) が
+リポを `~/.claude/web-ios-android` へ浅く clone して同じ1行を呼ぶ。入口はこれ1本（2026-12-05 一本化。以前は PC で
+`auto-mode/install.mjs` を別に走らせ、クラウドは手書きの5本だけを写していて、18本とずれていた）。
 
 - relay を `~/.claude/hooks/web-ios-android-relay.mjs` に置き、隣の `web-ios-android-relay.json` にこの checkout の場所を書く。
-- このリポの `.claude/settings.json` に配線されている hook を、relay 経由のコマンドにして `~/.claude/settings.json` に足す。
-  同じ hook を既に呼んでいる行（relay 経由でも、クラウドの直接コピーでも）があれば足さない。2回走らせても増えない。`autoMode` など他の設定には触らない。
-- hook を増やしたら、もう一度走らせれば足りない分だけ足す。
-- ★PC では auto mode が「自分の設定を書き換える操作」として AI の実行を止めることがある（[`../auto-mode/README.md`](../auto-mode/README.md) と同じ）。
-  そのときは本人が上の1行を1回だけ走らせる。
+- このリポの `.claude/settings.json` に配線されている hook を全部、relay 経由のコマンドにして `~/.claude/settings.json` に入れる。
+  一覧は手で持たない。hook を増やしたら、プロジェクトの `.claude/settings.json` に配線してもう一度走らせるだけで PC にもクラウドにも届く。
+- 同じイベントで同じ hook 名を呼ぶ古い行（旧クラウドの `~/.claude/hooks/<名前>.mjs` 直書き・別の場所の旧 relay 行）は消して、relay 行1本にする。ほかの hook・設定には触らない。
+- `env` に `CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000` を足す（settings.json にも、走らせている環境の変数にも値が無いときだけ。クラウドは環境の既定 500000 のまま）。
+- `autoMode` に本人の常設の許可（[`../auto-mode/rules.json`](../auto-mode/README.md)）を入れる。既定の `$defaults` は残す。
+- このリポの `.claude/skills/` を `~/.claude/skills/` へ写す（下の「スキルもそろえる」）。
+- 書き換えるときだけ、前の設定を `settings.json.bak-hooks-relay-<日時>` に残す。2回目は何も書かない（バックアップも増えない）。
+- ★PC では auto mode が「自分の設定を書き換える操作」として AI の実行を止めることがある（[`../auto-mode/README.md`](../auto-mode/README.md)）。
 
 ## relay の動き（[`web-ios-android-relay.mjs`](web-ios-android-relay.mjs)）
 
@@ -35,6 +42,11 @@ checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` �
 - stdin・stdout・stderr・終了コードはそのまま通す。止めるかどうかは起動した hook だけが決める。
 - 引数はファイル名だけ。パス区切り・`..` は受け付けない。
 - checkout が無い・hook が無い・引数が不正のときは、既存の hook 群と同じく fail-open（起動せず exit 0、stderr に1行）。
+- ★二重に走らせない（2026-12-05）: いまのプロジェクト（`CLAUDE_PROJECT_DIR`、無ければ stdin の `cwd` の git の最上位）が、
+  同じ hook を同じイベント・同じ matcher で直接配線していれば（`.claude/settings.json` か `settings.local.json`）、relay は何もせず exit 0。
+  web-ios-android 自身を開いたときに、ユーザー設定とプロジェクト設定で同じ hook が2回走っていたため。
+  「同じ hook」と見なすのは、そのプロジェクトが web-ios-android の checkout のときか、プロジェクトの hook ファイルの中身が本体と同じとき。
+  古いコピーを配線したプロジェクトでは、正本の方も走らせる。relay 経由の行は「直接の配線」に数えない。
 
 ## テスト
 

@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { coreLinesOf, describeCoverageGap, findReadCoverage } from "./transcript-reads.mjs";
+import { collectRecentToolNames, collectRecentToolUses, coreLinesOf, describeCoverageGap, findReadCoverage } from "./transcript-reads.mjs";
 
 // 合成した会話ログ: Read の tool_use と tool_result(行番号付き)を並べる。
 const TARGET = resolve(join(tmpdir(), "CLAUDE.md"));
@@ -96,5 +96,23 @@ describe("核マーカー(core:end)", () => {
   });
   it("coreOnly:false なら全行を要求する", () => {
     expect(findReadCoverage(transcript([{ start: 1, lines: head(7) }]), TARGET, withMarker, { coreOnly: false }).complete).toBe(false);
+  });
+});
+
+describe("collectRecentToolUses / collectRecentToolNames（直近のツール呼び出しを新しい順に）", () => {
+  const mk = (names) => {
+    const dir = mkdtempSync(join(tmpdir(), "tu-"));
+    const p = join(dir, "t.jsonl");
+    const rows = names.map((n, i) => JSON.stringify({ message: { content: [{ type: "tool_use", id: `u${i}`, name: n, input: { i } }] } }));
+    writeFileSync(p, rows.join("\n") + "\nこわれた行\n");
+    return p;
+  };
+  it("末尾から limit 件だけ、入力ごと返す（壊れた行は飛ばす）", () => {
+    const p = mk(["Grep", "Read", "Bash"]);
+    expect(collectRecentToolNames(p, 2)).toEqual(["Bash", "Read"]);
+    expect(collectRecentToolUses(p, 1)).toEqual([{ name: "Bash", input: { i: 2 } }]);
+  });
+  it("transcript が無ければ空", () => {
+    expect(collectRecentToolNames(join(tmpdir(), "nai-no.jsonl"), 5)).toEqual([]);
   });
 });

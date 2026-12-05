@@ -141,8 +141,23 @@ export const TASKS = Object.freeze([
     cmd: ['node', 'templates/diagnostics/check-agents-md-map.mjs', '.']
   },
   {
+    kind: 'gate', label: '頭脳の自動の順番（AUTO_CHAIN）と手順書・核の書き写しが揃っているか',
+    cmd: ['node', 'templates/diagnostics/check-brain-chain-doc.mjs', '.']
+  },
+  {
     kind: 'gate', label: '公開ダッシュボードの鮮度',
     cmd: ['node', 'scripts/check-hub-page-freshness.mjs', '--root', '.', '--data', 'site/hub/hub-data.json']
+  },
+  /*
+   * ★このリポ自身の診断キットは【門】（2026-12-05 に報から格上げ）。
+   *   報のままだと、silent-hang-guard・docs-match-code・selftest-coverage(scripts) の3本が main で赤なのに
+   *   CI は「門は全緑」で通り、PR の時点で誰も気づかなかった（CI のログには毎回 🔴 が出ていた）。
+   *   診断キットの赤は「このリポの中身」の赤で、他リポの事情ではない（報にする理由＝他人の事情で止まる、に当たらない）。
+   *   測れない検査は 🟡(unmeasured) で赤にしないので、常時赤にはならない。
+   */
+  {
+    kind: 'gate', label: 'このリポ自身の診断キット',
+    cmd: ['node', 'templates/diagnostics/run.mjs', '.']
   },
   // ★検知器の自己検査（毒で赤くなるか）は selftestTasks() が package.json から
   //   全部拾う。ここに手で書くと★書き忘れる（実測: 書いた直後に10件漏れていた）。
@@ -150,10 +165,6 @@ export const TASKS = Object.freeze([
   {
     kind: 'report', label: '配布先リポとの割れ（★放置日数つき）',
     cmd: ['node', '_docs/instruments/check-drift.mjs']
-  },
-  {
-    kind: 'report', label: 'このリポ自身の診断キット',
-    cmd: ['node', 'templates/diagnostics/run.mjs', '.']
   }
 ]);
 
@@ -213,6 +224,10 @@ if (isMain && process.argv.includes('--selftest')) {
     {
       name: '★空の結果を緑にしない',
       ok: () => decideExit([]).exit === EXIT.INCONCLUSIVE && decideExit(null).exit === EXIT.INCONCLUSIVE
+    },
+    {
+      name: '★このリポ自身の診断キットは門(報に戻すと main の赤が PR で止まらない。2026-12-05)',
+      ok: () => TASKS.some((t) => t.kind === 'gate' && t.cmd.join(' ').includes('templates/diagnostics/run.mjs'))
     },
     {
       name: '★走らせる表が空でないこと(0本を緑にしない型の再発防止)',
