@@ -395,6 +395,11 @@
           <td><code>check-default-model</code></td>
           <td>★<b>既定のモデルが、持ち主の決定（<code>decisions.json</code>）と違う値で入る状態</b>を見つけます。プロジェクトの設定の <code>model</code>・PC に入れる既定・クラウドの入口が、決定に書かれたモデル名と揃っていなければ赤。このキット自身だけを見ます。会話の途中でいつ切り替えるかは見ません。</td>
         </tr>
+        <!-- 出典: templates/diagnostics/check-github-root.mjs（2026-12-05追加・AI が作業ごとに出力を置き、リポの並ぶフォルダが 93 項目に散らかった実損から） -->
+        <tr>
+          <td><code>check-github-root</code></td>
+          <td>★<b>リポジトリが並ぶフォルダに、リポでも決まった置き場でもないものが増えた状態</b>を見つけます。AI の書き出し・作業用のコピー・ログなどは決まった置き場へ入れる決まりで、それ以外の名前が直下にあれば赤。そのフォルダが無い環境は対象外です。置かれた物が要るかどうかは見ません。</td>
+        </tr>
         <!-- 出典: templates/diagnostics/check-agents-md-map.mjs（2026-11-27 りんく「ほかのAIもちゃんとキットの仕組みが理解できるようにしておいてほしい」） -->
         <tr>
           <td><code>check-agents-md-map</code></td>

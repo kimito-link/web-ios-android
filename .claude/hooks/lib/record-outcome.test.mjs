@@ -65,6 +65,7 @@ describe('recordOutcome — 末尾に重複があれば二重記録しない(E2E
   function makeRepoWithLedger(entries) {
     const dir = mkdtempSync(join(tmpdir(), 'rec-e2e-'));
     mkdirSync(join(dir, '.git'), { recursive: true });
+    writeFileSync(join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n'); // 本物の git に見せる（偽の .git は数えない・2026-12-05）
     mkdirSync(join(dir, '.loop'), { recursive: true });
     const p = join(dir, '.loop', 'hook-outcomes.jsonl');
     writeFileSync(p, entries.map((e) => JSON.stringify(e)).join('\n') + (entries.length ? '\n' : ''), 'utf8');
@@ -109,6 +110,7 @@ describe('recordOutcome — 末尾に重複があれば二重記録しない(E2E
   it('.loop/ に「*」の .gitignore を置き、どのリポでも作業コピーを汚さない', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rec-ign-'));
     mkdirSync(join(dir, '.git'), { recursive: true });
+    writeFileSync(join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n'); // 本物の git に見せる（偽の .git は数えない・2026-12-05）
     try {
       const r = recordOutcome(
         { session_id: 'sess-IGN', tool_use_id: 'toolu_ign', cwd: dir },

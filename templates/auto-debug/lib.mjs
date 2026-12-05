@@ -57,12 +57,16 @@ export function normalizePath(url) {
  * - `data:,` への通信が CSP で止められた2行（Connecting to 'data:,' violates… / Fetch API cannot load data:,…）は、ボット対策の
  *   Cloudflare Turnstile（Clerk のサインアップ画面が読み込む）が「通信できるか」を下調べしたもの。利用者には何も起きず、CSP に data: を
  *   足すと守りが弱くなるだけなので直さない（sign-up で毎晩4件立った: #243 #244 #286 #287）。自分の API が CSP で止まるのは数える
+ * - `Permissions policy violation: compute-pressure is not allowed in this document.` は、埋め込んだ YouTube の再生画面（iframe）が
+ *   Compute Pressure API を試して断られた行。iframe の allow に足すと要らない権限を渡すだけなので直さない（partner #profit で立った: #378）。
+ *   compute-pressure 以外の機能（camera など）が断られた行は、自分のコードの可能性があるので数える
  */
 export function isNoiseMessage(msg) {
   const first = String(msg ?? '').split('\n')[0];
   if (/^%c/.test(first) && /font-size:\s*0|color:\s*transparent/i.test(first)) return true;
   if (/^(\[[^\]]+\]\s*)+Component stack:/i.test(first)) return true;
   if (/^Connecting to 'data:,?' violates .*Content Security Policy/i.test(first) || /^Fetch API cannot load data:,?\.? Refused to connect because it violates .*Content Security Policy/i.test(first)) return true;
+  if (/^Permissions policy violation: compute-pressure is not allowed in this document\.?$/i.test(first)) return true;
   return false;
 }
 

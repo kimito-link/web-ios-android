@@ -75,6 +75,7 @@ const STATE_WAIT_RE = /状態[:：][^\n]*(確認待ち|確認後|OK待ち|ＯＫ
  * @property {string} [authorType] 'Bot' | 'User'
  * @property {string} headRefName
  * @property {string} mergeable    'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
+ * @property {string|null} [mergeStateStatus] 'CLEAN'|'BEHIND'|'BLOCKED'|'DIRTY'|'DRAFT'|'UNSTABLE'|'HAS_HOOKS'|'UNKNOWN'（GitHub がマージを通すか）
  * @property {string|null} checks  statusCheckRollup.state（'SUCCESS'|'FAILURE'|'ERROR'|'PENDING'|'EXPECTED'）／チェック無しは null
  * @property {string[]} labels
  * @property {string[]} files
@@ -156,6 +157,11 @@ export function classifyPr(pr, opts = {}) {
   // 4. 待つ
   if (pr.checks === "PENDING" || pr.checks === "EXPECTED") return { bucket: "wait", reasons: ["チェック実行中"] };
   if (pr.mergeable !== "MERGEABLE") return { bucket: "wait", reasons: ["main と衝突するかの判定がまだ"] };
+  // 衝突なし・緑でも、GitHub がマージを通さないもの（必須チェックが後から足されて結果が無い・main に遅れ）は
+  // 入れる組に入れない。main を取り込めば検査が走って通る（2026-12-05、22本が「入れる」に入ってマージで止まった）。
+  if (pr.mergeStateStatus === "BEHIND") return { bucket: "fix", reasons: ["main に遅れている（main の取り込みが要る）"] };
+  if (pr.mergeStateStatus === "BLOCKED" && !pr.isDraft)
+    return { bucket: "fix", reasons: ["マージが止められている（必須チェックの結果が無い・必須レビューなど。main を取り込むと検査が走る）"] };
 
   // 5. 確かめてから入れる
   if (VISUAL_WAIT_RE.test(body)) return { bucket: "verify", reasons: ["見た目・実機の確認待ちと書いてある"] };

@@ -46,7 +46,7 @@ query($q: String!, $after: String) {
     pageInfo { hasNextPage endCursor }
     nodes {
       ... on PullRequest {
-        number title url isDraft body createdAt updatedAt mergeable baseRefName headRefName
+        number title url isDraft body createdAt updatedAt mergeable mergeStateStatus baseRefName headRefName
         isCrossRepository
         repository { nameWithOwner isArchived }
         author { login __typename }
@@ -84,6 +84,7 @@ async function fetchOpenPrs(owner) {
         baseRefName: n.baseRefName,
         isCrossRepository: n.isCrossRepository,
         mergeable: n.mergeable,
+        mergeStateStatus: n.mergeStateStatus ?? null,
         checks: n.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
         labels: (n.labels?.nodes || []).map((l) => l.name),
         files: (n.files?.nodes || []).map((f) => f.path),

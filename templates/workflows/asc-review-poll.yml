@@ -16,13 +16,14 @@
 #   - 既存の secrets (APPSTORE_CONNECT_KEY_ID / ISSUER_ID / P8_BASE64) を再利用
 #   - 追加 secret 0 個
 #   - ASC アプリレコードがまだ存在しない期間は no-op で exit
-#   - 重複 Issue は (bundleId, versionId, state) 単位で de-dupe
+#   - Issue はアプリ×版ごとに1件（鍵 asc-reject:<bundleId>:<version>）。その版かより新しい版が販売中になったら閉じる（#352）
 #   - 回復可能な reject (INVALID_BINARY 等) は ios-appstore-release を自動 re-dispatch
 #
 # ── このテンプレの使い方 ──────────────────────────────────────────
 # 1. このファイルをアプリリポの `.github/workflows/asc-review-poll.yml` にコピー。
 # 2. 下の <APP_BUNDLE_ID> を app.config.json identity.bundleId で置換。
-# 3. scripts/asc-review-check.mjs と scripts/lib/asc-status-transition.mjs(審査の進み具合の通知。P5)をコピー。
+# 3. scripts/asc-review-check.mjs・scripts/lib/asc-status-transition.mjs(審査の進み具合の通知。P5)・
+#    scripts/lib/asc-reject-issues.mjs・scripts/lib/issue-upsert.mjs・scripts/issue-upsert.mjs(却下 Issue を版ごとに1件にし、山を数える。#352)をコピー。
 #    審査中・承認・公開は『[ASC status] <bundleId>』という1つの issue へのコメントで通知する(状態は issue 本文の目印に保存。追加 secret 不要)。
 #
 # ── 必要な GitHub Secrets ────────────────────────────────────────
@@ -77,12 +78,18 @@ jobs:
           APPSTORE_CONNECT_ISSUER_ID: ${{ secrets.APPSTORE_CONNECT_ISSUER_ID }}
           APPSTORE_CONNECT_API_KEY_P8_BASE64: ${{ secrets.APPSTORE_CONNECT_API_KEY_P8_BASE64 }}
 
-      - name: Create or update issues for rejections
+      # 却下は「アプリ×版ごとに1件」（鍵 asc-reject:<bundleId>:<version>、kimito-link/web-ios-android#352）。
+      # その版かより新しい版が販売中になったら閉じる。判定は scripts/lib/asc-reject-issues.mjs（純関数・テストあり）。
+      - name: Create or resolve issues for rejections
         if: ${{ success() }}
         uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
+            const { planAscRejectIssues, ascRejectKey, ascRejectTitle } =
+              await import(`${process.env.GITHUB_WORKSPACE}/scripts/lib/asc-reject-issues.mjs`);
+            const { writeAutoMark, AUTO_LABEL } =
+              await import(`${process.env.GITHUB_WORKSPACE}/scripts/lib/issue-upsert.mjs`);
             const report = JSON.parse(fs.readFileSync('rejection-report.json', 'utf8'));
             core.info(`ASC poll result: ${JSON.stringify(report)}`);
 
@@ -90,24 +97,38 @@ jobs:
               core.info('No ASC app record yet for this bundleId. Nothing to monitor.');
               return;
             }
-            if (!report.rejections || report.rejections.length === 0) {
-              core.info('No rejected versions found.');
-              return;
+
+            const { owner, repo } = context.repo;
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, labels: 'asc-reject', state: 'all', per_page: 100,
+            });
+            const plan = planAscRejectIssues({ report, issues: issues.filter((i) => !i.pull_request) });
+            core.info(`plan: create=${plan.create.length} adopt=${plan.adopt.length} resolve=${plan.resolve.length}`);
+            const now = new Date().toISOString();
+            const markOf = (r) => ({ key: ascRejectKey(report.bundleId, r.versionString), count: 1, firstSeen: now, lastSeen: now, platform: r.platform || undefined });
+
+            // 販売中になった版の Issue を閉じる
+            for (const x of plan.resolve) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: x.number,
+                body: `✅ \`${x.live}\` が App Store で販売中になったので、\`${x.version}\` の却下は解決とみなして閉じます（kimito-link/web-ios-android#352）。` });
+              await github.rest.issues.update({ owner, repo, issue_number: x.number, state: 'closed', state_reason: 'completed' });
+              core.info(`Resolved #${x.number} (${x.version} <= live ${x.live})`);
             }
 
-            const repoUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`;
+            // 印の無い旧 Issue は印を付けて引き取る（二重に立てない）
+            for (const a of plan.adopt) {
+              const cur = issues.find((i) => i.number === a.number);
+              await github.rest.issues.update({ owner, repo, issue_number: a.number, body: writeAutoMark(cur?.body ?? '', markOf(a.rejection)) });
+              core.info(`Adopted legacy #${a.number}`);
+            }
 
-            for (const r of report.rejections) {
-              const title = `[ASC reject] ${r.state}: ${r.versionString} (${report.bundleId})`;
-              // De-dupe via search
-              const search = await github.rest.search.issuesAndPullRequests({
-                q: `repo:${context.repo.owner}/${context.repo.repo} is:issue is:open in:title "${title}"`,
-              });
-              if (search.data.total_count > 0) {
-                core.info(`Issue already exists for ${r.versionId} (state=${r.state}). Skipping.`);
-                continue;
-              }
-
+            const RETRY_ACTIONS = new Set([
+              'rebuild-and-resubmit',
+              'retry-after-metadata-fix',
+              'retry-with-fresh-screenshots',
+            ]);
+            for (const r of plan.create) {
+              const title = ascRejectTitle(report.bundleId, r);
               const cls = r.classification || { code: 'UNKNOWN', label: 'Unclassified', action: 'manual-review', hint: '' };
               const feedbackBlock = r.feedbackText
                 ? ['### Apple feedback (raw)', '```', r.feedbackText.slice(0, 1500), '```', ''].join('\n')
@@ -141,46 +162,23 @@ jobs:
                 `2. 申請事前 lint (\`ios-pre-submission-lint\`) で類似パターンが拾えないか確認`,
                 `3. 修正 → \`package.json#version\` を bump → \`git push main\` で iOS workflow が再 build + 再 submit`,
                 ``,
-                `_Auto-created by \`.github/workflows/asc-review-poll.yml\`._`,
+                `_Auto-created by \`.github/workflows/asc-review-poll.yml\` — one issue per app version; auto-closes when this or a newer version is READY_FOR_SALE (kimito-link/web-ios-android#352)._`,
                 `_Detected at: ${report.timestamp}._`,
               ].join('\n');
 
-              const labels = ['ci-failure', 'asc-reject'];
+              const labels = ['ci-failure', 'asc-reject', AUTO_LABEL];
               if (cls.code && cls.code !== 'UNKNOWN') labels.push(`asc-reject:${cls.code.toLowerCase()}`);
 
-              const created = await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title,
-                body,
-                labels,
-              });
+              const created = await github.rest.issues.create({ owner, repo, title, body: writeAutoMark(body, markOf(r)), labels });
               core.info(`Created issue #${created.data.number}: ${created.data.html_url} (action=${cls.action})`);
 
-              // Auto-retry: if the classifier said the rejection can be cleared by
-              // re-uploading metadata/binary (which is exactly what the existing
-              // iOS workflow does), kick it off right now. No need to wait for
-              // a human to click "re-run".
-              const RETRY_ACTIONS = new Set([
-                'rebuild-and-resubmit',
-                'retry-after-metadata-fix',
-                'retry-with-fresh-screenshots',
-              ]);
+              // Auto-retry: 再アップロードで直る却下は、立てたときに1回だけ ios-appstore-release を走らせる。
               if (RETRY_ACTIONS.has(cls.action) || r.state === 'INVALID_BINARY') {
                 try {
-                  await github.rest.actions.createWorkflowDispatch({
-                    owner: context.repo.owner,
-                    repo: context.repo.repo,
-                    workflow_id: 'ios-appstore-release.yml',
-                    ref: 'main',
-                  });
+                  await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: 'ios-appstore-release.yml', ref: 'main' });
                   core.info(`-> auto-triggered ios-appstore-release.yml for ${cls.action}`);
-                  await github.rest.issues.createComment({
-                    owner: context.repo.owner,
-                    repo: context.repo.repo,
-                    issue_number: created.data.number,
-                    body: `🤖 Auto-triggered \`ios-appstore-release.yml\` to retry submission (classifier action=\`${cls.action}\`).`,
-                  });
+                  await github.rest.issues.createComment({ owner, repo, issue_number: created.data.number,
+                    body: `🤖 Auto-triggered \`ios-appstore-release.yml\` to retry submission (classifier action=\`${cls.action}\`).` });
                 } catch (e) {
                   core.warning(`Could not auto-trigger ios-appstore-release: ${e.message}`);
                 }
@@ -229,3 +227,16 @@ jobs:
             const settled = isSettled(report.currentStates);
             const noteLine = settled ? '全ての版が公開済みです。この監視は終了しました。' : '状態が変わるとコメントします。';
             await github.rest.issues.update({ owner, repo, issue_number: existing.number, body: bodyOf(noteLine), state: settled ? 'closed' : 'open' });
+
+      # 自動起票の山を数える（30件を超えたら赤。#352）。scripts/issue-upsert.mjs もコピーしておく。
+      # 30分おきに赤を出すと通知がまた山になるので、1日1回（UTC 0時台の前半）と手動実行のときだけ数える。
+      - name: Auto-issue pile check
+        if: ${{ always() }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || { [ "$(date -u +%H)" = "00" ] && [ "$(date -u +%M)" -lt 30 ]; }; then
+            node scripts/issue-upsert.mjs pile --max 30
+          else
+            echo "pile check runs once a day (UTC 00:00-00:29) or on workflow_dispatch"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

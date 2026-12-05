@@ -71,3 +71,36 @@ AI はこのボタンを押せない（普段の Chrome にリモートデバッ
 
 各拡張へ写したコピーがキットの正本とズレていないか、は検査していない（写す先が別リポで、キットから見えないため）。
 ズレが実際に起きたら、`check-extension-verify-wired.mjs` に「写しが正本と同じか」を足す。
+
+## 入れ替える前の「ブラウザが動いているか」の判定（browser-guard.mjs、2026-12-05）
+
+展開した拡張を配布先フォルダ（例 `C:\nicolive-ext`）へ入れ替える `copy:ext` は、版が混ざらないよう、拡張を読み込んでいるブラウザが動いている間は止める。
+ただし Chrome 系のプロセスを1つでも見つけたら止める形だと、常駐・拡張の入っていない Brave・AI の試験用ブラウザ（Playwright・puppeteer）まで数え、
+毎回「ブラウザを閉じて」と人に頼むことになった（tsuioku-no-kirameki.com#867）。[`browser-guard.mjs`](browser-guard.mjs) で判定を絞る（決定は web-ios-android#344）。
+
+- **止める**: 配布先を `--load-extension` で読み込んでいる、または `Secure Preferences` / `Preferences` の `extensions.settings.*.path` に配布先があるプロファイルのブラウザ本体。
+  プロファイルが読めない・場所が分からないときも止める（分からないものは止める側）。
+- **数えない**: `--user-data-dir` が一時フォルダ・`D:\ai-scratch`・puppeteer / Playwright のもの、`headless_shell`、子プロセス（`--type=`）、拡張の入っていないプロファイル（Brave など）。
+- **常駐（窓なし）の普段の Chrome は、まだ止める側**。「窓なしの常駐中に入れ替え → 窓を開く → `self-update.js` の reload 後に版が1つにそろう」を
+  AI 用のプロファイルで `verify:extension` で確かめるまでは入れ替えない。
+- **AI が普段の Chrome を閉じる（CDP の `Browser.close`）は採らない**（[`11-verification-rules.md`](../../docs/claude-md/11-verification-rules.md)「AI は人の普段の Chrome に繋がない」）。
+
+入れ方（拡張のリポごとに1回・AI がやる）:
+1. `browser-guard.mjs` と [`browser-guard.test.mjs`](browser-guard.test.mjs) を拡張のリポの `scripts/` へそのまま写す（配布境界をまたぐ意図的な複製。直すときはキット側を先に直す）。★写し先の vitest の `include` が `*.test.js` だけのリポ（追憶など）では、試験は `browser-guard.test.js` に名前を変えて置く（`.mjs` のままだと走らない。追憶 #883 で実際に踏んだ）。
+2. `copy-ext.mjs` の `browserIsRunning()` を次に置き換える:
+   ```js
+   import { tmpdir } from 'node:os';
+   import { decideBrowserBusy, listBrowserProcesses, readProfileHasExtension } from './browser-guard.mjs';
+   export function browserIsRunning(destination = process.env.NL_EXT_DEST || 'C:/nicolive-ext') {
+     const r = decideBrowserBusy(listBrowserProcesses(), {
+       extensionDir: destination,
+       localAppData: process.env.LOCALAPPDATA || '',
+       tempDirs: [tmpdir(), process.env.TEMP, process.env.TMP].filter(Boolean),
+       profileHasExtension: (dir) => readProfileHasExtension(dir, destination),
+     });
+     for (const b of r.blocking) console.error(`止める: ${b.name}(${b.pid}) ${b.reason}`);
+     return r.busy;
+   }
+   ```
+3. 止まったとき（`BROWSER_BUSY`）は `recordBusyStop('.agent/copy-ext-stops.json', { at: new Date().toISOString(), blocking })` で記録し、
+   週1回 `summarizeBusyStops` の `count` が 0 でなければ #867 にコメントする。

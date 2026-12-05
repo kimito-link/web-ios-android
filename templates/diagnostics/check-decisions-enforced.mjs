@@ -240,13 +240,17 @@ export function run(o) {
   let baseLedger = null;
   let baseNote = '';
   let declText = String(o.message || '');
+  // ★比較元は baseRef の先端ではなく、このブランチが分かれた点（merge-base）。
+  //   先端と比べると、main に後から足された決定を「このブランチが消した」と読み、main より遅れているだけの
+  //   PR が毎回赤になった（2026-12-05 PR #332・#383 で2回。push で走る CI はブランチの先端を検査する）。
+  let mb = null;
+  try { mb = git(root, ['merge-base', baseRef, 'HEAD']).trim() || null; } catch { /* 分かれた点が無い（浅い clone 等） */ }
   try {
-    baseLedger = JSON.parse(git(root, ['show', `${baseRef}:${LEDGER_FILE}`]));
-  } catch { baseNote = `（比較元 ${baseRef} に ${LEDGER_FILE} が無い／読めないので、今の値を基準にした）`; }
-  try {
-    const mb = git(root, ['merge-base', baseRef, 'HEAD']).trim();
-    declText += '\n' + git(root, ['log', '--format=%B', `${mb}..HEAD`]);
-  } catch { /* 宣言は message / env だけで読む */ }
+    baseLedger = JSON.parse(git(root, ['show', `${mb || baseRef}:${LEDGER_FILE}`]));
+  } catch { baseNote = `（比較元 ${mb || baseRef} に ${LEDGER_FILE} が無い／読めないので、今の値を基準にした）`; }
+  if (mb) {
+    try { declText += '\n' + git(root, ['log', '--format=%B', `${mb}..HEAD`]); } catch { /* 宣言は message / env だけで読む */ }
+  }
   if (o.declareEnv && process.env[o.declareEnv]) declText += '\n' + process.env[o.declareEnv];
   const claudeMd = join(root, 'CLAUDE.md');
   const coreText = existsSync(claudeMd) ? coreOf(readFileSync(claudeMd, 'utf8')) : null;

@@ -153,5 +153,64 @@ class RunOne(Repo):
         self.assertEqual(self.head(), self.base)
 
 
+
+class CodexLimitWithWorkLeft(Repo):
+    """2026-12-05 会社PC: Codex が仕事をほぼ終えたところで "Your workspace is out of credits" で止まり、
+    --verify と同じ検査は通るのに「枠切れ＝失敗」で commit されず変更が残った。検査に合格すれば代行 commit する。"""
+
+    def run_codex(self, verify, write=True):
+        runs = tempfile.TemporaryDirectory()
+        self.addCleanup(runs.cleanup)
+        script = os.path.join(runs.name, "brain.py")
+        lines = ["import json, sys"]
+        if write:
+            lines += ["open('work.py','w').write('x=1\\n')", "open('.gitignore','a').write('')"]
+            lines += ["import os; os.makedirs('.npm-cache/_cacache', exist_ok=True); open('.npm-cache/_cacache/x','w').write('c')"]
+        lines += ["print(json.dumps({'type':'turn.failed','error':{'message':'Your workspace is out of credits. Ask your workspace owner to refill in order to continue.'}}))",
+                  "sys.exit(1)"]
+        open(script, "w").write("\n".join(lines) + "\n")
+        with open(os.path.join(self.d, ".gitignore"), "a") as f:
+            f.write(".npm-cache/\n")
+        git(self.d, "commit", "-qam", "ignore npm cache")
+        self.base = self.head()
+        quota = os.path.join(runs.name, "codex-quota.json")
+        with mock.patch.object(dispatch, "build", return_value=([sys.executable, script], dict(os.environ), "m")), \
+                mock.patch.object(dispatch, "RUNS", runs.name), mock.patch.object(dispatch, "VERIFY_CMD", verify), \
+                mock.patch.object(dispatch, "ALLOW_OUTWARD", True), mock.patch.object(dispatch, "CODEX_NAMED", True), \
+                mock.patch.object(dispatch, "CODEX_QUOTA_FILE", quota), \
+                mock.patch.object(dispatch, "CODEX_RUN_USE_FILE", os.path.join(runs.name, "use.jsonl")), \
+                mock.patch.object(dispatch, "codex_usage", return_value=None), \
+                mock.patch.object(dispatch, "codex_open_acl_inheritance", return_value=None):
+            ok, info, out, _ = dispatch.run_one("codex", "Write work.py", self.d, "", 60)
+            limited = dispatch.quota_wait(quota) > 0
+        return ok, out, limited
+
+    def test_verify_pass_commits_and_still_keeps_codex_off(self):
+        ok, out, limited = self.run_codex('python -c "import sys; sys.exit(0)"')
+        self.assertTrue(ok, out[-1500:])
+        self.assertIn("枠切れで終わったが検査に合格したので commit を代行", out)
+        self.assertTrue(limited)  # 止めの記録は従来どおり
+        self.assertEqual(git(self.d, "show", "--name-only", "--format=", "HEAD").split(), ["work.py"])  # キャッシュは入らない
+        self.assertIn("担当AI: codex", git(self.d, "log", "-1", "--format=%B"))
+
+    def test_verify_fail_stays_failed_and_keeps_the_diff(self):
+        ok, out, limited = self.run_codex('python -c "import sys; sys.exit(1)"')
+        self.assertFalse(ok)
+        self.assertTrue(limited)
+        self.assertEqual(self.head(), self.base)
+        self.assertIn("work.py", git(self.d, "status", "--porcelain"))
+
+    def test_no_verify_stays_failed(self):
+        ok, out, _ = self.run_codex(None)
+        self.assertFalse(ok)
+        self.assertEqual(self.head(), self.base)
+
+    def test_limit_with_nothing_changed_is_a_plain_failure(self):
+        ok, out, limited = self.run_codex('python -c "import sys; sys.exit(0)"', write=False)
+        self.assertFalse(ok)
+        self.assertTrue(limited)
+        self.assertNotIn("commit を代行", out)
+
+
 if __name__ == "__main__":
     unittest.main()
