@@ -267,22 +267,38 @@ export async function main({ relayDir = dirname(fileURLToPath(import.meta.url)) 
  * ★なぜ（2026-12-05 Issue #335）: relay を直しても、各PCの ~/.claude/hooks/ の写しを書き換えないと効かない。
  *   その書き換えは auto mode が「見張りの書き換え」として AI に許さず、毎回りんくの手作業になった。
  *   hook 本体はもともと checkout から読んでいるので、relay も checkout の版を使えば、git pull だけで全PCに届く。
- * 渡さないとき: 自分が checkout の中の relay そのもの／記録が無い・壊れている／先のファイルが無い／
- *   先が main を export していない（古い checkout）／WIA_RELAY_NO_DELEGATE=1。そのときは自分で動く。
+ * 渡す先を探す順: ①記録した checkout（web-ios-android-relay.json の root）②記録が無い・壊れている・先に relay が無いときは、
+ *   hook を探すのと同じ順（candidateRoots。WEB_IOS_ANDROID_DIR・作業フォルダとその祖先・決まった置き場所）で最初に見つかった checkout。
+ *   ②は Issue #335 本文の「root（無ければ今の探し方）」。stdin を読む前なので作業フォルダは CLAUDE_PROJECT_DIR と process.cwd() で見る。
+ * 渡さないとき: 先が自分自身／どこにも見つからない／先が main を export していない（古い checkout）／WIA_RELAY_NO_DELEGATE=1。
+ *   そのときは自分で動く。
  * @returns {string|null} 渡す先の relay のパス
  */
-export function delegateTarget({ selfFile, relayDir, env = process.env } = {}) {
-  if (env.WIA_RELAY_NO_DELEGATE === '1' || !selfFile || !relayDir) return null;
-  let root;
-  try {
-    root = JSON.parse(readFileSync(join(relayDir, SIDECAR_NAME), 'utf8'))?.root;
-  } catch {
-    return null;
+export function delegateTarget({ selfFile, relayDir, env = process.env, cwds, home } = {}) {
+  if (env.WIA_RELAY_NO_DELEGATE === '1' || !selfFile) return null;
+  const relayIn = (root) => join(resolve(root), 'templates', 'hooks-relay', 'web-ios-android-relay.mjs');
+  const usable = (target) => resolve(target) !== resolve(selfFile) && existsSync(target);
+  if (relayDir) {
+    let root;
+    try {
+      root = JSON.parse(readFileSync(join(relayDir, SIDECAR_NAME), 'utf8'))?.root;
+    } catch {
+      // 記録が無い・壊れている → 今の探し方へ
+    }
+    if (typeof root === 'string' && root) {
+      const target = relayIn(root);
+      if (resolve(target) === resolve(selfFile)) return null; // 記録の先が自分＝最新の版で動いている
+      if (existsSync(target)) return target;
+    }
   }
-  if (typeof root !== 'string' || !root) return null;
-  const target = join(resolve(root), 'templates', 'hooks-relay', 'web-ios-android-relay.mjs');
-  if (resolve(target) === resolve(selfFile) || !existsSync(target)) return null;
-  return target;
+  const starts = cwds ?? [normalizePath(env.CLAUDE_PROJECT_DIR), process.cwd()];
+  for (const root of candidateRoots({ env, cwds: starts, ...(home ? { home } : {}) })) {
+    if (!isCheckout(root)) continue;
+    const target = relayIn(root);
+    if (resolve(target) === resolve(selfFile)) return null; // 先に見つかったのが自分自身
+    if (usable(target)) return target;
+  }
+  return null;
 }
 
 async function entry() {

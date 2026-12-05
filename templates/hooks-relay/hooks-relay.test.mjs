@@ -329,6 +329,41 @@ describe('install: 配線', () => {
     expect(r.status).toBe(0);
     expect(r.stderr).not.toMatch(/見つからない/);
   });
+  it('日本語を含むパス（OneDrive\\デスクトップ 等）でも、書いた relay 行のファイルが実在し、そのまま起動できる（reply-suggest #796 と同じ壊れ方の防止）', () => {
+    const base = join(tmp, 'OneDrive', 'デスクトップ', 'Resilio', 'github');
+    const repoRoot = join(base, 'web-ios-android');
+    fakeCheckout(repoRoot);
+    writeFileSync(
+      join(repoRoot, '.claude', 'settings.json'),
+      JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR}/.claude/hooks/echo-hook.mjs"' }] }] } }),
+    );
+    const claudeDir = join(base, 'ホーム', '.claude');
+    install({ claudeDir, repoRoot, processEnv: {}, log: () => {} });
+    const written = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8'));
+    const cmd = written.hooks.PreToolUse.flatMap((g) => g.hooks).find((h) => h.command.includes('echo-hook.mjs')).command;
+    const relayPath = /^node "([^"]+)"/.exec(cmd)[1];
+    expect(relayPath).toBe(join(claudeDir, 'hooks', 'web-ios-android-relay.mjs'));
+    expect(relayPath).toContain('デスクトップ');
+    expect(existsSync(relayPath)).toBe(true);
+    expect(findBrokenHooks(written)).toEqual([]);
+    expect(JSON.parse(readFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), 'utf8')).root).toBe(resolve(repoRoot));
+    const r = spawnSync(process.execPath, [relayPath, 'echo-hook.mjs'], {
+      input: JSON.stringify({ code: 0, cwd: join(tmp, 'elsewhere') }),
+      cwd: tmp,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: join(tmp, 'nohome'), USERPROFILE: join(tmp, 'nohome'), WEB_IOS_ANDROID_DIR: '', CLAUDE_PROJECT_DIR: '' },
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('OUT:');
+  });
+  it('文字化けしたパス（デスクトップ を CP932 で読んだもの）の hook は findBrokenHooks が拾う', () => {
+    const good = join(tmp, 'デスクトップ', 'hook.cjs');
+    mkdirSync(join(tmp, 'デスクトップ'), { recursive: true });
+    writeFileSync(good, '');
+    const garbled = join(tmp, '繝・せ繧ｯ繝医ャ繝・', 'hook.cjs');
+    const s = { hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: `node "${good}"` }, { type: 'command', command: `node "${garbled}"` }] }] } };
+    expect(findBrokenHooks(s).map((b) => b.file)).toEqual([garbled]);
+  });
 });
 
 describe('relay: プロジェクトが同じ hook を直接配線しているときは走らせない（二重実行の防止）', () => {
@@ -471,8 +506,25 @@ describe('relay: 写しは checkout の最新の relay へ処理を渡す（Issu
     rmSync(join(root, 'templates', 'hooks-relay', 'web-ios-android-relay.mjs'));
     expect(runCopy(file).stdout).toBe('OUT:{"code":0}');
   });
+  it('記録が無いときは、今の探し方で見つけた checkout の relay へ渡す', () => {
+    const root = fakeCheckout(join(tmp, 'github', 'web-ios-android'));
+    mkdirSync(join(root, 'templates', 'hooks-relay'), { recursive: true });
+    const target = join(root, 'templates', 'hooks-relay', 'web-ios-android-relay.mjs');
+    writeFileSync(target, "export async function main() { process.stdout.write('FOUND'); }\n");
+    const hooksDir = join(tmp, 'home', '.claude', 'hooks');
+    mkdirSync(hooksDir, { recursive: true });
+    const copy = join(hooksDir, 'web-ios-android-relay.mjs');
+    writeFileSync(copy, readFileSync(RELAY)); // 記録（web-ios-android-relay.json）は置かない
+    expect(delegateTarget({ selfFile: copy, relayDir: hooksDir, env: {}, cwds: [join(tmp, 'github', 'line-bot')], home: join(tmp, 'home') })).toBe(target);
+    const r = runCopy(copy, { CLAUDE_PROJECT_DIR: join(tmp, 'github', 'line-bot') });
+    expect(r.stdout).toBe('FOUND');
+    // 記録が壊れた先を指していても、探し方で見つけた方へ渡す
+    writeFileSync(join(hooksDir, 'web-ios-android-relay.json'), JSON.stringify({ root: join(tmp, 'gone') }));
+    expect(runCopy(copy, { CLAUDE_PROJECT_DIR: join(tmp, 'github', 'line-bot') }).stdout).toBe('FOUND');
+  });
   it('自分自身・記録なしには渡さない（ループしない）', () => {
-    expect(delegateTarget({ selfFile: RELAY, relayDir: join(tmp, 'none') })).toBe(null);
+    expect(delegateTarget({ selfFile: RELAY, relayDir: join(tmp, 'none'), env: {}, cwds: [], home: join(tmp, 'home') })).toBe(null);
+    expect(delegateTarget({ selfFile: RELAY, relayDir: join(tmp, 'none'), env: {}, cwds: [resolve(RELAY, '..')], home: join(tmp, 'home') })).toBe(null);
     const root = resolve(RELAY, '..', '..', '..');
     mkdirSync(join(tmp, 'side'), { recursive: true });
     writeFileSync(join(tmp, 'side', 'web-ios-android-relay.json'), JSON.stringify({ root }));

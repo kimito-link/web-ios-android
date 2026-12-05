@@ -54,6 +54,28 @@ export function termsLiabilityProblems(text) {
 }
 
 /**
+ * 本番で読む利用規約の一覧を作る。app-links.json の services と play-trader.json の otherPlayApps から、
+ * termsUrl ごとに1行(同じ URL を複数のアプリが使うときは名前をまとめる)。アプリごとの合否を出すため、名前と直す場所(repo)も持たせる。
+ * @param {{ appLinks?: object|null, playTrader?: object|null }} p
+ * @returns {{ url: string, names: string[], repo: string|null }[]}
+ */
+export function termsTargets({ appLinks, playTrader }) {
+  const rows = [
+    ...(appLinks?.services ?? []).map((s) => ({ url: s.termsUrl, name: s.name ?? s.id, repo: s.repo ?? null })),
+    ...(playTrader?.otherPlayApps ?? []).map((s) => ({ url: s.termsUrl, name: s.name ?? s.playPackageName, repo: s.repo ?? null })),
+  ];
+  const byUrl = new Map();
+  for (const r of rows) {
+    if (!r.url) continue;
+    const t = byUrl.get(r.url) ?? { url: r.url, names: [], repo: null };
+    if (r.name && !t.names.includes(r.name)) t.names.push(r.name);
+    t.repo ??= r.repo;
+    byUrl.set(r.url, t);
+  }
+  return [...byUrl.values()];
+}
+
+/**
  * アプリのリポ向け(lint CHECK 40)。
  * @param {{ config: object|null, hasDependencyUpdates: boolean }} p
  *   hasDependencyUpdates: .github/dependabot.yml か renovate の設定がリポにあるか(呼び出し側が fs で見る)

@@ -724,6 +724,27 @@
       "scopePaths": [
         "docs/ai-workflows/tools/codex-write-probe.py"
       ]
+    },
+    {
+      "at": "2026-12-05T08:35:04.005Z",
+      "responsibility": "open-pr-triage",
+      "decision": "CONTRACT",
+      "canonicalSource": ".claude/hooks/check-human-handoff.mjs",
+      "scopePaths": [
+        "templates/scripts/pr-sweep.mjs",
+        "templates/scripts/lib/pr-sweep-core.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T08:46:15.135Z",
+      "responsibility": "auto-issue-upsert",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/scripts/lib/issue-upsert.mjs",
+      "scopePaths": [
+        "templates/scripts/lib/issue-upsert.mjs",
+        "templates/scripts/issue-upsert.mjs",
+        "templates/scripts/lib/issue-upsert.test.mjs"
+      ]
     }
   ]
 }

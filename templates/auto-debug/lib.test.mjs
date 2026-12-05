@@ -2,10 +2,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  TYPE_JA,
   groupFindings,
+  isNoiseMessage,
   isSafeTarget,
   pickTarget,
   planActions,
+  planResign,
   priorityOf,
   readMark,
   readTitleSig,
@@ -20,11 +23,82 @@ const DAY = 86400000;
 
 test('同じ画面・同じ種類なら、毎回変わる数字が違っても同じ指紋', () => {
   assert.equal(signatureOf(f()), signatureOf(f({ url: 'https://a.example/item/999?q=1', message: 'x is undefined at 77' })));
-  assert.notEqual(signatureOf(f()), signatureOf(f({ type: 'console-error' })));
+  // 画面の例外とコンソールの error は、同じ文言なら同じ不具合（#352: 同じ例外が種類違いで2件立っていた）
+  assert.equal(signatureOf(f()), signatureOf(f({ type: 'console-error' })));
+  assert.notEqual(signatureOf(f()), signatureOf(f({ type: 'server-5xx' })));
   // 呼び出し履歴だけ違う同じ例外は1件にまとめる
   const e = (stack) => f({ type: 'console-error', message: `Error: Unable to find tRPC Context.\n    at ${stack}` });
   assert.equal(signatureOf(e('q (https://a.example/x.js:102:9206)')), signatureOf(e('Object.useQuery (https://a.example/y.js:5:1)')));
-  assert.notEqual(signatureOf(f()), signatureOf(f({ url: 'https://a.example/cart/1' })));
+  // 例外は「同じサイトの同じ文言」で1件。画面が違っても割らない（#352: tRPC の同じ例外が3画面×3行=9件に割れていた）
+  assert.equal(signatureOf(f()), signatureOf(f({ url: 'https://a.example/cart/1' })));
+  assert.notEqual(signatureOf(f()), signatureOf(f({ url: 'https://b.example/item/123' })));
+  // 500番台は画面ごとに原因が違うので画面で分ける
+  assert.notEqual(signatureOf(f({ type: 'server-5xx', message: '500 GET' })), signatureOf(f({ type: 'server-5xx', message: '500 GET', url: 'https://a.example/cart/1' })));
+});
+
+test('#352 実際に割れた例: 前置き違い・CSP の2行・末尾の / は1件、見えない出力と呼び出し履歴の見出しは雑音', () => {
+  const c = (url, message) => ({ type: 'console-error', url, message });
+  const s = 'https://surechigai.kimito.link';
+  const trpc = "Unable to find tRPC Context. Did you forget to wrap your App inside 'withTRPC' HoC?";
+  const sigs = new Set([
+    signatureOf(c(`${s}/nearby`, `Error: ${trpc}`)),
+    signatureOf(c(`${s}/nearby`, `[ErrorBoundary][App] Caught error: Error: ${trpc}`)),
+    signatureOf(c(`${s}/visit`, `Error: ${trpc}`)),
+    signatureOf(c(`${s}/zukan/%E6%84%9B`, `[ErrorBoundary][App] Caught error: Error: ${trpc}`)),
+  ]);
+  assert.equal(sigs.size, 1);
+  const k = 'https://kimito.link';
+  const csp1 = "Fetch API cannot load data:,. Refused to connect because it violates the document's Content Security Policy.";
+  const csp2 = `Connecting to 'data:,' violates the following Content Security Policy directive: "connect-src 'self' https://hagen.challenges.cloudflare.com"`;
+  assert.equal(signatureOf(c(`${k}/sign-up/?redirect_url=%2Fdashboard%2F`, csp1)), signatureOf(c(`${k}/sign-up?redirect_url=x`, csp2)));
+  assert.equal(isNoiseMessage('%c%d font-size:0;color:transparent NaN'), true);
+  assert.equal(isNoiseMessage('%c%o font-size:0;color:transparent {}'), true);
+  assert.equal(isNoiseMessage('[ErrorBoundary][App] Component stack: '), true);
+  assert.equal(isNoiseMessage(`Error: ${trpc}`), false);
+  // 同じサイトのリンク切れは1件（partner の 404 が6件に割れていた）
+  const p = (path) => ({ type: 'broken-link', url: `https://partner.example${path}`, message: '404' });
+  assert.equal(signatureOf(p('/services')), signatureOf(p('/lp/search-console')));
+  const g = groupFindings([p('/services'), p('/lp/search-console')]);
+  assert.equal(g.length, 1);
+  assert.deepEqual(g[0].pages, ['partner.example/services', 'partner.example/lp/search-console']);
+});
+
+test('#352 昔の作り方で割れて立った Issue は、古い番号に寄せて残りを重複で閉じ、雑音は対象外で閉じる', () => {
+  const fence = '`'.repeat(3);
+  const old = (number, type, url, message, state = 'OPEN') => ({
+    number,
+    state,
+    title: `[auto-debug:old${number}] ${TYPE_JA[type]}: ${new URL(url).host}${new URL(url).pathname}`,
+    body: writeMark(`- 何が起きたか: x\n- どこで: ${url}\n- 中身: \`${message}\`\n\n### 再現手順\n${fence}json\nnull\n${fence}`, { sig: `old${number}`, count: 2, lastSeen: '2026-12-01T00:00:00Z' }),
+  });
+  const s = 'https://surechigai.kimito.link';
+  const issues = [
+    old(232, 'console-error', `${s}/zukan/x`, 'Error: Unable to find tRPC Context.'),
+    old(233, 'console-error', `${s}/zukan/x`, '[ErrorBoundary][App] Caught error: Error: Unable to find tRPC Context.'),
+    old(234, 'console-error', `${s}/zukan/x`, '[ErrorBoundary][App] Component stack: '),
+    old(282, 'console-error', `${s}/nearby`, 'Error: Unable to find tRPC Context.'),
+    old(303, 'console-error', 'https://voice.example/app/', '%c%d font-size:0;color:transparent NaN'),
+    old(217, 'broken-link', 'https://partner.example/services', '404'),
+    old(240, 'broken-link', 'https://partner.example/lp/search-console', '404'),
+    old(100, 'broken-link', 'https://partner.example/old', '404', 'CLOSED'),
+  ];
+  const { actions, issues: after } = planResign(issues);
+  const by = (op) => actions.filter((a) => a.op === op).map((a) => a.number).sort((a, b) => a - b);
+  assert.deepEqual(by('noise'), [234, 303]);
+  assert.deepEqual(by('merge'), [233, 240, 282]);
+  assert.deepEqual(by('resign'), [217, 232]);
+  const keep = actions.find((a) => a.number === 232);
+  assert.equal(keep.mark.count, 6);
+  assert.deepEqual(keep.merged, [233, 282]);
+  assert.match(keep.body, /### 出た場所\n- surechigai\.kimito\.link\/zukan\/x\n- surechigai\.kimito\.link\/nearby/);
+  assert.match(keep.title, /^\[auto-debug:[0-9a-f]{10}\] /);
+  // 付け直した後は、今夜同じ異常が出ても新しく起票せず、残した1件に回数を足す
+  const plan = planActions({ issues: after, found: [{ type: 'console-error', url: `${s}/visit`, message: 'Error: Unable to find tRPC Context.' }], now: Date.parse('2026-12-05T00:00:00Z') });
+  assert.deepEqual(plan.map((a) => [a.op, a.number]), [['bump', 232]]);
+  assert.ok(plan[0].mark.pages.includes('surechigai.kimito.link/visit'));
+  // 2回目に通しても何もしない（毎晩通しても動かない＝安定）
+  const again = planResign(after.filter((i) => i.state === 'OPEN').map((i) => ({ number: i.number, state: i.state, title: i.title, body: i.body })));
+  assert.deepEqual(again.actions, []);
 });
 
 test('同じ回の重複は数としてまとめ、重複数で優先度が上がる', () => {
@@ -208,4 +282,16 @@ test('既存 Issue 一覧の取得が失敗・空出力・壊れた JSON なら 
     merged.map((x) => x.number),
     [217, 225],
   );
+});
+
+test('Turnstile の data: 下調べの CSP 止めは雑音・自分の API の CSP 止めは数える', () => {
+  for (const t of [
+    "Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com\"",
+    "Fetch API cannot load data:,. Refused to connect because it violates the document's Content Security Policy.",
+  ]) assert.equal(isNoiseMessage(t), true, t);
+  for (const t of [
+    "Connecting to 'https://api.example.com/' violates the following Content Security Policy directive",
+    'Fetch API cannot load https://kimito.link/api. Refused to connect because it violates the document\'s Content Security Policy.',
+    "Error: Unable to find tRPC Context. Did you forget to wrap your App inside 'withTRPC' HoC?",
+  ]) assert.equal(isNoiseMessage(t), false, t);
 });
