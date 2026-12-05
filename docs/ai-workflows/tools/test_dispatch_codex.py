@@ -160,10 +160,10 @@ class CodexLimitRecord(unittest.TestCase):
         self.assertEqual(dispatch.codex_quota_wait(self.now, self.path), 0)
 
 
-def _rollout(home, lines, day=("2026", "12", "05")):
+def _rollout(home, lines, day=("2026", "12", "05"), name="rollout-2026-12-05T09-00-00-x.jsonl"):
     d = os.path.join(home, "sessions", *day)
     os.makedirs(d, exist_ok=True)
-    p = os.path.join(d, "rollout-2026-12-05T09-00-00-x.jsonl")
+    p = os.path.join(d, name)
     with open(p, "w", encoding="utf-8") as f:
         f.write("\n".join(json.dumps(x) for x in lines) + "\n")
     return p
@@ -218,6 +218,59 @@ class CodexShareForRinku(unittest.TestCase):
         _rollout(self.home, [{"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {"primary": None}}}, "not json"])
         self.assertIsNone(dispatch.codex_usage(self.now, self.home))
         self.assertIsNone(dispatch.codex_share_reason(None))
+
+    def iso(self, offset):
+        return time.strftime("%Y-%m-%dT%H:%M:%S.123Z", time.gmtime(self.now + offset))
+
+    def test_stale_mtime_file_with_newer_timestamp_wins(self):
+        # 2026-12-05 会社PC: デスクトップが開きっぱなしの rollout は Windows で更新時刻が進まない。
+        # 更新時刻の新しい5件だけを見ると外れて「読めない」になった。行の timestamp で選ぶ。
+        old = self.snap(5, 16)
+        old["timestamp"] = self.iso(-60)
+        desk = _rollout(self.home, [old], name="rollout-2026-12-05T02-33-49-desktop.jsonl")
+        os.utime(desk, (self.now - 6 * 3600, self.now - 6 * 3600))
+        for i in range(6):  # 新しく更新された exec の rollout（中身は古い記録）
+            s = self.snap(90, 90)
+            s["timestamp"] = self.iso(-3600 - i)
+            _rollout(self.home, [s], name="rollout-2026-12-05T0%d-00-00-exec.jsonl" % (3 + i))
+        u = dispatch.codex_usage(self.now, self.home)
+        self.assertEqual((u["short"]["used"], u["weekly"]["used"]), (5.0, 16.0))
+
+    def test_null_only_newest_files_fall_back_and_report_reached(self):
+        good = self.snap(0, 16)
+        good["timestamp"] = self.iso(-1800)
+        _rollout(self.home, [good], name="rollout-2026-12-05T02-33-49-desktop.jsonl")
+        for i in range(6):
+            _rollout(self.home, [{"timestamp": self.iso(-60 + i), "type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
+                "limit_id": "premium", "primary": None, "secondary": None,
+                "rate_limit_reached_type": "workspace_owner_credits_depleted"}}}],
+                name="rollout-2026-12-05T1%d-00-00-exec.jsonl" % i)
+        u = dispatch.codex_usage(self.now, self.home)
+        self.assertEqual((u["short"]["used"], u["weekly"]["used"]), (0.0, 16.0))
+        rec = dispatch.codex_rate_limit_records(self.home)
+        self.assertEqual(rec["reached"][0], "workspace_owner_credits_depleted")
+        saved = dispatch.CODEX_QUOTA_FILE
+        try:
+            dispatch.CODEX_QUOTA_FILE = os.path.join(self.home, "none.json")
+            lines = dispatch.quota_report(self.now, self.home)
+        finally:
+            dispatch.CODEX_QUOTA_FILE = saved
+        self.assertTrue(any("workspace_owner_credits_depleted" in l for l in lines))
+        self.assertTrue(any("週枠 16%" in l for l in lines))
+
+    def test_reached_older_than_usable_is_not_reported(self):
+        cut = {"timestamp": self.iso(-3600), "type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
+            "primary": None, "secondary": None, "rate_limit_reached_type": "workspace_owner_credits_depleted"}}}
+        good = self.snap(3, 4)
+        good["timestamp"] = self.iso(-60)
+        _rollout(self.home, [cut, good])
+        self.assertIsNone(dispatch.codex_rate_limit_records(self.home)["reached"])
+
+    def test_iso_timestamps(self):
+        self.assertEqual(dispatch._iso_epoch("1970-01-01T00:00:10.500Z"), 10.5)
+        self.assertEqual(dispatch._iso_epoch("1970-01-01T09:00:10+09:00"), 10.0)
+        self.assertIsNone(dispatch._iso_epoch("x"))
+        self.assertIsNone(dispatch._iso_epoch(None))
 
 
 class CodexRunOne(unittest.TestCase):

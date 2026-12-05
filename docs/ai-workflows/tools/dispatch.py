@@ -439,9 +439,12 @@ def codex_home():
     return os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
 
 
-def codex_recent_rollouts(home=None, limit=5):
-    """Newest rollout-*.jsonl files under <CODEX_HOME>/sessions (YYYY/MM/DD layout and the older flat one).
-    Only the newest day folders are listed, so months of history are not walked on every run."""
+def codex_recent_rollouts(home=None, limit=None, days_back=3):
+    """rollout-*.jsonl files under <CODEX_HOME>/sessions (YYYY/MM/DD layout and the older flat one) from the newest
+    `days_back` day folders, newest name first. Only those day folders are listed, so months of history are not walked.
+    ★File mtime is NOT used to pick files (2026-12-05 company PC): on Windows the Codex desktop app keeps one rollout
+    open and appends to it all day, and its mtime stays at the hour it was opened. Picking "the 5 newest by mtime" left
+    the desktop's 107 records out, and --quota said "読めない". Callers read the records' own timestamps instead."""
     sess = os.path.join(home or codex_home(), "sessions")
     found = []
 
@@ -464,19 +467,14 @@ def codex_recent_rollouts(home=None, limit=5):
             for d in subdirs(os.path.join(sess, y, mo)):
                 found += files_in(os.path.join(sess, y, mo, d))
                 days += 1
-                if days >= 3:
+                if days >= days_back:
                     break
-            if days >= 3:
+            if days >= days_back:
                 break
-        if days >= 3:
+        if days >= days_back:
             break
-
-    def mtime(p):
-        try:
-            return os.path.getmtime(p)
-        except OSError:
-            return 0
-    return sorted(found, key=mtime, reverse=True)[:limit]
+    found.sort(key=os.path.basename, reverse=True)  # rollout-<start time>-… : newest start first
+    return found[:limit] if limit else found
 
 
 def _find_key(obj, key):
@@ -495,11 +493,35 @@ def _find_key(obj, key):
     return None
 
 
-def codex_rate_limits(home=None):
-    """Latest rate_limits snapshot Codex wrote into its session rollouts, as (snapshot, file mtime), or None.
-    Official shape (openai/codex codex-rs/protocol/src/protocol.rs, TokenCountEvent -> RateLimitSnapshot):
-    primary/secondary = {used_percent, window_minutes, resets_at (unix seconds)}; rollouts keep TokenCount events
-    (codex-rs/rollout/src/policy.rs). Any missing piece means "unknown": nothing is skipped on a guess."""
+def _iso_epoch(text):
+    """Epoch seconds of a rollout line's "timestamp" (e.g. 2026-12-05T07:39:12.345Z), or None."""
+    import datetime
+    if not isinstance(text, str):
+        return None
+    m = re.match(r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$", text.strip())
+    if not m:
+        return None
+    try:
+        dt = datetime.datetime.strptime(m.group(1) + "T" + m.group(2), "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return None
+    tz = m.group(4)
+    if tz and tz != "Z":
+        sign = 1 if tz[0] == "+" else -1
+        hh, mm = int(tz[1:3]), int(tz[-2:])
+        dt -= datetime.timedelta(minutes=sign * (hh * 60 + mm))
+    epoch = dt.replace(tzinfo=datetime.timezone.utc).timestamp()
+    return epoch + (float("0." + m.group(3)) if m.group(3) else 0.0)
+
+
+def codex_rate_limit_records(home=None):
+    """{"usable": (snapshot, epoch)|None, "reached": (rate_limit_reached_type, epoch)|None} over every recent rollout.
+    usable = the snapshot with the newest record "timestamp" that has primary or secondary filled in.
+    reached = the newest record carrying rate_limit_reached_type (codex exec stopped by the cap writes
+    {"primary": null, "secondary": null, "rate_limit_reached_type": "workspace_owner_credits_depleted"}), kept only
+    when it is not older than the usable snapshot. A line without a readable timestamp falls back to the file mtime."""
+    best = None
+    reached = None
     for path in codex_recent_rollouts(home):
         try:
             with open(path, "rb") as f:
@@ -510,16 +532,35 @@ def codex_rate_limits(home=None):
             mt = os.path.getmtime(path)
         except OSError:
             continue
-        for line in reversed(lines):
+        for line in lines:
             if '"rate_limits"' not in line:
                 continue
             try:
-                snap = _find_key(json.loads(line), "rate_limits")
+                rec = json.loads(line)
             except ValueError:
                 continue
-            if snap and (isinstance(snap.get("primary"), dict) or isinstance(snap.get("secondary"), dict)):
-                return snap, mt
-    return None
+            snap = _find_key(rec, "rate_limits")
+            if not snap:
+                continue
+            ts = _iso_epoch(rec.get("timestamp")) if isinstance(rec, dict) else None
+            ts = ts if ts is not None else mt
+            if isinstance(snap.get("primary"), dict) or isinstance(snap.get("secondary"), dict):
+                if best is None or ts >= best[1]:
+                    best = (snap, ts)
+            kind = snap.get("rate_limit_reached_type")
+            if isinstance(kind, str) and kind and (reached is None or ts >= reached[1]):
+                reached = (kind, ts)
+    if reached and best and reached[1] < best[1]:
+        reached = None
+    return {"usable": best, "reached": reached}
+
+
+def codex_rate_limits(home=None):
+    """Latest rate_limits snapshot Codex wrote into its session rollouts, as (snapshot, record epoch), or None.
+    Official shape (openai/codex codex-rs/protocol/src/protocol.rs, TokenCountEvent -> RateLimitSnapshot):
+    primary/secondary = {used_percent, window_minutes, resets_at (unix seconds)}; rollouts keep TokenCount events
+    (codex-rs/rollout/src/policy.rs). Any missing piece means "unknown": nothing is skipped on a guess."""
+    return codex_rate_limit_records(home)["usable"]
 
 
 def codex_usage(now=None, home=None, found=None):
@@ -588,7 +629,11 @@ def quota_report(now=None, home=None):
         lines.append("codex: 止め中 → %s に戻る（%s）%s" % (_when(rec.get("until"), now), how, (" / " + rec["reason"]) if rec.get("reason") else ""))
     else:
         lines.append("codex: 使える（枠切れの記録なし）")
-    usage = codex_usage(now, home)
+    records = codex_rate_limit_records(home)
+    usage = codex_usage(now, home, found=records["usable"]) if records["usable"] else None
+    if records["reached"]:
+        kind, at = records["reached"]
+        lines.append("  枠切れの記録: %s（%s）" % (kind, time.strftime("%m/%d %H:%M", time.localtime(at))))
     if usage:
         for kind, label in (("short", "5時間"), ("weekly", "週")):
             w = usage.get(kind)
