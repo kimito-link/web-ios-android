@@ -654,6 +654,16 @@
         "templates/scripts/lib/eu-pld.json",
         "docs/ai-rules/19_EU_PRODUCT_LIABILITY.md"
       ]
+    },
+    {
+      "at": "2026-12-05T06:35:34.122Z",
+      "responsibility": "tests-are-run（テストらしきファイルが CI の vitest か理由つきの代わりで走るか。check-gates-are-wired は検査の配線で役目が別）",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/diagnostics/check-gates-are-wired.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-tests-are-run.mjs",
+        "vitest.config.mjs"
+      ]
     }
   ]
 }
