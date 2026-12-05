@@ -36,6 +36,8 @@ import heavy_slot  # machine-wide slots + below-normal priority (2026-12-05: man
 
 RUNS = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "llm-proxy", "runs")
 os.makedirs(RUNS, exist_ok=True)
+HANDOFF_HOOK = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".claude", "hooks", "check-human-handoff.mjs"))
+HANDOFF_LOG_PREFIX = "# handoff_violation: "
 RELAY = "http://127.0.0.1:18081"
 ALIBABA_OPENAI = "https://ws-udyvfona8qqwei1q.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
 CLAUDE_COMMON = {"ANTHROPIC_API_KEY": "", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
@@ -487,6 +489,64 @@ def codex_final_message(body):
     return msg
 
 
+def _last_json_object(body):
+    """Return the last JSON object emitted on one line, or None for an unknown/non-JSON shape."""
+    for line in reversed(body.splitlines()):
+        start = line.find("{")
+        if start < 0:
+            continue
+        try:
+            value = json.loads(line[start:])
+            if isinstance(value, dict):
+                return value
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def brain_result_text(brain, body):
+    """Return only a known final response; unknown output formats deliberately return None."""
+    if brain == "codex":
+        return codex_final_message(body)
+    if brain == "agy":
+        value = _last_json_object(body)
+        response = value.get("response") if value else None
+        return response if isinstance(response, str) else None
+    if brain in ("qwen", "local"):
+        value = _last_json_object(body)
+        result = value.get("result") if value else None
+        return result if isinstance(result, str) else None
+    # These commands have a narrow stdout contract: one chat response, with no tool/event stream.
+    if brain in TEXT_BRAINS or brain == "grok":
+        return body.strip() or None
+    # OpenCode and claude-api currently mix progress/tool output with assistant text. Until dispatch requests a
+    # structured final-result format from them, skipping the check is safer than treating the whole log as a reply.
+    return None
+
+
+def check_handoff_violation(text, run=None):
+    """Ask the canonical Node hook to inspect a result. Missing/broken Node is deliberately fail-open."""
+    if not text:
+        return None
+    try:
+        r = (run or subprocess.run)(["node", HANDOFF_HOOK, "--check-text"], input=text, capture_output=True,
+                                    text=True, encoding="utf-8", errors="replace", timeout=10)
+        if r.returncode != 0 or not r.stdout.strip():
+            return None
+        violation = json.loads(r.stdout).get("violation")
+        reason = violation.get("reason") if isinstance(violation, dict) else None
+        return reason.strip() if isinstance(reason, str) and reason.strip() else None
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, UnicodeError):
+        return None
+
+
+def handoff_violation_from_output(output):
+    """Read the last logged violation reason for the one-line dispatch summary."""
+    found = [line[len(HANDOFF_LOG_PREFIX):].strip() for line in output.splitlines()
+             if line.startswith(HANDOFF_LOG_PREFIX)]
+    return found[-1] if found else None
+
+
 def codex_limit_hit(body, prompt=""):
     """True when Codex itself says a usage limit / workspace credit cap stopped it (see codex_own_text: text that
     Codex read or printed from a file never counts). The prompt is cut out first: a task about limits is not a limit."""
@@ -898,7 +958,7 @@ def build(brain, task, allowed, model=None, cwd=None):
     task = spool_task(task, brain)
     if brain == "qwen":
         env.update(CLAUDE_COMMON, ANTHROPIC_BASE_URL=RELAY, ANTHROPIC_AUTH_TOKEN=env.get("DASHSCOPE_API_KEY", ""), ANTHROPIC_MODEL=model)
-        cmd = ["claude", "-p", task, "--model", model] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
+        cmd = ["claude", "-p", task, "--model", model, "--output-format", "json"] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
     elif brain == "local":
         # 2026-12-05 PC run (RTX 4070 Ti, Ollama 0.40.21, same slugify node:test job, --brain local): qwen4:35b-a3b passed
         # in 904s and caught all 4 broken versions; qwen3.6:35b-a3b failed in 523s (a wrong expected value, never ran green).
@@ -910,7 +970,7 @@ def build(brain, task, allowed, model=None, cwd=None):
         # e.g. http://<company-pc-tailscale-name>:11434 (2026-11-11: reachable from other devices). Default = this PC.
         env.update(CLAUDE_COMMON, ANTHROPIC_BASE_URL=os.environ.get("DISPATCH_OLLAMA_URL", "http://127.0.0.1:11434"),
                    ANTHROPIC_AUTH_TOKEN="ollama", ANTHROPIC_MODEL=model)
-        cmd = ["claude", "-p", task, "--model", model] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
+        cmd = ["claude", "-p", task, "--model", model, "--output-format", "json"] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
     elif brain == "oc":
         model = model or "alibaba/qwen3.8-27b"
         cmd = ["opencode", "run", "-m", model, task]
@@ -1197,6 +1257,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
             f.write("\n# TIMEOUT\n")
     with open(log, encoding="utf-8", errors="replace") as f:
         out = f.read()
+    result_text = brain_result_text(brain, out[len(header):])
     failed = rc != 0 or fail_marked(brain, out[len(header):])
     # A commit refused on index.lock with the work left in the tree is not a failed run: dispatch commits it below
     # once --verify passes. With nothing changed it stays a failure.
@@ -1238,6 +1299,12 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
                                                                           "Codex's own reset time" if known else "backoff guess"))
         elif not failed:
             codex_clear_limit()
+    handoff_reason = check_handoff_violation(result_text)
+    if handoff_reason:
+        handoff_note = "\n%s%s\n" % (HANDOFF_LOG_PREFIX, handoff_reason.replace("\r", " ").replace("\n", " "))
+        out += handoff_note
+        with open(log, "a", encoding="utf-8", errors="replace") as f:
+            f.write(handoff_note)
     if heads_before is not None:
         leaked = pushed_from_here(heads_before, remote_heads(cwd), cwd)
         if leaked:
@@ -1843,11 +1910,17 @@ def main():
         if ok is None:
             say(f"[dispatch] {brain}: skipped ({info})")
             continue
+        handoff_violation = handoff_violation_from_output(out)
         if ok:
             say(f"[dispatch] DONE brain={brain} model={model} {info}")
-            say("\n".join(out.strip().splitlines()[-12:]))
+            if handoff_violation:
+                say(f"[dispatch] handoff_violation: {handoff_violation}")
+            tail = [line for line in out.strip().splitlines() if not line.startswith(HANDOFF_LOG_PREFIX)]
+            say("\n".join(tail[-12:]))
             return 0
         say(f"[dispatch] {brain} failed ({info}); trying next")
+        if handoff_violation:
+            say(f"[dispatch] handoff_violation: {handoff_violation}")
     say("[dispatch] ALL BRAINS FAILED - escalate to the human/Claude")
     return 1
 

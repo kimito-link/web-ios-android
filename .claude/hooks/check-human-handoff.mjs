@@ -178,6 +178,66 @@ export function findHumanHandoff(texts) {
   return null;
 }
 
+/** hook と標準入力の結果文に共通する優先順で、最初の違反を返す。 */
+export function findHandoffViolation({ toolName = '', texts = [], toolInput = null } = {}) {
+  const files = findTextFileAttachments(toolInput);
+  if (files.length > 0 && !texts.some((t) => FILE_REASON_RE.test(t))) {
+    return { kind: 'text_file_attachment', files };
+  }
+
+  const keyAsk = findKeyAskWithoutMcp(texts);
+  if (keyAsk) return { kind: 'key_ask', hit: keyAsk };
+
+  if (!texts.some((t) => CONFIRM_REASON_RE.test(t))) {
+    const ask = findConfirmationAsk(toolName, texts);
+    if (ask) return { kind: 'confirmation_ask', hit: ask };
+  }
+
+  const placeMissing = findCommandWithoutPlace(texts);
+  if (placeMissing && (texts.some((t) => REASON_RE.test(t)) || findHumanHandoff(texts))) {
+    return { kind: 'command_without_place', missing: placeMissing };
+  }
+
+  if (texts.some((t) => REASON_RE.test(t))) {
+    const weak = findWeakReason(texts);
+    if (weak) return { kind: 'weak_reason', weak };
+    return null;
+  }
+
+  const hit = findHumanHandoff(texts);
+  return hit ? { kind: 'human_handoff', hit } : null;
+}
+
+/**
+ * 頭脳が人へ返す結果文を、hook と同じ判定部品で検査する。
+ * dispatch.py など Claude の PreToolUse hook が届かない経路向けの薄い入口。
+ */
+export function findResultHandoffViolation(text) {
+  const violation = findHandoffViolation({ texts: [typeof text === 'string' ? text : ''] });
+  if (!violation) return null;
+  if (violation.kind === 'key_ask') {
+    return { ...violation, reason: '鍵・トークンを人に頼む文: ' + violation.hit.slice(0, 120) };
+  }
+  if (violation.kind === 'confirmation_ask') {
+    return { ...violation, reason: '人に確認・許可・選択を求める文: ' + violation.hit.slice(0, 120) };
+  }
+  if (violation.kind === 'command_without_place') {
+    return { ...violation, reason: '人に渡すコマンドの実行場所が不足: ' + violation.missing.join('・') };
+  }
+  if (violation.kind === 'weak_reason') {
+    return { ...violation, reason: '「人に頼む理由:」が不十分: ' + violation.weak };
+  }
+  return { ...violation, reason: '人に手作業を頼む文: ' + violation.hit.slice(0, 120) };
+}
+
+function checkTextMain() {
+  if (process.env.HUMAN_HANDOFF_CHECK_OFF === '1') {
+    process.stdout.write(JSON.stringify({ violation: null }));
+    return;
+  }
+  process.stdout.write(JSON.stringify({ violation: findResultHandoffViolation(readStdin()) }));
+}
+
 function main() {
   let input;
   try {
@@ -189,15 +249,16 @@ function main() {
   if (!input || !WATCHED_TOOLS.has(input.tool_name)) process.exit(0);
 
   const texts = collectTexts(input.tool_input);
+  const violation = findHandoffViolation({ toolName: input.tool_name, texts, toolInput: input.tool_input });
+  if (!violation) process.exit(0);
 
-  const files = findTextFileAttachments(input.tool_input);
-  if (files.length > 0 && !texts.some((t) => FILE_REASON_RE.test(t))) {
+  if (violation.kind === 'text_file_attachment') {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason:
-          '人に渡す返信にテキストのファイル（' + files.join(', ').slice(0, 120) + '）を添付しているので止めました。' +
+          '人に渡す返信にテキストのファイル（' + violation.files.join(', ').slice(0, 120) + '）を添付しているので止めました。' +
           'docs/ai-rules/08_NO_HUMAN_HANDS.md §3.6: 貼る文・手順・設定値・まとめは、ファイルにせず返信の中のコードブロック（```）で渡す。' +
           'ファイルにするのは AI どうしの引き継ぎ・正本の設計書だけ（作ってよいが、人への返信には使う部分をコードブロックで写す）。' +
           'それでも添付するなら（長すぎて返信に入らない・本人がファイルを名指しした等）、本文に「ファイルにする理由: …」を一行書いて送り直す。',
@@ -206,14 +267,13 @@ function main() {
     process.exit(0);
   }
 
-  const keyAsk = findKeyAskWithoutMcp(texts);
-  if (keyAsk) {
+  if (violation.kind === 'key_ask') {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason:
-          '鍵・トークンを人に頼んでいるので止めました（該当: 「' + keyAsk.slice(0, 80) + '」）。' +
+          '鍵・トークンを人に頼んでいるので止めました（該当: 「' + violation.hit.slice(0, 80) + '」）。' +
           '2026-12-05 りんく「全部MCPで鍵のやり取りなど面倒くさいのを無くすのを共通ルールに」: 鍵は人とやり取りしない。' +
           '先に MCP・コネクタで、鍵の要らない道（GitHub 連携のビルド・MCP からの直接の公開・設定の書き込み）か、MCP で鍵を作って入れる道を実際に叩く。' +
           'それでも人の一押しが残るなら、鍵ではなくその一押し（許可のボタン等）だけを頼み、本文に「MCPで試した: <何を叩いて・どう返ったか>」を一行書いて送り直す。',
@@ -222,33 +282,29 @@ function main() {
     process.exit(0);
   }
 
-  if (!texts.some((t) => CONFIRM_REASON_RE.test(t))) {
-    const ask = findConfirmationAsk(input.tool_name, texts);
-    if (ask) {
-      process.stdout.write(JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason:
-            '人に確認・許可・選択を求めているので止めました（該当: 「' + ask.slice(0, 80) + '」）。' +
-            'CLAUDE.md 核「確認なしでやってよいこと」表とプロジェクト指示7番（2026-11-16 りんく「人間に確認をもとめさせない」）: ' +
-            '迷ったら判断の軸で自分で決めて実行し、決めた中身と理由をあとで報告する。マージはチェックが緑なら聞かずに行う。' +
-            '自動の安全確認（auto mode）が止める所は templates/auto-mode/README.md の手順で本人の言葉を先に入れておく。' +
-            '聞いてよいのは お金がかかる・消す・戻せない 操作だけ。その場合は本文に「確認が要る理由: <お金／消す／戻せない のどれか・何を>」を一行書いて送り直す。',
-        },
-      }));
-      process.exit(0);
-    }
-  }
-
-  const placeMissing = findCommandWithoutPlace(texts);
-  if (placeMissing && (texts.some((t) => REASON_RE.test(t)) || findHumanHandoff(texts))) {
+  if (violation.kind === 'confirmation_ask') {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason:
-          '人に渡すコマンドに「どこで走らせるか」が欠けているので止めました（欠けているもの: ' + placeMissing.join('・') + '）。' +
+          '人に確認・許可・選択を求めているので止めました（該当: 「' + violation.hit.slice(0, 80) + '」）。' +
+          'CLAUDE.md 核「確認なしでやってよいこと」表とプロジェクト指示7番（2026-11-16 りんく「人間に確認をもとめさせない」）: ' +
+          '迷ったら判断の軸で自分で決めて実行し、決めた中身と理由をあとで報告する。マージはチェックが緑なら聞かずに行う。' +
+          '自動の安全確認（auto mode）が止める所は templates/auto-mode/README.md の手順で本人の言葉を先に入れておく。' +
+          '聞いてよいのは お金がかかる・消す・戻せない 操作だけ。その場合は本文に「確認が要る理由: <お金／消す／戻せない のどれか・何を>」を一行書いて送り直す。',
+      },
+    }));
+    process.exit(0);
+  }
+
+  if (violation.kind === 'command_without_place') {
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason:
+          '人に渡すコマンドに「どこで走らせるか」が欠けているので止めました（欠けているもの: ' + violation.missing.join('・') + '）。' +
           'docs/ai-rules/08_NO_HUMAN_HANDS.md §3.7（2026-11-16 りんく「コマンド出すときは、ディレクトリの位置も必ずいれる」）: ' +
           'コードブロックの1行目を cd "C:\\Users\\info\\OneDrive\\デスクトップ\\Resilio\\github\\<リポ>" にし、' +
           '本文に「会社PC（またはレッツノート）の PowerShell で」と一言添える。場所に関係ないコマンドなら本文に「場所はどこでもよい」と書く。',
@@ -257,29 +313,25 @@ function main() {
     process.exit(0);
   }
 
-  if (texts.some((t) => REASON_RE.test(t))) {
-    const weak = findWeakReason(texts);
-    if (!weak) process.exit(0);
+  if (violation.kind === 'weak_reason') {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason:
-          '「人に頼む理由:」はあるが、まだ人に頼む段階ではないので止めました: ' + weak + '。' +
+          '「人に頼む理由:」はあるが、まだ人に頼む段階ではないので止めました: ' + violation.weak + '。' +
           'docs/ai-rules/08_NO_HUMAN_HANDS.md §2・§6（2026-12-03）。理由の一行は通行証ではなく、次から AI がやるための記録です。',
       },
     }));
     process.exit(0);
   }
-  const hit = findHumanHandoff(texts);
-  if (!hit) process.exit(0);
 
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
       permissionDecisionReason:
-        '人に手作業を頼む文なので止めました（該当: 「' + hit.slice(0, 80) + '」）。' +
+        '人に手作業を頼む文なので止めました（該当: 「' + violation.hit.slice(0, 80) + '」）。' +
         'docs/ai-rules/08_NO_HUMAN_HANDS.md §2 の順に、まず自分でやる: ' +
         '(1) もう保管されていないか (2) 公式API/CLI/MCPで書き込みまで通るか実際に叩く ' +
         '(3) PCで走らせるコマンド（git pull・npm・wrangler・拡張の入れ替え等）は、クラウドのスレッドなら ' +
@@ -293,4 +345,7 @@ function main() {
   process.exit(0);
 }
 
-if (process.argv[1]?.endsWith('check-human-handoff.mjs')) main();
+if (process.argv[1]?.endsWith('check-human-handoff.mjs')) {
+  if (process.argv.includes('--check-text')) checkTextMain();
+  else main();
+}

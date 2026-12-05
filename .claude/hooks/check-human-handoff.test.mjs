@@ -4,13 +4,39 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { findHumanHandoff, findTextFileAttachments, findConfirmationAsk, findCommandWithoutPlace, findWeakReason, findKeyAskWithoutMcp } from "./check-human-handoff.mjs";
+import { findHumanHandoff, findTextFileAttachments, findConfirmationAsk, findCommandWithoutPlace, findWeakReason, findHandoffViolation, findResultHandoffViolation, findKeyAskWithoutMcp } from "./check-human-handoff.mjs";
 
 const HOOK = fileURLToPath(new URL("./check-human-handoff.mjs", import.meta.url));
 const run = (input, env = {}) =>
   spawnSync(process.execPath, [HOOK], { input: typeof input === "string" ? input : JSON.stringify(input), encoding: "utf8", env: { ...process.env, ...env } });
 const post = (text) => ({ tool_name: "mcp__hearthbot__post_message", tool_input: { text } });
 const decision = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput?.permissionDecision : undefined);
+
+describe("結果文の判定入口（dispatch など hook が届かない頭脳向け）", () => {
+  const checkText = (text, env = {}) =>
+    spawnSync(process.execPath, [HOOK, "--check-text"], { input: text, encoding: "utf8", env: { ...process.env, ...env } });
+
+  it("既存の判定部品で確認依頼と人への手作業依頼を拾う", () => {
+    expect(findHandoffViolation({ texts: ["鍵の置き場所を教えてください。"] })?.kind).toBe("key_ask");
+    expect(findResultHandoffViolation("鍵の置き場所を教えてください。")?.kind).toBe("key_ask");
+    expect(findHandoffViolation({ texts: ["このまま進めてよいですか？"] })?.kind).toBe("confirmation_ask");
+    expect(findResultHandoffViolation("このまま進めてよいですか？")?.kind).toBe("confirmation_ask");
+    expect(findResultHandoffViolation("本番に反映したので画面を開いて確認してください")?.kind).toBe("human_handoff");
+    expect(findResultHandoffViolation("実装と自動テストが完了しました。")).toBeNull();
+  });
+
+  it("標準入力の文を JSON で返し、無効化時は fail-open", () => {
+    const hit = checkText("OKをください。");
+    expect(hit.status).toBe(0);
+    expect(JSON.parse(hit.stdout).violation.kind).toBe("confirmation_ask");
+    expect(JSON.parse(checkText("OKをください。", { HUMAN_HANDOFF_CHECK_OFF: "1" }).stdout)).toEqual({ violation: null });
+  });
+
+  it("許された理由がある確認・手作業依頼は違反にしない", () => {
+    expect(findResultHandoffViolation("本番DBを消してよいですか。確認が要る理由: 消す操作（本番DBの削除）")).toBeNull();
+    expect(findResultHandoffViolation("ログイン画面で承認してください。人に頼む理由: 本人のログインが要るため")).toBeNull();
+  });
+});
 
 describe("findHumanHandoff", () => {
   it("2026-11-10 の実例を拾う", () => {
