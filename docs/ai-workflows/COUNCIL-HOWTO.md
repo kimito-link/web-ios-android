@@ -24,7 +24,7 @@
 > 会議のモデル名提案は幻覚が混じる（実例: `llama-3.3-70b-instant` は実在しない）。**採用前に必ず `/models` か実呼び出しで実在確認**すること。
 > weight は小さいほど先に選ばれる（1=主力、3=予備、4=最後の砦）。
 
-**クラウド（21体・2026-11-29 時点）**
+**クラウド（21体・2026-12-05 時点）**
 
 > 2026-11-26: NVIDIA の鍵が 11/15〜11/26 に 403 で切れていた（モデルの問題ではない）。同日に鍵を作り直して3体が復帰（tsuioku-no-kirameki.com Issue #724 を閉じた）。鍵切れを見分けるには、NVIDIA の全モデルが同時に 403 になるかを見る。
 
@@ -38,12 +38,12 @@
 | cloudflare/deepseek-v4.1-flash | 批判 | 4 | liveProbe。`@cf/deepseek-ai/deepseek-v4.1-flash-1017`。推論を切る設定(`enable_thinking=false`)が必須（既定だと推論で上限を使い切り本文が空）。2026-10-28 に v4-pro-0813 から入れ替え（本番条件の実測で中身同等・約2倍速い）。新規予備なので昇格は「7日以上空けた実会議2回でFAILEDゼロ」 |
 | cloudflare/qwen2.5-coder-32b | 実装レビュー | 4 | liveProbe |
 | nvidia/nemotron-3-ultra-550b | 統括 | 2 | 統括の正規枠 |
-| nvidia/nemotron-3.5-super | 汎用 | 3 | liveProbe。`nvidia/nemotron-3.5-super-vl-120b-a12b`（2026-10-15 公開の新世代）。推論オフ(`enable_thinking=false`)必須（既定だと推論で上限を使い切り空/途中切れ）。2026-11-03 追加（本番条件の実測で3/3 OK・5〜33秒）。昇格は「7日以上空けた実会議2回でFAILEDゼロ」 |
+| nvidia/nemotron-3.5-super | 汎用 | 2 | liveProbe。`nvidia/nemotron-3.5-super-vl-120b-a12b`（2026-10-15 公開の新世代）。推論オフ(`enable_thinking=false`)必須（既定だと推論で上限を使い切り空/途中切れ）。2026-11-03 追加（本番条件の実測で3/3 OK・5〜33秒）。昇格は「7日以上空けた実会議2回でFAILEDゼロ」。**2026-12-05 に weight 2 へ昇格**（実会議 11/05・11/30 で FAILED ゼロ＝「7日以上空けた2回」を満たした） |
 | nvidia/nemotron-3.5-lightning | 汎用 | 3 | liveProbe。`nvidia/nemotron-3.5-lightning-30b-a3b`（30B/3B有効の速い型）。推論オフ(`enable_thinking=false`)必須（既定は3/3空返答）。2026-11-05 追加（本番条件の実測で3/3 OK・5.6〜10.8秒）。昇格は「7日以上空けた実会議2回でFAILEDゼロ」 |
 | nvidia/minimax-m3.1-flash | 汎用 | 3 | liveProbe。NVIDIA Free Endpoint の MiniMax M3.1 Flash。推論オフ(`enable_thinking=false`)必須。2026-11-26 追加（本番条件3/3・32〜62秒・本文734〜967字）。名簿に無かった系統。同日の全員会議では長い入力で aborted が1回あった。昇格は「7日以上空けた実会議2回でFAILEDゼロ」 |
 | openrouter/nemotron-3-ultra-550b | 統括 | 3 | 無料枠で429が出やすい予備 |
 | gemini-3.5-flash-lite | 汎用 | 1 | 汎用の主力。統合の2番手・分類器の1番目でもある。2026-11-12 追加（w3）→ 11-16 に gemini-2.5-flash の役をすべて継いだ（12/1 から 2.5-flash は Google 側でこのモデルへ自動転送される・[公式](https://aistudio.google.com/docs/deprecations)）。11/12 実測で普段3/3（2.7秒）・統合2/2合格（4秒前後・手順と4見出しそろう）。字数は 2.5-flash の約6割。「7日以上空けた実会議2回」を経ない主力化は転送による強制入替の例外 |
-| gemini-3.1-flash-lite | 汎用 | 3 | 2026-11-29 に gemini-3.8-flash から入れ替え（3.8-flash は 11/26 0/4・11/29 1/4＝合計1/8、120秒切れが多い）。preview ではないモデルで本番条件4/4（2.4〜34.6秒・本文887〜927字）、約2,300字の長い問いでも2/2。第一候補だった gemini-3-flash-preview と 3.1-pro-preview は無料枠が閉じて429 |
+| gemini-3-flash-preview | 汎用 | 3 | 2026-12-05 に gemini-3.1-flash-lite から入れ替え。本番条件4/4（8.0〜13.9秒・本文705〜951字）。11/29 は無料枠が閉じて429だった。また429が続くなら 3.1-flash-lite（12/05 も 1/1・4.2秒）へ戻す（`council-lineup.mjs` のコメントに旧行あり） |
 | gemini-4-hydrogen | 統括 | 3 | 2026-11-15 追加。Gemini 4 世代で無料枠のまま呼べる pro 級のモデル（同じキーの有料専用 gemini-4-argon は 429 のまま＝課金は無効）。汎用役には gemini が既に3体居るので統括の予備にした（統括は nemotron-3-ultra の1系譜だけだった）。本番条件で57〜89秒かかるので待ち時間は150秒。503（混雑）が10本中2〜3本出るのは 3.8-flash と同じ。昇格は「7日以上空けた実会議2回でFAILEDゼロ」、撤去は402/403（課金の要求）か一覧から消えたとき |
 | sakura/deepseek-v4.1-flash | 批判 | 3 | liveProbe。さくらのAI Engine `preview/DeepSeek-V4.1-Flash-1017`（鍵 `SAKURA_AI_ENGINE_TOKEN`）。2026-11-18 追加。本番条件で11.2秒・本文553字・追加設定なしで通る（推論は `message.reasoning` に分かれる）。無償プランは月3,000回で、超えると課金でなく 429 で止まる（dispatch の `--brain sakura` と枠を共有）。`preview/` は予告なく変わる。昇格は「7日以上空けた実会議2回でFAILEDゼロ」 |
 | sakura/glm-5.3-flash | 汎用 | 3 | liveProbe。`preview/GLM-5.3-Flash`。2026-11-18 追加。max_tokens1600 だと推論が上限を使い本文が途中で切れたため、この席だけ **3200**（17.7秒・本文757字・stop）。枠・昇格は上と同じ |
@@ -62,6 +62,7 @@
 **2026-11-26 の入れ替え**（tsuioku-no-kirameki.com PR #723）: 撤去 cloudflare/nemotron-120b・qwen3-30b-a3b（11/20 に Cloudflare が提供終了＝410）、nvidia/diffusiongemma-26b（11/12 に提供終了＝410・実会議には一度も出ず）、mistral/codestral（402「サブスクリプションが必要」＝Mistral の無料枠が無くなった。課金はしない）。追加 cloudflare/qwen3.8-27b・sakura/kimi-k2.7-code（上の表）。統合の3番手を nemotron-120b → cloudflare/deepseek-v4.1-flash（1万1千字の入力で2/2・9〜11秒）。見送り: gemini-3.8-flash は 0/4（503・時間切れ。503 は撤去しない決まりなので据え置き、次も混んでいれば gemini-3-flash-preview＝3/3・8〜9秒へ）、gemini-4-hydrogen の thinkingLevel low 1/3、cloudflare/inkling-2-small（3/3 だが Workers 有料専用）、cloudflare/gpt-oss-120b（groq と重複）・glm-4.7-flash（遅い）、openrouter の Gemma 4 26B/31B（429）・ling-3.2-flash（空か429）、SambaNova 全部（402）、Gemini 4 argon・carbon・neon（無料枠の外）。Qwen 4 は一覧に無し。昇格なし（11/15 から実会議の記録が無い）。
 **2026-11-26 午後の追加**（tsuioku-no-kirameki.com PR #728）: NVIDIA の鍵を作り直して試験。nemotron-3-ultra 3/3・3.5-super 3/3・3.5-lightning 2/3（1回は長すぎて途中切れ）。追加 nvidia/minimax-m3.1-flash。見送り: GLM 5.3 Flash・Step 5 Preview（推論オフでも本文空か120秒で時間切れ）、Kimi K3.1 Pro・Mistral Large 4（毎回120秒で時間切れ）。
 **2026-11-29 の点検**（tsuioku-no-kirameki.com PR #750・5fd7608）: 名簿19体を本番条件で1回ずつ試し17体OK。落ちたのは gemini-3.8-flash・gemini-4-hydrogen の2体でどちらも503（混雑＝撤去しない）。410・402 は0件で撤去なし。入れ替え gemini-3.8-flash → gemini-3.1-flash-lite、追加 nvidia/laguna-xs-2.1・sakura/qwen3.6-35b-a3b（上の表）。gemini-3.5-flash-lite（12/1 から 2.5-flash の転送先）は4/4・1.8〜2.6秒で主力のまま問題なし。見送り: Kimi K3.1 Pro・Mistral Large 4（NVIDIA・120秒で時間切れ）、GLM 5.3 Flash（推論オン・オフとも本文空）、Step 5（途中切れか本文空）、Mistral 全部（codestral 含め402）、SambaNova 全部（402）、openrouter 無料（429か本文空）、Cloudflare の新顔（有料専用・groq と重複・遅い・本文空のどれか）、nvidia/nemotron-3-nano-omni（4/5だが汎用は6席ある）、sakura/gemma-4-31B（3/3だが汎用は足りている）。NVIDIA の muse-glimmer・gemma-4-31b は 11/24 に提供終了（410）で試験候補からも外した。Qwen 4 はどの社の一覧にも無し。昇格なし（実会議の記録が 11/15 で止まっており「7日以上空けた2回」に届かない）。linktree は design-council 既定がすでに gemini-3.5-flash-lite で変更なし。
+**2026-12-05 の点検**（tsuioku-no-kirameki.com PR #854・8f6841f）: 名簿21体を本番条件で試し19体OK。410・402・404 は0件で撤去なし。落ちた2体は gemini-4-hydrogen（503＝混雑なので残す）と sakura/glm-5.3-flash（1回途中切れ、試し直し3/3 OK で残す）。入れ替え gemini-3.1-flash-lite → gemini-3-flash-preview、昇格 nvidia/nemotron-3.5-super（3→2、上の表）。見送り: Kimi K3.1 Pro 1/6（503・120秒切れ）、Mistral Large 4 0/3、GLM 5.3 Flash（NVIDIA）0/6、Step 5 Preview 0/6（一斉試験の1回だけOK）、NVIDIA の新顔 inkling-2-small 0/6、gemini-3.5/3.6/3.7/3.8-flash（OKだが 3-flash-preview より遅い）、gemini-4-argon（404＝新規の利用者には提供終了）・4-carbon・4-neon・3.1-pro-preview（429＝無料枠なし）、Cloudflare の新顔（OKのものもあるが課金されるので席を増やさない）、openrouter 無料（本文空・429・途中切れ）。Qwen 4 は groq・NVIDIA・Cloudflare・さくら・OpenRouter のどこにもまだ無い（ローカルでは採用済み）。groq/gpt-oss-20b と Cloudflare 2席も FAILED ゼロだが、控え役・課金増のため昇格させない。★気づき: 統括の主力 nvidia/nemotron-3-ultra が実会議 11/29・11/30・12/04 で推論だけ返して本文空の FAILED（試験では 1/1 OK）＝長い実会議の入力で推論が上限を使い切っている疑い。linktree の design-council 既定 gemini-3.5-flash-lite は 4.2秒で正常、変更なし。
 新顔を探すときは `node scripts/council-trial.mjs`（全カタログの新顔を一斉に試す）か `--models プロバイダ:モデル,...`（指定だけ）。Mistral は `--delay 30000` でも429が出やすい。
 
 **ローカル（Ollama・無料無制限・オフライン保険）**: 12GB VRAM に収まる2体だけ置く（2026-10-12 実測で入れ替え）。VRAM からはみ出す大物は遅くなるだけなので置かない。
