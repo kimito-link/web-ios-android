@@ -694,6 +694,15 @@
         "decisions.json",
         ".claude/hooks/check-new-rule-has-machine-check.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-05T07:30:41.929Z",
+      "responsibility": "default-model: 既定のモデル(.claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT・cloud-env)が decisions.json の opus-default-fable-plan と同じかを見る診断。check-decisions-enforced は台帳と止める検査の結び付けだけで設定値を見ない。check-brain-chain-doc は dispatch の頭脳の順番で Claude のモデルを見ない",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "decisions.json",
+      "scopePaths": [
+        "templates/diagnostics/check-default-model.mjs"
+      ]
     }
   ]
 }

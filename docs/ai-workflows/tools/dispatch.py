@@ -203,6 +203,16 @@ def spool_task(task, brain, nt=None):
     return "Read the file %s (UTF-8) and carry out the task written in it exactly." % path
 
 
+# The rules a delegated brain broke most (2026-12-05 audit: other AIs do not read CLAUDE.md or .claude/hooks, so these
+# reached them only through AGENTS.md). Said once here for brief_task() and file_prompt(); the full text is AGENTS.md.
+# No cmd.exe special characters (" < > | & ^ % !) here: spool_task() would then send every task through a file on Windows.
+BRIEF_RULES = ("Do not stop to ask a human: decide, do it, and report what you decided. Do not remove existing features, "
+               "tests or files unless the task says so (then write `消してよい: NAME（REASON）` in the commit message). "
+               "Do not weaken or skip tests and do not bypass checks; fix root causes. Scratch files and repo copies go "
+               "under github/_scratch (never /tmp or C:\\tmp); git worktrees go under github/_worktrees/REPO/NAME. ")
+FILE_RULES = ("Keep every existing feature and test of the file unless the task says to remove it; fix the root cause, "
+              "not the symptom.")
+
 TEXT_BRAINS = ("gemini", "groq")  # one chat completion, no repo access: the brief below means nothing to them
 
 
@@ -216,7 +226,7 @@ def brief_task(brain, task, verify):
         return task
     head = ("[dispatch brief] Before you start, read AGENTS.md in the repository root (the rules and a map of this kit; "
             "if it is missing, read CLAUDE.md up to the core:end line). Commit on your work branch and stop there: never "
-            "push, merge, deploy or delete others' work. ")
+            "push, merge, deploy or delete others' work. " + BRIEF_RULES)
     if verify:
         head += "Done means this command exits 0 in the working directory, and it is run after you finish: %s . " % verify
     return head + "Task: " + task
@@ -736,7 +746,24 @@ OPENCODE_BASH_DENY = [
     "*env -u*", "*unset *", "*GIT_CONFIG*", "*GH_TOKEN*", "*GITHUB_TOKEN*", "*Remove-Item Env:*", "*$env:*",
     "*wrangler*", "*vercel*", "*npm publish*", "*deploy*",
     "*curl *", "*Invoke-WebRequest*", "*Invoke-RestMethod*", "*iwr *", "*irm *",
+] + [  # Repo copies into /tmp or C:\tmp (2026-12-03: ~40 clones a day filled the company PC's C drive by 20GB+).
+    "*git*%s* %s%s" % (verb, quote, dest) for verb in ("clone", "worktree add") for quote in ("", '"', "'")
+    for dest in ("/tmp", "/tmp/*", "/c/tmp", "/c/tmp/*", "?:\\tmp", "?:\\tmp\\*", "?:/tmp", "?:/tmp/*")
 ]
+# A worktree may only go under github/_worktrees/<repo>/<name> (2026-11-16 りんく). OpenCode lets the last matching rule
+# win and checks each sub-command of a compound command, so "deny every worktree add, then allow the _worktrees ones" works;
+# these go before OPENCODE_BASH_DENY so a /tmp destination stays denied even when the path contains _worktrees.
+# ★Intentional copy of the intent of .claude/hooks/guard-scratch-clone.mjs (the hook covers the Claude Code brains through
+#   hooks-relay; OpenCode does not run hooks). test_dispatch_outward_guard.py runs both on the same commands and fails on drift.
+OPENCODE_WORKTREE_RULES = [("*git*worktree add*", "deny"), ("*git*worktree add*_worktrees*", "allow")]
+
+
+def opencode_bash_rules(base=None):
+    """OpenCode の bash の権限（順番つき）。base は先頭に置く既定（dispatch は {"*": "allow"}）。最後に合う規則が勝つ。"""
+    bash = dict(base or {})
+    bash.update(OPENCODE_WORKTREE_RULES)
+    bash.update({pat: "deny" for pat in OPENCODE_BASH_DENY})
+    return bash
 
 
 def opencode_guard(env):
@@ -746,10 +773,8 @@ def opencode_guard(env):
         conf = json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}")
     except ValueError:
         conf = {}
-    bash = {"*": "allow"}
-    bash.update({pat: "deny" for pat in OPENCODE_BASH_DENY})
     perm = conf.setdefault("permission", {})
-    perm["bash"] = bash
+    perm["bash"] = opencode_bash_rules({"*": "allow"})
     conf.setdefault("$schema", "https://opencode.ai/config.json")
     env["OPENCODE_CONFIG_CONTENT"] = json.dumps(conf)
 
@@ -983,7 +1008,7 @@ def extract_file(answer):
 
 def file_prompt(task, out_rel, context, existing, failure=None):
     parts = ["You write exactly one file: %s. Reply with the complete file content in ONE fenced code block and nothing else." % out_rel,
-             "Do not skip, disable or weaken any test. Do not add skip/only/todo marks.", "", "Task:", task]
+             "Do not skip, disable or weaken any test. Do not add skip/only/todo marks. " + FILE_RULES, "", "Task:", task]
     for path, text in context:
         parts += ["", "--- %s ---" % path, text]
     if existing is not None:

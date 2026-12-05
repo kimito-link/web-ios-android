@@ -46,6 +46,66 @@ class OpencodeGuard(unittest.TestCase):
         self.assertEqual(conf["permission"]["bash"]["*git push*"], "deny")
 
 
+SCRATCH_DENY = [
+    "git clone https://github.com/a/b /tmp/b", "git clone https://github.com/a/b /tmp", 'git clone https://github.com/a/b "C:\\tmp\\b"',
+    "git clone https://github.com/a/b C:\\tmp\\b", "git clone https://github.com/a/b C:/tmp/b", "git clone https://github.com/a/b /c/tmp/b",
+    "git -C repo clone x /tmp/y", "git worktree add /tmp/x -b f", "git -C line-bot worktree add ../line-bot-wt-x -b codex/x origin/main",
+    "git worktree add ../_wt-x", "cd x && git worktree add ../x-wt",
+]
+SCRATCH_ALLOW = [
+    "git clone https://github.com/a/b ../b", "git clone https://github.com/a/b /home/u/tmpl", "git worktree list",
+    "git -C line-bot worktree add ../_worktrees/line-bot/consult -b codex/consult origin/main",
+    "git worktree add ..\\_worktrees\\x\\y -b f", "git status", "git worktree remove ../_worktrees/a/b",
+]
+
+
+def split_compound(command):
+    """OpenCode は複合コマンドを区切って1つずつ判定する（https://opencode.ai/docs/permissions/）。"""
+    import re
+    return [c.strip() for c in re.split(r"&&|\|\||;|\|", command) if c.strip()]
+
+
+def opencode_denies(bash, command):
+    return any(decide(bash, c) == "deny" for c in split_compound(command))
+
+
+class ScratchCopies(unittest.TestCase):
+    """リポの写しを /tmp・C:\\tmp に作る／worktree を _worktrees の外に作るのを OpenCode の権限でも止める（2026-12-05）。"""
+
+    def bash(self):
+        return dispatch.opencode_bash_rules({"*": "allow"})
+
+    def test_scratch_copies_are_denied(self):
+        for c in SCRATCH_DENY:
+            self.assertTrue(opencode_denies(self.bash(), c), c)
+
+    def test_normal_clones_and_worktrees_are_allowed(self):
+        for c in SCRATCH_ALLOW:
+            self.assertFalse(opencode_denies(self.bash(), c), c)
+
+    def test_tmp_stays_denied_even_with_worktrees_in_the_path(self):
+        self.assertTrue(opencode_denies(self.bash(), "git worktree add /tmp/_worktrees/x"))
+
+    def test_same_verdicts_as_the_claude_code_hook(self):
+        # dispatch の型は .claude/hooks/guard-scratch-clone.mjs の意図の複製。同じコマンドで両方の答えがずれたら赤。
+        import shutil
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node が無い")
+        hook = os.path.join(os.path.dirname(__file__), "..", "..", "..", ".claude", "hooks", "guard-scratch-clone.mjs")
+        url = "file://" + os.path.abspath(hook).replace(os.sep, "/")
+        if os.name == "nt":
+            url = "file:///" + os.path.abspath(hook).replace(os.sep, "/")
+        script = ("import(process.argv[1]).then(m=>{const cs=JSON.parse(process.argv[2]);"
+                  "console.log(JSON.stringify(cs.map(c=>Boolean(m.decide('Bash',{command:c})))))})")
+        cmds = SCRATCH_DENY + SCRATCH_ALLOW
+        out = subprocess.run([node, "-e", script, url, json.dumps(cmds)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        hook_says = json.loads(out.stdout)
+        for c, h in zip(cmds, hook_says):
+            self.assertEqual(opencode_denies(self.bash(), c), h, c)
+
+
 class PushDetect(unittest.TestCase):
     def test_only_shas_present_here_count(self):
         with tempfile.TemporaryDirectory() as d:

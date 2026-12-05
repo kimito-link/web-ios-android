@@ -80,7 +80,7 @@
       "date": "2026-11-16",
       "marker": "2026-11-16 本人、",
       "quote": null,
-      "rule": "人に貼ってもらうコマンドは1行目を cd \"<フォルダ>\" にし、PC とシェルを添える",
+      "rule": "人に渡す貼り付け用のコマンドは1行目を cd \"<フォルダ>\" にし、PC とシェルを添える",
       "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
@@ -170,6 +170,27 @@
       ]
     },
     {
+      "id": "play-trader-status",
+      "date": "2026-12-01",
+      "marker": "2026-12-01 決定",
+      "quote": null,
+      "rule": "Play の事業者申告を 2027-02-01 までに（組織アカウントは全アプリ事業者・全世界配信のまま、アプリごとに contact.termsUrl を埋める）",
+      "source": "docs/ai-rules/18_PLAY_TRADER_STATUS.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-play-trader.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "eu-product-liability",
+      "date": "2026-12-05",
+      "quote": "対応して",
+      "rule": "EU の改正製造物責任指令に備える（依存の自動更新・データを無料で取り戻す道・productLiability・規約に「法令で外せない責任は残す」）",
+      "source": "docs/ai-rules/19_EU_PRODUCT_LIABILITY.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-eu-pld.mjs", "mode": "gate" }
+      ]
+    },
+    {
       "id": "delegate-volume-work",
       "date": "2026-09-15",
       "marker": "2026-09-15 本人指示",
@@ -192,7 +213,10 @@
       "quote": "全体採用に",
       "rule": "既定のモデルは claude-opus-5-5。深い設計のときだけ同じ会話で Fable に切り替えて計画を出し、Opus に戻す",
       "source": "docs/ai-workflows/FABLE-3STEP-HOWTO.md",
-      "unenforced": "会話のモデルは起動設定（.claude/settings.json の model）と人の /model で決まり、hook からはモデルを切り替えられない。いつ Fable に切り替えるかは設計の深さという意味判断"
+      "enforcedBy": [
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-default-model.mjs", "mode": "gate" }
+      ],
+      "$comment": "止めるのは「起動時の既定が Opus で入るか」（.claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT）まで。いつ Fable に切り替えるかは設計の深さという意味判断で、機械では見ない"
     }
   ]
 }

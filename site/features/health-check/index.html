@@ -390,10 +390,15 @@
           <td><code>check-decisions-enforced</code></td>
           <td>★<b>持ち主が決めたこと（<code>decisions.json</code>）に、止める仕組みが結び付いていない状態</b>を見つけます。止める検査も止められない理由も書いていない、注意しか出さない hook を止める検査として数えている、検査がどこからも呼ばれていない、止める検査の無い決定が前より増えた、断りなく決定を消した、指示書の核にある本人の決定が台帳に無い、のどれかで赤。台帳の無いプロジェクトは対象外です。hook が中身としてその決定を止めているかまでは見ません。</td>
         </tr>
+        <!-- 出典: templates/diagnostics/check-default-model.mjs（2026-12-05追加・「既定は Opus」の決定が機械で止められないまま、設定がずれても気づけなかった監査から） -->
+        <tr>
+          <td><code>check-default-model</code></td>
+          <td>★<b>既定のモデルが、持ち主の決定（<code>decisions.json</code>）と違う値で入る状態</b>を見つけます。プロジェクトの設定の <code>model</code>・PC に入れる既定・クラウドの入口が、決定に書かれたモデル名と揃っていなければ赤。このキット自身だけを見ます。会話の途中でいつ切り替えるかは見ません。</td>
+        </tr>
         <!-- 出典: templates/diagnostics/check-agents-md-map.mjs（2026-11-27 りんく「ほかのAIもちゃんとキットの仕組みが理解できるようにしておいてほしい」） -->
         <tr>
           <td><code>check-agents-md-map</code></td>
-          <td>★<b>Claude 以外の AI（Codex・Antigravity など）が読む AGENTS.md の「キットの地図」が古いまま</b>のものを赤にします。決まり・進め方・金型の実ファイルの見出しから地図を作り直して比べ、載っていない・題が違う・24KBを超える、のどれかで止めます。題の分かりやすさは見ません。</td>
+          <td>★<b>Claude 以外の AI（Codex・Antigravity など）が読む AGENTS.md の「キットの地図」が古いまま</b>のものを赤にします。決まり・進め方・金型の実ファイルの見出しから地図を作り直して比べ、載っていない・題が違う・持ち主の決定の一覧が台帳と違う・24,000バイトを超える、のどれかで止めます。題の分かりやすさは見ません。</td>
         </tr>
         <!-- 出典: templates/diagnostics/check-docs-no-human-steps.mjs（2026-11-22 りんく「人間の手がかかるのでやって欲しい」） -->
         <tr>
