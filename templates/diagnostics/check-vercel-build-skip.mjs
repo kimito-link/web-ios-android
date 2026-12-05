@@ -28,7 +28,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** 1つの vercel.json を見て、問題の文(無ければ null)を返す。 */
-export function inspectVercelJson(text, { fileExists = () => true, baseDir = '.', vercelignore = '' } = {}) {
+export function inspectVercelJson(text, { fileExists = () => true, baseDir = '.', vercelignore = '', readScript = () => null } = {}) {
   let cfg;
   try { cfg = JSON.parse(text); } catch { return 'JSON として読めない'; }
   const git = cfg && cfg.git;
@@ -37,6 +37,14 @@ export function inspectVercelJson(text, { fileExists = () => true, baseDir = '.'
   if (!cmd) return 'ignoreCommand が無い(サイトに関係ない PR・docs・dependabot でも毎回ビルド代がかかる)';
   const m = cmd.match(/(?:^|\s)((?:\.\.?\/)?[\w./-]+\.(?:mjs|cjs|js|sh))\b/);
   if (m && !fileExists(join(baseDir, m[1]))) return `ignoreCommand が呼ぶ ${m[1]} がリポに無い`;
+  // 2026-12-05: 金型の既定を「プレビューは頼まれたときだけ」に変えた。古い写しはプレビューを毎回作り、ビルド代の大半になっていた
+  // (12-03 の linktree・malwarecheck・reviewcheck・partnership)。写しが新しい版か(印 PREVIEW_DEFAULT)を見る。--preview= を明示していれば見ない。
+  if (m && /vercel-ignore-build/.test(m[1]) && !/--preview=(on-request|always)/.test(cmd)) {
+    const src = readScript(join(baseDir, m[1]));
+    if (typeof src === 'string' && !/PREVIEW_DEFAULT\s*=\s*'on-request'/.test(src) && !/--preview=(on-request|always)/.test(src)) {
+      return `ignoreCommand が呼ぶ ${m[1]} が古い金型の写し(プレビューを毎回作る)。templates/vercel/vercel-ignore-build.mjs の最新版に置き換える`;
+    }
+  }
   // Vercel は Ignored Build Step の前に .vercelignore のファイルを消す。.git を消すと判定が差分を取れず、毎回ビルドになる
   // (2026-11-24〜27 の reply-suggest・linktree で取消 0 件・ログは全件 "[no base]")。
   if (vercelignore.split(/\r?\n/).some((l) => /^\/?\.git\/?$/.test(l.trim()))) {
@@ -60,7 +68,8 @@ function main(target) {
     const abs = join(target, f);
     const ignorePath = join(dirname(abs), '.vercelignore');
     const vercelignore = existsSync(ignorePath) ? readFileSync(ignorePath, 'utf8') : '';
-    const problem = inspectVercelJson(readFileSync(abs, 'utf8'), { fileExists: existsSync, baseDir: dirname(abs), vercelignore });
+    const readScript = (p) => { try { return readFileSync(p, 'utf8'); } catch { return null; } };
+    const problem = inspectVercelJson(readFileSync(abs, 'utf8'), { fileExists: existsSync, baseDir: dirname(abs), vercelignore, readScript });
     if (problem) { ng++; console.log(`✗ ${f}: ${problem}`); } else console.log(`✓ ${f}`);
   }
   if (ng) console.log('直し方: templates/vercel/README.md(共通の vercel-ignore-build.mjs を置いて ignoreCommand で呼ぶ)');
@@ -83,6 +92,10 @@ function selftest() {
   if (!inspectVercelJson(ok, { vercelignore: '# c\nnode_modules\n.git\n' })) { bad++; console.error('NG .git in .vercelignore'); }
   if (!inspectVercelJson(ok, { vercelignore: '/.git/\r\n' })) { bad++; console.error('NG /.git/ in .vercelignore'); }
   if (inspectVercelJson(ok, { vercelignore: '.github\n.gitignore\nnode_modules\n' })) { bad++; console.error('NG .github false positive'); }
+  const tpl = '{"ignoreCommand":"node scripts/vercel-ignore-build.mjs"}';
+  if (!inspectVercelJson(tpl, { readScript: () => '// old copy\nfunction main() {}\n' })) { bad++; console.error('NG old template copy'); }
+  if (inspectVercelJson(tpl, { readScript: () => "export const PREVIEW_DEFAULT = 'on-request';\n" })) { bad++; console.error('NG new template copy'); }
+  if (inspectVercelJson('{"ignoreCommand":"node scripts/vercel-ignore-build.mjs --preview=on-request"}', { readScript: () => '' })) { bad++; console.error('NG explicit flag'); }
   // 実ファイルで: 毒(ignoreCommand 無し)を入れると赤になるか
   const d = mkdtempSync(join(tmpdir(), 'vercel-skip-selftest-'));
   try {
@@ -93,7 +106,7 @@ function selftest() {
     const log = console.log; console.log = () => {};
     const red = main(d);
     writeFileSync(join(d, 'site', 'vercel.json'), '{"ignoreCommand":"node vercel-ignore-build.mjs"}');
-    writeFileSync(join(d, 'site', 'vercel-ignore-build.mjs'), '');
+    writeFileSync(join(d, 'site', 'vercel-ignore-build.mjs'), "export const PREVIEW_DEFAULT = 'on-request';");
     const green = main(d);
     console.log = log;
     if (red !== 1 || green !== 0) { bad++; console.error('NG real files', red, green); }
