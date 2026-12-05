@@ -239,6 +239,17 @@
         { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
       ],
       "$comment": "verify.yml の vitest が templates/scripts/lib/pr-sweep-core.test.mjs（分け方・理由なしの「状態: 確認待ち」を赤にする・30日超が増えたら赤）を走らせる。週1の見回り templates/pr-sweep/pr-sweep-watch.yml は workflows 権限のあるセッションが .github/workflows/ へ移すまで置いてあるだけ（Actions のトークンは workflow ファイルを書けない）。移したら enforcedBy をそちらに替える。分けた後に実際にマージ・閉じたかは見ない"
+    },
+    {
+      "id": "github-root-layout",
+      "date": "2026-12-05",
+      "quote": "まとめる／今後ばらばらにならないように",
+      "rule": "github 直下に置けるのはリポと決まった置き場だけ。AI の出力は _outputs/<種類>/・一時は _scratch/・退避は _archive/・worktree は _worktrees/<リポ>/<作業名>。直下に新しい名前を作るのを hook が拒否し、検査が直下の散らかりを赤にする",
+      "source": "CLAUDE.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-github-root.mjs", "mode": "deny" },
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-github-root.mjs", "mode": "gate" }
+      ]
     }
-]
+  ]
 }

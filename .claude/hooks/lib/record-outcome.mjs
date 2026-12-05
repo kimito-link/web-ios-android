@@ -14,7 +14,7 @@
  * 止めたいとき: 環境変数 HOOK_OUTCOME_LEDGER_OFF=1。
  */
 
-import { appendFileSync, existsSync, mkdirSync, openSync, readSync, fstatSync, closeSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, openSync, readSync, fstatSync, closeSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { appendIfNew, makeRecord, parseLedger } from './outcome-ledger-core.mjs';
 
@@ -49,12 +49,16 @@ export function readLedgerTailText(path, maxBytes = DEDUP_TAIL_BYTES) {
   }
 }
 
-/** cwd から祖先の .git を探してリポジトリ直下を返す(無ければ null)。transcript-reads と同じ考え方だが依存を増やさない。 */
+/** cwd から祖先の .git を探してリポジトリ直下を返す(無ければ null)。transcript-reads と同じ考え方だが依存を増やさない。
+ * ★本物の git だけを数える（.git がファイル＝worktree、または .git/HEAD がある）。2026-12-05: github 直下に
+ *   Claude Code が info/exclude だけの偽の .git を置いていて、github 直下で開いたセッションの台帳 .loop/ が
+ *   github 直下に書かれ、直下を散らかしていた（guard-github-root.mjs と同じ判定・lib/github-root-layout.mjs の isRealRepo）。 */
 function findRepoRoot(/** @type {string} */ startDir) {
   try {
     let dir = resolve(startDir);
     for (;;) {
-      if (existsSync(join(dir, '.git'))) return dir;
+      const g = join(dir, '.git');
+      if (existsSync(g) && (statSync(g).isFile() || existsSync(join(g, 'HEAD')))) return dir;
       const parent = resolve(dir, '..');
       if (parent === dir) return null;
       dir = parent;
