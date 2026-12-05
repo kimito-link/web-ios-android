@@ -86,6 +86,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 
 - Web画面を作る／作り直す: [`.claude/skills/frontend-design/SKILL.md`](.claude/skills/frontend-design/SKILL.md) と [`anything-frontend-art-direction`](.claude/skills/anything-frontend-art-direction/SKILL.md) を読み、方向を自分で決めて報告する（ブランド規定が勝つ）。
 - ストア・商標・Play 事業者・EU 製造物責任・アプリへの導線・Vercel のビルド: `docs/ai-rules/10`・`14`・`18`・`19`・`15`・`16`。J-PlatPat はロボットアクセス禁止なので検索スクリプトを作らない。
+- 他の AI ツールの設定（`GEMINI.md`・`opencode.json`）: [`templates/agents-config/`](templates/agents-config/README.md) で置く。手で書き換えない。
 - PC のアプリを見る・触る: 人にスクショを頼まず `agent-desktop` で自分で見て押して確かめる（[`AGENT-DESKTOP-HOWTO.md`](docs/ai-workflows/AGENT-DESKTOP-HOWTO.md)）。
 
 ## 終わったら
@@ -138,6 +139,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 
 ### 金型・検査（`templates/`・各 README）
 
+- [`templates/agents-config/README.md`](templates/agents-config/README.md) — Claude 以外の AI ツールに AGENTS.md を読ませ、外向きの操作を止める設定を配る
 - [`templates/android-twa/README.md`](templates/android-twa/README.md) — Android TWA（Bubblewrap）の金型
 - [`templates/auto-mode/README.md`](templates/auto-mode/README.md) — auto mode に「本人の言葉」を先に入れておく（2026-11-16）
 - [`templates/cloud-env/README.md`](templates/cloud-env/README.md) — クラウドのセッションに全体の hook を配線する

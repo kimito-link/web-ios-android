@@ -451,14 +451,19 @@ python docs/ai-workflows/tools/dispatch.py --cwd <dir> --out scripts/lib/x.test.
 
 りんく「ほかのAIもちゃんとキットの仕組みが理解できるようにしておいてほしい」。頭脳ごとに読む指示ファイルが違う:
 Codex・Antigravity（Neon）・OpenCode 系（hydrogen・さくら・oc・cf・nvidia ほか）・dot は `AGENTS.md`、Claude Code CLI（qwen・local）は `CLAUDE.md`、
-Grok Build は公式に書かれていない。`groq`・`gemini`・`--out`・`--text` はリポを見ない文章だけの頭脳。
+Grok Build は Agents Window の説明に `AGENTS.md` を読むとある（[docs.grok.com](https://docs.grok.com/build/agents-window/rules)、2026-12-05。CLI 側は未確認）。`groq`・`gemini`・`--out`・`--text` はリポを見ない文章だけの頭脳。
 
 - **入口は1か所**: `dispatch.py` の `brief_task()` が、手を動かす頭脳すべての依頼文の前に短い前置き `[dispatch brief]`
   （`AGENTS.md` を読む・commit で止めて push しない・`--verify` のコマンドが合否）を付ける。どの CLI が何を読むかに頼らない。
 - **地図は自動生成**: `AGENTS.md` 末尾の「キットの地図」は `templates/diagnostics/check-agents-md-map.mjs . --write` が
   `docs/ai-rules/`・`docs/ai-workflows/`・`templates/*/README.md` の見出しから作る。決まり・HOWTO・金型を足したり見出しを変えたりして
   書き直し忘れると `npm run verify`（CI）が赤になる。地図に載る題は各ファイルの先頭の `# 名前 — 説明` の説明部分なので、見出しに一行で中身を書く。
-- テスト: `docs/ai-workflows/tools/test_dispatch_brief.py`・`npm run agents-md-map:selftest`。
+- **決めたこと台帳も自動で載る**（2026-12-05）: 同じ `--write` が `decisions.json` の各決定を「id: 決まり（止める検査）」で地図の後ろに並べる。
+  前置きには「聞かずに決めて報告・`消してよい:` なしで消さない・テストを弱めない・写しは `_scratch`・worktree は `_worktrees`」も入る。
+- **ツールの設定も配る**（2026-12-05）: dispatch を通さずにツールを直接開いても止まるように、AI が `node templates/agents-config/install.mjs <リポ>` で
+  `GEMINI.md`（`@AGENTS.md`）と `opencode.json`（dispatch の拒否の型の写し）をリポ直下に置く。既にあれば上書きせず差分を知らせる。
+  型を変えたら AI が `dispatch.py --print-opencode-permission` で写しを書き直す（ずれは Python のテストが赤）。中身と作らないものの理由: [`templates/agents-config/`](../../templates/agents-config/README.md)。
+- テスト: `docs/ai-workflows/tools/test_dispatch_brief.py`・`test_dispatch_outward_guard.py`・`npm run agents-md-map:selftest`・`templates/agents-config/install.test.mjs`。
 
 ### 1k. 月$200の API クレジットを週の枠の予備にする（2026-12-05）
 

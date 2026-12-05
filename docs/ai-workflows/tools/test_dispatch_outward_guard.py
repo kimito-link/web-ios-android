@@ -106,6 +106,29 @@ class ScratchCopies(unittest.TestCase):
             self.assertEqual(opencode_denies(self.bash(), c), h, c)
 
 
+class DistributedOpencodeConfig(unittest.TestCase):
+    """templates/agents-config/opencode.json は dispatch.py から書き出した写し（正本は OPENCODE_BASH_DENY 等）。ずれたら赤。"""
+
+    def test_committed_copy_matches_dispatch(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "templates", "agents-config", "opencode.json")
+        with open(path, encoding="utf-8") as f:
+            committed = json.load(f)
+        self.assertEqual(committed, dispatch.opencode_project_config(),
+                         "書き直す: python docs/ai-workflows/tools/dispatch.py --print-opencode-permission > templates/agents-config/opencode.json")
+
+    def test_kit_root_copy_matches_dispatch(self):
+        # このキット自身の直下にも agents-config/install.mjs で置いた（install は上書きしないので、型を変えたらここも書き直す）。
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "opencode.json")
+        if not os.path.exists(path):
+            self.skipTest("キットの直下に opencode.json が無い")
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), dispatch.opencode_project_config(), "キット直下の opencode.json も書き直す")
+
+    def test_project_config_does_not_allow_everything(self):
+        # 配布先の対話の OpenCode を既定より緩めない（"*": "allow" は dispatch の中だけ）。
+        self.assertNotIn("*", dispatch.opencode_project_config()["permission"]["bash"])
+
+
 class PushDetect(unittest.TestCase):
     def test_only_shas_present_here_count(self):
         with tempfile.TemporaryDirectory() as d:
