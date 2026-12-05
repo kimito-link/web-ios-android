@@ -125,6 +125,13 @@ export const EXCLUDED = Object.freeze([
     why: 'git管理外の残骸（README が廃止済みと明記した実体が現存）'
   },
   {
+    // github/_scratch・_archive・_worktrees … CLAUDE.md「置き場所」が決めた一時置き場・退避コピー・worktree の置き場。
+    // ★実測（2026-12-05）: deploy-guard の試験で作った _scratch/deploy-guard/site-b/scripts/site-chrome.js が
+    //   「配った実体」として数えられ、リポの変更と無関係に門が赤になった。配った実体ではないので数えない。
+    match: (p) => p.split(/[\\/]/).some((s) => s === '_scratch' || s === '_archive' || s === '_worktrees'),
+    why: '一時置き場・退避コピー・worktree の置き場（CLAUDE.md「置き場所」。配った実体ではない）'
+  },
+  {
     // node_modules は配布物ではない。
     match: (p) => p.split(/[\\/]/).includes('node_modules'),
     why: '依存パッケージ（配布した実体ではない）'
