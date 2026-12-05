@@ -715,6 +715,16 @@
         "opencode.json",
         "GEMINI.md"
       ]
+    },
+    {
+      "at": "2026-12-05T08:12:54.995Z",
+      "responsibility": "extension-deploy-browser-busy-guard",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/extension-self-update/browser-guard.mjs",
+      "scopePaths": [
+        "templates/extension-self-update/browser-guard.mjs",
+        "templates/extension-self-update/browser-guard.test.mjs"
+      ]
     }
   ]
 }
