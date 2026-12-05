@@ -116,6 +116,22 @@ gemini-cli は自分でメモリの上限を「RAMの半分」（ここでは40G
 メモリの予約が85%を超えたときは、止めずに `claude-ops\alerts.log` に書く。記録は `claude-ops\runaway-guard.log` で、頼んだ文が残らないよう名前・番号・時間・メモリ量だけを書く。軽い親の下で子だけが重いときも、木全体のメモリで判定する。止める直前に番号と起動時刻を確かめ直し、止まったかも読み直す。`-SelfTest` で判定の見本12件を試せる。
 膨らんだ pagefile.sys は、メモリが空いても再起動するまで小さくならない。
 
+## 重い処理を入力中の作業より後回しにする（heavy-priority、2026-12-05）
+
+12/5 20時40分ごろ、PC の CPU は 99〜100% に張りついていた。全体の4割ほどを使っていたのは Ollama の `llama-server` だった。
+動かしていたのは qwen4:35b-a3b（36GB）で、ビデオカードに入りきらず4分の3を CPU で計算していた。しかも優先度は「通常より上」だった。
+`heavy_slot.py`（#383）が優先度を下げられるのは、自分で起動したものだけだ。`llama-server` は Ollama のサービスが起動するので、heavy_slot からは手が届かない。
+WinGet 版の ffmpeg も、heavy_slot を通らずに「通常」で動いていた。
+
+そこで、誰が起動しても同じになるよう、実行ファイルの名前で OS に決めさせる。
+
+- `heavy-priority.ps1 -Install`: レジストリの Image File Execution Options に `CpuPriorityClass=5`（通常より下）を書く。`llama-server.exe`・`ollama_llama_server.exe`・`ffmpeg.exe` は、どこから起動しても最初から「通常より下」になる。HKLM に書くので、管理者で動かしたときだけ効く。`register-disk-janitor.ps1` が呼ぶ。
+- 引数なし: すでに動いているもののうち、優先度が「通常より下」より高いものを下げる。`runaway-guard.ps1` が15分ごとに呼ぶので、管理者で入れられない PC でもこれは効く。
+- `-Check`: 設定が入っているかと、動いているものの優先度を見る。どれか高ければ終了コード 1 を返す。`-Uninstall` で元に戻す。
+
+優先度を下げても、空いている CPU はこれまでどおり使う。違いは、人が打ち込んでいる Claude やアプリが先に動くことだけだ。
+chrome・node・python はりんくのブラウザや Claude 本体と名前が同じなので、ここでは下げない（heavy_slot が自分で起動したものだけを下げる）。
+
 ## 消さないもの（判断が要る）
 
 - WSL（Ubuntu 10.7GB・Kali 17.8GB の `ext4.vhdx`）: 中身はりんくのもの。11/18 に「Kali は残す」と決めている。

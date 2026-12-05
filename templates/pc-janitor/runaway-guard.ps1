@@ -161,6 +161,11 @@ if ($freeGB -lt $JanitorFreeGB) {
   }
 }
 
+# Heavy engines (Ollama's llama-server, ffmpeg) go below interactive work, whoever started them
+# (2026-12-05: llama-server at Above Normal held the PC at 99% CPU). heavy-priority.ps1 sits next to this file.
+$hp = Join-Path $PSScriptRoot 'heavy-priority.ps1'
+if (Test-Path -LiteralPath $hp) { & $hp -DryRun:$DryRun | Out-Null }
+
 foreach ($w in $warned) { Write-Log "WARN $w" | Out-Null }
 "stopped: $($stopped.Count)  warned: $($warned.Count)  commit: ${commitPct}%  dryRun=$([bool]$DryRun)"
 $stopped; $warned
