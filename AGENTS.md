@@ -37,7 +37,7 @@
 - **消してはいけない機能**: リポ直下の `features.json`。**進み具合と確定事項**: `handoff.md`。**本人が決めたこと**: `decisions.json`（下の台帳）。
 - **判断の軸**: 事業の数字（`docs/ai-rules/07_GROWTH_METRICS.md`）→ 根本解決（`docs/ai-rules/01_CORE_RULES.md` §2-1）→ 人に聞かず決めて報告。
 - **定型の再利用**: 同じ機械作業を毎回 AI に投げない。先に `node scripts/lookup-script.mjs "<作業>"` で `scripts/registry.json` を探す。正本: [`_docs/SCRIPT-REGISTRY-LOOP.md`](_docs/SCRIPT-REGISTRY-LOOP.md)。
-- **検査のパス**: 決まりの本文にある `node scripts/check-*.mjs` は配布先リポでの場所。このリポでは `templates/scripts/check-*.mjs`（例: `check-store-fields`・`check-screenshot-style`・`check-trademark`・`check-play-trader`・`check-app-link`）。
+- **検査のパス**: 決まりの本文にある `node scripts/check-*.mjs` は配布先リポでの場所。このリポでは `templates/scripts/check-*.mjs`。
 
 ## いつも守ること（Claude Code の hook はあなたには効かないので、ここで止める）
 
@@ -74,7 +74,7 @@ dot はクラウドで動き、司令塔に commit を渡せないので、`dot/
 ## 置き場所（2026-11-16・12-05）
 
 `github` 直下に置けるのはリポと決まった置き場だけ（`check-github-root` が赤）。worktree は `github\_worktrees\<リポ名>\<作業名>`（動かすときは `git worktree move`）、残す出力は `github\_outputs\<種類>\`、一時ファイル・ログは `github\_scratch\`、退避は `github\_archive\`。
-`C:	mp`・`/tmp` に clone しない。何GBもの中間ファイルは `D:i-scratch\<作業名>` に置き終わったら消す。キャッシュ名に Python の `hash()` を使わない。正本: `CLAUDE.md`「置き場所」。
+`C:	mp`・`/tmp` に clone しない。中間ファイル・キャッシュ名の決まりは `CLAUDE.md`「置き場所」。
 
 ## コミットの名前とメール（2026-11-05）
 
@@ -195,5 +195,6 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `codex-balanced-use`: 自動（dispatch の auto）は Codex の枠切れを記録して戻るまで起動せず、使用率…（CI verify）
 - `pr-sweep`: 開いた PR は pr-sweep で5つに分けてから進める。「状態: 確認待ち」は「確認が要る…（CI verify）
 - `github-root-layout`: github 直下に置けるのはリポと決まった置き場だけ。AI の出力は _outputs/<種類…（hook guard-github-root・check-github-root）
+- `keys-via-mcp-not-human`: 鍵・トークンの値・置き場所・コピーを人に頼まない。先に MCP・コネクタで鍵の要らない道（Git…（hook check-human-handoff）
 
 <!-- agents-map:end -->

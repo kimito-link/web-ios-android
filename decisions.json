@@ -250,6 +250,16 @@
         { "kind": "hook", "path": ".claude/hooks/guard-github-root.mjs", "mode": "deny" },
         { "kind": "diagnostic", "path": "templates/diagnostics/check-github-root.mjs", "mode": "gate" }
       ]
+    },
+    {
+      "id": "keys-via-mcp-not-human",
+      "date": "2026-12-05",
+      "quote": "全部MCPで鍵のやり取りなど面倒くさいのを無くすのを共通ルールにしたはず／わすれたらな再度ルール化して",
+      "rule": "鍵・トークンの値・置き場所・コピーを人に頼まない。先に MCP・コネクタで鍵の要らない道（GitHub 連携・MCP からの直接操作）か MCP で鍵を作って入れる道を叩く。残る一押しだけを頼み「MCPで試した: …」を一行書く。無い文は hook が拒否する",
+      "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
+      ]
     }
   ]
 }
