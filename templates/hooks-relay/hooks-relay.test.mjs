@@ -506,8 +506,25 @@ describe('relay: 写しは checkout の最新の relay へ処理を渡す（Issu
     rmSync(join(root, 'templates', 'hooks-relay', 'web-ios-android-relay.mjs'));
     expect(runCopy(file).stdout).toBe('OUT:{"code":0}');
   });
+  it('記録が無いときは、今の探し方で見つけた checkout の relay へ渡す', () => {
+    const root = fakeCheckout(join(tmp, 'github', 'web-ios-android'));
+    mkdirSync(join(root, 'templates', 'hooks-relay'), { recursive: true });
+    const target = join(root, 'templates', 'hooks-relay', 'web-ios-android-relay.mjs');
+    writeFileSync(target, "export async function main() { process.stdout.write('FOUND'); }\n");
+    const hooksDir = join(tmp, 'home', '.claude', 'hooks');
+    mkdirSync(hooksDir, { recursive: true });
+    const copy = join(hooksDir, 'web-ios-android-relay.mjs');
+    writeFileSync(copy, readFileSync(RELAY)); // 記録（web-ios-android-relay.json）は置かない
+    expect(delegateTarget({ selfFile: copy, relayDir: hooksDir, env: {}, cwds: [join(tmp, 'github', 'line-bot')], home: join(tmp, 'home') })).toBe(target);
+    const r = runCopy(copy, { CLAUDE_PROJECT_DIR: join(tmp, 'github', 'line-bot') });
+    expect(r.stdout).toBe('FOUND');
+    // 記録が壊れた先を指していても、探し方で見つけた方へ渡す
+    writeFileSync(join(hooksDir, 'web-ios-android-relay.json'), JSON.stringify({ root: join(tmp, 'gone') }));
+    expect(runCopy(copy, { CLAUDE_PROJECT_DIR: join(tmp, 'github', 'line-bot') }).stdout).toBe('FOUND');
+  });
   it('自分自身・記録なしには渡さない（ループしない）', () => {
-    expect(delegateTarget({ selfFile: RELAY, relayDir: join(tmp, 'none') })).toBe(null);
+    expect(delegateTarget({ selfFile: RELAY, relayDir: join(tmp, 'none'), env: {}, cwds: [], home: join(tmp, 'home') })).toBe(null);
+    expect(delegateTarget({ selfFile: RELAY, relayDir: join(tmp, 'none'), env: {}, cwds: [resolve(RELAY, '..')], home: join(tmp, 'home') })).toBe(null);
     const root = resolve(RELAY, '..', '..', '..');
     mkdirSync(join(tmp, 'side'), { recursive: true });
     writeFileSync(join(tmp, 'side', 'web-ios-android-relay.json'), JSON.stringify({ root }));
