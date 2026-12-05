@@ -3,6 +3,7 @@
  * generate-hub-dashboard.mjs
  *
  * ../ai-hub/index.json + `node ../ai-hub/bin/hub.mjs doctor --json` を読み、
+ * （ai-hub は祖先を順にさかのぼって探す。github/_worktrees/<リポ>/<作業名> の worktree からも届く）
  * kimito-skill.link/hub/ 用の静的ページ(index.html + hub-data.json)を生成する。
  *
  * 設計: _docs/DESIGN-ai-hub-consolidation-2026-08-26.md
@@ -28,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { scanKitMatrix, scanProjectGates, detectProfile, loadOverrides } from './lib/hub-kit-matrix.mjs';
 import { TREE_VIEW_CSS } from './lib/tree-view-component.mjs';
 import { MATRIX_TABLE_CSS } from './lib/matrix-table-component.mjs';
-import { findRepoRoot } from './lib/repo-root.mjs';
+import { findGithubRootWithAiHub } from './lib/repo-root.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -554,7 +555,14 @@ function main() {
 
   const root = resolve(option('--root', '.'));
   const outDir = resolve(root, option('--out', 'site/hub'));
-  const githubRoot = findRepoRootFromRoot(root);
+  const found = findGithubRootWithAiHub(root);
+  if (!found.dir) {
+    console.error('[generate-hub-dashboard] FAIL  ai-hub/index.json が見つかりません。祖先を順に探した場所:');
+    for (const p of found.searched) console.error(`          - ${p}`);
+    console.error('        ai-hub/index.json またはhub.mjsが見つからない/壊れています(fail-closed)。');
+    process.exit(1);
+  }
+  const githubRoot = found.dir;
 
   let data;
   try {
@@ -604,11 +612,6 @@ function main() {
   }
 }
 
-function findRepoRootFromRoot(root) {
-  // root(web-ios-android) の親が github/ のはず。念のためfindRepoRoot型で.gitを遡る。
-  const kitRoot = findRepoRoot(root);
-  return resolve(kitRoot, '..');
-}
 
 /** --selftest: 毒(ai-hub不在を模した一時パス)を与えてfail-closedになるか確認する。 */
 function runSelfTest() {
@@ -636,9 +639,8 @@ function runSelfTest() {
    *   ＝毒だけ見て実データを見ない検査になり、偽陽性に気づけない。
    *   ⟹ 【測れなかった】と明示して、この対照だけを外す（exit 2 相当）。
    */
-  const realGithubRoot = findRepoRootFromRoot(resolve(HERE, '..'));
-  const siblingsAbsent = process.env.VERIFY_SIBLING_REPOS === 'absent'
-    || !existsSync(join(realGithubRoot, 'ai-hub', 'index.json'));
+  const realGithubRoot = findGithubRootWithAiHub(resolve(HERE, '..')).dir;
+  const siblingsAbsent = process.env.VERIFY_SIBLING_REPOS === 'absent' || !realGithubRoot;
   if (siblingsAbsent) {
     console.log('[generate-hub-dashboard] 🟡 対照(実 ai-hub)は測れませんでした'
       + '(★隣のリポが無い環境です。緑ではなく「この1件は未検証」です)');
@@ -672,6 +674,39 @@ function runSelfTest() {
     const todos = deriveTodos(poisoned);
     if (!todos.length || todos[0].priority !== 0) {
       fails.push('poison(doctor problem): 問題ありのTODOが最優先(priority 0)にならなかった');
+    }
+  }
+
+  // 毒6・対照: ai-hub を祖先へさかのぼって探せるか（2026-12-05、worktree から deploy:site が止まった実損）
+  {
+    const tmpRoot = mkdtempSync(join(tmpdir(), 'hub-root-selftest-'));
+    try {
+      const gh = join(tmpRoot, 'github');
+      // 対照A: 決まりどおりの worktree（github/_worktrees/<リポ>/<作業名>、.git はファイル）から見つかる
+      mkdirSync(join(gh, 'ai-hub'), { recursive: true });
+      writeFileSync(join(gh, 'ai-hub', 'index.json'), '{"entries":[]}', 'utf8');
+      const wt = join(gh, '_worktrees', 'x', 'y');
+      mkdirSync(join(wt, 'scripts'), { recursive: true });
+      writeFileSync(join(wt, '.git'), 'gitdir: ../../../x/.git/worktrees/y\n', 'utf8');
+      const a = findGithubRootWithAiHub(join(wt, 'scripts'));
+      if (a.dir !== gh) fails.push(`ancestor(worktree): github/ を見つけられなかった (got ${a.dir})`);
+      if (a.searched[0] !== join(gh, '_worktrees', 'x', 'ai-hub', 'index.json')) {
+        fails.push(`ancestor(worktree): 最初に探す場所がリポの親(../ai-hub)ではない (got ${a.searched[0]})`);
+      }
+      // 対照B: 本体（github/<リポ>）からは1段目で見つかる
+      const main = join(gh, 'web-ios-android');
+      mkdirSync(join(main, '.git'), { recursive: true });
+      const b = findGithubRootWithAiHub(main);
+      if (b.dir !== gh || b.searched.length !== 1) fails.push(`ancestor(本体): 1段目で見つからなかった (got ${b.dir}, 探した数=${b.searched.length})`);
+      // 毒6: ai-hub が祖先のどこにも無い → dir=null（fail-closed）で、探した場所を全部返す
+      rmSync(join(gh, 'ai-hub'), { recursive: true, force: true });
+      const c = findGithubRootWithAiHub(wt);
+      if (c.dir !== null) fails.push(`poison(ancestor no ai-hub): 無いのに見つかったことになった (got ${c.dir})`);
+      if (c.searched.length < 4 || !c.searched.includes(join(gh, 'ai-hub', 'index.json'))) {
+        fails.push(`poison(ancestor no ai-hub): 探した場所の一覧が足りない (${c.searched.length}件)`);
+      }
+    } finally {
+      rmSync(tmpRoot, { recursive: true, force: true });
     }
   }
 
