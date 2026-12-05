@@ -13,6 +13,8 @@
 #           that is older than MaxAgeHours, OR uses more than StopPrivateGB private memory.
 #           A one-shot has no human attached; when it runs this long it is hung, and its
 #           output (if any) is already lost. The whole process tree under it is stopped.
+#   STOP  : an AUTOMATED browser (headless / Playwright / Puppeteer temp profile, see Test-AutomatedBrowser)
+#           whose parent is gone and that is older than OrphanBrowserMinutes (2026-12-05).
 #   WARN  : any other process above WarnPrivateGB, or system commit charge above WarnCommitPct.
 #           Log + alerts.log only, no dialog (judging those needs a session, not a click).
 # Log: %USERPROFILE%\claude-ops\runaway-guard.log
@@ -23,6 +25,7 @@ param(
   [double]$WarnPrivateGB = 12,
   [int]$WarnCommitPct = 85,
   [double]$JanitorFreeGB = 30,
+  [double]$OrphanBrowserMinutes = 30,
   [switch]$DryRun,
   [switch]$NoPopup,
   [switch]$SelfTest,
@@ -48,6 +51,22 @@ function Get-OneShotTool([string]$cmd) {
   $null
 }
 
+# Automated browsers (Playwright / Puppeteer / headless) left behind when the AI session or script that
+# started them is gone (2026-12-05: 43 chrome.exe, automated ones among the top CPU users at 99% CPU).
+# Matched by flags only. The person's own Chrome has none of these, and the dedicated debug profile
+# .chrome-devtools-live is kept on purpose.
+$browserExe = '(?i)^(chrome|msedge|chromium|headless_shell|chrome-headless-shell)\.exe$'
+function Test-AutomatedBrowser([string]$name, [string]$cmd) {
+  if (-not $name -or $name -notmatch $browserExe) { return $false }
+  if (-not $cmd) { return $false }
+  if ($cmd -match '(?i)\.chrome-devtools-live') { return $false }
+  if ($name -match '(?i)^(headless_shell|chrome-headless-shell)\.exe$') { return $true }
+  if ($cmd -match '(?i)\s--headless(\s|=|$)') { return $true }
+  if ($cmd -match '(?i)\s--remote-debugging-pipe(\s|=|$)') { return $true }
+  if ($cmd -match '(?i)--user-data-dir=?"?[^"]*(\\Temp\\|/tmp/|ms-playwright|puppeteer_dev_chrome_profile|playwright_chromiumdev_profile|playwright-)') { return $true }
+  $false
+}
+
 if ($SelfTest) {
   # fixed fake command lines: what must match (and as which tool) and what must not
   $cases = @(
@@ -66,7 +85,21 @@ if ($SelfTest) {
   )
   $fail = 0
   foreach ($c in $cases) { $got = Get-OneShotTool $c[0]; if ($got -ne $c[1]) { $fail++; "FAIL expected=$($c[1]) got=$got :: $($c[0])" } }
-  "selftest: $($cases.Count - $fail)/$($cases.Count) ok"
+  $bcases = @(
+    @('chrome.exe', '"C:\Program Files\Google\Chrome\Application\chrome.exe"', $false),
+    @('chrome.exe', '"C:\Program Files\Google\Chrome\Application\chrome.exe" --type=renderer --user-data-dir="C:\Users\a\AppData\Local\Google\Chrome\User Data"', $false),
+    @('chrome.exe', '"C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir=C:\Users\a\.chrome-devtools-live --headless=new', $false),
+    @('chrome.exe', 'C:\Users\a\AppData\Local\ms-playwright\chromium-1200\chrome-win\chrome.exe --disable-field-trial-config --user-data-dir=C:\Users\a\AppData\Local\Temp\playwright_chromiumdev_profile-AbC --remote-debugging-pipe', $true),
+    @('chrome.exe', 'chrome.exe --user-data-dir="C:\Users\a\AppData\Local\Temp\puppeteer_dev_chrome_profile-x1"', $true),
+    @('chrome.exe', 'chrome.exe --headless=new --disable-gpu about:blank', $true),
+    @('msedge.exe', 'msedge.exe --headless --dump-dom https://example.com', $true),
+    @('headless_shell.exe', 'headless_shell.exe --no-sandbox', $true),
+    @('node.exe', 'node x.js --headless', $false),
+    @('chrome.exe', 'chrome.exe --headless-mode-off', $false)
+  )
+  foreach ($c in $bcases) { $got = Test-AutomatedBrowser $c[0] $c[1]; if ($got -ne $c[2]) { $fail++; "FAIL browser expected=$($c[2]) got=$got :: $($c[1])" } }
+  $total = $cases.Count + $bcases.Count
+  "selftest: $($total - $fail)/$total ok"
   exit ([int]($fail -gt 0))
 }
 
@@ -99,6 +132,18 @@ foreach ($p in $all) {
   if ($ageH -ge $MaxAgeHours -or $treeGB -ge $StopPrivateGB) {
     $cand[[uint32]$p.ProcessId] = [pscustomobject]@{ p = $p; tool = $tool; tree = $tree; treeGB = $treeGB; ageH = $ageH }
   }
+}
+# 1b) orphaned automated browsers: parent gone (or its pid reused by a newer process) and older than the limit
+foreach ($p in $all) {
+  if (-not (Test-AutomatedBrowser ([string]$p.Name) ([string]$p.CommandLine))) { continue }
+  $par = $byId[[uint32]$p.ParentProcessId]
+  $orphan = (-not $par) -or ($par.CreationDate -and $p.CreationDate -and $par.CreationDate -gt $p.CreationDate)
+  if (-not $orphan) { continue }
+  if (-not $p.CreationDate -or ($now - $p.CreationDate).TotalMinutes -lt $OrphanBrowserMinutes) { continue }
+  if ($cand.ContainsKey([uint32]$p.ProcessId)) { continue }
+  $tree = Get-Tree ([uint32]$p.ProcessId)
+  $treeGB = [math]::Round((($tree | ForEach-Object { $byId[[uint32]$_].PrivatePageCount } | Measure-Object -Sum).Sum) / 1GB, 1)
+  $cand[[uint32]$p.ProcessId] = [pscustomobject]@{ p = $p; tool = 'orphan-browser'; tree = $tree; treeGB = $treeGB; ageH = (Get-AgeH $p) }
 }
 # 2) keep only the top-most candidates: a candidate is skipped only when an ANCESTOR is itself selected
 function Test-AncestorSelected([uint32]$procId) {
