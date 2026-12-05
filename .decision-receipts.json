@@ -745,6 +745,16 @@
         "templates/scripts/issue-upsert.mjs",
         "templates/scripts/lib/issue-upsert.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-05T09:25:04.291Z",
+      "responsibility": "asc-reject-issue-dedupe-and-resolve",
+      "decision": "REUSE",
+      "canonicalSource": "templates/scripts/lib/issue-upsert.mjs",
+      "scopePaths": [
+        "templates/scripts/lib/asc-reject-issues.mjs",
+        "templates/scripts/lib/asc-reject-issues.test.mjs"
+      ]
     }
   ]
 }
