@@ -85,13 +85,15 @@ def _read(path):
 
 
 def is_stale(info, now=None):
-    """A slot is free to take over when its holder is gone, or it is older than STALE_SECONDS, or unreadable."""
+    """A slot is free to take over when its holder AND the job it started are gone, or it is older than
+    STALE_SECONDS, or unreadable. The job's pid counts too: on Windows, killing the holder (heavy_slot / dispatch)
+    leaves its child running (2026-12-05 PC test), and that orphan must keep the slot until it ends."""
     if not isinstance(info, dict):
         return True
     now = time.time() if now is None else now
     if now - float(info.get("t", 0) or 0) > STALE_SECONDS:
         return True
-    return not pid_alive(info.get("pid"))
+    return not pid_alive(info.get("pid")) and not pid_alive(info.get("child"))
 
 
 def try_acquire(n, name="job", d=None, pid=None):
@@ -116,6 +118,37 @@ def try_acquire(n, name="job", d=None, pid=None):
                 json.dump({"pid": pid, "name": name, "t": time.time()}, f)
             return p
     return None
+
+
+def note_child(path, child_pid):
+    """Record the started job's pid in the slot file (see is_stale)."""
+    if not path:
+        return
+    info = _read(path) or {}
+    info["child"] = child_pid
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(info, f)
+    except OSError:
+        pass
+
+
+def run(cmd, name="job", n=None, wait_timeout=7200, log=None, timeout=None, **kw):
+    """subprocess.run with a slot, below-normal priority and the child's pid recorded in the slot.
+    Raises subprocess.TimeoutExpired like subprocess.run (after killing the child)."""
+    with slot(name, n, wait_timeout, log=log) as path:
+        if log is not None:
+            with contextlib.suppress(Exception):
+                log.flush()
+        p = subprocess.Popen(cmd, **{**low_priority_kwargs(), **kw})
+        note_child(path, p.pid)
+        try:
+            p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+            raise
+        return subprocess.CompletedProcess(cmd, p.returncode)
 
 
 def release(path):
@@ -185,8 +218,7 @@ def main(argv=None):
     cmd = a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd
     if not cmd:
         ap.error("command required after --")
-    with slot(a.name, a.slots, a.wait):
-        return subprocess.run(cmd, **low_priority_kwargs()).returncode
+    return run(cmd, a.name, a.slots, a.wait).returncode
 
 
 if __name__ == "__main__":

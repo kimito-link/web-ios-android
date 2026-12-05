@@ -1189,10 +1189,8 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         try:
             # One of HEAVY_SLOTS machine-wide slots, at below-normal priority: parallel dispatch runs queue instead of
             # all competing with the Claude sessions the person is typing into (heavy_slot.py).
-            with heavy_slot.slot(f"dispatch-{brain}", log=f):
-                f.flush()
-                r = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
-                                   timeout=timeout, shell=(os.name == "nt"), **heavy_slot.low_priority_kwargs())
+            r = heavy_slot.run(cmd, f"dispatch-{brain}", log=f, timeout=timeout, cwd=cwd, env=env,
+                               stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, shell=(os.name == "nt"))
             rc = r.returncode
         except subprocess.TimeoutExpired:
             rc = -1

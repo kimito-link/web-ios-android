@@ -49,7 +49,7 @@ class HeavySlotTest(unittest.TestCase):
         got = []
 
         def later():
-            with hs.slot("second", n=1, wait_timeout=10, poll=0.05, log=open(os.devnull, "w")) as p:
+            with open(os.devnull, "w") as quiet, hs.slot("second", n=1, wait_timeout=10, poll=0.05, log=quiet) as p:
                 got.append(p)
 
         t = threading.Thread(target=later)
@@ -64,10 +64,31 @@ class HeavySlotTest(unittest.TestCase):
 
     def test_wait_timeout_runs_anyway_and_zero_slots_never_wait(self):
         hs.try_acquire(1, "stuck")
-        with hs.slot("x", n=1, wait_timeout=0.2, poll=0.05, log=open(os.devnull, "w")) as p:
+        with open(os.devnull, "w") as quiet, hs.slot("x", n=1, wait_timeout=0.2, poll=0.05, log=quiet) as p:
             self.assertIsNone(p)  # 待ちすぎたら枠なしで走る（止めない）
         with hs.slot("y", n=0) as p:
             self.assertIsNone(p)
+
+    def test_orphaned_job_keeps_its_slot(self):
+        # 包み（持ち主）が落ちても、起動した重い処理が生きている間は枠を空けない（Windows 実測 2026-12-05）
+        p = os.path.join(self.d, "slot-0.json")
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            with open(p, "w") as f:
+                json.dump({"pid": 999999999, "child": child.pid, "name": "orphan", "t": time.time()}, f)
+            self.assertIsNone(hs.try_acquire(1, "next"))
+        finally:
+            child.kill()
+            child.wait()
+        self.assertEqual(hs.try_acquire(1, "next"), p)  # 処理が終われば空く
+
+    def test_run_records_child_and_raises_on_timeout(self):
+        r = hs.run([sys.executable, "-c", "import sys; sys.exit(4)"], "t", n=1)
+        self.assertEqual(r.returncode, 4)
+        self.assertEqual(os.listdir(self.d), [])
+        with self.assertRaises(subprocess.TimeoutExpired):
+            hs.run([sys.executable, "-c", "import time; time.sleep(30)"], "t", n=1, timeout=0.5)
+        self.assertEqual(os.listdir(self.d), [])
 
     def test_default_slots_env(self):
         os.environ["HEAVY_SLOTS"] = "0"
