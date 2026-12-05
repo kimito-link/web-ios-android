@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook, canRunInProcess } from './web-ios-android-relay.mjs';
+import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook, canRunInProcess, delegateTarget } from './web-ios-android-relay.mjs';
 import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
 import { loadRules } from '../auto-mode/install.mjs';
 import { readdirSync } from 'node:fs';
@@ -438,5 +438,44 @@ describe('install: 既定のモデル（決定 opus-default-fable-plan）', () =
     expect(r1.modelAdded).toBe(true);
     expect(JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8')).model).toBe(MODEL_DEFAULT);
     expect(install({ claudeDir, processEnv: {}, log: () => {} }).modelAdded).toBe(false);
+  });
+});
+
+describe('relay: 写しは checkout の最新の relay へ処理を渡す（Issue #335）', () => {
+  function installedCopy(root, relaySrc) {
+    const hooksDir = join(tmp, 'home', '.claude', 'hooks');
+    mkdirSync(hooksDir, { recursive: true });
+    writeFileSync(join(hooksDir, 'web-ios-android-relay.mjs'), readFileSync(RELAY));
+    writeFileSync(join(hooksDir, 'web-ios-android-relay.json'), JSON.stringify({ root }));
+    mkdirSync(join(root, 'templates', 'hooks-relay'), { recursive: true });
+    if (relaySrc !== undefined) writeFileSync(join(root, 'templates', 'hooks-relay', 'web-ios-android-relay.mjs'), relaySrc);
+    return join(hooksDir, 'web-ios-android-relay.mjs');
+  }
+  const runCopy = (file, env = {}) => spawnSync(process.execPath, [file, 'echo-hook.mjs'], {
+    input: '{"code":0}', cwd: tmp, encoding: 'utf8',
+    env: { ...process.env, HOME: join(tmp, 'home'), USERPROFILE: join(tmp, 'home'), WEB_IOS_ANDROID_DIR: '', CLAUDE_PROJECT_DIR: '', ...env },
+  });
+  it('記録した checkout に新しい relay があれば、そちらの main を呼ぶ', () => {
+    const root = fakeCheckout(join(tmp, 'wia'));
+    const file = installedCopy(root, "export async function main() { process.stdout.write('FRESH'); }\n");
+    const r = runCopy(file);
+    expect(r.stdout).toBe('FRESH');
+    expect(r.status).toBe(0);
+  });
+  it('WIA_RELAY_NO_DELEGATE=1・先が main を持たない・先が無いときは、写し自身が動く', () => {
+    const root = fakeCheckout(join(tmp, 'wia'));
+    let file = installedCopy(root, "export async function main() { process.stdout.write('FRESH'); }\n");
+    expect(runCopy(file, { WIA_RELAY_NO_DELEGATE: '1' }).stdout).toBe('OUT:{"code":0}');
+    file = installedCopy(root, "export const x = 1;\n");
+    expect(runCopy(file).stdout).toBe('OUT:{"code":0}');
+    rmSync(join(root, 'templates', 'hooks-relay', 'web-ios-android-relay.mjs'));
+    expect(runCopy(file).stdout).toBe('OUT:{"code":0}');
+  });
+  it('自分自身・記録なしには渡さない（ループしない）', () => {
+    expect(delegateTarget({ selfFile: RELAY, relayDir: join(tmp, 'none') })).toBe(null);
+    const root = resolve(RELAY, '..', '..', '..');
+    mkdirSync(join(tmp, 'side'), { recursive: true });
+    writeFileSync(join(tmp, 'side', 'web-ios-android-relay.json'), JSON.stringify({ root }));
+    expect(delegateTarget({ selfFile: RELAY, relayDir: join(tmp, 'side') })).toBe(null);
   });
 });
