@@ -178,11 +178,37 @@ class CodexShareForRinku(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = self.tmp.name
         self.now = time.time()
+        self.saved_use = dispatch.CODEX_RUN_USE_FILE
+        dispatch.CODEX_RUN_USE_FILE = os.path.join(self.home, "codex-run-use.jsonl")  # この PC の実測を読まない
 
     def tearDown(self):
+        dispatch.CODEX_RUN_USE_FILE = self.saved_use
         self.tmp.cleanup()
         for k in ("DISPATCH_CODEX_SHORT_MAX_PCT", "DISPATCH_CODEX_WEEKLY_MAX_PCT"):
             os.environ.pop(k, None)
+
+    def test_default_line_leaves_room_for_one_job(self):
+        # 2026-12-05 会社PC: 1件（約14分）で5時間枠 59% → 100%。70% 弱で始めると、りんくの分が残らなかった。
+        self.assertEqual(dispatch.codex_short_cap()[0], 50.0)
+        _rollout(self.home, [self.snap(55, 10)])
+        self.assertIn("5時間", dispatch.codex_share_reason(dispatch.codex_usage(self.now, self.home)))
+        _rollout(self.home, [self.snap(45, 10)])
+        self.assertIsNone(dispatch.codex_share_reason(dispatch.codex_usage(self.now, self.home)))
+
+    def test_line_follows_measured_use_per_job(self):
+        u = lambda x: {"short": {"used": x, "window_minutes": 300, "resets_at": 111}}
+        self.assertEqual(dispatch.codex_run_use_record(u(59), u(100)), 41.0)
+        self.assertEqual(dispatch.codex_short_cap()[1], "既定")  # 1件では決めない
+        dispatch.codex_run_use_record(u(10), u(20))
+        dispatch.codex_run_use_record(u(20), u(30))
+        cap, how = dispatch.codex_short_cap()
+        self.assertEqual(cap, 60.0)  # 100 - 30（りんくの分）- 中央値 10
+        self.assertIn("中央値", how)
+        # 窓がまたいだ・読めない回は記録しない
+        self.assertIsNone(dispatch.codex_run_use_record(u(90), {"short": {"used": 5, "window_minutes": 300, "resets_at": 999}}))
+        self.assertIsNone(dispatch.codex_run_use_record(None, u(5)))
+        os.environ["DISPATCH_CODEX_SHORT_MAX_PCT"] = "40"
+        self.assertEqual(dispatch.codex_short_cap(), (40.0, "環境変数"))
 
     def snap(self, short, weekly, short_reset=3600, weekly_reset=86400):
         return {"timestamp": "x", "type": "event_msg", "payload": {"type": "token_count", "info": None, "rate_limits": {
@@ -205,7 +231,7 @@ class CodexShareForRinku(unittest.TestCase):
         _rollout(self.home, [self.snap(75, 10)])
         os.environ["DISPATCH_CODEX_SHORT_MAX_PCT"] = "90"
         self.assertIsNone(dispatch.codex_share_reason(dispatch.codex_usage(self.now, self.home)))
-        os.environ["DISPATCH_CODEX_SHORT_MAX_PCT"] = "nonsense"  # 読めない値は既定（70%）
+        os.environ["DISPATCH_CODEX_SHORT_MAX_PCT"] = "nonsense"  # 読めない値は既定（50%）
         self.assertIsNotNone(dispatch.codex_share_reason(dispatch.codex_usage(self.now, self.home)))
 
     def test_passed_reset_counts_as_empty(self):

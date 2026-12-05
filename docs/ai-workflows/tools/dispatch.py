@@ -376,8 +376,16 @@ CODEX_LIMIT_MARKS = ["hit your usage limit", "Your workspace is out of credits",
 # No reset time in the text: wait 30m, 1h, 2h, 4h, then 8h at most, then try once more (a raised cap must not stay unseen).
 CODEX_BACKOFF = [1800, 3600, 7200, 14400, 28800]
 # Share kept for rinku's own Codex use: auto skips Codex above these (named --brain codex never skips). Env overrides.
-CODEX_SHORT_MAX_PCT = 70
+# 5h line 70 -> 50 (2026-12-05 company PC): one ~14 min job took the 5h window 59% -> 100% ("out of credits"; week
+# 25% -> 31%), so a job started just under 70% ended at 100% and left rinku nothing. The line has to leave room for one
+# job. Once runs have been measured the line follows them: 100 - CODEX_KEEP_FOR_RINKU_PCT - median of the recent
+# per-job use (codex_short_cap); 50 is the line until there are CODEX_RUN_USE_MIN measured jobs.
+CODEX_SHORT_MAX_PCT = 50
 CODEX_WEEKLY_MAX_PCT = 80
+CODEX_KEEP_FOR_RINKU_PCT = 30
+CODEX_RUN_USE_FILE = os.path.join(RUNS, "codex-run-use.jsonl")
+CODEX_RUN_USE_MIN = 3
+CODEX_RUN_USE_LAST = 10
 CODEX_NAMED = False  # main() sets it when the user named --brain codex
 _MONTHS = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
 
@@ -711,11 +719,54 @@ def _pct_env(name, default):
         return default
 
 
+def codex_run_use_record(before, after, path=None, now=None):
+    """Append how much of the 5h window one Codex job used (after - before, same window only). Returns the delta or None.
+    Skipped when either side is unreadable or the window reset during the job (the difference would mean nothing)."""
+    b, a = (before or {}).get("short"), (after or {}).get("short")
+    if not b or not a or b.get("resets_at") != a.get("resets_at") or a["used"] < b["used"]:
+        return None
+    delta = round(a["used"] - b["used"], 1)
+    try:
+        with open(path or CODEX_RUN_USE_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": int(now or time.time()), "before": b["used"], "after": a["used"], "used": delta}) + "\n")
+    except OSError:
+        return None
+    return delta
+
+
+def codex_short_cap(path=None):
+    """(5h line in %, how it was chosen). Env DISPATCH_CODEX_SHORT_MAX_PCT wins; with CODEX_RUN_USE_MIN or more
+    measured jobs: 100 - CODEX_KEEP_FOR_RINKU_PCT - median of the last CODEX_RUN_USE_LAST (kept within 10..90);
+    otherwise CODEX_SHORT_MAX_PCT."""
+    if os.environ.get("DISPATCH_CODEX_SHORT_MAX_PCT"):
+        cap = _pct_env("DISPATCH_CODEX_SHORT_MAX_PCT", None)
+        if cap is not None:
+            return cap, "環境変数"
+    used = []
+    try:
+        with open(path or CODEX_RUN_USE_FILE, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    v = json.loads(line).get("used")
+                except ValueError:
+                    continue
+                if isinstance(v, (int, float)) and v >= 0:
+                    used.append(float(v))
+    except OSError:
+        pass
+    used = used[-CODEX_RUN_USE_LAST:]
+    if len(used) < CODEX_RUN_USE_MIN:
+        return float(CODEX_SHORT_MAX_PCT), "既定"
+    import statistics
+    med = statistics.median(used)
+    return max(10.0, min(90.0, 100 - CODEX_KEEP_FOR_RINKU_PCT - med)), "直近%d件の1件あたり中央値 %.0f%%" % (len(used), med)
+
+
 def codex_share_reason(usage):
     """Why auto leaves Codex to rinku now (usage above the share line), or None."""
     if not usage:
         return None
-    limits = (("short", "5時間", _pct_env("DISPATCH_CODEX_SHORT_MAX_PCT", CODEX_SHORT_MAX_PCT)),
+    limits = (("short", "5時間", codex_short_cap()[0]),
               ("weekly", "週", _pct_env("DISPATCH_CODEX_WEEKLY_MAX_PCT", CODEX_WEEKLY_MAX_PCT)))
     for kind, label, cap in limits:
         w = usage.get(kind)
@@ -754,6 +805,8 @@ def quota_report(now=None, home=None):
             if w:
                 lines.append("  %s枠 %.0f%% 使用・戻り %s" % (label, w["used"], _when(w.get("resets_at"), now)))
         share = codex_share_reason(usage)
+        cap, how = codex_short_cap()
+        lines.append("  5時間枠のしきい値 %.0f%%（%s）・週 %.0f%%" % (cap, how, _pct_env("DISPATCH_CODEX_WEEKLY_MAX_PCT", CODEX_WEEKLY_MAX_PCT)))
         lines.append("  auto: " + (share or "使う（りんくの分はしきい値の上に残る）"))
     else:
         lines.append("  使用率: 読めない（%s に rate_limits の記録なし）→ 枠切れの検知だけで動く" % os.path.join(codex_home(), "sessions"))
@@ -1114,6 +1167,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     # opencode は subprocess の cwd より環境変数 PWD を作業場所に使う（2026-10-18 実測）。Git Bash から呼ぶと
     # 呼び出し元の PWD が残り、--cwd と別のリポで branch を切って commit した。PWD を cwd に揃えて固定する。
     env["PWD"] = os.path.abspath(cwd)
+    usage_before = codex_usage() if brain == "codex" else None  # for the per-job use record (codex_run_use_record)
     if brain == "codex":
         codex_open_acl_inheritance(cwd)
     heads_before = None
@@ -1150,6 +1204,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         failed = True
     if brain == "agy" and failed:
         agy_remember_reset(out, model=model)
+    limit_salvage = False
     if brain == "codex":
         body = out[len(header):]
         own = codex_own_text(body, brief_task(brain, task, VERIFY_CMD))
@@ -1166,9 +1221,15 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
             out += notes
             with open(log, "a", encoding="utf-8", errors="replace") as f:
                 f.write(notes)
+        usage_after = codex_usage()
+        codex_run_use_record(usage_before, usage_after)
         if any(m in own for m in CODEX_LIMIT_MARKS):
+            # 2026-12-05 company PC: Codex ran out of credits at the very end of a ~14 min job whose work was done (the
+            # --verify command passed by hand), and the diff was left uncommitted. A limit with changes left in the tree
+            # goes on to --verify below; the limit record (Codex kept off) is written either way.
+            limit_salvage = rc != -1 and not refused and has_changes(cwd)  # not a timeout, not a refused write
             failed = True
-            until, known = codex_remember_limit(own, usage=codex_usage())
+            until, known = codex_remember_limit(own, usage=usage_after)
             say("[dispatch] codex: usage limit, kept off until %s (%s)" % (time.strftime("%m/%d %H:%M", time.localtime(until)),
                                                                           "Codex's own reset time" if known else "backoff guess"))
         elif not failed:
@@ -1176,11 +1237,13 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     if heads_before is not None:
         leaked = pushed_from_here(heads_before, remote_heads(cwd), cwd)
         if leaked:
-            failed = True
+            failed, limit_salvage = True, False
             out += "\n# FAILED: OUTWARD PUSH DETECTED - the brain pushed %s itself. Check for PRs/merges it made before trusting anything.\n" % ", ".join(leaked)
     if brain == "codex" and codex_fake_git(cwd):
-        failed = True
+        failed, limit_salvage = True, False
         out += "\n# FAILED: .git-codex found - Codex committed into a copy of .git, not the real repo\n"
+    if limit_salvage:
+        failed = False  # judged by the checks and --verify below, like any finished run
     # The brain's own word is not the result (2026-11-26 cost council): the checks it was judged by must be intact, and
     # the pass/fail command must pass. Both go into the run log so the commander sees why (the usage page still
     # counts only FAIL_MARKS = availability, not quality).
@@ -1199,11 +1262,19 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         else:
             note = commit_on_behalf(cwd, base_sha, brain, task)
             extra += note
-            if "# FAILED:" in note or (lock_only and head_sha(cwd) == base_sha):
+            if ("# FAILED:" in note or ((lock_only or limit_salvage) and head_sha(cwd) == base_sha)
+                    or (limit_salvage and has_changes(cwd))):
                 failed = True
+            elif limit_salvage:
+                extra += "# 枠切れで終わったが検査に合格したので commit を代行 (usage limit hit, --verify passed, committed on behalf)\n"
     elif not failed and lock_only:
         failed = True
         extra += "\n# FAILED: COMMIT REFUSED (index.lock) and no --verify - dispatch commits only what a check passed; the diff is left as is.\n"
+    elif not failed and limit_salvage:
+        failed = True
+        extra += "\n# FAILED: USAGE LIMIT with changes left and no --verify - nothing checks them, so the diff is left as is.\n"
+    if limit_salvage and failed and VERIFY_CMD:
+        extra += "# FAILED: USAGE LIMIT - the work left in the tree did not pass; the diff is left as is.\n"
     if extra:
         out += extra
         with open(log, "a", encoding="utf-8", errors="replace") as f:

@@ -81,3 +81,6 @@ site/dist/
 # Python のキャッシュ（実行のたびに変わり、差分の雑音になる。2026-11-26）
 __pycache__/
 *.pyc
+
+# 頭脳（Codex など）がサンドボックスの中で作る npm のキャッシュ。dispatch の代行 commit（git add -A）に入れない（2026-12-05）
+.npm-cache/
