@@ -107,6 +107,35 @@ class CodexLimitRecord(unittest.TestCase):
         prompt = "Task: handle the case where Codex says 使用制限に達しました"
         self.assertFalse(dispatch.codex_limit_hit("user\n" + prompt + "\ncodex\ndone", prompt))
 
+    def test_source_text_in_the_log_is_not_a_limit(self):
+        # #339（2026-12-05）: Codex が dispatch.py を読むと CODEX_LIMIT_MARKS の行がログに出る。それで止めてはいけない。
+        src = ('exec\n/bin/bash -lc "sed -n 350,360p dispatch.py"\n'
+               'CODEX_LIMIT_MARKS = ["hit your usage limit", "Your workspace is out of credits", "hit your spend cap",\n'
+               '                     "usage_limit_reached", "credits_depleted", "使用制限に達しました", "利用設定を確認"]\n'
+               '1782:                     "model_not_found", "hit your usage limit",\n'
+               '        msg = "You’ve hit your usage limit. Try again at 3:07 PM."\n'
+               'codex\nI updated the limit check and the tests pass.\ntokens used\n12,345\n')
+        self.assertFalse(dispatch.codex_limit_hit(src))
+        self.assertEqual(dispatch.codex_limit_reason(src), "")
+        # 末尾近くにソース行が来ても同じ（引用符つきの行は Codex 自身の言葉ではない）
+        self.assertFalse(dispatch.codex_limit_hit("codex\ndone\n" + '    "model_not_found", "hit your usage limit",'))
+
+    def test_codex_error_line_is_a_limit(self):
+        log = ("codex\nworking...\n" + "x\n" * 50 +
+               "ERROR: Your workspace is out of credits. Ask your workspace owner to refill in order to continue.\n"
+               "tokens used\n1,000\n")
+        self.assertTrue(dispatch.codex_limit_hit(log))
+        self.assertTrue(dispatch.codex_limit_hit("[2026-12-05T16:56:21] ERROR: You’ve hit your usage limit. Try again at 3:07 PM.\n"
+                                                 + "more\n" * 10))
+        self.assertTrue(dispatch.codex_limit_reason(log).startswith("ERROR: Your workspace is out of credits"))
+
+    def test_reset_time_is_read_from_codex_error_only(self):
+        # 読んだファイルにある「Try again at」を戻り時刻にしない
+        log = '        msg = "You’ve hit your usage limit. Try again at 3:07 PM."\nERROR: You’ve hit your usage limit. Try again later.\n'
+        until, known = dispatch.codex_remember_limit(log, self.now, self.path)
+        self.assertFalse(known)
+        self.assertEqual(until - self.now, 1800)
+
     def test_reset_time_same_day_and_other_day(self):
         at = dispatch.codex_reset_at("You’ve hit your usage limit. Try again at 3:07 PM.", self.now)
         self.assertEqual(time.localtime(at)[:5], (2026, 12, 5, 15, 7))

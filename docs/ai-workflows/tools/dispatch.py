@@ -363,12 +363,41 @@ CODEX_NAMED = False  # main() sets it when the user named --brain codex
 _MONTHS = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
 
 
-def codex_limit_hit(body, prompt=""):
-    """True when Codex output says a usage limit / workspace credit cap stopped it. The prompt is cut out first:
-    codex exec echoes it, and a task about Codex limits must not read as a limit."""
+# Codex's own error lines: "ERROR: ..." (codex exec, maybe after a "[timestamp]"), or "stream error: ...".
+_CODEX_ERROR_LINE = re.compile(r"^\s*(?:\[[^\]]*\]\s*)?(?:ERROR|[Ss]tream error)\b[:\s]")
+# Only the last few lines count when they carry no "ERROR:" prefix (Codex's last word / a bare error message).
+CODEX_LIMIT_TAIL_LINES = 3
+# A line that looks like source text (quoted strings, assignments, grep -n / numbered listings) is a file Codex read.
+_CODEX_SOURCE_LIKE = re.compile(r"[\"`]|^\s*[\w.]+\s*=|^\s*[-+]?\d+[:|]")
+
+
+def codex_limit_lines(body, prompt=""):
+    """The lines where Codex itself says a usage limit / workspace credit cap stopped it.
+    Only Codex's own error lines ("ERROR: ...") and the last few lines are read: the log also holds every file Codex
+    read and every tool output, and dispatch.py itself lists CODEX_LIMIT_MARKS, so a full-text search stopped Codex on
+    any task touching this file (#339, 2026-12-05). The prompt is cut out first: codex exec echoes it, and a task
+    about Codex limits must not read as a limit."""
     if prompt:
         body = body.replace(prompt, "")
-    return any(m in body for m in CODEX_LIMIT_MARKS)
+    lines = body.splitlines()
+    tail_start = len(lines)
+    seen = 0
+    while tail_start > 0 and seen < CODEX_LIMIT_TAIL_LINES:
+        tail_start -= 1
+        if lines[tail_start].strip():
+            seen += 1
+    hits = []
+    for i, line in enumerate(lines):
+        if not any(m in line for m in CODEX_LIMIT_MARKS):
+            continue
+        if _CODEX_ERROR_LINE.match(line) or (i >= tail_start and not _CODEX_SOURCE_LIKE.search(line)):
+            hits.append(line.strip())
+    return hits
+
+
+def codex_limit_hit(body, prompt=""):
+    """True when Codex itself says a usage limit / workspace credit cap stopped it (see codex_limit_lines)."""
+    return bool(codex_limit_lines(body, prompt))
 
 
 def _local_epoch(y, mo, d, h, mi):
@@ -392,10 +421,8 @@ def codex_reset_at(out, now=None):
 
 
 def codex_limit_reason(out):
-    for line in out.splitlines():
-        if any(m in line for m in CODEX_LIMIT_MARKS):
-            return line.strip()[:200]
-    return ""
+    lines = codex_limit_lines(out)
+    return lines[0][:200] if lines else ""
 
 
 def codex_remember_limit(out, now=None, path=None, usage=None):
@@ -403,7 +430,8 @@ def codex_remember_limit(out, now=None, path=None, usage=None):
     usage snapshot, then the backoff ladder. Returns (until, known)."""
     now = now or time.time()
     path = path or CODEX_QUOTA_FILE
-    until = codex_reset_at(out, now)
+    # The reset time is read only from Codex's own limit lines: a file Codex read may hold "Try again at ..." too.
+    until = codex_reset_at("\n".join(codex_limit_lines(out)), now)
     if until is None and usage:
         full = [w["resets_at"] for w in usage.values() if w and w.get("used", 0) >= 100 and (w.get("resets_at") or 0) > now]
         until = max(full) if full else None
