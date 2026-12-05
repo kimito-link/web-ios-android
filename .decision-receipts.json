@@ -623,6 +623,15 @@
         "templates/video-check/check-video.mjs",
         "templates/video-check/check-video.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-05T05:47:03.973Z",
+      "responsibility": "brain-auto-chain-doc-sync-check",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "scripts/lib/dispatch-runs.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-brain-chain-doc.mjs"
+      ]
     }
   ]
 }

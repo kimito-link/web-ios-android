@@ -172,6 +172,10 @@ pnpm の事例は「`find node_modules/.pnpm/<pkg> -type f | wc -l` が 0」と�
 
 #### キーの流し込み（これをやらないとクラウド勢が丸ごと欠ける）
 
+★**クラウドのスレッドから会議を回すときは、AI が Remote Control（`start_remote_control`）で会社PCの Claude Code を起こし、
+tsuioku-no-kirameki.com で下の手順どおり `node scripts/meeting.mjs` を走らせる**（会議の鍵は PC の User 環境変数にだけあり、クラウドには無い）。
+結果の `answers.json` は同じセッションに読ませて要点だけ受け取る。PC が切れているときは人に頼まず、つながってから AI がやり直す。
+
 APIキーは**User scopeの環境変数**に置いてあり、素で `node` を起動しても読めない。
 PowerShellで User scope からプロセスへ流してから起動する（2026-08-25 実機で確認した手順）:
 
@@ -338,7 +342,7 @@ node scripts/council-cleanup.mjs --dry-run   # 何が掃除されるか見るだ
   - `tsuioku-no-kirameki.com/scripts/council-roles.mjs`（汎用版）
   - ★会議の判断基準 `DESIGN_STANCE`（全役割の system に必ず入る）も両方に**同じ文**で置く。版は `DESIGN_STANCE_VERSION`（2026-10-27版＝
     北極星 LTV÷CPA・ガードレール・無料ユーザーの価値・判断の順番・コード構成7項目・公開前4問）。正本は
-    [`CLAUDE.md`「設計方針」節](../../CLAUDE.md)と [`07_GROWTH_METRICS.md`](../ai-rules/07_GROWTH_METRICS.md)。正本の方針が変わったら、両リポの文と版を一緒に更新する
+    [`09-ai-guidelines.md`「AIへのお願い（守ること）」の「設計方針」](../claude-md/09-ai-guidelines.md)と [`07_GROWTH_METRICS.md`](../ai-rules/07_GROWTH_METRICS.md)。正本の方針が変わったら、両リポの文と版を一緒に更新する
     （各リポの `council-roles.stance.test.*` が要点の欠落を落とす）。
 - このHOWTO自体は**正本1つ**（`web-ios-android/docs/ai-workflows/`）。各リポには「正本はここ」という橋渡しの1行だけ置き、HOWTO本文のコピーは作らない。
 
