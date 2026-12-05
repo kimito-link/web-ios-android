@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { basename, dirname, join, resolve } from 'node:path';
 
 /**
  * ★.gitを遡ってリポジトリルートを探す。見つからなければ startDir の1つ上へfallback。
@@ -43,16 +44,86 @@ export function findRepoRoot(startDir) {
  * @returns {{ dir: string|null, searched: string[] }}
  */
 export function findGithubRootWithAiHub(startDir) {
+  return findAncestorWithMarker(startDir, join('ai-hub', 'index.json'));
+}
+
+/**
+ * ★リポの親から祖先へ1段ずつさかのぼり、`marker`（相対パス）を持つ最初の階層を返す一般形。
+ * findGithubRootWithAiHub（目印 ai-hub/index.json）と、revenue/status の収集（目印
+ * best-trust/data/repositories.json）が使う。
+ *
+ * ★目印は「_worktrees/<リポ名>/ の箱」と取り違えない深さのファイルにする
+ * （`_worktrees/best-trust/` という箱はあり得るので、`best-trust` だけでは誤検出する）。
+ *
+ * @param {string} startDir
+ * @param {string} marker  例: 'ai-hub/index.json'
+ * @returns {{ dir: string|null, searched: string[] }}
+ */
+export function findAncestorWithMarker(startDir, marker) {
   const kitRoot = findRepoRoot(resolve(startDir));
   const searched = [];
   let dir = dirname(kitRoot);
   for (let i = 0; i < 64; i++) {
-    const indexPath = join(dir, 'ai-hub', 'index.json');
-    searched.push(indexPath);
-    if (existsSync(indexPath)) return { dir, searched };
+    const p = join(dir, marker);
+    searched.push(p);
+    if (existsSync(p)) return { dir, searched };
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
   return { dir: null, searched };
+}
+
+/**
+ * ★同じリポの「本体の作業ツリー」（linked worktree ではない方）の根を返す。
+ * `git rev-parse --git-common-dir` が `<本体>/.git` を指すのでその親。
+ * bare 等で親が決まらなければ `git worktree list --porcelain` の先頭を使う。
+ * git が呼べない・リポでなければ null。
+ *
+ * @param {string} startDir
+ * @returns {string|null}
+ */
+export function findMainWorktreeRoot(startDir) {
+  const run = (args) => execFileSync('git', ['-C', resolve(startDir), ...args], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000,
+  }).trim();
+  try {
+    const common = resolve(startDir, run(['rev-parse', '--git-common-dir']));
+    if (basename(common) === '.git' && existsSync(dirname(common))) return dirname(common);
+  } catch { /* 次の手へ */ }
+  try {
+    const first = run(['worktree', 'list', '--porcelain']).split(/\r?\n/).find((l) => l.startsWith('worktree '));
+    if (first) return resolve(first.slice('worktree '.length));
+  } catch { /* git が無い・リポでない */ }
+  return null;
+}
+
+/**
+ * ★gitignore 対象のローカル状態ファイル（.revenue-snapshot.json 等）を探す順の一覧。
+ * 1. 今の作業ツリーの根  2. 同じリポの本体の作業ツリーの根（今と違うときだけ）
+ *
+ * ★2026-12-05、`github/_worktrees/web-ios-android/main-latest` から `npm run deploy:site` を
+ * 走らせると、gitignore 対象のスナップショットが worktree に無く「未収集」ページで
+ * 本番 /hub/revenue・/hub/status を上書きしかけた（前作業者の指摘）のを受けて追加。
+ *
+ * @param {string} name   リポの根からの相対パス
+ * @param {string} startDir
+ * @returns {string[]} 絶対パスの候補（重複なし）
+ */
+export function localStateFileCandidates(name, startDir) {
+  const here = findRepoRoot(resolve(startDir));
+  const roots = [here];
+  const main = findMainWorktreeRoot(here);
+  if (main && resolve(main) !== resolve(here)) roots.push(main);
+  return roots.map((r) => join(r, name));
+}
+
+/**
+ * ★ローカル状態ファイルを、今の worktree → 本体の作業ツリーの順で探す。無ければ null。
+ * @param {string} name
+ * @param {string} startDir
+ * @returns {string|null}
+ */
+export function resolveLocalStateFile(name, startDir) {
+  return localStateFileCandidates(name, startDir).find((p) => existsSync(p)) ?? null;
 }

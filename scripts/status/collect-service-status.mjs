@@ -27,7 +27,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXIT, computeExitCode, formatProbeReport } from '../lib/instrument-core.mjs';
-import { findRepoRoot } from '../lib/repo-root.mjs';
+import { findAncestorWithMarker, findRepoRoot } from '../lib/repo-root.mjs';
 import { loadProductMap } from '../revenue/lib/product-map.mjs';
 import { collectStripeRevenue } from '../revenue/lib/stripe-revenue.mjs';
 import { fetchXFollowers, fetchYouTubeSubscribers } from '../revenue/lib/social-followers.mjs';
@@ -35,7 +35,9 @@ import { fetchXFollowers, fetchYouTubeSubscribers } from '../revenue/lib/social-
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KIT_ROOT = resolve(HERE, '..', '..');
-const GITHUB_ROOT = resolve(KIT_ROOT, '..');
+// ★「リポの親＝github/」と決め打ちしない。github/_worktrees/<リポ>/<作業名> の worktree からも
+// 祖先をさかのぼって best-trust の台帳を見つける（2026-12-05）。無ければ従来どおりリポの親（下で止まる）。
+const GITHUB_ROOT = findAncestorWithMarker(KIT_ROOT, join('best-trust', 'data', 'repositories.json')).dir ?? resolve(KIT_ROOT, '..');
 
 const argv = process.argv.slice(2);
 const checkOnly = argv.includes('--check');

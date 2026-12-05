@@ -29,7 +29,8 @@ import { fileURLToPath } from 'node:url';
 import { scanKitMatrix, scanProjectGates, detectProfile, loadOverrides } from './lib/hub-kit-matrix.mjs';
 import { TREE_VIEW_CSS } from './lib/tree-view-component.mjs';
 import { MATRIX_TABLE_CSS } from './lib/matrix-table-component.mjs';
-import { findGithubRootWithAiHub } from './lib/repo-root.mjs';
+import { findGithubRootWithAiHub, resolveLocalStateFile } from './lib/repo-root.mjs';
+import { makeLinkedWorktreeFixture } from './lib/git-worktree-fixture.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -40,16 +41,18 @@ function option(name, fallback = null) {
 }
 function has(name) { return argv.includes(name); }
 
+const SHARED_PARTS_SUMMARY = '.architecture-map-shared-parts-summary.json';
 /**
  * ★共有部品サマリー（`.architecture-map-shared-parts-summary.json`）を読む。
  * `npm run hub:architecture-map` が先に生成する軽量ファイル。無ければ
  * `available: false`（fail-closed。無いことを「重複0」の緑と混同しない）。
- * @param {string} root
+ * ★gitignore 対象なので linked worktree には無い。呼び出し側が resolveLocalStateFile で
+ * 今の worktree → 本体の作業ツリーの順に探したパス（無ければ null）を渡す（2026-12-05）。
+ * @param {string|null} p
  * @returns {{available: boolean, repos?: object[], error?: string}}
  */
-function loadSharedPartsSummary(root) {
-  const p = join(root, '.architecture-map-shared-parts-summary.json');
-  if (!existsSync(p)) {
+function loadSharedPartsSummary(p) {
+  if (!p || !existsSync(p)) {
     return { available: false, error: '.architecture-map-shared-parts-summary.json が見つかりません（先に npm run hub:architecture-map を実行してください）' };
   }
   try {
@@ -587,7 +590,7 @@ function main() {
     console.error(`[generate-hub-dashboard] 🟡 マトリクスは計測できませんでした: ${e.message}`);
   }
   data.matrix = matrix;
-  data.sharedPartsSummary = loadSharedPartsSummary(root);
+  data.sharedPartsSummary = loadSharedPartsSummary(resolveLocalStateFile(SHARED_PARTS_SUMMARY, root));
   data.todos = deriveTodos(data);
 
   mkdirSync(outDir, { recursive: true });
@@ -759,9 +762,26 @@ function runSelfTest() {
 
   // 毒6: 共有部品サマリーが無いディレクトリを読んだら available:false（fail-closed）になるか
   {
-    const noSummary = loadSharedPartsSummary(join(HERE, '__no-summary-here__'));
-    if (noSummary.available !== false) {
+    const noSummary = loadSharedPartsSummary(join(HERE, '__no-summary-here__', SHARED_PARTS_SUMMARY));
+    if (noSummary.available !== false || loadSharedPartsSummary(null).available !== false) {
       fails.push('poison(共有部品サマリー不在): available:falseにならない(fail-closedが効いていない)');
+    }
+  }
+  // 対照: 共有部品サマリー（gitignore 対象）を linked worktree から本体の作業ツリーまで探せるか（2026-12-05）
+  {
+    const fx = makeLinkedWorktreeFixture('hub-summary-wt-');
+    if (!fx) {
+      console.log('[generate-hub-dashboard] 🟡 worktree の検査は測れませんでした（git が呼べない環境。緑ではなく未検証）');
+    } else {
+      try {
+        if (resolveLocalStateFile(SHARED_PARTS_SUMMARY, fx.worktree) !== null) fails.push('worktree: どこにも無いのに見つかったことになった');
+        writeFileSync(join(fx.main, SHARED_PARTS_SUMMARY), '{"repos":[]}', 'utf8');
+        const got = resolveLocalStateFile(SHARED_PARTS_SUMMARY, fx.worktree);
+        if (got !== join(fx.main, SHARED_PARTS_SUMMARY)) fails.push(`worktree: 本体の共有部品サマリーを見つけられなかった (got ${got})`);
+        else if (loadSharedPartsSummary(got).available !== true) fails.push('worktree: 見つけた共有部品サマリーを読めなかった');
+      } finally {
+        fx.cleanup();
+      }
     }
   }
   // 毒7: renderSharedPartsHtmlが未測定時に「基準値」という語を出さないこと（G-8）
