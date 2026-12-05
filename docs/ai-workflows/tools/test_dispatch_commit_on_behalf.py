@@ -107,16 +107,15 @@ class RunOne(Repo):
     """run_one end to end with a fake brain: writes a file, then prints the sandbox's index.lock refusal."""
 
     def run_brain(self, verify, lock=True, commit=False):
-        script = os.path.join(self.d, "..", os.path.basename(self.d) + "-brain.py")
+        runs = tempfile.TemporaryDirectory()
+        self.addCleanup(runs.cleanup)
+        script = os.path.join(runs.name, "brain.py")  # outside the repo, and gone with its own folder
         lines = ["import subprocess", "open('work.py','w').write('x=1\\n')"]
         if commit:
             lines += ["subprocess.run(['git','add','-A']); subprocess.run(['git','commit','-q','-m','self'])"]
         if lock:
             lines += ["print(\"fatal: Unable to create '.git/worktrees/w/index.lock': Permission denied\")"]
         open(script, "w").write("\n".join(lines) + "\n")
-        self.addCleanup(os.remove, script)
-        runs = tempfile.TemporaryDirectory()
-        self.addCleanup(runs.cleanup)
         with mock.patch.object(dispatch, "build", return_value=([sys.executable, script], dict(os.environ), "m")), \
                 mock.patch.object(dispatch, "RUNS", runs.name), mock.patch.object(dispatch, "VERIFY_CMD", verify), \
                 mock.patch.object(dispatch, "ALLOW_OUTWARD", True):
