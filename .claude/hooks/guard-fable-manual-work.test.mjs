@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { judge, summarize, transcriptFor, WARN_AT, DENY_AT } from "./guard-fable-manual-work.mjs";
+import { judge, summarize, transcriptFor, readJsonl, readCurrentTurn, WARN_AT, DENY_AT } from "./guard-fable-manual-work.mjs";
 
 const HOOK = fileURLToPath(new URL("./guard-fable-manual-work.mjs", import.meta.url));
 const FABLE = "claude-fable-5-2";
@@ -88,5 +88,35 @@ describe("hook（本物の標準入力で）", () => {
     expect(decision(run(edit, { FABLE_MANUAL_WORK_OK: "1" }))).toBeUndefined();
     expect(run("{壊れた").status).toBe(0);
     expect(run({ tool_name: "Edit" }).stdout).toBe("");
+  });
+});
+
+describe("readCurrentTurn（末尾だけ読む）", () => {
+  const big = (n) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "x", content: "x".repeat(n) }] } });
+  const write = (entries) => {
+    const d = mkdtempSync(join(tmpdir(), "fable-tail-"));
+    const p = join(d, "t.jsonl");
+    writeFileSync(p, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    return p;
+  };
+  it("全体を読んだときと同じ判定になる（Fable・長いターン・前のターンが大きい）", () => {
+    const log = [human("前"), ...Array.from({ length: 40 }, () => [call(FABLE, "Read"), big(20000)]).flat(), human(), ...Array.from({ length: DENY_AT }, () => [call(FABLE, "Read"), big(30000)]).flat()];
+    const p = write(log);
+    const full = summarize(readJsonl(p));
+    const tail = summarize(readCurrentTurn(p, 4096));
+    expect(tail).toEqual(full);
+    expect(tail.looks).toBe(DENY_AT);
+    expect(judge({ tool_name: "Read", tool_input: {} }, readCurrentTurn(p, 4096)).decision).toBe("deny");
+  });
+  it("最後が Opus なら末尾の小さな範囲だけで allow に決まる", () => {
+    const log = [human(), ...Array.from({ length: 200 }, () => [call(FABLE, "Read"), big(5000)]).flat(), human(), call(OPUS, "Read")];
+    const p = write(log);
+    const tail = readCurrentTurn(p, 4096);
+    expect(tail.length).toBeLessThan(10);
+    expect(judge({ tool_name: "Read", tool_input: {} }, tail).decision).toBe("allow");
+  });
+  it("無いファイル・空のファイルは空（fail-open）", () => {
+    expect(readCurrentTurn("/no/such/file.jsonl")).toEqual([]);
+    expect(readCurrentTurn(write([]))).toEqual([]);
   });
 });
