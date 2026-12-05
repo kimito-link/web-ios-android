@@ -241,6 +241,23 @@ CODEX_DEFAULT_MODEL = "gpt-5.6-sol"  # ChatGPT-login models on 2026-11-12: gpt-5
 CODEX_UNATTENDED_ARGS = ["--disable", "plugins", "-c", "mcp_servers.node_repl.enabled=false"]
 
 
+def codex_open_acl_inheritance(cwd):
+    """#340 (PC 2026-12-05, codex-write-probe): on this PC, folders created under github\\ and github\\_worktrees\\
+    get a protected DACL (inheritance off, explicit ACE copies). The Codex Windows sandbox grants write only on the
+    workspace root and relies on inheritance, so every subfolder failed with "Failed to write file" in all three
+    modes (default / elevated / unelevated). Turning inheritance back on (explicit ACEs are kept) made root,
+    docs/ai-workflows/tools and .claude/hooks writable. Windows only; any failure is ignored (Codex then reports
+    its own write failure as before)."""
+    if os.name != "nt":
+        return False
+    try:
+        r = subprocess.run(["icacls", os.path.abspath(cwd), "/inheritance:e", "/T", "/C", "/Q"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=300)
+        return r.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def codex_fake_git(cwd):
     """Codex worked around a refused .git by copying it to .git-codex and committing there (PC 2026-11-12)."""
     d = os.path.abspath(cwd)
@@ -1093,6 +1110,8 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     # opencode は subprocess の cwd より環境変数 PWD を作業場所に使う（2026-10-18 実測）。Git Bash から呼ぶと
     # 呼び出し元の PWD が残り、--cwd と別のリポで branch を切って commit した。PWD を cwd に揃えて固定する。
     env["PWD"] = os.path.abspath(cwd)
+    if brain == "codex":
+        codex_open_acl_inheritance(cwd)
     heads_before = None
     base_sha = head_sha(cwd)
     if not ALLOW_OUTWARD:
