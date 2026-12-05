@@ -13,6 +13,7 @@ Job file: <root>/_jobs/inbox/<name>.md   (UTF-8 Markdown; the whole file is the 
     expect: commit|no-commit           (default: commit when the task text says "commit" / "コミット", else no-commit)
     isolate: yes|no                    (default: yes when cwd is a git repo)
     base: origin/main                  (what the isolated worktree starts from; default origin/main)
+    verify: npm test                   (pass/fail command run after the brain; required for brain: auto, 2026-11-26)
 Result: <root>/_jobs/done/<name>.md   + <name>.result.md   when the job really did its work
         <root>/_jobs/failed/<name>.md + <name>.result.md   otherwise (the "- status:" line says why)
 Running marker: <root>/_jobs/running/<name>.md while it executes (so a second runner instance skips it).
@@ -32,11 +33,146 @@ The worktree is removed afterwards if the brain left nothing in it; otherwise it
 
 Usage: python job-runner.py --root "C:\...\ouenmovie"
 """
-import argparse, os, re, shutil, subprocess, sys, time
+import argparse, json, os, re, shutil, subprocess, sys, time, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DISPATCH = os.path.join(HERE, "dispatch.py")
 ALL_FAILED = "ALL BRAINS FAILED"
+VALID_BRAINS = {
+    "auto", "codex", "neon", "agy", "grok", "gemini", "groq", "qwen", "oc", "cf",
+    "muse", "nvidia", "mistral", "hydrogen", "sakura", "glm", "local", "ollama",
+}
+LABEL_COLORS = {"queued": "fbca04", "pr": "0e8a16", "failed": "d93f0b"}
+
+
+def parse_issue_meta(body):
+    meta, kept = {}, []
+    for ln in (body or "").splitlines():
+        m = re.match(r"^(verify|brain|base|timeout):\s*(.*)$", ln.strip(), re.I)
+        if m:
+            k, v = m.group(1).lower(), m.group(2).strip()
+            if v:
+                meta[k] = v
+            continue
+        kept.append(ln)
+    cleaned, i = [], 0
+    while i < len(kept):
+        if kept[i].strip().startswith("```"):
+            j = i + 1
+            while j < len(kept) and not kept[j].strip().startswith("```"):
+                j += 1
+            if j < len(kept):
+                if any(x.strip() for x in kept[i + 1:j]):
+                    cleaned.extend(kept[i:j + 1])
+                i = j + 1
+                continue
+        cleaned.append(kept[i])
+        i += 1
+    return meta, "\n".join(cleaned).strip()
+
+
+def repo_of(issue):
+    parts = (issue.get("repository_url") or "").rstrip("/").split("/")
+    return "/".join(parts[-2:]) if len(parts) >= 2 else ""
+
+
+def job_name(repo_full, number):
+    safe = re.sub(r"[^A-Za-z0-9._-]", "-", "%s-%s" % (repo_full, number))
+    return "gh-%s.md" % safe
+
+
+def issue_to_job(issue, repo_dir, default_brain="neon"):
+    meta, rest = parse_issue_meta(issue.get("body") or "")
+    if not meta.get("verify"):
+        return None, "no verify: line in issue body (add 'verify: <pass/fail command>')"
+    brain = meta.get("brain") or default_brain
+    if not re.fullmatch(r"[a-z]+", brain) or brain not in VALID_BRAINS:
+        return None, "invalid brain: %r (allowed: %s)" % (brain, ", ".join(sorted(VALID_BRAINS)))
+    repo = repo_of(issue)
+    num = issue["number"]
+    title = (issue.get("title") or "").strip()
+    base = meta.get("base") or "origin/HEAD"
+    header = [
+        "cwd: %s" % repo_dir,
+        "brain: %s" % brain,
+        "verify: %s" % meta["verify"],
+        "base: %s" % base,
+    ]
+    if meta.get("timeout"):
+        header.append("timeout: %s" % meta["timeout"])
+    header += [
+        "expect: commit",
+        "issue: %s#%s" % (repo, num),
+        "publish: draft-pr",
+    ]
+    body_parts = ["# %s" % title]
+    if rest:
+        body_parts.append(rest)
+    body_parts.append("(GitHub Issue %s#%s)" % (repo, num))
+    body_parts.append("作業ブランチ: `git checkout -b agy/issue-%s` で作り、そこに commit して止まる。push しない。" % num)
+    text = "\n".join(header) + "\n\n" + "\n\n".join(body_parts) + "\n"
+    return job_name(repo, num), text
+
+
+def worktree_path(top, stem):
+    top = os.path.normpath(top)
+    parent, name = os.path.split(top)
+    return os.path.join(parent, "_worktrees", name, "job-%s" % stem)
+
+
+def base_branch_name(ref):
+    ref = (ref or "").strip()
+    for prefix in ("refs/remotes/origin/", "refs/heads/", "origin/"):
+        if ref.startswith(prefix):
+            return ref[len(prefix):]
+    return ref or "main"
+
+
+def branch_to_publish(new_branches, expected=None):
+    """Issue 仕事は名前が決まっている（agy/issue-<n>）ので、その名前が新しくできたかだけを見る。
+    2026-12-02 PC 実走: 11分の実行中に別のセッションが同じリポで claude/... を作り、「新しいブランチがちょうど1本」が崩れて
+    合格した #270 が失敗扱いになった。本体リポは複数のセッションで共有なので、ほかのブランチが増えるのは普通のこと。"""
+    if expected:
+        return expected if expected in new_branches else None
+    if len(new_branches) == 1 and new_branches[0].startswith("agy/"):
+        return new_branches[0]
+    return None
+
+
+def own_refs(heads, prefix="refs/heads/agy/"):
+    """Issue 仕事の合否で見るブランチを agy/ に絞る（ほかのセッションの claude/・feat/ が動いても失敗にしない）。"""
+    return None if heads is None else {r: sha for r, sha in heads.items() if r.startswith(prefix)}
+
+
+def expected_branch(meta):
+    num = (meta.get("issue") or "").partition("#")[2]
+    return "agy/issue-%s" % num if num else None
+
+
+def pr_request(meta, branch, base, summary):
+    repo, _, num = (meta.get("issue") or "").partition("#")
+    body_lines = [
+        "担当AI: Antigravity（%s）" % (meta.get("brain") or "neon"),
+        "目的: %s" % summary,
+        "状態: 確認待ち（合否のコマンドは通過）",
+        "次にすること: Claude が差分を検品してマージ",
+        "",
+        "Closes #%s" % num,
+        "合否のコマンド: `%s`" % (meta.get("verify") or ""),
+        "job-runner.py が自動で作った下書きです。",
+    ]
+    return {
+        "repo": repo,
+        "title": "[Antigravity] " + summary,
+        "head": branch,
+        "base": base,
+        "body": "\n".join(body_lines),
+        "draft": True,
+    }
+
+
+def pause_expired(mtime, now, hours):
+    return (now - mtime) > hours * 3600
 
 
 def parse_job(text):
@@ -92,6 +228,8 @@ def classify(rc, out, needs_commit, before, after):
     new, moved = branch_changes(before, after)
     if moved:
         return False, "touched branches that existed before the job: " + ", ".join(moved)
+    if rc == 3:
+        return False, "dispatch kept this job for Claude (no machine can judge it, or no 'verify:' line) - see dispatch output"
     if rc != 0:
         return False, "dispatch exit %s" % rc
     if needs_commit:
@@ -104,15 +242,16 @@ def classify(rc, out, needs_commit, before, after):
 
 
 def make_worktree(cwd, name, base):
-    """Fresh detached worktree <repo>-wt-job-<stem> from base. Returns (path, error)."""
+    """Fresh detached worktree <parent>/_worktrees/<repo>/job-<stem> from base. Returns (path, error)."""
     rc, top = git(cwd, "rev-parse", "--show-toplevel")
     if rc != 0:
         return None, "not a git repo"
     top = os.path.normpath(top.strip().splitlines()[-1])
     stem = re.sub(r"[^A-Za-z0-9._-]", "-", name[:-3])
-    path = "%s-wt-job-%s" % (top, stem)
+    path = worktree_path(top, stem)
     if os.path.exists(path):
         return None, "worktree folder already exists: %s (remove it or rename the job)" % path
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     git(cwd, "fetch", "-q", "origin", timeout=300)
     rc, out = git(cwd, "worktree", "add", "--detach", path, base, timeout=300)
     if rc != 0:
@@ -156,9 +295,134 @@ def drop_worktree_if_empty(cwd, path, base_sha):
     return False
 
 
+def gh_api(*args, timeout=60):
+    try:
+        r = subprocess.run(["gh", "api", *args], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, "", str(e)
+    return r.returncode, r.stdout or "", r.stderr or ""
+
+
+def gh_comment(repo, num, body):
+    return gh_api("-X", "POST", "repos/%s/issues/%s/comments" % (repo, num), "-f", "body=%s" % body)
+
+
+def gh_ensure_label(repo, label):
+    suffix = label.rsplit("-", 1)[-1]
+    color = LABEL_COLORS.get(suffix, "ededed")
+    gh_api("-X", "POST", "repos/%s/labels" % repo, "-f", "name=%s" % label, "-f", "color=%s" % color)
+
+
+def gh_swap_label(repo, num, remove_label, add_label):
+    if add_label:
+        gh_ensure_label(repo, add_label)
+        gh_api("-X", "POST", "repos/%s/issues/%s/labels" % (repo, num), "-f", "labels[]=%s" % add_label)
+    if remove_label:
+        enc = urllib.parse.quote(remove_label, safe="")
+        gh_api("-X", "DELETE", "repos/%s/issues/%s/labels/%s" % (repo, num, enc))
+
+
+TRUSTED_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
+
+
+def trusted_issue(issue):
+    """verify: 行はこの PC でコマンドとして走る。公開リポでは誰でも Issue を立てられ、作者は後から本文を書き換えられる。
+    ラベルを付けられるのはメンバーだけでも、作者が外の人なら付いた後に verify: を差し替えられる。だから作者がメンバーの Issue だけ拾う。"""
+    return (issue.get("author_association") or "").upper() in TRUSTED_ASSOCIATIONS
+
+
+def find_repo_dir(github_root, repo_name):
+    candidates = [repo_name, repo_name.replace("-", "")]
+    if repo_name.startswith("kimito-link-"):
+        stripped = repo_name[len("kimito-link-"):]
+        candidates.extend([stripped, stripped.replace("-", "")])
+    for cand in candidates:
+        if not cand:
+            continue
+        p = os.path.join(github_root, cand)
+        if os.path.isdir(p):
+            return p
+    return None
+
+
+def intake_issues(label, github_root, inbox):
+    rc, out, err = gh_api(
+        "-X", "GET", "search/issues",
+        "-f", "q=org:kimito-link label:%s is:issue is:open" % label,
+        "-f", "per_page=50",
+    )
+    if rc != 0:
+        print("issue intake failed: %s" % (err or out).strip()[-300:])
+        return 0
+    try:
+        items = json.loads(out).get("items") or []
+    except ValueError as e:
+        print("issue intake json error: %s" % e)
+        return 0
+    queued = 0
+    for issue in items:
+        repo_full = repo_of(issue)
+        repo_name = repo_full.split("/", 1)[-1]
+        num = issue.get("number")
+        if not repo_full or num is None:
+            continue
+        if not trusted_issue(issue):
+            # verify: 行はこの PC でそのまま実行される。本文を書き換えられるのが本人・メンバーだけの Issue に限る。
+            print("skip %s#%s: author_association=%s" % (repo_full, num, issue.get("author_association")))
+            continue
+        repo_dir = find_repo_dir(github_root, repo_name)
+        if not repo_dir:
+            gh_comment(repo_full, num, "job-runner: local repo folder not found under %s for %s" % (github_root, repo_full))
+            gh_swap_label(repo_full, num, label, "%s-failed" % label)
+            continue
+        name, text = issue_to_job(issue, repo_dir)
+        if name is None:
+            gh_comment(repo_full, num, "job-runner: cannot queue this issue: %s" % text)
+            gh_swap_label(repo_full, num, label, "%s-failed" % label)
+            continue
+        with open(os.path.join(inbox, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        gh_swap_label(repo_full, num, label, "%s-queued" % label)
+        queued += 1
+    return queued
+
+
+def publish_draft_pr(meta, cwd, workdir, new_branches, summary):
+    branch = branch_to_publish(new_branches, expected_branch(meta))
+    if not branch:
+        return None, "no single agy/* branch to publish (new: %s)" % (", ".join(new_branches) or "none")
+    rc, out = git(workdir or cwd, "push", "-u", "origin", branch, timeout=180)
+    if rc != 0:
+        return None, "git push failed: %s" % out.strip()[-300:]
+    rc_sym, sym = git(cwd, "symbolic-ref", "refs/remotes/origin/HEAD")
+    base = base_branch_name(sym) if rc_sym == 0 else base_branch_name(meta.get("base") or "origin/main")
+    req = pr_request(meta, branch, base, summary)
+    rc_pr, pr_out, pr_err = gh_api(
+        "-X", "POST", "repos/%s/pulls" % req["repo"],
+        "-f", "title=%s" % req["title"],
+        "-f", "head=%s" % req["head"],
+        "-f", "base=%s" % req["base"],
+        "-f", "body=%s" % req["body"],
+        "-F", "draft=true",
+    )
+    if rc_pr != 0:
+        return None, "gh api pulls failed: %s" % (pr_err or pr_out).strip()[-300:]
+    try:
+        url = json.loads(pr_out).get("html_url")
+    except ValueError:
+        url = None
+    if not url:
+        return None, "gh api pulls returned no html_url: %s" % pr_out.strip()[-300:]
+    return url, None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
+    ap.add_argument("--issues", default=None, help="GitHub issue label to intake (e.g. agy)")
+    ap.add_argument("--github-root", default=None, help="folder with cloned repos (default: parent of --root)")
+    ap.add_argument("--pause-hours", type=float, default=6, help="auto-expire paused.md after this many hours (default: 6)")
     a = ap.parse_args()
     jobs = os.path.join(a.root, "_jobs")
     inbox, running, done, failed = (os.path.join(jobs, d) for d in ("inbox", "running", "done", "failed"))
@@ -166,11 +430,18 @@ def main():
         os.makedirs(d, exist_ok=True)
     paused = os.path.join(jobs, "paused.md")
     if os.path.exists(paused):
-        print("paused (%s exists); skip" % paused)
-        return 0
+        if pause_expired(os.path.getmtime(paused), time.time(), a.pause_hours):
+            os.remove(paused)
+            print("pause expired (>%sh); removed %s and resuming" % (a.pause_hours, paused))
+        else:
+            print("paused (%s exists); skip" % paused)
+            return 0
     if os.listdir(running):
         print("another job is running; skip")
         return 0
+    if a.issues:
+        github_root = a.github_root or os.path.dirname(os.path.abspath(a.root))
+        intake_issues(a.issues, github_root, inbox)
     files = sorted(f for f in os.listdir(inbox) if f.endswith(".md"))
     if not files:
         print("no jobs")
@@ -179,6 +450,7 @@ def main():
     src = os.path.join(inbox, name); run = os.path.join(running, name)
     shutil.move(src, run)
     meta, task = parse_job(open(run, encoding="utf-8").read())
+    orig_task = task
     cwd = meta.get("cwd") or a.root
     brain = meta.get("brain") or "grok"
     timeout = int(meta.get("timeout") or 3600)
@@ -201,7 +473,14 @@ def main():
                     "- 上で `_docs/...` を読めと書いてあってここに無いときは `.job-context/_docs/...` を読む（本体の最新の写し。読むだけで、書き換えない・コミットしない）。\n"
                     % (task, workdir, base))
     if workdir:
-        cmd = [sys.executable, DISPATCH, "--brain", brain, "--timeout", str(timeout), "--cwd", workdir, task]
+        cmd = [sys.executable, DISPATCH, "--brain", brain, "--timeout", str(timeout), "--cwd", workdir]
+        if meta.get("verify"):
+            cmd += ["--verify", meta["verify"]]
+        if meta.get("issue"):
+            # ラベル agy を付けた人（りんく・Claude）が「合否はコマンドで決まる」と決めて verify: 行を書いた仕事。
+            # 本文に「レビュー」「検品」などの語があるだけで dispatch が Claude 行きにしないようにする（2026-12-02 PC 実走で誤判定）。
+            cmd += ["--delegate-anyway", "GitHub Issue %s labeled for Antigravity with a verify: line" % meta["issue"]]
+        cmd.append(task)
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         try:
             p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout + 120)
@@ -209,7 +488,30 @@ def main():
         except subprocess.TimeoutExpired as e:
             rc, out = -1, "runner timeout after %ss\n%s" % (timeout + 120, e.stdout if isinstance(e.stdout, str) else "")
     sec = time.time() - t0
-    ok, reason = classify(rc, out, needs_commit, before, branch_heads(cwd))
+    after = branch_heads(cwd)
+    if meta.get("issue"):
+        before, after = own_refs(before), own_refs(after)
+    ok, reason = classify(rc, out, needs_commit, before, after)
+    pr_url = ""
+    if meta.get("publish") == "draft-pr" and meta.get("issue"):
+        repo_full, _, issue_num = meta["issue"].partition("#")
+        label_prefix = a.issues or "agy"
+        if ok:
+            new_branches, _ = branch_changes(before, after)
+            summary = orig_task.splitlines()[0].lstrip("#").strip() if orig_task.strip() else name
+            url, pub_err = publish_draft_pr(meta, cwd, workdir, new_branches, summary)
+            if url:
+                pr_url = url
+                gh_comment(repo_full, issue_num, "下書きPRを作成しました: %s" % url)
+                gh_swap_label(repo_full, issue_num, "%s-queued" % label_prefix, "%s-pr" % label_prefix)
+            else:
+                ok = False
+                reason = pub_err
+                gh_comment(repo_full, issue_num, "- status: failed (%s)" % reason)
+                gh_swap_label(repo_full, issue_num, "%s-queued" % label_prefix, "%s-failed" % label_prefix)
+        else:
+            gh_comment(repo_full, issue_num, "- status: failed (%s)" % reason)
+            gh_swap_label(repo_full, issue_num, "%s-queued" % label_prefix, "%s-failed" % label_prefix)
     if workdir and workdir != cwd:
         wt_note = "removed (nothing left in it)" if drop_worktree_if_empty(cwd, workdir, base_sha) else "kept: %s" % workdir
     log_path = ""
@@ -223,9 +525,11 @@ def main():
     result = ["# result: %s" % name, "", "- status: %s (%s)" % (status, reason),
               "- finished: %s" % time.strftime("%Y-%m-%d %H:%M"), "- elapsed: %.0fs" % sec,
               "- brain: %s  cwd: %s" % (brain, cwd), "- worktree: %s" % (wt_note or "not isolated"),
-              "- dispatch exit: %s" % rc, "- expects commit: %s" % needs_commit,
-              "", "## dispatch output", "```", out.strip(), "```",
-              "", "## run log (last 80 lines)", "```", tail, "```"]
+              "- dispatch exit: %s" % rc, "- expects commit: %s" % needs_commit]
+    if pr_url:
+        result.append("- pr: %s" % pr_url)
+    result += ["", "## dispatch output", "```", out.strip(), "```",
+               "", "## run log (last 80 lines)", "```", tail, "```"]
     dest = done if ok else failed
     shutil.move(run, os.path.join(dest, name))
     open(os.path.join(dest, name[:-3] + ".result.md"), "w", encoding="utf-8").write("\n".join(result) + "\n")

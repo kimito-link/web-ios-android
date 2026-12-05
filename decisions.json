@@ -1,0 +1,233 @@
+{
+  "$comment": "持ち主（りんく）が決めたことの台帳（正本: docs/ai-rules/11_NO_REGRESSION.md「決めたこと台帳」）。1件ごとに、実際に拒否する hook／赤にする検査（enforcedBy）か、機械で止められない理由（unenforced）のどちらかを書く。templates/diagnostics/check-decisions-enforced.mjs が、配線・拒否の道・CLAUDE.md の核の本人決定がどれも台帳から指されているか・unenforced が増えていないか・宣言なしで件を消していないかを確かめる。核に日付つきの本人決定を足すときは先にここへ足す（check-new-rule-has-machine-check hook が拒否する）。",
+  "schemaVersion": 1,
+  "decisions": [
+    {
+      "id": "no-confirmation-ask",
+      "date": "2026-11-16",
+      "quote": "全体設定として人間に確認をもとめさせない",
+      "rule": "お金・消す・戻せない以外で、人に確認・許可・選択を求めて止まらない（聞くなら「確認が要る理由: お金／消す／戻せない」を書く）",
+      "source": "CLAUDE.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
+      ]
+    },
+    {
+      "id": "permission-table",
+      "date": "2026-11-10",
+      "marker": "2026-11-10 本人決定",
+      "quote": null,
+      "rule": "確認なしでやってよいこと／OKが要ることは核の表で決める（赤いチェックのままマージしない・外向きの操作の前に CLAUDE.md を読む）",
+      "source": "CLAUDE.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-external-actions.mjs", "mode": "deny" },
+        { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
+      ]
+    },
+    {
+      "id": "merge-without-asking",
+      "date": "2026-11-12",
+      "quote": "いつも『マージして』がないと進まないのは、尋ねずドンドンマージしてもらうようにしてほしい",
+      "rule": "チェックが緑の PR は「マージして」の一言を待たずにマージする（「マージしてよいですか」と聞かない）",
+      "source": "CLAUDE.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
+      ]
+    },
+    {
+      "id": "no-human-hands",
+      "date": "2026-10-28",
+      "quote": "全体設計として人間の手は使わない設計で",
+      "rule": "人に押す・貼る・読む・Enter・スクショを頼まない。頼むなら「人に頼む理由:」と塞ぐ手当てを書く。人に渡すスクリプトを Enter 待ちにしない",
+      "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" },
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-human-script-no-wait.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "docs-subject-is-ai",
+      "date": "2026-11-22",
+      "quote": "コマンドの実行をさせるのではなくて、人間の手がかかるのでやって欲しい",
+      "rule": "手順書・ルール・README の手順の主語は AI。人しかできない行だけ「人の手: <理由>」を付ける",
+      "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
+      "enforcedBy": [
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-docs-no-human-steps.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "no-human-verification",
+      "date": "2026-11-30",
+      "quote": "テスト版のたしかめめんどう　appiumでできない？",
+      "rule": "テスト版を入れて見る・画面を開いて確かめる・スクショを送る、を人に頼まない。API・Playwright・Appium で AI が確かめる",
+      "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
+      ]
+    },
+    {
+      "id": "handoff-in-chat-not-file",
+      "date": "2026-11-11",
+      "quote": "やたらmdにして情報だしたがるけど手間が多すぎる",
+      "rule": "りんくに渡すもの（貼る文・手順・設定値・まとめ）はファイルにせずチャットのコードブロックで渡す",
+      "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
+      ]
+    },
+    {
+      "id": "pasted-command-says-where",
+      "date": "2026-11-16",
+      "marker": "2026-11-16 本人、",
+      "quote": null,
+      "rule": "人に渡す貼り付け用のコマンドは1行目を cd \"<フォルダ>\" にし、PC とシェルを添える",
+      "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
+      ]
+    },
+    {
+      "id": "store-fields-fill-all",
+      "date": "2026-11-09",
+      "quote": "CVRにも影響しそう",
+      "rule": "ストアに出す前に任意の欄も全部埋める（スクショは明るい背景・短い見出し）",
+      "source": "docs/ai-rules/10_STORE_FIELDS.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-store-fields.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "trademark-check",
+      "date": "2026-11-21",
+      "quote": "これも全体設定に",
+      "rule": "名前を決めたらストアに出す前に J-PlatPat で第9類・第42類を調べて store-assets/trademark-check.json に残す",
+      "source": "docs/ai-rules/14_TRADEMARK_CHECK.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-trademark.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "app-link-from-web",
+      "date": "2026-11-22",
+      "quote": "アプリがあるものは必ずアプリへの導線を入れて欲しい",
+      "rule": "アプリがある Web サービスには公式バッジと apple-itunes-app を置く",
+      "source": "docs/ai-rules/15_APP_LINK_FROM_WEB.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-app-link.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "vercel-build-cost",
+      "date": "2026-11-24",
+      "quote": "Vercelのビルド費用を減らす",
+      "rule": "Vercel はサイトが変わるときだけビルドする（ignoreCommand に vercel-ignore-build.mjs）",
+      "source": "docs/ai-rules/16_VERCEL_BUILD_COST.md",
+      "enforcedBy": [
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-vercel-build-skip.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "auto-debug-first",
+      "date": "2026-11-27",
+      "quote": "自動デバッグシステムも活用されてないような",
+      "rule": "本番の不具合は機械が先に見つけ、直した後も同じ手順で AI が確かめる。「見てください」と人に頼まない",
+      "source": "docs/ai-rules/17_AUTO_DEBUG.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
+      ]
+    },
+    {
+      "id": "no-regression",
+      "date": "2026-11-14",
+      "quote": "これがおこらないようにして",
+      "rule": "AI の修正で元々動いていた機能を消さない。消すならコミット/PR に「消してよい: 名前（理由）」",
+      "source": "docs/ai-rules/11_NO_REGRESSION.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-unrequested-removal.mjs", "mode": "deny" },
+        { "kind": "ci", "path": ".github/workflows/no-regression.yml", "mode": "gate" },
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-features-alive.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "fable-brain-only",
+      "date": "2026-11-16",
+      "marker": "2026-11-16 りんく指定",
+      "quote": null,
+      "rule": "Fable 5.2 は計画・設計・判断の文章だけ。コード・設定の編集や読み回しは Opus／Codex に回す",
+      "source": "docs/ai-workflows/FABLE-3STEP-HOWTO.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-fable-manual-work.mjs", "mode": "deny" }
+      ]
+    },
+    {
+      "id": "worktree-location",
+      "date": "2026-11-16",
+      "quote": "github直下にたくさんできたのをまとめたい",
+      "rule": "git worktree は github/_worktrees/<リポ名>/<作業名> に作る（github 直下・C:\\tmp に作らない）",
+      "source": "templates/pc-janitor/README.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-scratch-clone.mjs", "mode": "deny" }
+      ]
+    },
+    {
+      "id": "play-trader-status",
+      "date": "2026-12-01",
+      "marker": "2026-12-01 決定",
+      "quote": null,
+      "rule": "Play の事業者申告を 2027-02-01 までに（組織アカウントは全アプリ事業者・全世界配信のまま、アプリごとに contact.termsUrl を埋める）",
+      "source": "docs/ai-rules/18_PLAY_TRADER_STATUS.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-play-trader.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "eu-product-liability",
+      "date": "2026-12-05",
+      "quote": "対応して",
+      "rule": "EU の改正製造物責任指令に備える（依存の自動更新・データを無料で取り戻す道・productLiability・規約に「法令で外せない責任は残す」）",
+      "source": "docs/ai-rules/19_EU_PRODUCT_LIABILITY.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-eu-pld.mjs", "mode": "gate" }
+      ]
+    },
+    {
+      "id": "delegate-volume-work",
+      "date": "2026-09-15",
+      "marker": "2026-09-15 本人指示",
+      "quote": null,
+      "rule": "本物の Claude は考える・判断する・検品する。量のある手作業は dispatch.py で他の頭脳へ投げる",
+      "source": "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+      "unenforced": "何が「量のある手作業」か・投げる費用が直しより高いかは作業ごとの意味判断で、ツール呼び出しの形からは決められない（Fable だけは guard-fable-manual-work が回数で拒否する）"
+    },
+    {
+      "id": "programs-for-fixed-work",
+      "date": "2026-12-03",
+      "quote": "全体設定に",
+      "rule": "決まった処理はスクリプトに残し、AI は判断が要る所だけ見る。画面は文字で読み、大きな出力は絞ってから読む",
+      "source": "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+      "unenforced": "「決まった処理か」は意味判断。大きな出力は warn-large-tool-output が知らせるだけで、出力は呼び出しの後に分かるので前で拒否できない"
+    },
+    {
+      "id": "opus-default-fable-plan",
+      "date": "2026-11-11",
+      "quote": "全体採用に",
+      "rule": "既定のモデルは claude-opus-5-5。深い設計のときだけ同じ会話で Fable に切り替えて計画を出し、Opus に戻す",
+      "source": "docs/ai-workflows/FABLE-3STEP-HOWTO.md",
+      "enforcedBy": [
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-default-model.mjs", "mode": "gate" }
+      ],
+      "$comment": "止めるのは「起動時の既定が Opus で入るか」（.claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT）まで。いつ Fable に切り替えるかは設計の深さという意味判断で、機械では見ない"
+    },
+    {
+      "id": "codex-balanced-use",
+      "date": "2026-12-05",
+      "quote": "Codex もバランスよく使いたい",
+      "rule": "自動（dispatch の auto）は Codex の枠切れを記録して戻るまで起動せず、使用率が 5時間70%・週80% を超えたら Codex を飛ばしてりんくの手作業分を残す。名指しの --brain codex は止めない",
+      "source": "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+      "enforcedBy": [
+        { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
+      ],
+      "$comment": "verify.yml の「dispatch.py の単体テスト」が docs/ai-workflows/tools/test_dispatch_codex.py の CodexLimitRecord・CodexShareForRinku・CodexRunOne を走らせる。しきい値の数字そのものが妥当かは見ない（りんくの使い方で変わるので環境変数で変える）"
+    }
+  ]
+}

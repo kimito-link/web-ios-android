@@ -17,12 +17,20 @@
 見張るパス（引数）は**いつもリポ直下から**書く（`git diff --name-only` がリポ直下からのパスを返すため）。
 本番ブランチが `main`・`master` 以外なら `--base=<ブランチ名>` を足す（ブランチの最初のデプロイで比べる相手）。
 同じリポ・同じブランチが2つ以上の Vercel プロジェクトにつながっているなら `--only-project=<正本の prj_ID>`（カンマ区切り・本番ドメインも可）を足す。
+見張るパスの中でも「版上げで書き換わるだけの生成物」「サイトに入らないソース」のように、変わってもサイトが変わらないファイルがあるリポは
+`--filter=scripts/<リポ固有>.mjs` を足す。そのモジュールの `filterChanged(changed, { env, ref, base, git })` が残すファイルの配列を返す
+（`vercel.json` とこの判定は外しても戻る。読み込めない・投げたときはフィルタを使わず多めに作る）。金型そのものはリポごとに変えない。
+プレビューは既定で**頼まれたときだけ**作る（2026-12-05 から既定。それまでは `--preview=on-request` を足したリポだけで、足していない古い写しがプレビューを毎回作りビルド代の大半になっていた。古い写しは `check-vercel-build-skip.mjs` が赤にする）。毎回プレビューが要るリポだけ `--preview=always` を足す（`--preview=on-request` は既定と同じ）。頼む方法は（コミットメッセージに `[preview]`／ブランチ名が `preview/` で始まる／`vercel.json` かこの判定が変わった）。本番は今までどおり見張るパスで決める（2026-12-02: 11/24〜12/2 のプレビュー約790回の大半が AI の作業ブランチで、ビルド代の主因だった）。
 `VERCEL_PROJECT_ID`（無ければ `VERCEL_PROJECT_PRODUCTION_URL`）がどれとも違うプロジェクトは、本番もプレビューも省く（理由 `duplicate project`）。どちらも取れなければ判断せず作る。
 
 ★ブランチの最初のデプロイでは Vercel が前回の SHA を渡さない（docs: "It's empty on a branch's first deployment"）。
 そのときは本番ブランチ（`main`/`master`。浅い clone で無ければ `git fetch --depth=1` で先頭だけ取る）との差分で決める。
 2026-10-25〜11-24 の実測でプレビューの3〜6割がブランチの最初のデプロイだったため、ここを比べないと省けない。
 ログの `[...]` に何と比べたかが出る（`first deploy of branch, vs origin/main (fetched) merge-base` など）。
+本番ブランチが取れないとき（Vercel の clone は origin が無く fetch が失敗することがある）は、浅い clone の中を HEAD から first-parent でさかのぼり、
+GitHub でマージされた PR の commit（committer が `noreply@github.com`・件名の末尾が `(#123)`）を比べる相手にする（ログは `last merged PR commit in shallow clone`）。
+それも無いときだけ一番古い commit と比べる（多めに作る側）。2026-12-02 に一番古い commit と比べていたため、追憶 i5pp のブランチ最初のビルド 46 件中 15 件が作らなくてよいビルドだった。
+実リポのブランチで確かめた結果: 追憶 34 本・返信サジェスト 58 本で、選んだ commit は全部本番の祖先（merge-base と同じか、それより古い＝省きすぎない側）。
 
 ## 何を省くか
 

@@ -26,7 +26,7 @@
 | 項目 | 事実 |
 |---|---|
 | コマンドライン版 | `agy` がある。`agy -p "..."` で1回実行して終わる（headless）。`--model <slug>`・`--output-format json`（`status`/`response`/`usage`）・失敗時は非0終了。slug は `agy models` で見る（[headless](https://antigravity.google/docs/cli/headless/)）。★PC 実測（2026-10-21・agy 1.2.14）: `claude-opus-5-5-{low,medium,high}`・`claude-sonnet-5-5-{…}`・`gemini-4-argon-{…}`・`gemini-3.8-flash-{…}`・`gpt-oss-120b-medium`。★2026-11-25（agy 1.5.17）: `gemini-4-neon-{low,medium,high,xhigh}`・`gemini-4-carbon-{low,medium,high}`・`gemini-4-hydrogen-{low,medium,high,xhigh}` が増えた。★`-p` は直後の語を本文として読む（`agy -p --model X "..."` は終了コード2）。`-p "本文"` の順で渡す（dispatch はこの順） |
-| 読むルール | `AGENTS.md`・`GEMINI.md`・`.agents/rules/*.md` だけ。**CLAUDE.md は読まない**。触るファイルの階層からワークスペースのルートまで遡って読む。全体用は `~/.gemini/AGENTS.md`。1ファイル24KB・常時ルール合計2万トークンまで（[rules](https://antigravity.google/docs/rules/)） |
+| 読むルール | `AGENTS.md`・`GEMINI.md`・`.agents/rules/*.md` だけ。**CLAUDE.md は読まない**。触るファイルの階層からワークスペースのルートまで遡って読む。全体用は `~/.gemini/AGENTS.md`。1ファイル24,000バイト（超えた分は切られる）・常時ルール合計2万トークンまで（[rules](https://antigravity.google/docs/rules/)） |
 | モデル（Pro・有料・トライアル以外） | Claude Opus 5.5 / Sonnet 5.5（Thinking）、Gemini 4 Neon（2026-11-18 公開・AI Pro から使える・下の「Neon」行）、Gemini 4 Argon（**IDE では使えず、アプリと CLI のみ**）、Gemini 3.8 Flash。**Opus 4.6・Sonnet 4.6・GPT-OSS 120B は 2026-11-02 に廃止**（[models](https://antigravity.google/docs/models/)） |
 | 使用枠 | 「Gemini」と「Claude・GPT」の2つの財布。それぞれ5時間ごと＋週ごとの上限。**Claude Code の週間上限とは別**。超過は「AI Credit Overages」（Never/Always）で AI クレジット払い（[plans](https://antigravity.google/docs/plans/)）。残りは `/usage` |
 | Neon（2026-11-25 採用） | Gemini 4 世代の中位。Carbon（最上位）を元にした「深さと速さの両立」役で、Google は Argon・3.1 Pro・3.8 Flash の移行先に指定（[発表](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/)・[開発者ガイド](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-neon)）。考える深さは low/medium/high（既定）/xhigh。**使う道は Antigravity だけ**: ①Antigravity（AI Pro）＝定額の「Gemini」枠で追加料金なし・会社PC で SUCCESS 実測 ②Gemini API＝**有料枠専用**（入力 $3・出力 $15／100万トークン）なので使わない ③Workspace（info@best-trust.biz）の Gemini アプリ＝人が画面で話す用。会話は学習に使われないので、人が Gemini に相談するならこちらを選ぶ。ただし自動では呼べないので振り分けには入れない |
@@ -119,6 +119,17 @@ Claude Code の hook（`.claude/hooks/`）は Antigravity には効かない。T
 4. ⬜ 3 の allow を入れた PC で `python dispatch.py --brain agy --cwd <worktree> "<小さな作業>"` を1回走らせ、DONE になり commit まで進み push は通らないことを確かめる
 
 3・4 が通ったら、[`MULTI-BRAIN-HOWTO.md`](MULTI-BRAIN-HOWTO.md) §1c と `CLAUDE.md`「セッション開始時の必須アクション」5番の「本人の確認を待ってから本人が手動で投げる」を「司令塔が `--brain agy` で投げる」に改める。
+
+## 段階3: Issue にラベル `agy` を付けるだけで回る（2026-12-02）
+
+りんく「アンチグラビティも使えるので有効活用して」。それまでの回し方（司令塔がキューのファイルを書く→PC の Remote Control の Claude が1件ずつ投げ、差分を読み、PR を作る）は、Antigravity を使うたびに Claude の週枠も減っていた。今は入口を GitHub Issue のラベルにし、PC の定期実行がスクリプトだけで回す。
+
+- **積む（Claude・りんく）**: 合否をコマンドで決められる仕事を Issue にし、本文に `verify: <合否のコマンド>` の行（任意で `brain:`・`base:`・`timeout:`）を書いてラベル `agy` を付ける。作者がリポのメンバーの Issue だけ拾う（`verify:` は PC でそのまま走るため）。
+- **回す（会社PC・Claude なし）**: `python docs/ai-workflows/tools/job-runner.py --root C:\Users\info\.ai-runs\agy-jobs --issues agy --github-root <github フォルダ>` をタスクスケジューラで定期実行。取り込んだ Issue は `agy-queued` に変わり、1回に1件、`github\_worktrees\<リポ>\job-*` で `dispatch.py --brain neon --verify ...`（既定は Gemini 4 Neon。Issue の `brain:` で変えられる）。頭脳は今までどおり push できない。
+- **出す（スクリプト）**: 合否のコマンドが通り、新しい `agy/issue-<n>` ブランチがちょうど1本できたときだけ、job-runner 自身が push して**下書きPR**（本文先頭4行・`Closes #n`）を出し、Issue に URL を書いて `agy-pr` に。失敗は理由をコメントして `agy-failed`。
+- **締める（Claude）**: `agy-pr` の下書きを検品してマージ。ここだけが Claude の枠を使う。
+- 全頭脳が枠切れなら `_jobs/paused.md` で止まり、6時間（`--pause-hours`）で自動で再開する。
+- 正本: `tools/job-runner.py`、仕様は `tools/test_job_runner_issues.py`。cmd.exe の特別な文字（`" < > | & ^ % !`）を含む本文は dispatch が Windows では必ずファイルで渡す（`tools/test_dispatch_spool.py`）。
 
 ## Antigravityを使う場面（次チャット/別モデルとの使い分け）
 

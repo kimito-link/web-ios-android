@@ -64,27 +64,148 @@
         "hooks": [
           {
             "type": "command",
+            "if": "Bash(*commit*)",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-commit-preceded-by-verification.mjs\"",
             "timeout": 10,
             "statusMessage": "実地検証の履歴チェック中..."
           },
           {
             "type": "command",
+            "if": "Bash(*push*)",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
             "timeout": 10,
             "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
           },
           {
             "type": "command",
+            "if": "Bash(*merge*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*workflow*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*secret*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*release*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*-X*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*--method*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*vercel*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*wrangler*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*publish*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-external-actions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*commit*)",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-unrequested-removal.mjs\"",
             "timeout": 15,
             "statusMessage": "頼まれていない削除(元々動いていた機能が消えていないか)を確認中..."
           },
           {
             "type": "command",
+            "if": "Bash(*push*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-unrequested-removal.mjs\"",
+            "timeout": 15,
+            "statusMessage": "頼まれていない削除(元々動いていた機能が消えていないか)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*create*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-unrequested-removal.mjs\"",
+            "timeout": 15,
+            "statusMessage": "頼まれていない削除(元々動いていた機能が消えていないか)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*ready*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-unrequested-removal.mjs\"",
+            "timeout": 15,
+            "statusMessage": "頼まれていない削除(元々動いていた機能が消えていないか)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*agent-desktop*)",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-agent-desktop.mjs\"",
             "timeout": 5,
             "statusMessage": "agent-desktop の危ない使い方(--force・--headed・clipboard-get・版なし導入)を確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(*clone*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-scratch-clone.mjs\"",
+            "timeout": 5,
+            "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*worktree*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-scratch-clone.mjs\"",
+            "timeout": 5,
+            "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*clone*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-scratch-clone.mjs\"",
+            "timeout": 5,
+            "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*worktree*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-scratch-clone.mjs\"",
+            "timeout": 5,
+            "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
           }
         ]
       },
@@ -131,11 +252,21 @@
             "statusMessage": "AIの残り枠と振り分け先を確認中..."
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-dot-findings.mjs\"",
+            "timeout": 15,
+            "statusMessage": "dot の指摘(ai-hub#4)を確認中..."
+          }
+        ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|Read|Grep|WebFetch|mcp__.*",
+        "matcher": "Bash|PowerShell|Read|Grep|WebFetch|mcp__.*",
         "hooks": [
           {
             "type": "command",

@@ -595,6 +595,126 @@
         "templates/scripts/check-screenshot-style.mjs",
         "templates/scripts/lib/screenshot-style.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-01T00:02:31.904Z",
+      "responsibility": "Google Play の事業者申告(2027-02-01期限)に要る利用規約URLと申告の残りの判定。既存に trader/事業者の判定部品は無い(grep trader|事業者|DSA で asc 系の DSA 項目の読み取りのみ・別責務)。trademark-check と同じ『純関数lib＋CLI＋lint CHECK』の型に揃え、全アプリの一覧は app-links.json を再利用",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/scripts/lib/play-trader.mjs,templates/scripts/check-play-trader.mjs,templates/scripts/lib/play-trader.test.mjs,templates/scripts/lib/play-trader.json"
+      ]
+    },
+    {
+      "at": "2026-12-01T00:16:23.968Z",
+      "responsibility": "利用規約URLが本物のページかの判定(SPAの共通ページ対策)と、Webの無いPlayアプリの記録。既存の play-trader の拡張",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/scripts/lib/play-trader.mjs,templates/scripts/check-play-trader.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-04T20:05:16.955Z",
+      "responsibility": "video-quality-check",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/video-check/check-video.mjs",
+      "scopePaths": [
+        "templates/video-check/check-video.mjs",
+        "templates/video-check/check-video.test.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T05:47:03.973Z",
+      "responsibility": "brain-auto-chain-doc-sync-check",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "scripts/lib/dispatch-runs.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-brain-chain-doc.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T06:10:54.639Z",
+      "responsibility": "selftest用: 本物の git worktree で本体＋linked worktree を一時フォルダに作る",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "scripts/lib/git-worktree-fixture.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T06:22:44.299Z",
+      "responsibility": "eu-product-liability-check（EU改正PLDへの備え。play-trader と同じ形だが責務は別）",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/scripts/lib/eu-pld.mjs",
+      "scopePaths": [
+        "templates/scripts/lib/eu-pld.mjs",
+        "templates/scripts/check-eu-pld.mjs",
+        "templates/scripts/lib/eu-pld.test.mjs",
+        "templates/scripts/lib/eu-pld.json",
+        "docs/ai-rules/19_EU_PRODUCT_LIABILITY.md"
+      ]
+    },
+    {
+      "at": "2026-12-05T06:39:44.192Z",
+      "responsibility": "deploy-guard: 公開前の本番比べ（本番の全ページと成果物の量・目印・空の目印を比べて公開を止める）。既存の explore.mjs(Playwrightのランダム歩行で例外を探す)・verify-served-html-declared(このリポ固有の配信HTML台帳)・check-features-alive(一覧の目印)とは責務が別。宣言の読み取りは check-unrequested-removal の parseDeclarations を再利用",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/diagnostics/check-unrequested-removal.mjs",
+      "scopePaths": [
+        "templates/deploy-guard/compare-production.mjs",
+        "templates/deploy-guard/compare-production.test.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T06:39:44.221Z",
+      "responsibility": "deploy-cloudflare-pages: 公開後の全ページ確かめ＋Cloudflare Pages APIの自動ロールバック。配布先(kimito-Link-Voice/scripts)へ写されるため API 呼び出しはファイル内に持ち、全ページ確かめ・smoke は deploy-guard / check-features-alive を動的importで再利用（無ければ従来の1枚比較に戻る）",
+      "decision": "REUSE",
+      "canonicalSource": "templates/deploy-guard/compare-production.mjs",
+      "scopePaths": [
+        "templates/scripts/deploy-cloudflare-pages.test.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T06:35:34.122Z",
+      "responsibility": "tests-are-run（テストらしきファイルが CI の vitest か理由つきの代わりで走るか。check-gates-are-wired は検査の配線で役目が別）",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/diagnostics/check-gates-are-wired.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-tests-are-run.mjs",
+        "vitest.config.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T06:50:30.740Z",
+      "responsibility": "decisions-enforced: 持ち主の決定台帳(decisions.json)の各件が、拒否する hook／赤にする検査に配線されているか・unenforced のラチェット・核の本人決定との結び付け。.decision-receipts.json は CANONICAL CHECK の判定記録、features.json は消えたら困る機能の目印で、どちらも『決定と止める検査の結び付け』は見ない。宣言の読み取りは check-unrequested-removal の parseDeclarations を再利用",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/diagnostics/check-unrequested-removal.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-decisions-enforced.mjs",
+        "decisions.json",
+        ".claude/hooks/check-new-rule-has-machine-check.test.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T07:30:41.929Z",
+      "responsibility": "default-model: 既定のモデル(.claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT・cloud-env)が decisions.json の opus-default-fable-plan と同じかを見る診断。check-decisions-enforced は台帳と止める検査の結び付けだけで設定値を見ない。check-brain-chain-doc は dispatch の頭脳の順番で Claude のモデルを見ない",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "decisions.json",
+      "scopePaths": [
+        "templates/diagnostics/check-default-model.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T07:34:23.344Z",
+      "responsibility": "agents-config: Claude 以外の AI ツール用の設定ファイル(GEMINI.md・opencode.json)を対象リポ直下に、無いときだけ置く。hooks-relay/install.mjs は ~/.claude(Claude Code)だけを扱い、auto-mode/install.mjs は autoMode だけ。opencode.json の拒否の型は dispatch.py を正本にして書き出す(写しのずれは Python テストが赤)",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "docs/ai-workflows/tools/dispatch.py",
+      "scopePaths": [
+        "templates/agents-config/install.mjs",
+        "templates/agents-config/opencode.json",
+        "opencode.json",
+        "GEMINI.md"
+      ]
     }
   ]
 }

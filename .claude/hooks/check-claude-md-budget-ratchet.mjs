@@ -2,7 +2,7 @@
 // check-claude-md-budget-ratchet.mjs — CLAUDE.md の「必読の核」の予算(行数上限)を Edit/Write 境界で強制するフック。
 //
 // なぜ要るか(2026-10-21 全体設計会議 P0):
-//   核の行数上限(templates/diagnostics/check-claude-md-budget.mjs・既定450)は「診断」としては在ったが、
+//   核の行数上限(templates/diagnostics/check-claude-md-budget.mjs・当時の既定450、2026-12-05 から300)は「診断」としては在ったが、
 //   どの hook にも配線されておらず、核は add-only で肥大し続けていた(1,017→1,345行/月・核は96%)。
 //   「読んだ」は require-claude-md-read が強制するのに「核を太らせない」保護が無い非対称を、この境界ゲートで埋める。
 // ★ratchet(ラチェット)の思想: 止めるのは「悪化(増やす)」だけ。既に超過していても「減らす方向」の編集は通す(warn)。

@@ -1,25 +1,30 @@
 #!/usr/bin/env node
-// install.mjs — web-ios-android の hook 群を、他プロジェクトのセッションにも効くよう ~/.claude/settings.json へ配線する。
+// install.mjs — 新しい PC・クラウド環境の Claude Code の設定を、これ1本でそろえる入口（2026-12-05 一本化）。
+//   PC は AI が Remote Control でこの1行を走らせる。クラウドは templates/cloud-env/setup.sh がリポを浅く clone してこれを呼ぶ。
+//   hook を足したら、プロジェクトの .claude/settings.json に配線するだけで、PC にもクラウドにも同じものが届く（手書きの一覧は持たない）。
 //
-// やること（何度走らせても同じ結果）:
+// やること（何度走らせても同じ結果。2回目は何も書かない）:
 //   1. web-ios-android-relay.mjs を <~/.claude>/hooks/ へ置く（上書き）。隣に web-ios-android-relay.json（この checkout の場所）を書く
 //   2. このリポの .claude/settings.json に配線されている hook を、relay 経由のコマンドにして ~/.claude/settings.json の hooks に足す
-//      - 既にそのファイル名を呼ぶコマンドがある（relay 経由でも、クラウドの直接コピーでも）なら足さない（二重に走らせない）
-//      - 同じ matcher のまとまりがあればそこへ、無ければまとまりを新しく作る。既存の設定・autoMode などには触らない
-//   3. 書く前に settings.json.bak-hooks-relay を作る
+//      - 同じイベントで同じ hook 名を呼ぶ古い行（~/.claude/hooks/<名前>.mjs を直接呼ぶクラウドの旧 setup.sh の行・
+//        別の場所の relay を呼ぶ PC の旧 relay 行など）は消してから、新しい relay 行を1本だけ足す（二重に走らせない）
+//      - 同じ matcher のまとまりがあればそこへ、無ければまとまりを新しく作る。ほかの hook・設定には触らない
+//   2.5 env の既定（ENV_DEFAULTS）と、auto mode の常設の許可（templates/auto-mode/rules.json → autoMode）を入れる
+//   2.6 既定のモデル（MODEL_DEFAULT＝claude-opus-5-5）を、model が未設定の PC だけに入れる（2026-12-05。決定 opus-default-fable-plan）
+//   3. 書き換えるときだけ、前の settings.json を settings.json.bak-hooks-relay-<日時> に残す
 //   4. このリポの .claude/skills/<名前>/ を <~/.claude>/skills/<名前>/ へ丸ごと写す（2026-11-23）
 //      - Personal スキルとして全プロジェクトで効かせるため。正本はリポ側（check-drift の PAIRS と同じ向き）なので上書きする
 //      - リポに無い名前のスキル（その PC だけの個人スキル）には触らない。写す前にリポに無いファイルは消さない
 // 使い方:
 //   node templates/hooks-relay/install.mjs            # 入れる
-//   node templates/hooks-relay/install.mjs --dry-run  # 何を足すかだけ表示（何も書かない）
+//   node templates/hooks-relay/install.mjs --dry-run  # 何を足す・置き換えるかだけ表示（何も書かない）
 //   node templates/hooks-relay/install.mjs --claude-dir <dir>   # ~/.claude 以外へ（テスト用。CLAUDE_CONFIG_DIR も見る）
-// ★PC では auto mode が「自分の設定を書き換える操作」として AI の実行を止めることがある（templates/auto-mode/README.md と同じ）。
-//   そのときは本人が1回だけこの1行を走らせる。
+// ★PC では auto mode が「自分の設定を書き換える操作」として AI の実行を止めることがある（templates/auto-mode/README.md）。
 import { readFileSync, writeFileSync, existsSync, copyFileSync, mkdirSync, readdirSync, cpSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { applyRules, loadRules } from '../auto-mode/install.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '..', '..');
@@ -35,7 +40,9 @@ export function projectHookEntries(projectSettings) {
       for (const h of Array.isArray(g?.hooks) ? g.hooks : []) {
         const m = typeof h?.command === 'string' ? HOOK_IN_PROJECT_RE.exec(h.command) : null;
         if (!m) continue;
-        out.push({ event, matcher: g.matcher, hookName: m[1], timeout: h.timeout, statusMessage: h.statusMessage });
+        const e = { event, matcher: g.matcher, hookName: m[1], timeout: h.timeout, statusMessage: h.statusMessage };
+        if (typeof h.if === 'string' && h.if) e.if = h.if; // 関係あるコマンドのときだけ起動する条件（2026-12-05）。relay 行にも同じものを付ける
+        out.push(e);
       }
     }
   }
@@ -55,31 +62,140 @@ function mentionsHook(command, hookName) {
   return before === undefined || /[\s"'/\\]/.test(before);
 }
 
-/** user settings に entries を relay 経由で足した新しいオブジェクトと、足した/飛ばした一覧を返す（純関数）。 */
+/**
+ * user settings に entries を relay 経由で入れた新しいオブジェクトと、足した/既にあった/置き換えた一覧を返す（純関数）。
+ * 同じイベントで同じ hook 名を呼ぶ行のうち、いま入れたい relay 行（同じ matcher のまとまり・同じ command・同じ if）と
+ * 完全に同じものを1本ずつだけ残し、ほかの行（古い直書き・旧 relay・if の無い古い relay 行）は消す。
+ * ★2026-12-05: 1つの hook が if 違いで複数行になる（例: guard-external-actions は push・merge・… の行ごとに if を持つ）ので、
+ *   「hook 名ごとに1本」ではなく「(matcher, if) ごとに1本」で数える。
+ * replaced: [{ event, hookName, command }]（消した古い行。--dry-run の差分に出す）
+ */
 export function applyHooks(userSettings, entries, relayPath) {
   const s = structuredClone(userSettings && typeof userSettings === 'object' ? userSettings : {});
   s.hooks = s.hooks && typeof s.hooks === 'object' ? s.hooks : {};
   const added = [];
   const skipped = [];
+  const replaced = [];
+  const keyOf = (matcher, command, cond) => JSON.stringify([matcher ?? null, command, cond ?? null]);
+  // (event, hookName) ごとに、入れたい行の集合
+  const wanted = new Map();
   for (const e of entries) {
-    const groups = (s.hooks[e.event] = Array.isArray(s.hooks[e.event]) ? s.hooks[e.event] : []);
-    const already = groups.some((g) => (g?.hooks || []).some((h) => mentionsHook(h?.command, e.hookName)));
-    if (already) {
-      skipped.push(e);
-      continue;
-    }
-    const hook = { type: 'command', command: relayCommand(relayPath, e.hookName) };
-    if (e.timeout !== undefined) hook.timeout = e.timeout;
-    if (e.statusMessage !== undefined) hook.statusMessage = e.statusMessage;
-    let group = groups.find((g) => g && g.matcher === e.matcher && Array.isArray(g.hooks));
-    if (!group) {
-      group = e.matcher === undefined ? { hooks: [] } : { matcher: e.matcher, hooks: [] };
-      groups.push(group);
-    }
-    group.hooks.push(hook);
-    added.push(e);
+    const k = `${e.event}\u0000${e.hookName}`;
+    if (!wanted.has(k)) wanted.set(k, { event: e.event, hookName: e.hookName, list: [] });
+    wanted.get(k).list.push(e);
   }
-  return { settings: s, added, skipped };
+  for (const { event, hookName, list } of wanted.values()) {
+    const want = relayCommand(relayPath, hookName);
+    const wantKeys = new Set(list.map((e) => keyOf(e.matcher, want, e.if)));
+    const groups = (s.hooks[event] = Array.isArray(s.hooks[event]) ? s.hooks[event] : []);
+    const kept = new Set();
+    for (const g of groups) {
+      if (!Array.isArray(g?.hooks)) continue;
+      g.hooks = g.hooks.filter((h) => {
+        if (!mentionsHook(h?.command, hookName)) return true;
+        const k = keyOf(g.matcher, h.command, h.if);
+        if (wantKeys.has(k) && !kept.has(k)) {
+          kept.add(k);
+          return true;
+        }
+        replaced.push({ event, hookName, command: h.command, if: h.if });
+        return false;
+      });
+    }
+    for (let i = groups.length - 1; i >= 0; i--) {
+      if (Array.isArray(groups[i]?.hooks) && groups[i].hooks.length === 0) groups.splice(i, 1);
+    }
+    for (const e of list) {
+      if (kept.has(keyOf(e.matcher, want, e.if))) {
+        skipped.push(e);
+        continue;
+      }
+      const hook = { type: 'command' };
+      if (e.if !== undefined) hook.if = e.if;
+      hook.command = want;
+      if (e.timeout !== undefined) hook.timeout = e.timeout;
+      if (e.statusMessage !== undefined) hook.statusMessage = e.statusMessage;
+      let group = groups.find((g) => g && g.matcher === e.matcher && Array.isArray(g.hooks));
+      if (!group) {
+        group = e.matcher === undefined ? { hooks: [] } : { matcher: e.matcher, hooks: [] };
+        groups.push(group);
+      }
+      group.hooks.push(hook);
+      kept.add(keyOf(e.matcher, want, e.if));
+      added.push(e);
+    }
+  }
+  return { settings: s, added, skipped, replaced };
+}
+
+/**
+ * settings の hooks のうち、呼んでいるスクリプトのファイルが無い行（毎回「見つからない」で失敗して起動の分だけ無駄になる）を返す（2026-12-05）。
+ * 会社PCで、文字化けしたパスの hook が道具を使うたびに失敗していた（1回 379ms）。install のたびに知らせて、気づける形にする。
+ * 見るのは `node "<絶対パス>.(mjs|cjs|js)"` の形だけ（${CLAUDE_PROJECT_DIR} 等の変数入り・相対パスはここでは判定しない）。
+ * @returns {{ event: string, matcher?: string, command: string, file: string }[]}
+ */
+export function findBrokenHooks(settings, exists = existsSync) {
+  const out = [];
+  for (const [event, groups] of Object.entries(settings?.hooks || {})) {
+    for (const g of Array.isArray(groups) ? groups : []) {
+      for (const h of Array.isArray(g?.hooks) ? g.hooks : []) {
+        const m = typeof h?.command === 'string' ? /^\s*node(?:\.exe)?\s+"([^"$%]+\.(?:mjs|cjs|js))"/.exec(h.command) : null;
+        if (!m) continue;
+        const file = m[1];
+        if (!/^(?:[A-Za-z]:[\\/]|\/)/.test(file)) continue;
+        if (!exists(file)) out.push({ event, matcher: g.matcher, command: h.command, file });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 長いセッションの「毎ターン読み直す量」に上限をかける環境変数（2026-12-01）。
+ * PC の Opus は 1M 窓のまま自動要約が ~95万トークンまで来ないため、動画制作の長いセッションが
+ * 1ターンごとに平均 54万トークンを読み直し、週枠の大半（PC分の約9割がキャッシュ読み）を使っていた。
+ * 30万窓にすると要約が ~24万で走り、読み直しが約3分の1になる。クラウドは同じ仕組みで 50万（環境の既定）。
+ * 既に値がある PC は人の決めた値として上書きしない。
+ */
+export const ENV_DEFAULTS = Object.freeze({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' });
+
+/**
+ * user settings の env に ENV_DEFAULTS の欠けている分だけ足す（純関数）。
+ * 走らせている環境の変数に既に値があるもの（クラウドの環境の既定 500000 など）は、環境が決めた値として足さない
+ * （settings.json の env はそれを上書きしてしまう。2026-12-05 クラウドへ同じ入口を使うようにしたときに追加）。
+ */
+export function applyEnv(userSettings, defaults = ENV_DEFAULTS, processEnv = {}) {
+  const s = structuredClone(userSettings && typeof userSettings === 'object' ? userSettings : {});
+  s.env = s.env && typeof s.env === 'object' ? s.env : {};
+  const added = [];
+  for (const [k, v] of Object.entries(defaults)) {
+    if (processEnv[k] !== undefined && processEnv[k] !== '') continue;
+    if (s.env[k] === undefined || s.env[k] === '') {
+      s.env[k] = v;
+      added.push(k);
+    }
+  }
+  if (Object.keys(s.env).length === 0) delete s.env;
+  return { settings: s, added };
+}
+
+/**
+ * 既定のモデル（2026-11-11 りんく「全体採用に」: 既定は Opus、深い設計のときだけ同じ会話で Fable に切り替えて戻す）。
+ * プロジェクトの .claude/settings.json の model と同じ値。templates/diagnostics/check-default-model.mjs が揃っているかを見る。
+ */
+export const MODEL_DEFAULT = 'claude-opus-5-5';
+
+/**
+ * user settings に model が無ければ MODEL_DEFAULT を足す（純関数）。
+ * 足さないとき: 既に model がある（人が決めた値）／ANTHROPIC_MODEL が環境にある（起動側が決めた値）／
+ * クラウドのセッション（CLAUDE_CODE_REMOTE=true。モデルは claude.ai の画面で選ぶので、設定で上書きしない）。
+ */
+export function applyModel(userSettings, model = MODEL_DEFAULT, processEnv = {}) {
+  const s = structuredClone(userSettings && typeof userSettings === 'object' ? userSettings : {});
+  const skip = (typeof s.model === 'string' && s.model) || processEnv.ANTHROPIC_MODEL || processEnv.CLAUDE_CODE_REMOTE === 'true';
+  if (skip) return { settings: s, added: false };
+  s.model = model;
+  return { settings: s, added: true };
 }
 
 /** リポの .claude/skills/ 直下のスキル名（SKILL.md があるフォルダだけ）。 */
@@ -103,6 +219,12 @@ export function syncSkills({ repoRoot, claudeDir, dryRun = false, log = console.
   return names;
 }
 
+/** バックアップの名前に付ける日時（ローカル時刻・YYYYMMDD-HHMMSS）。 */
+export function backupStamp(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
 function parseArgs(argv) {
   const o = { dryRun: false, claudeDir: null };
   for (let i = 0; i < argv.length; i++) {
@@ -113,7 +235,7 @@ function parseArgs(argv) {
 }
 
 /** 実際に入れる（テストからも呼ぶ）。戻り値は結果の要約。 */
-export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log = console.log } = {}) {
+export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log = console.log, processEnv = process.env } = {}) {
   const dir = resolve(claudeDir || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'));
   const hooksDir = join(dir, 'hooks');
   const relayPath = join(hooksDir, RELAY_FILE);
@@ -131,25 +253,45 @@ export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log =
       throw new Error(`${target} が JSON として読めないので触りません: ${e.message}`);
     }
   }
-  const { settings, added, skipped } = applyHooks(userSettings, entries, relayPath);
+  const hooked = applyHooks(userSettings, entries, relayPath);
+  const { added, skipped, replaced } = hooked;
+  const enved = applyEnv(hooked.settings, ENV_DEFAULTS, processEnv);
+  const envAdded = enved.added;
+  const modeled = applyModel(enved.settings, MODEL_DEFAULT, processEnv);
+  if (modeled.added) log(`[hooks-relay] 既定のモデルを入れる: model=${MODEL_DEFAULT}`);
+  const settings = applyRules(modeled.settings, loadRules());
+  const autoModeChanged = JSON.stringify(settings.autoMode) !== JSON.stringify(modeled.settings.autoMode);
+  for (const k of envAdded) log(`[hooks-relay] env を足す: ${k}=${settings.env[k]}`);
 
-  for (const e of added) log(`[hooks-relay] 足す: ${e.event} ${e.matcher ?? '(全て)'} → ${e.hookName}`);
+  for (const r of replaced) log(`[hooks-relay] 古い行を消す: ${r.event} ${r.hookName} ← ${r.command}`);
+  for (const e of added) log(`[hooks-relay] 足す: ${e.event} ${e.matcher ?? '(全て)'}${e.if ? ` if ${e.if}` : ''} → ${relayCommand(relayPath, e.hookName)}`);
   for (const e of skipped) log(`[hooks-relay] 既にある: ${e.event} ${e.matcher ?? '(全て)'} → ${e.hookName}`);
+  if (autoModeChanged) log('[hooks-relay] autoMode に常設の許可を入れる（templates/auto-mode/rules.json・既定の $defaults は残す）');
+  for (const b of findBrokenHooks(settings)) {
+    log(`[hooks-relay] ★注意: 呼んでいるファイルが無い hook（道具を使うたびに失敗して重くなる。直すか消す）: ${b.event} ${b.matcher ?? '(全て)'} → ${b.file}`);
+  }
+  const changed = JSON.stringify(settings) !== JSON.stringify(userSettings);
   const skills = syncSkills({ repoRoot, claudeDir: dir, dryRun, log });
+  const summary = { target, relayPath, added, skipped, replaced, envAdded, modelAdded: modeled.added, autoModeChanged, skills };
   if (dryRun) {
-    log(`[hooks-relay] --dry-run: 何も書いていません（足す ${added.length} 件・既にある ${skipped.length} 件・relay の置き場所 ${relayPath}）`);
-    return { target, relayPath, added, skipped, skills, wrote: false };
+    log(`[hooks-relay] --dry-run: 何も書いていません（足す ${added.length} 件・古い行を消す ${replaced.length} 件・既にある ${skipped.length} 件・settings.json は${changed ? '変わる' : '変わらない'}・relay の置き場所 ${relayPath}）`);
+    return { ...summary, wrote: false, backup: null };
   }
 
   mkdirSync(hooksDir, { recursive: true });
   copyFileSync(join(HERE, RELAY_FILE), relayPath);
   writeFileSync(join(hooksDir, 'web-ios-android-relay.json'), JSON.stringify({ root: resolve(repoRoot) }, null, 2) + '\n');
-  if (added.length > 0) {
-    if (existsSync(target)) copyFileSync(target, target + '.bak-hooks-relay');
+  let backup = null;
+  if (changed) {
+    if (existsSync(target)) {
+      backup = `${target}.bak-hooks-relay-${backupStamp()}`;
+      copyFileSync(target, backup);
+    }
+    mkdirSync(dir, { recursive: true });
     writeFileSync(target, JSON.stringify(settings, null, 2) + '\n');
   }
-  log(`[hooks-relay] OK: relay を ${relayPath} に置き、${target} に ${added.length} 件足しました（既にある ${skipped.length} 件はそのまま）`);
-  return { target, relayPath, added, skipped, skills, wrote: added.length > 0 };
+  log(`[hooks-relay] OK: relay を ${relayPath} に置き、${target} に ${added.length} 件足し・古い行 ${replaced.length} 件を消し・env ${envAdded.length} 件・autoMode ${autoModeChanged ? '更新' : 'そのまま'}（既にある ${skipped.length} 件はそのまま${backup ? `・前の設定は ${backup}` : changed ? '・settings.json を新しく作成' : '・書き換えなし'}）`);
+  return { ...summary, wrote: changed, backup };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

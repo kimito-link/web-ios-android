@@ -208,8 +208,16 @@ const CHECKS = [
   //   ★コメントの中身の正しさは機械では見ない（意味判断。レビューに残す）。
   { name: 'check-file-header-comment', path: join(__dirname, 'check-file-header-comment.mjs') },
   // ★指示書(CLAUDE.md)の「必読の核」が肥大化していないか(2026-10-19追加)。核の宣言(<!-- core:end)が無いリポは対象外。
-  //   1300行超の指示書を全文読ませる判定が高コストだった実損から、核を小さく保つ上限(既定450行)を機械で守る。
+  //   1300行超の指示書を全文読ませる判定が高コストだった実損から、核を小さく保つ上限(既定300行。2026-12-05 に450から下げた)を機械で守る。
   { name: 'check-claude-md-budget', path: join(__dirname, 'check-claude-md-budget.mjs') },
+  // ★AGENTS.md の「キットの地図」が、決まり・進め方・金型の実ファイルと揃っているか(2026-11-27追加)。
+  //   Codex・Antigravity・OpenCode 系は CLAUDE.md を読まず AGENTS.md だけを読む。手書きの橋渡しでは新しい決まりが漏れた。
+  //   地図は各ファイルの見出しから機械で作る(--write)。AGENTS.md も docs/ai-rules/ も無いリポは対象外。
+  { name: 'check-agents-md-map', path: join(__dirname, 'check-agents-md-map.mjs') },
+  // ★頭脳の自動の順番(dispatch.py の AUTO_CHAIN)と、MULTI-BRAIN-HOWTO のマーカー内の書き写しが一致しているか、
+  //   CLAUDE.md の核に順番の書き写しが無いか(2026-12-05追加)。実損: 核に「Codex→Grok→Kiro→Ollama」が残り、HOWTO の表は
+  //   claude-api が抜けていた＝説明が実物より遅れる同じ型。★kitRoot: キット自身の dispatch.py を見る(無いリポは skip)。
+  { name: 'check-brain-chain-doc', path: join(__dirname, 'check-brain-chain-doc.mjs'), kitRoot: true },
   // ★AIの修正で「頼まれていない機能」が消えていないか(2026-11-14追加・りんく「これがおこらないようにして」「サイト全体で」)。
   //   実損の形: AI にバグを直させたら、元々動いていたログイン・検索・設定が消えた。
   //   既定ブランチとの差分から、消えたボタン・リンク・関数・テスト・ファイル・大きな削除を拾い、
@@ -217,6 +225,18 @@ const CHECKS = [
   { name: 'check-unrequested-removal', path: join(__dirname, 'check-unrequested-removal.mjs') },
   // ★「今動いている機能の一覧」(features.json)が全部そろっているか(同日追加)。一覧が無いリポは 2(測れず)。
   { name: 'check-features-alive', path: join(__dirname, 'check-features-alive.mjs') },
+  // ★テストらしきファイルが「CI の vitest」か「理由つきの代わり(NOT_RUN_BY_VITEST)」のどちらかで走るか(2026-12-05追加・Issue #309)。
+  //   実損: vitest の 72 ファイル・819 件が CI のどこでも走らず、7 ファイルが壊れたまま誰も気づかなかった。
+  //   check-gates-are-wired は検査(check-*/verify-*)の配線を見る。テストファイルは見ないので別の検査にした。vitest を使わないリポは skip。
+  { name: 'check-tests-are-run', path: join(__dirname, 'check-tests-are-run.mjs') },
+  // ★持ち主が決めたこと(decisions.json)が、実際に拒否する hook／赤にする検査に結び付いているか(2026-12-05追加)。
+  //   実損: 本人の決定が CLAUDE.md・メモリの文章にしか無く、別のセッションの AI が繰り返し破った。注意だけの hook は 13 日出続けても効かなかった。
+  //   止める検査の無い件(unenforced)は理由つきで数え、比較元より増えたら赤。核の本人決定を台帳が指していなければ赤。decisions.json が無いリポは skip。
+  { name: 'check-decisions-enforced', path: join(__dirname, 'check-decisions-enforced.mjs') },
+  // ★既定のモデルが本人の決定(decisions.json の opus-default-fable-plan)と同じ値で入るか(2026-12-05追加)。
+  //   .claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT・cloud-env が同じ入口を呼ぶかを見る。
+  //   実損の形: 決定が unenforced のままで、設定がずれても全セッションが黙って別のモデルで始まる。★kitRoot: キット自身を見る(決定が無いリポは skip)。
+  { name: 'check-default-model', path: join(__dirname, 'check-default-model.mjs'), kitRoot: true },
 ];
 
 console.log(`[diagnostics] 対象: ${TARGET_DIR}`);

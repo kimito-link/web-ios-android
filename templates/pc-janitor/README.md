@@ -1,0 +1,131 @@
+# pc-janitor — Cドライブを AI の作業の残りで一杯にしない
+
+## なぜ要るか（2026-11-28 実測）
+
+会社PC（besttrust）の C ドライブは、11/18 に 98GB まで空けたのに、10日で 8.6GB まで減った。
+増えたのは、AI のセッションが作って消さない作業用コピーだった。
+
+| 増えた所 | 大きさ | 中身 |
+|---|---|---|
+| `github\_worktrees\<リポ>\<作業名>` | 55GB | git worktree。1つずつ node_modules を持つ（約240件） |
+| `C:\tmp` | 47GB | 検証用の clone・worktree（約220件） |
+| `%TEMP%` | 14GB | Playwright のプロフィール、比較の出力、インストーラ |
+
+一度手で消しても、作る側（AI のセッション）は毎日作り続けるので、また一杯になる。
+だから「消す」を手作業でなく毎日の自動の仕事にする。
+
+## 何を消すか（失うものが無いものだけ）
+
+`disk-janitor.ps1` は、作業用コピーを次の4つが全部そろったときだけ消す。
+
+1. `git status` がきれい（書きかけ・新しいファイルが無い）
+2. そこにあるコミットが全部どこかのリモートにある（`rev-list --not --remotes` が 0）
+3. stash が無い（clone のとき）
+4. 3日以上さわっていない（C の空きが 30GB を切っているときは 3 時間。12/3 に 3〜12 時間前のコピーだけで 70件・25.7GB あったため）
+
+ひとつでも欠けたら残して、理由をレポートに書く。git でない `C:\tmp` のフォルダは消さずに報告だけする。
+node_modules がジャンクション（本体へのリンク）のときは、中身をたどらずにリンクだけ外す（2026-10-05 に本体が消えた事故の再発防止）。
+ほかに、2日より古い `%TEMP%`、`%TEMP%\claude` の中で2日書き込みの無いセッションのフォルダ、npm・pnpm のキャッシュ（取り直せる）を片づける。
+
+### 「書きかけ」に見えるだけのもの（2026-12-02）
+
+12/2 は朝 29GB あった空きが夜には 8.8GB になった。その日だけで AI のセッションが作業用コピーを約40件（17GB）作り、
+しかも古いコピーの約100件（33GB）は「書きかけあり」と判定されて、何日たっても消せていなかった。中身を見ると本当の書きかけではなかった。
+
+- `.loop/`: ブロッキング hook の記録（`.claude/hooks/lib/record-outcome.mjs`）。hook は全リポで動くのに、`.loop/` を無視する設定は web-ios-android にしかなかった。
+  いまは記録を書くときに `.loop/.gitignore`（中身は `*`）も置くので、どのリポでもコピーを汚さない。掃除の側も `?? .loop/` は書きかけと数えない。
+- LFS の設定ずれ: ファイルはそのまま commit されているのに `.gitattributes` が `filter=lfs` を指していると、git は毎回「変更あり」と言う。
+  掃除は、フィルタと改行変換を外してもう一度 `git status` を取り、ディスク上の中身が HEAD と同じなら（失うものが無いので）消してよいと判断する。本当に書き換えたファイルは、ここでも変更として残る。
+- 消しかけのコピー: 前に消そうとして途中で止まったコピーは、ファイルが「削除（` D`）」と出る。HEAD に中身があるので失うものは無く、消してよい扱いにする（commit 待ちの `D ` は残す）。
+
+### 空きが少ないときは前倒しで動く
+
+`runaway-guard.ps1`（15分ごと）が C の空きを見て、30GB を切っていて、前回の掃除から2時間たっていれば、`ClaudeDiskJanitor` をその場で動かす。
+朝 4:30 の1日1回だけでは、1日に 20GB 作られる日に間に合わなかったため。
+
+### 書きかけ・未送信のまま放置されたコピーは、控えを取ってから片づける（2026-12-03）
+
+12/3 には、書きかけ（約110件・30GB）や未送信のコミット（約50件・15GB）を抱えたまま、誰も戻ってこないコピーがたまっていた。
+「失うものがあるから残す」だけでは、いつまでも消えない。そこで、7日（`-RescueAfterDays`）さわっていないコピーは、先に控えを取る。
+
+- 控えの場所: `%USERPROFILE%\claude-ops\rescued\<リポ>--<コピー名>--<日時>\`
+  - `meta.txt`: 元の場所・リモート・ブランチ・HEAD・`git status`
+  - `commits.bundle`: リモートに無いコミット（`git bundle verify` で確かめる）
+  - `changes.patch`: commit していない変更（バイナリ込み。元のコピーに逆向きで当たるかを `git apply --check -R` で確かめる）
+  - `untracked.zip`: 新しく作ったファイルと、無視されている `.env*`（中のファイル数を数えて確かめる）
+- 確かめが1つでも通らなければ、控えのフォルダ名に `.FAILED` を付けて、コピーは残す。
+- 新しいファイルの合計が 300MB（`-RescueMaxMB`）を超えるコピーは、ビルド結果などを抱えている見込みが高いので、控えを取らずに残す。
+- どこにも push しない。控えは鍵を含むことがあるので、この PC の中だけに置く。
+
+戻し方（AI がやる）:
+
+```powershell
+$d = "$env:USERPROFILE\claude-ops\rescued\<控えのフォルダ>"
+git clone <meta.txt の remote> restored; cd restored
+git fetch "$d\commits.bundle" <meta.txt の head>   # commits.bundle があるときだけ
+git checkout <meta.txt の head>
+git apply --binary "$d\changes.patch"              # changes.patch があるときだけ
+Expand-Archive "$d\untracked.zip" -DestinationPath .  # untracked.zip があるときだけ
+```
+
+### 作業用コピーの置き場所（作る側を直す、2026-12-03）
+
+掃除だけでは、作る側が毎日作り続ける。12/3 は tsuioku のセッションが `C:\tmp` に1日約40件 clone していた（tsuioku #819）。
+決まりは「`github\_worktrees\<リポ名>\<作業名>` に worktree で作る」（CLAUDE.md・AGENTS.md）。文章だけでは守られなかったので、
+`.claude/hooks/guard-scratch-clone.mjs` が `C:\tmp`・`/tmp` への `git clone` / `git worktree add` を拒否する（hooks-relay で全プロジェクトに届く）。
+Codex など Claude の hook が効かない頭脳は AGENTS.md の同じ1行で受ける。それでも残ったものは、この掃除が拾う。
+### git でないフォルダは D へ移す（消さない、2026-12-04）
+
+12/4 は C の空きが2時間で 21.9GB → 2.4GB になった。C は約930GB が長く置くデータで、ふだんの空きが約20GBしかない。
+そこへ1つの作業が20GB書くと埋まる。原因は2つ: 動画の書き出し（ouenmovie）が同じ素材を毎回別フォルダへ画像に展開していた
+（Python の `hash()` は実行ごとに変わる。38フォルダ・17GB）、Codex の測定が実行ごとにブラウザのプロファイル（1.2GB）を `C:\tmp` に残していた（14GB）。
+掃除はこれまで git でないフォルダを「報告だけ」していたので、何も減らなかった。
+
+- 掃除の対象の場所（`C:\tmp`・`github\_worktrees`）にある git でないフォルダで、中のどのファイルも `-OffloadAfterDays`（既定2日）書かれていないものは、
+  `-OffloadRoot`（既定 `D:\claude-offload`）へ **移す**（robocopy /MOVE。写し終えたファイルだけ元から消える）。
+- 移した先に `_MOVED-FROM.txt`（元の場所・戻し方・外したジャンクション）、`claude-ops\offloaded.log` に1行残す。
+  戻すとき: `robocopy "<移した先>" "<元の場所>" /E /MOVE`。
+- D が無い・D の空きが `-OffloadKeepFreeGB`（既定100GB）を切る・使用中で一部残った、のときは移さず残して報告する。
+- 移し先の名前は「親--名前--元の場所のハッシュ--日時」。同じ名前の別フォルダや、同じフォルダの2回目が、前の移し先と控えを上書きしない（既にある名前は使わず -2 を付ける。#305 の版は上書きしたので 12/4 に止めて直した）。控え（rescue）の置き場所も同じ決め方。
+- 確かめ方: `pwsh -NoProfile -File templates/pc-janitor/disk-janitor.test.ps1`（D に架空のフォルダを作り、重なり・控えが変わらないこと・戻すと元と1バイトも違わないことを見る。D が無ければ SKIPPED で失敗扱い）。
+- 作る側の決まり（CLAUDE.md・AGENTS.md）: 何GBにもなる中間ファイルは `D:\ai-scratch\<作業名>` に置き、終わったら消す。キャッシュ名に `hash()` を使わない。
+- 長く置く大きなデータ（iPhone のバックアップ 48GB）は 12/4 に `D:\claude-offload\persistent\` へ移し、元の場所にジャンクションを置いた（アプリからは同じ場所に見える）。
+## 使い方（AI が走らせる）
+
+```powershell
+pwsh -NoProfile -File templates/pc-janitor/disk-janitor.ps1          # 試運転（消さずに一覧だけ）
+pwsh -NoProfile -File templates/pc-janitor/disk-janitor.ps1 -Apply   # 消す
+pwsh -NoProfile -File templates/pc-janitor/register-disk-janitor.ps1 # 毎日 4:30 の自動実行を登録
+```
+
+結果は `%USERPROFILE%\claude-ops\disk-janitor.last.json`。片づけた後も C の空きが 40GB を切っていたら、`claude-ops\alerts.log` に1行書く（画面のダイアログは出さない。下の「知らせ方」）。
+
+★大きさを測るのはこの掃除の仕事だけにする。15分ごとの見張り役（`claude-ops\claude-health-check.ps1`、PC固有）が
+C:\tmp を毎回ぜんぶ数えていたら、1回20分以上かかって次の回と重なり、PC全体が重くなった（2026-11-28）。
+見張り役は `disk-janitor.last.json` を読むだけにした（11秒で終わる）。
+
+## 固まったAIの外部処理を止める（runaway-guard、2026-12-01）
+
+掃除が毎朝動いていても、12/1 に C の空きがまた 7GB になった。原因はファイルではなくメモリだった。
+AIのセッションが外部のAIに頼んだ1回きりの処理（`gemini -p "PR #636 をレビューして"`）が 11/29 から2日間固まり、
+メモリを40GB抱え込んだ。Windows はあふれたメモリを `C:\pagefile.sys` に逃がすので、このファイルが 11.5GB から 37GB に膨らんだ。
+gemini-cli は自分でメモリの上限を「RAMの半分」（ここでは40GB）に設定する。それまでの見張りは claude.exe しか見ていなかった。
+
+`runaway-guard.ps1` は15分ごとに動く。止めるのは、人がつながっていない1回きりのAI処理（`gemini -p`・`codex exec`・`claude -p`・`qwen -p`）のうち、
+3時間を超えたものか、12GBを超えたものだけ。止めるときは、その下で動いている処理もまとめて止める。それ以外で12GBを超えたプロセスや、
+メモリの予約が85%を超えたときは、止めずに `claude-ops\alerts.log` に書く。記録は `claude-ops\runaway-guard.log` で、頼んだ文が残らないよう名前・番号・時間・メモリ量だけを書く。軽い親の下で子だけが重いときも、木全体のメモリで判定する。止める直前に番号と起動時刻を確かめ直し、止まったかも読み直す。`-SelfTest` で判定の見本12件を試せる。
+膨らんだ pagefile.sys は、メモリが空いても再起動するまで小さくならない。
+
+## 消さないもの（判断が要る）
+
+- WSL（Ubuntu 10.7GB・Kali 17.8GB の `ext4.vhdx`）: 中身はりんくのもの。11/18 に「Kali は残す」と決めている。
+- Ollama のモデル（約25GB）: 会議・機密用に使っている。
+- 書きかけ・未送信のある作業コピー: 7日以内はそのまま残す。7日さわっていなければ控えを取ってから片づける（上の節）。
+
+## 知らせ方（画面のダイアログは出さない、2026-12-03）
+
+前は空きが足りないと、閉じるまで消えないダイアログを出していた。12/2 23:04 に出たダイアログは、りんくが 12/3 3:56 に閉じるまで残った。
+そのあいだ掃除の処理は終わらず「実行中」のままだったので、runaway-guard も次の掃除を始められなかった。作業の手も止めていた。
+
+いまは知らせを `%USERPROFILE%\claude-ops\alerts.log` に1行ずつ書くだけにしている。読むのは AI の側で、15分ごとの見張り役 `claude-health-check.ps1` が最後の行を表示する。
+自動で直せるもの（掃除・固まった処理の停止）はすでに自動で動く。人に頼むのは、AI が残した理由（書きかけ・未送信）を見て判断するときだけにする。

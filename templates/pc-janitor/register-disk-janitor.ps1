@@ -1,0 +1,28 @@
+# register-disk-janitor.ps1 - install disk-janitor.ps1 as a daily scheduled task.
+# English comments only. Copies the script to an ASCII path (%USERPROFILE%\claude-ops) because
+# scheduled tasks + Japanese paths are a known breakage on this PC.
+param(
+  [string]$At = '04:30',
+  [string]$TaskName = 'ClaudeDiskJanitor'
+)
+$dest = Join-Path $env:USERPROFILE 'claude-ops'
+New-Item -ItemType Directory -Force -Path $dest | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'disk-janitor.ps1') -Destination (Join-Path $dest 'disk-janitor.ps1') -Force
+
+$pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
+if (-not $pwsh) { $pwsh = (Get-Command powershell).Source }
+$taskArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dest\disk-janitor.ps1`" -Apply"
+$action = New-ScheduledTaskAction -Execute $pwsh -Argument $taskArgs
+$trigger = New-ScheduledTaskTrigger -Daily -At $At
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopOnIdleEnd -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description 'Remove clean+pushed AI worktrees/clones, old temp, warn when C is low' -Force | Out-Null
+
+# runaway-guard every 15 minutes (2026-12-01: a hung one-shot AI CLI ate 40GB and grew pagefile.sys by 25GB)
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'runaway-guard.ps1') -Destination (Join-Path $dest 'runaway-guard.ps1') -Force
+$rgArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dest\runaway-guard.ps1`""
+$rgAction = New-ScheduledTaskAction -Execute $pwsh -Argument $rgArgs
+$rgTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
+$rgSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+Register-ScheduledTask -TaskName 'ClaudeRunawayGuard' -Action $rgAction -Trigger $rgTrigger -Settings $rgSettings -Description 'Stop hung non-interactive AI CLI runs; warn on high memory / commit' -Force | Out-Null
+
+Get-ScheduledTask -TaskName $TaskName, 'ClaudeRunawayGuard' | Select-Object TaskName, State

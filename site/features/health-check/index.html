@@ -373,7 +373,42 @@
         <!-- 出典: templates/diagnostics/check-claude-md-budget.mjs（2026-10-19追加・指示書の核の肥大化の機械検査。1300行超を全文読ませる判定が高コストだった実損から） -->
         <tr>
           <td><code>check-claude-md-budget</code></td>
-          <td>★<b>指示書(CLAUDE.md)の「必ず読む核」が太りすぎている状態</b>を数えます。<code>core:end</code> マーカーまでの行数が上限(450行)を超えると赤。マーカーが無いプロジェクトは対象外です。核に入れる内容の良し悪しは見ません。</td>
+          <td>★<b>指示書(CLAUDE.md)の「必ず読む核」が太りすぎている状態</b>を数えます。<code>core:end</code> マーカーまでの行数が上限(300行)を超えると赤。マーカーが無いプロジェクトは対象外です。核に入れる内容の良し悪しは見ません。</td>
+        </tr>
+        <!-- 出典: templates/diagnostics/check-brain-chain-doc.mjs（2026-12-05追加・頭脳の自動の順番の書き写しのずれの機械検査。核に古い順番が残り、手順書の表は1つ抜けていた実損から） -->
+        <tr>
+          <td><code>check-brain-chain-doc</code></td>
+          <td>★<b>頭脳の自動の順番（<code>dispatch.py</code> の <code>AUTO_CHAIN</code>）と、手順書に書き写した順番がずれている状態</b>を見つけます。手順書のマーカーの中の並びが違う・抜けている、または指示書の「必ず読む核」に順番が書かれていると赤。このキット自身だけを見ます。順番の良し悪しは見ません。</td>
+        </tr>
+        <!-- 出典: templates/diagnostics/check-tests-are-run.mjs（2026-12-05追加・Issue #309。vitest の 72 ファイルが CI で走らず、7 ファイルが壊れたまま誰も気づかなかった実損から） -->
+        <tr>
+          <td><code>check-tests-are-run</code></td>
+          <td>★<b>テストがあるのに CI で走っていない状態</b>を見つけます。CI のどこも vitest を走らせていない、理由を書かずにテストを対象から外している、vitest 以外で走らせると宣言したテストの代わりが無い・CI から呼ばれない、のどれかで赤。vitest を使わないプロジェクトは対象外です。テストの中身の正しさは見ません。</td>
+        </tr>
+        <!-- 出典: templates/diagnostics/check-decisions-enforced.mjs（2026-12-05追加・本人の決定が文章にしか無く、別のセッションの AI が繰り返し破った実損から） -->
+        <tr>
+          <td><code>check-decisions-enforced</code></td>
+          <td>★<b>持ち主が決めたこと（<code>decisions.json</code>）に、止める仕組みが結び付いていない状態</b>を見つけます。止める検査も止められない理由も書いていない、注意しか出さない hook を止める検査として数えている、検査がどこからも呼ばれていない、止める検査の無い決定が前より増えた、断りなく決定を消した、指示書の核にある本人の決定が台帳に無い、のどれかで赤。台帳の無いプロジェクトは対象外です。hook が中身としてその決定を止めているかまでは見ません。</td>
+        </tr>
+        <!-- 出典: templates/diagnostics/check-default-model.mjs（2026-12-05追加・「既定は Opus」の決定が機械で止められないまま、設定がずれても気づけなかった監査から） -->
+        <tr>
+          <td><code>check-default-model</code></td>
+          <td>★<b>既定のモデルが、持ち主の決定（<code>decisions.json</code>）と違う値で入る状態</b>を見つけます。プロジェクトの設定の <code>model</code>・PC に入れる既定・クラウドの入口が、決定に書かれたモデル名と揃っていなければ赤。このキット自身だけを見ます。会話の途中でいつ切り替えるかは見ません。</td>
+        </tr>
+        <!-- 出典: templates/diagnostics/check-agents-md-map.mjs（2026-11-27 りんく「ほかのAIもちゃんとキットの仕組みが理解できるようにしておいてほしい」） -->
+        <tr>
+          <td><code>check-agents-md-map</code></td>
+          <td>★<b>Claude 以外の AI（Codex・Antigravity など）が読む AGENTS.md の「キットの地図」が古いまま</b>のものを赤にします。決まり・進め方・金型の実ファイルの見出しから地図を作り直して比べ、載っていない・題が違う・持ち主の決定の一覧が台帳と違う・24,000バイトを超える、のどれかで止めます。題の分かりやすさは見ません。</td>
+        </tr>
+        <!-- 出典: templates/diagnostics/check-docs-no-human-steps.mjs（2026-11-22 りんく「人間の手がかかるのでやって欲しい」） -->
+        <tr>
+          <td><code>check-docs-no-human-steps</code></td>
+          <td>★<b>ルール・手順書の本文に「本人が貼る」「りんくに押してもらう」のような人がやる手順が、理由なしで書かれている</b>ものを赤にします。手順の主語は AI です。本当に人しかできない行は、同じ行に <code>人の手: 理由</code> を書けば外せます。言い回しを変えた頼みごとまでは見ません。</td>
+        </tr>
+        <!-- 出典: templates/diagnostics/check-vercel-build-skip.mjs（2026-11-24 りんく「Vercelのビルド費用を減らす」） -->
+        <tr>
+          <td><code>check-vercel-build-skip</code></td>
+          <td>★<b>Vercel にビルドさせているのに、サイトに関係ない変更でもビルドを省かない</b>ものを赤にします。<code>vercel.json</code> に <code>ignoreCommand</code> があり、呼ぶスクリプトが実在するかを見ます。<code>vercel.json</code> が無いリポは対象外です。ダッシュボード側の設定や、実際に省けた回数は見ません。</td>
         </tr>
       </table>
 

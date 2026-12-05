@@ -50,6 +50,14 @@
     "dataDeletionUrl": "<アカウント削除依頼ページURL>"
   },
 
+  "productLiability": {
+    "_note": "EU の改正製造物責任指令への備え(lint CHECK 40)。docs/ai-rules/19_EU_PRODUCT_LIABILITY.md §3",
+    "userData": "<none / device / server / both>",
+    "recovery": "<消えたとき無料で取り戻す方法 例: 毎日のDBバックアップ＋設定→データの書き出し>",
+    "injuryRisk": "<none / possible>",
+    "safetyNotice": null
+  },
+
   "businessModel": {
     "_note": "審査でよく聞かれる「お金の流れ」。正直に書く。",
     "hasInAppPurchase": false,

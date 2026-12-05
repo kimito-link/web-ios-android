@@ -4,6 +4,7 @@
 // もう1つ（2026-11-16）: 人に確認・許可・選択を求める文と request_decision／AskUserQuestion を、「確認が要る理由: お金／消す／戻せない」なしでは通さない。
 // もう1つ（2026-11-11）: 人への返信に .md/.txt を添付するのを「ファイルにする理由:」なしでは通さない（同 §3.6）。
 // もう1つ（2026-11-16）: 「スマホ／LINEで押して確かめて」も手作業の依頼として扱う（docs/ai-rules/12_LINE_SIMULATION.md）。
+// もう1つ（2026-12-05）: 「テスト版を入れて確かめて」「本番に反映したので見てください」も手作業の依頼として扱う（08 §2 の4）。
 // もう1つ（2026-11-16）: 人に渡すコマンドのコードブロックに「どこで（フォルダ・PC・シェル）」が無ければ通さない（同 §3.7）。
 //
 // なぜ要るか（2026-11-10 りんく「極力人間の手を使わないルールが守られていない気がする」）:
@@ -20,7 +21,7 @@
 //   ＝後から検査できる、までが限界（08 §6）。
 // 無効化: 環境変数 HUMAN_HANDOFF_CHECK_OFF=1。壊れた入力・想定外の形は通す（fail-open）。
 
-import { readFileSync } from 'node:fs';
+import { readStdin } from './lib/transcript-reads.mjs';
 
 export const WATCHED_TOOLS = new Set([
   'AskUserQuestion',
@@ -39,11 +40,48 @@ const SCREEN_RE = /(スクショ|スクリーンショット|画面|黒い画面
 // スマホ・LINE で押して／送って確かめてもらう依頼（これ単独で依頼とみなす。2026-11-16）。
 // LINE Bot の確認は docs/ai-rules/12_LINE_SIMULATION.md の LINEシミュレーションで AI が自分でやる。
 const PHONE_RE = /(スマホ|携帯|iPhone|Android|LINE|ライン|トーク画面)[^。\n]{0,30}(押して|送って|タップして|確かめて|確認して|試して|話しかけて)(みて)?(ください|下さい|ほしい|欲しい|もらえ|いただけ|くれ|ね|。|$)/i;
+// テスト版・本番・画面を人に入れて／開いて確かめてもらう依頼（これ単独で依頼とみなす。2026-11-30 本人「テスト版のたしかめめんどう　appiumでできない？」）。
+// 確かめは API の読み直し・Playwright・Appium／エミュレータで AI がやる（08 §2 の4・docs/claude-md/11-verification-rules.md）。
+// 直した後の「見てください」も同じ（2026-11-27 本人「自動デバッグシステムも活用されてないような」・17_AUTO_DEBUG.md）。
+const VERIFY_RE = /(テスト版|TestFlight|テストフライト|内部テスト|実機|エミュレータ|本番|画面|ページ|サイト|アプリ|反映)[^。\n]{0,30}(確かめて|確認して|試して|触って|入れて|インストールして)(みて)?(ください|下さい|ほしい|欲しい|もらえ|いただけ|くれ)/i;
+const LOOK_AFTER_FIX_RE = /(テスト版|TestFlight|テストフライト|実機|本番|反映|直った|直りました|直しました|修正しました)[^。\n]{0,30}見て(みて)?(ください|下さい|ほしい|欲しい|もらえ|いただけ|くれ)/i;
 export const REASON_RE = /人に頼む理由[:：]\s*\S/;
+
+// 理由の一行を「通行証」にしない（2026-12-03 りんく「人間にできない作業以外を人間にさせるなというルールがうまくまわっていない」）。
+// 12/2〜12/3 の3件はどれも「人に頼む理由:」が書いてあったので素通りした。書かれた理由はどれも AI の道を1つ試していなかった:
+//   - schtasks 登録「PC側の安全判定がAIには許可しない」→ templates/auto-mode/rules.json に本人の常設許可を足せば次から AI が通せた
+//   - Vercel の申し込み解除「API に無く画面でしかできない」→ PC の内蔵ブラウザ（Claude_Browser）で AI が押せた（試していない）
+//   - Claude アプリのフォルダ上限「設定画面は AI から見えない」→ 同じ穴が次も来るのに、塞ぐ Issue が無かった
+// そこで、本人しかできない種類（ログイン・鍵の発行・課金・本人確認・規約への同意・OKの一言）以外は、
+// 「塞ぐ手当て: #<番号> か URL」（同じ手を二度と頼まないための PR / Issue）を必ず添えさせる。Issue はラベル human-hand で数える（08 §6）。
+// 「画面でしか／API に無い」を理由にするときは、内蔵ブラウザ・Chrome の Claude で試したかを書かせる（08 §3.5）。
+export const HUMAN_ONLY_RE = /(ログイン|サインイン|本人確認|鍵の?発行|キーの?発行|シークレットの?発行|課金|支払い|お支払|カード|規約への同意|同意ボタン|2段階|二段階|パスキー|認証アプリ|画像認証|OKの一言|ＯＫの一言|パスワード)/;
+export const FIX_TICKET_RE = /塞ぐ手当て[:：]\s*(#\d+|https?:\/\/\S+|[\w.-]+\/[\w.-]+#\d+)/;
+const SCREEN_ONLY_RE = /(画面(から|で)しか|画面だけ|API\s*(に|で)は?(無|な)|CLI\s*(に|で)は?(無|な)|UI\s*でしか|ダッシュボードでしか)/i;
+const BROWSER_TRIED_RE = /(内蔵ブラウザ|Claude_Browser|Claude in Chrome|Chrome の Claude|Chromeの Claude|Chrome にいる Claude|computer_?use|computer_screenshot)/i;
+
+/** 「人に頼む理由:」の中身が足りなければ、足りないものの説明を返す。足りていれば null。 */
+export function findWeakReason(texts) {
+  const all = texts.join('\n');
+  const line = (all.match(/人に頼む理由[:：][^\n]*/) || [''])[0];
+  if (!line) return null;
+  if (HUMAN_ONLY_RE.test(line)) return null;
+  if (SCREEN_ONLY_RE.test(line) && !BROWSER_TRIED_RE.test(all)) {
+    return '「画面でしか／API に無い」が理由なのに、PC の内蔵ブラウザ（mcp__remote-devices__Claude_Browser__*）か Claude in Chrome で AI が自分で押せるかを試した形跡が無い。まず試し、だめだった理由を書く';
+  }
+  if (!FIX_TICKET_RE.test(all)) {
+    return '本人しかできない種類（ログイン・鍵の発行・課金・本人確認・規約への同意・OKの一言）ではないのに、同じ手を二度と頼まないための「塞ぐ手当て: #<PR か Issue の番号> か URL」が無い。' +
+      '安全判定（auto mode）が止めたなら templates/auto-mode/rules.json に本人の常設許可を足す PR、道具が無いなら作る Issue（ラベル human-hand）を先に立てて番号を書く';
+  }
+  return null;
+}
 
 // 人に確認・許可・選択を求める文（2026-11-16 りんく「全体設定として人間に確認をもとめさせない」、CLAUDE.md 核の表）。
 // 止まってよいのは お金がかかる・消す・戻せない 操作だけ。その一行「確認が要る理由: …」があれば通す。
 const CONFIRM_RE = /(と(一言|ひとこと)?(書いて|言って|返信して|返事して|伝えて)|(OK|ＯＫ|許可|承認|了承|ゴーサイン|返事|返答|ご判断|ご確認)を?(ください|下さい|お願い|いただけ|もらえ|ほしい)|(よろしい|いい|良い|大丈夫)(ですか|でしょうか)|(進めて|マージして|続けて|やって)(も)?(よい|いい|良い)(ですか|でしょうか)|どちら(に|が)(しますか|よいですか|いいですか)|どれ(に|が)(しますか|よいですか|いいですか)|ご指示(を|ください)|待っています|お待ちしています)/;
+// ★聞いてよい理由のタグはこの1か所だけ（2026-12-05）。check-ask-preceded-by-research.mjs もここから import する。
+//   （2026-12-05 まで「単独で写されるので lib に置けない」としていたが、setup.sh が浅い clone＋relay になり単独コピーは無くなった。
+//    使う側がこの hook と check-ask-preceded-by-research の2本だけなので、正本はこのままここに置く。）
 export const CONFIRM_REASON_RE = /確認が要る理由[:：]\s*\S*(お金|課金|費用|有料|契約|消す|削除|停止|戻せない|取り消せない|secret|シークレット|審査|提出|外への送信|投稿|自動の安全確認)/i;
 const ALWAYS_CONFIRM_TOOLS = new Set(['AskUserQuestion', 'mcp__hearthbot__request_decision']);
 
@@ -115,6 +153,7 @@ export function findHumanHandoff(texts) {
   for (const s of sentences) {
     if (SCREEN_RE.test(s)) return s.trim();
     if (PHONE_RE.test(s)) return s.trim();
+    if (VERIFY_RE.test(s) || LOOK_AFTER_FIX_RE.test(s)) return s.trim();
     if (ASK_RE.test(s) && (TERMINAL_RE.test(s) || (hasCodeBlock && /\[code\]|これ|下の|次の|以下/.test(s)))) return s.trim();
   }
   return null;
@@ -123,7 +162,7 @@ export function findHumanHandoff(texts) {
 function main() {
   let input;
   try {
-    input = JSON.parse(readFileSync(0, 'utf8'));
+    input = JSON.parse(readStdin());
   } catch {
     process.exit(0);
   }
@@ -183,7 +222,20 @@ function main() {
     process.exit(0);
   }
 
-  if (texts.some((t) => REASON_RE.test(t))) process.exit(0);
+  if (texts.some((t) => REASON_RE.test(t))) {
+    const weak = findWeakReason(texts);
+    if (!weak) process.exit(0);
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason:
+          '「人に頼む理由:」はあるが、まだ人に頼む段階ではないので止めました: ' + weak + '。' +
+          'docs/ai-rules/08_NO_HUMAN_HANDS.md §2・§6（2026-12-03）。理由の一行は通行証ではなく、次から AI がやるための記録です。',
+      },
+    }));
+    process.exit(0);
+  }
   const hit = findHumanHandoff(texts);
   if (!hit) process.exit(0);
 

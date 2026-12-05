@@ -172,6 +172,7 @@ npm run revenue:collect                      npm run revenue:page
 `.gitignore` 追記: `.revenue-snapshot.json` / `.revenue-cache/` / `site/hub/revenue/`
 
 - `revenue:page` はスナップショットが**無い/古い**とき exit 0 で**赤い状態ページ**を出す（`deploy:site` を人質にしない。ただし画面は決して緑にならない）。壊れた JSON は exit 1
+  - ★2026-12-05 改定: `deploy:site` からは `--require-snapshot` 付きで呼び、スナップショットが今の worktree にも本体の作業ツリーにも**無い**ときは exit 1 で止める（`github/_worktrees/...` から走らせると gitignore 対象のスナップショットが見えず、本番を「未収集」で上書きしかけたため）。単独実行と「古い」の扱いは従来どおり。`status:page` も同じ
 - `revenue:collect` は 3値 exit（`instrument-core.mjs` 規約: 0 全列 OK / 1 いずれか失敗 / 2 測れない）。失敗列があっても**スナップショットは書く**（他列を道連れにしない）
 - `--selftest`: 固定の疑似スナップショットから HTML を生成し、赤/黄/緑の判定と「未割当」行、stale バナーが出ることを検査
 - `templates/scripts/lib/asc-api.mjs` / `play-api.mjs` は配布物 → `_docs/instruments/check-drift.mjs` の `PAIRS` 登録状況を確認して同期対象にする

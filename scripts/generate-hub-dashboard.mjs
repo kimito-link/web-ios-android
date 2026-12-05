@@ -3,6 +3,7 @@
  * generate-hub-dashboard.mjs
  *
  * ../ai-hub/index.json + `node ../ai-hub/bin/hub.mjs doctor --json` を読み、
+ * （ai-hub は祖先を順にさかのぼって探す。github/_worktrees/<リポ>/<作業名> の worktree からも届く）
  * kimito-skill.link/hub/ 用の静的ページ(index.html + hub-data.json)を生成する。
  *
  * 設計: _docs/DESIGN-ai-hub-consolidation-2026-08-26.md
@@ -28,7 +29,8 @@ import { fileURLToPath } from 'node:url';
 import { scanKitMatrix, scanProjectGates, detectProfile, loadOverrides } from './lib/hub-kit-matrix.mjs';
 import { TREE_VIEW_CSS } from './lib/tree-view-component.mjs';
 import { MATRIX_TABLE_CSS } from './lib/matrix-table-component.mjs';
-import { findRepoRoot } from './lib/repo-root.mjs';
+import { findGithubRootWithAiHub, resolveLocalStateFile } from './lib/repo-root.mjs';
+import { makeLinkedWorktreeFixture } from './lib/git-worktree-fixture.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -39,16 +41,18 @@ function option(name, fallback = null) {
 }
 function has(name) { return argv.includes(name); }
 
+const SHARED_PARTS_SUMMARY = '.architecture-map-shared-parts-summary.json';
 /**
  * ★共有部品サマリー（`.architecture-map-shared-parts-summary.json`）を読む。
  * `npm run hub:architecture-map` が先に生成する軽量ファイル。無ければ
  * `available: false`（fail-closed。無いことを「重複0」の緑と混同しない）。
- * @param {string} root
+ * ★gitignore 対象なので linked worktree には無い。呼び出し側が resolveLocalStateFile で
+ * 今の worktree → 本体の作業ツリーの順に探したパス（無ければ null）を渡す（2026-12-05）。
+ * @param {string|null} p
  * @returns {{available: boolean, repos?: object[], error?: string}}
  */
-function loadSharedPartsSummary(root) {
-  const p = join(root, '.architecture-map-shared-parts-summary.json');
-  if (!existsSync(p)) {
+function loadSharedPartsSummary(p) {
+  if (!p || !existsSync(p)) {
     return { available: false, error: '.architecture-map-shared-parts-summary.json が見つかりません（先に npm run hub:architecture-map を実行してください）' };
   }
   try {
@@ -554,7 +558,14 @@ function main() {
 
   const root = resolve(option('--root', '.'));
   const outDir = resolve(root, option('--out', 'site/hub'));
-  const githubRoot = findRepoRootFromRoot(root);
+  const found = findGithubRootWithAiHub(root);
+  if (!found.dir) {
+    console.error('[generate-hub-dashboard] FAIL  ai-hub/index.json が見つかりません。祖先を順に探した場所:');
+    for (const p of found.searched) console.error(`          - ${p}`);
+    console.error('        ai-hub/index.json またはhub.mjsが見つからない/壊れています(fail-closed)。');
+    process.exit(1);
+  }
+  const githubRoot = found.dir;
 
   let data;
   try {
@@ -579,7 +590,7 @@ function main() {
     console.error(`[generate-hub-dashboard] 🟡 マトリクスは計測できませんでした: ${e.message}`);
   }
   data.matrix = matrix;
-  data.sharedPartsSummary = loadSharedPartsSummary(root);
+  data.sharedPartsSummary = loadSharedPartsSummary(resolveLocalStateFile(SHARED_PARTS_SUMMARY, root));
   data.todos = deriveTodos(data);
 
   mkdirSync(outDir, { recursive: true });
@@ -604,11 +615,6 @@ function main() {
   }
 }
 
-function findRepoRootFromRoot(root) {
-  // root(web-ios-android) の親が github/ のはず。念のためfindRepoRoot型で.gitを遡る。
-  const kitRoot = findRepoRoot(root);
-  return resolve(kitRoot, '..');
-}
 
 /** --selftest: 毒(ai-hub不在を模した一時パス)を与えてfail-closedになるか確認する。 */
 function runSelfTest() {
@@ -636,9 +642,8 @@ function runSelfTest() {
    *   ＝毒だけ見て実データを見ない検査になり、偽陽性に気づけない。
    *   ⟹ 【測れなかった】と明示して、この対照だけを外す（exit 2 相当）。
    */
-  const realGithubRoot = findRepoRootFromRoot(resolve(HERE, '..'));
-  const siblingsAbsent = process.env.VERIFY_SIBLING_REPOS === 'absent'
-    || !existsSync(join(realGithubRoot, 'ai-hub', 'index.json'));
+  const realGithubRoot = findGithubRootWithAiHub(resolve(HERE, '..')).dir;
+  const siblingsAbsent = process.env.VERIFY_SIBLING_REPOS === 'absent' || !realGithubRoot;
   if (siblingsAbsent) {
     console.log('[generate-hub-dashboard] 🟡 対照(実 ai-hub)は測れませんでした'
       + '(★隣のリポが無い環境です。緑ではなく「この1件は未検証」です)');
@@ -672,6 +677,67 @@ function runSelfTest() {
     const todos = deriveTodos(poisoned);
     if (!todos.length || todos[0].priority !== 0) {
       fails.push('poison(doctor problem): 問題ありのTODOが最優先(priority 0)にならなかった');
+    }
+  }
+
+  // 毒6・対照: ai-hub を祖先へさかのぼって探せるか（2026-12-05、worktree から deploy:site が止まった実損）
+  {
+    const tmpRoot = mkdtempSync(join(tmpdir(), 'hub-root-selftest-'));
+    try {
+      const gh = join(tmpRoot, 'github');
+      // 対照A: 決まりどおりの worktree（github/_worktrees/<リポ>/<作業名>、.git はファイル）から見つかる
+      mkdirSync(join(gh, 'ai-hub'), { recursive: true });
+      writeFileSync(join(gh, 'ai-hub', 'index.json'), '{"entries":[]}', 'utf8');
+      const wt = join(gh, '_worktrees', 'x', 'y');
+      mkdirSync(join(wt, 'scripts'), { recursive: true });
+      writeFileSync(join(wt, '.git'), 'gitdir: ../../../x/.git/worktrees/y\n', 'utf8');
+      const a = findGithubRootWithAiHub(join(wt, 'scripts'));
+      if (a.dir !== gh) fails.push(`ancestor(worktree): github/ を見つけられなかった (got ${a.dir})`);
+      if (a.searched[0] !== join(gh, '_worktrees', 'x', 'ai-hub', 'index.json')) {
+        fails.push(`ancestor(worktree): 最初に探す場所がリポの親(../ai-hub)ではない (got ${a.searched[0]})`);
+      }
+      // 対照B: 本体（github/<リポ>）からは1段目で見つかる
+      const main = join(gh, 'web-ios-android');
+      mkdirSync(join(main, '.git'), { recursive: true });
+      const b = findGithubRootWithAiHub(main);
+      if (b.dir !== gh || b.searched.length !== 1) fails.push(`ancestor(本体): 1段目で見つからなかった (got ${b.dir}, 探した数=${b.searched.length})`);
+      // 毒6: ai-hub が祖先のどこにも無い → dir=null（fail-closed）で、探した場所を全部返す
+      rmSync(join(gh, 'ai-hub'), { recursive: true, force: true });
+      const c = findGithubRootWithAiHub(wt);
+      if (c.dir !== null) fails.push(`poison(ancestor no ai-hub): 無いのに見つかったことになった (got ${c.dir})`);
+      if (c.searched.length < 4 || !c.searched.includes(join(gh, 'ai-hub', 'index.json'))) {
+        fails.push(`poison(ancestor no ai-hub): 探した場所の一覧が足りない (${c.searched.length}件)`);
+      }
+    } finally {
+      rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+
+  // 対照C・毒7: worktree が github/ の外にあっても、git の共有 .git（本体）の親から見つかる（PR #324 の意図）
+  {
+    const fx = makeLinkedWorktreeFixture('hub-root-common-', { worktreeRel: ['elsewhere', 'wt'] });
+    if (!fx) {
+      console.log('[generate-hub-dashboard] 🟡 共有 .git からの探索は測れませんでした(git が呼べない環境。緑ではなく未検証)');
+    } else {
+      try {
+        const gh = dirname(fx.main);
+        mkdirSync(join(gh, 'ai-hub'), { recursive: true });
+        writeFileSync(join(gh, 'ai-hub', 'index.json'), '{"entries":[]}', 'utf8');
+        const d = findGithubRootWithAiHub(fx.worktree);
+        if (d.dir !== gh) fails.push(`common-dir(外の worktree): 本体の親 github/ を見つけられなかった (got ${d.dir})`);
+        if (d.searched[d.searched.length - 1] !== join(gh, 'ai-hub', 'index.json')) {
+          fails.push('common-dir(外の worktree): 祖先を探し終えてから本体の親を見る順になっていない');
+        }
+        // 毒7: 本体の親にも無い → fail-closed で、祖先＋本体の親を全部返す
+        rmSync(join(gh, 'ai-hub'), { recursive: true, force: true });
+        const e = findGithubRootWithAiHub(fx.worktree);
+        if (e.dir !== null) fails.push(`poison(common-dir no ai-hub): 無いのに見つかったことになった (got ${e.dir})`);
+        if (!e.searched.includes(join(gh, 'ai-hub', 'index.json')) || !e.searched.includes(join(fx.base, 'ai-hub', 'index.json'))) {
+          fails.push(`poison(common-dir no ai-hub): 探した場所の一覧に祖先か本体の親が無い (${e.searched.length}件)`);
+        }
+      } finally {
+        fx.cleanup();
+      }
     }
   }
 
@@ -724,9 +790,26 @@ function runSelfTest() {
 
   // 毒6: 共有部品サマリーが無いディレクトリを読んだら available:false（fail-closed）になるか
   {
-    const noSummary = loadSharedPartsSummary(join(HERE, '__no-summary-here__'));
-    if (noSummary.available !== false) {
+    const noSummary = loadSharedPartsSummary(join(HERE, '__no-summary-here__', SHARED_PARTS_SUMMARY));
+    if (noSummary.available !== false || loadSharedPartsSummary(null).available !== false) {
       fails.push('poison(共有部品サマリー不在): available:falseにならない(fail-closedが効いていない)');
+    }
+  }
+  // 対照: 共有部品サマリー（gitignore 対象）を linked worktree から本体の作業ツリーまで探せるか（2026-12-05）
+  {
+    const fx = makeLinkedWorktreeFixture('hub-summary-wt-');
+    if (!fx) {
+      console.log('[generate-hub-dashboard] 🟡 worktree の検査は測れませんでした（git が呼べない環境。緑ではなく未検証）');
+    } else {
+      try {
+        if (resolveLocalStateFile(SHARED_PARTS_SUMMARY, fx.worktree) !== null) fails.push('worktree: どこにも無いのに見つかったことになった');
+        writeFileSync(join(fx.main, SHARED_PARTS_SUMMARY), '{"repos":[]}', 'utf8');
+        const got = resolveLocalStateFile(SHARED_PARTS_SUMMARY, fx.worktree);
+        if (got !== join(fx.main, SHARED_PARTS_SUMMARY)) fails.push(`worktree: 本体の共有部品サマリーを見つけられなかった (got ${got})`);
+        else if (loadSharedPartsSummary(got).available !== true) fails.push('worktree: 見つけた共有部品サマリーを読めなかった');
+      } finally {
+        fx.cleanup();
+      }
     }
   }
   // 毒7: renderSharedPartsHtmlが未測定時に「基準値」という語を出さないこと（G-8）

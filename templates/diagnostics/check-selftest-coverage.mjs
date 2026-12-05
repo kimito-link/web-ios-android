@@ -49,9 +49,10 @@ import { tmpdir } from 'node:os';
 
 /**
  * ★ここを超えて「selftest を持たない検査」が増えたら赤。
- *   2026-08-23 時点の実測値。★減らすのは自由・増やすときは理由を書く。
+ *   2026-08-23 時点の実測値 3 → 2026-12-05 に 2 へ下げた（templates/diagnostics・templates/scripts とも実測 2 本）。
+ *   ★減らすのは自由・増やすときは理由を書く。
  */
-export const KNOWN_MISSING_SELFTEST_MAX = 3;
+export const KNOWN_MISSING_SELFTEST_MAX = 2;
 
 /** 検査だと見なすファイル名の形。 */
 // ★対象にする検査ファイル。拡張子を .mjs に固定していたため、

@@ -25,10 +25,22 @@ describe("budgetMode", () => {
     const at = (p) => budgetMode(usage(p, 0, { resetsAt: late }), NOW).level;
     expect([at(49), at(50), at(80), at(95)]).toEqual(["normal", "save", "strict", "empty"]);
   });
-  it("このペースだと尽きる(danger)なら一段きつくする", () => {
-    // 枠が始まって1日で40% → 7日では足りない
+  it("時間の割に先に使っているほど強く締める（%が低くても）", () => {
+    // 枠が始まって1日(経過14%)で40% → 26ポイント先行 → 強い節約（前は「節約」止まりだった）
     const resetsAt = new Date(NOW + 6 * 86400000).toISOString();
-    expect(budgetMode(usage(40, 0, { resetsAt }), NOW).level).toBe("save");
+    expect(budgetMode(usage(40, 0, { resetsAt }), NOW).level).toBe("strict");
+  });
+  it("12/1 の実数: 火曜夜 47%(経過33%)は強い節約、月曜夜 23%(経過14%)で節約", () => {
+    const resetsAt = "2026-12-06T06:59:59.634Z";
+    const tue = Date.parse("2026-12-01T14:41:00Z");
+    expect(budgetMode({ updatedAt: "2026-12-01T14:00:00Z", current: { windows: { weekly: { percentUsed: 47, resetsAt } } } }, tue).level).toBe("strict");
+    const mon = Date.parse("2026-11-30T07:21:50Z");
+    expect(budgetMode({ updatedAt: "2026-11-30T07:00:00Z", current: { windows: { weekly: { percentUsed: 23, resetsAt } } } }, mon).level).toBe("save");
+  });
+  it("ペースどおり(使用%≒経過%)なら%の段階だけで決める", () => {
+    const resetsAt = "2026-12-06T06:59:59.634Z";
+    const wed = Date.parse("2026-12-02T07:00:00Z"); // 経過 42.9%
+    expect(budgetMode({ updatedAt: "2026-12-02T06:00:00Z", current: { windows: { weekly: { percentUsed: 44, resetsAt } } } }, wed).level).toBe("normal");
   });
   it("Fable: 69→ok / 70→limit / 95→off", () => {
     const f = (p) => budgetMode(usage(10, p), NOW).fable;
@@ -47,16 +59,40 @@ describe("budgetMode", () => {
 });
 
 describe("budgetNotice", () => {
-  it("ふつう・Fable ok・新しい記録なら何も足さない", () => {
-    expect(budgetNotice(budgetMode(usage(10, 10), NOW))).toBe("");
+  it("ふつうでも振り分けの基本（無料・定額が先）を出す。司令塔の決まりは出さない（プロジェクト指示10）", () => {
+    const t = budgetNotice(budgetMode(usage(10, 10), NOW));
+    expect(t).toContain("ふつう");
+    expect(t).toContain("安い手段が先");
+    expect(t).toContain("dispatch.py");
+    expect(t).not.toContain("既にあるスレッドへ回せないか");
+    expect(t).not.toContain("サブエージェントを立てない");
   });
   it("強い節約では、節約の決まりも含めて Codex・dot・Fable 止めを伝える", () => {
     const t = budgetNotice(budgetMode(usage(75, 98), NOW));
     expect(t).toContain("強い節約");
     expect(t).toContain("dispatch.py");
+    expect(t).toContain("--verify");
+    expect(t).toContain("--out");
     expect(t).toContain("dot");
     expect(t).toContain("プランモードに入らない");
     expect(t).toContain("11/29");
+  });
+  it("節約以上では、スレッドを立てる側（司令塔）にも決まりを渡す", () => {
+    expect(budgetNotice(budgetMode(usage(55, 10, { resetsAt: "2026-11-26T12:00:00.000Z" }), NOW))).toContain("既にあるスレッドへ回せないか");
+    expect(budgetNotice(budgetMode(usage(75, 98), NOW))).toContain("ワークフロー・deep research を新しく立てない");
+    expect(budgetNotice(budgetMode(usage(96, 98), NOW))).toContain("司令塔は新しいスレッドを立てない");
+  });
+  it("クラウドでは dispatch の行き先を会社PC（Remote Control）と dot に言い換える", () => {
+    const m = budgetMode(usage(75, 98), NOW);
+    expect(budgetNotice(m)).not.toContain("start_remote_control");
+    expect(budgetNotice(m, { cloud: true })).toContain("start_remote_control");
+    expect(budgetNotice(budgetMode(usage(10, 10), NOW), { cloud: true })).toContain("start_remote_control");
+  });
+  it("ほぼ空では週の枠と別の財布（月$200のAPIクレジット＝dispatch --brain claude-api）へ回し、Claude Code への API キーは禁じる", () => {
+    const t = budgetNotice(budgetMode(usage(96, 50), NOW));
+    expect(t).toContain("--brain claude-api");
+    expect(t).toContain("Claude Code に API キーを入れて続けるのは禁止");
+    expect(budgetNotice(budgetMode(usage(60, 10), NOW))).not.toContain("--brain claude-api");
   });
   it("記録が止まっていれば、それを言い、節約として振る舞わせる", () => {
     const t = budgetNotice(budgetMode(usage(null, null), NOW));

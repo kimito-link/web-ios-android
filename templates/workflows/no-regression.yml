@@ -18,6 +18,9 @@ on:
   schedule:
     - cron: '30 0 * * 1'
   workflow_dispatch:
+  # ★Vercel など「公開を GitHub に deployment として報告する」サービスは、本番公開の直後にも smoke を回す（2026-12-05 #329）。
+  #   公開後の本番で機能が消えていたら、ここが赤になって通知が飛ぶ。
+  deployment_status:
 
 concurrency:
   group: no-regression-${{ github.ref }}
@@ -31,6 +34,10 @@ env:
 
 jobs:
   no-regression:
+    # プレビューの公開・成功以外の報告では走らせない（Actions の分数を使わない）
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && contains(fromJSON('["Production","production"]'), github.event.deployment.environment))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -57,9 +64,16 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node .no-regression-kit/templates/diagnostics/check-unrequested-removal.mjs . --base "origin/${{ github.base_ref }}" --declare-env PR_BODY
 
+      - name: 決めたこと台帳（decisions.json）が止める検査に結び付いているか（台帳の無いリポは skip）
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node .no-regression-kit/templates/diagnostics/check-decisions-enforced.mjs . --base "origin/${{ github.base_ref }}" --declare-env PR_BODY
+
       - name: 機能の一覧が全部そろっているか
+        if: github.event_name != 'deployment_status'
         run: node .no-regression-kit/templates/diagnostics/check-features-alive.mjs .
 
-      - name: 本番で各ページが開けるか（週1・手動のときだけ）
+      - name: 本番で各ページが開けるか（週1・手動・本番公開の直後）
         if: github.event_name != 'pull_request' && env.SMOKE_URL != ''
         run: node .no-regression-kit/templates/diagnostics/check-features-alive.mjs . --smoke "$SMOKE_URL"

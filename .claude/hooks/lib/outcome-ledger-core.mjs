@@ -20,20 +20,29 @@
  * 限界(過信しない):
  *   ・記録するのは「deny が起きた事実」まで。その deny が FP か TP かは人間のラベル待ち(機械では決めない)。
  *   ・`toolUseId` が同一呼び出しを指すかはネイティブ id を信頼するまで。意味判断はしない。
- *   ・記録対象はブロッキング3本＋ratchet のみ(8本全部ではない。致命/退行可の区別・council §7)。
+ *   ・記録対象はブロッキング3本＋ratchet＋注意だけの5本(下の HOOKS)。
+ * ★2026-12-05 注意(警告)系も decision:'warn' で記録するよう広げた: 注意だけの5本は「効いているか」を
+ *   測る足場が無く、出しっぱなしで腐るのか役に立っているのか分からなかった(council §7 の発散④と同じ穴)。
+ *   deny と混ざらないよう decision で分ける。集計は .claude/hooks/lib/report-hook-outcomes.mjs。
  */
 
 export const SCHEMA_VERSION = 1;
 
-/** 結末を記録してよい hook(ブロッキング3本＋ratchet のみ)。警告系は対象外。 */
+/** 結末を記録してよい hook(ブロッキング3本＋ratchet＋注意だけの5本)。 */
 export const HOOKS = Object.freeze([
   'require-claude-md-read',
   'guard-external-actions',
   'check-ask-preceded-by-research',
   'check-claude-md-budget-ratchet',
+  // 注意だけ(非ブロッキング)の5本。decision は 'warn'(2026-12-05)。
+  'check-write-preceded-by-search',
+  'check-target-file-reachability',
+  'check-commit-preceded-by-verification',
+  'check-new-rule-has-machine-check',
+  'warn-large-tool-output',
 ]);
 
-export const DECISIONS = Object.freeze(['deny', 'allow', 'ask']);
+export const DECISIONS = Object.freeze(['deny', 'allow', 'ask', 'warn']);
 export const MAX_REASON_CATEGORY = 48;
 
 const KEYS = Object.freeze(['schema', 'hook', 'decision', 'sessionId', 'toolUseId', 'reasonCategory', 'at']);

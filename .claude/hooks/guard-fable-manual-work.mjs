@@ -20,9 +20,10 @@
 //   `claude -p` は会話ログをターンの終わりにまとめて書くので、その中では判定できず素通しになる（fail-open）。
 // 無効化: 環境変数 FABLE_GUARD_OFF=1。Fable しか使えない日は FABLE_MANUAL_WORK_OK=1。壊れた入力は通す（fail-open）。
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, openSync, readSync, fstatSync, closeSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
+import { readStdin } from './lib/transcript-reads.mjs';
 
 export const WARN_AT = 8;
 export const DENY_AT = 16;
@@ -45,6 +46,48 @@ export function readJsonl(path) {
     }).filter(Boolean);
   } catch {
     return [];
+  }
+}
+
+const parseLines = (text) => text.split('\n').filter(Boolean).map((l) => {
+  try { return JSON.parse(l); } catch { return null; }
+}).filter(Boolean);
+
+export const TAIL_START = 256 * 1024;
+
+/**
+ * 会話ログの「今のターン」だけを末尾から読む（2026-12-05）。
+ * ★なぜ: この hook は全ツールの前で走り、以前は毎回ログ全体（長いセッションで数十MB）を読んで全行 JSON にしていた。
+ *   会社PCで複数セッションを同時に回すと CPU を食う。判定に要るのは「最後の assistant のモデル」と
+ *   「人の最後の発言から後のツール回数」だけなので、末尾 256KB から読み、
+ *   (1) 最後の assistant が Fable でなければそこで終わる（ふだんはこれだけ）、
+ *   (2) Fable なら人の発言が見つかるまで読む範囲を倍にしていく。
+ * 戻り値は summarize に渡せる行の配列（範囲の先頭の欠けた1行は捨てる）。
+ */
+export function readCurrentTurn(path, start = TAIL_START) {
+  let fd;
+  try {
+    fd = openSync(path, 'r');
+    const size = fstatSync(fd).size;
+    for (let len = Math.min(start, size); ; len = Math.min(len * 2, size)) {
+      const buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, size - len);
+      let text = buf.toString('utf8');
+      if (len < size) text = text.slice(text.indexOf('\n') + 1); // 途中から切れた先頭行は捨てる
+      const entries = parseLines(text);
+      if (len >= size) return entries;
+      let lastModel = null;
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const e = entries[i];
+        if (e.type === 'assistant' && e.message && e.message.model) { lastModel = e.message.model; break; }
+      }
+      if (lastModel && !isFable(lastModel)) return entries; // Fable でない＝判定は allow で決まる
+      if (lastModel && entries.some(isHumanPrompt)) return entries; // 今のターン全体が入った
+    }
+  } catch {
+    return [];
+  } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch { /* 無視 */ }
   }
 }
 
@@ -129,10 +172,10 @@ export function judge(input, entries) {
 function main() {
   if (process.env.FABLE_GUARD_OFF === '1' || process.env.FABLE_MANUAL_WORK_OK === '1') return;
   let input;
-  try { input = JSON.parse(readFileSync(0, 'utf8')); } catch { return; }
+  try { input = JSON.parse(readStdin()); } catch { return; }
   const tp = transcriptFor(input);
   if (!tp) return;
-  const r = judge(input, readJsonl(tp));
+  const r = judge(input, readCurrentTurn(tp));
   if (r.decision === 'deny') {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: r.reason },

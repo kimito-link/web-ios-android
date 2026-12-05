@@ -51,6 +51,12 @@ project-root/
    Safari 用バナーを金型 `templates/web/` で置く。新しいアプリは `templates/scripts/lib/app-links.json` に足す。点検は `check-app-link.mjs`（lint CHECK 37・週1の本番見張り）
 15. ★**Vercel にビルドさせるリポは** `16_VERCEL_BUILD_COST.md`。ビルド代は回数で決まるので、共通の `templates/vercel/vercel-ignore-build.mjs` を
    `vercel.json` の `ignoreCommand` で呼び、サイトに関係ない変更・docs・dependabot・古いブランチではビルドしない。点検は `check-vercel-build-skip.mjs`
+16. ★**本番の不具合は人が見る前に機械が見つける** `17_AUTO_DEBUG.md`。毎晩 `app-links.json` の全 web を自動で歩き、見つけたら再現手順つきで
+   「エラー報告(自動)」Issue にし、直ったかも同じ手順で確かめる。部品は `templates/auto-debug/`
+17. ★**Google Play に出すアプリは** `18_PLAY_TRADER_STATUS.md`。2027/2/1 までに「事業者／非事業者」を申告する（しないと削除もありうる）。
+   組織アカウント・広告や課金ありは事業者。アプリごとに利用規約の URL を出す。点検は `check-play-trader.mjs`（lint CHECK 39・`--registry` で全アプリ）
+18. ★**EU に出すアプリ・サービスは** `19_EU_PRODUCT_LIABILITY.md`。2026-12-09 より後に出すソフトは無過失責任（データ消失も損害・規約の免責は効かない・安全の更新を出さないと免責されない）。
+   依存の自動更新・データを無料で取り戻せる道・規約の「法令で外せない責任は残す」をそろえる。点検は `check-eu-pld.mjs`（lint CHECK 40・`--registry --online` で全サービスの規約）
 
 ## 固定のWebルール
 

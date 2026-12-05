@@ -10,18 +10,25 @@
  * 使い方:
  *   import { budgetMode, budgetNotice } from "./budget-mode.mjs";
  *   const mode = budgetMode(usageJson, Date.now());   // usageJson = usage.json の中身（読めなければ null）
- *   const text = budgetNotice(mode);                  // セッションに渡す数行の日本語（normal なら ""）
+ *   const text = budgetNotice(mode);                  // セッションに渡す数行の日本語
  *
  * 依存は usage-history.mjs（paceOf/statusOf/WINDOW_MS）だけ。fs/ネットワークは使わない。
  * 振り分け先の順番そのものは dispatch.py の AUTO_CHAIN / TEXT_CHAIN が正本（ここに複製しない）。
  */
-import { WINDOW_MS, statusOf } from "./usage-history.mjs";
+import { WINDOW_MS, paceOf, statusOf } from "./usage-history.mjs";
 
 /** 記録がこれより古ければ「止まっている」と知らせる（定期タスクは4時間ごと。2回分の取りこぼしまで許す）。 */
 export const STALE_MS = 12 * 60 * 60 * 1000;
 
 /** 週全体の段階のしきい値(%)。50 は MULTI-BRAIN-HOWTO §1e の既定（2026-11-12）と同じ。 */
 export const WEEKLY_STEPS = Object.freeze({ save: 50, strict: 80, empty: 95 });
+/**
+ * 時間の割にどれだけ先に使っているか（使用% − 経過%、ポイント）のしきい値。2026-12-01 追加。
+ * 前は「使用%が50に届くまでは、尽きるペースでも一段（節約）しか上げない」だったため、週の頭に
+ * 長い動画制作セッションが1日で20%以上使っても「節約」の言葉が出るだけで、火曜夜に 47%（経過33%）＝
+ * 金曜午後に尽きる見込みまで進んだ。先に使った分が大きいほど強く締める（%の段階と強い方を取る）。
+ */
+export const AHEAD_STEPS = Object.freeze({ save: 3, strict: 10, empty: 30 });
 /** Fable の段階のしきい値(%)。70 は同 §1e。95 以上はプランモード自体に入らない。 */
 export const FABLE_STEPS = Object.freeze({ limit: 70, off: 95 });
 
@@ -54,9 +61,10 @@ export function budgetMode(usage, nowMs) {
 
   const pct = weeklyWin.percentUsed;
   const pace = statusOf(weeklyWin, WINDOW_MS.weekly, nowMs);
-  let i = pct >= WEEKLY_STEPS.empty ? 3 : pct >= WEEKLY_STEPS.strict ? 2 : pct >= WEEKLY_STEPS.save ? 1 : 0;
-  // このペースだと枠の終わりより前に尽きる（danger）なら一段きつくする（empty は超えない）。
-  if (pace === "danger" && i < 3) i += 1;
+  const byPct = pct >= WEEKLY_STEPS.empty ? 3 : pct >= WEEKLY_STEPS.strict ? 2 : pct >= WEEKLY_STEPS.save ? 1 : 0;
+  const ahead = pct - paceOf(weeklyWin, WINDOW_MS.weekly, nowMs).elapsedPct;
+  const byAhead = ahead >= AHEAD_STEPS.empty ? 3 : ahead >= AHEAD_STEPS.strict ? 2 : ahead >= AHEAD_STEPS.save ? 1 : 0;
+  const i = Math.max(byPct, byAhead);
 
   const f = fableWin && Date.parse(fableWin.resetsAt) > nowMs ? fableWin.percentUsed : 0;
   const fable = f >= FABLE_STEPS.off ? "off" : f >= FABLE_STEPS.limit ? "limit" : "ok";
@@ -66,17 +74,36 @@ export function budgetMode(usage, nowMs) {
 /** 段階ごとの振り分け（セッションに渡す文）。上の段階は下の段階の決まりも含む。 */
 const LEVEL_LINES = {
   save: [
-    "実装・テスト追加・定型修正は自分で書かず `python docs/ai-workflows/tools/dispatch.py --cwd <dir> \"<やること>\"`（auto: Codex が先頭、枠切れの頭脳は自動で飛ばす）へ。自分で直すのは1〜2ファイル・10分ほどのものだけ。",
+    "実装・テスト追加・定型修正は自分で書かず `python docs/ai-workflows/tools/dispatch.py --cwd <dir> --verify \"<合否を決めるコマンド>\" \"<やること>\"`（auto: Codex が先頭、次に Antigravity の Gemini 4 Neon＝AI Pro の定額枠、3番目が `claude-api`＝月$200のAPIクレジットで動く Opus。枠切れの頭脳は自動で飛ばす）へ。自分で直すのは1〜2ファイル・10分ほどのものだけ。",
+    "1ファイルで済む単体テスト・型付けは `dispatch.py --out <ファイル> --context <元のファイル> --verify \"<そのテスト>\"`（無料の Groq → Ollama → Gemini。通るまで dispatch が確かめる。外に出せないコードは `--brain ollama`）へ。",
+    "合否をコマンドで決められない仕事（設計・見た目・審査・法令）は渡さない（dispatch も断る）。自分でやる。",
     "文章だけの仕事（要約・翻訳・下書き）は `dispatch.py --text`（Gemini・Groq の無料枠）へ。",
   ],
   strict: [
-    "調べ物もサブエージェントを立てない（Claude の枠を使う）。ファイルの読み回しは `--brain codex`、PC が要らない調べ物・見張りは dot（Issue にラベル `dot` だけ）、文章は `--text` へ。",
+    "調べ物もサブエージェントを立てない（Claude の枠を使う）。ファイルの読み回しは `--brain codex`（Codex の枠切れなら `--brain neon`）、PC が要らない調べ物・見張りは dot（Issue にラベル `dot` だけ）、文章は `--text` へ。",
     "Claude（自分）は、判断・差分の検品・マージ・報告だけにする。読むときは grep・jq で要る行だけ。",
   ],
   empty: [
-    "新しい作業は始めない。手を動かす仕事は dot の Issue か夜の一括（job-runner・`brain: local`）に積み、検品は枠が戻ってから。",
+    "週の枠が尽きても手を動かす仕事は止めない: `dispatch.py --brain claude-api --cwd <dir> --verify \"…\" \"…\"`（月$200のAPIクレジット＝週の枠と別の財布。Agent SDK＋Opus 5.5・1回$5まで）へ。★Claude Code に API キーを入れて続けるのは禁止（クレジットの対象外で、購入残高を使ってから止まる）。",
+    "API クレジットも尽きたら（dispatch が「上限に達した」と飛ばす）、新しい作業は始めない。手を動かす仕事は dot の Issue か夜の一括（job-runner・`brain: local`）に積み、検品は枠が戻ってから。",
   ],
 };
+/**
+ * スレッド・サブエージェントを立てる側（司令塔）への決まり。2026-11-27 りんく「全体の容量かんがえてうごくようにして」
+ * （Opus の丸が赤なのに、司令塔は残りを見ずにスレッドを立て、スレッドも Claude の枠で手を動かしていた）。
+ */
+const SPAWN_LINES = {
+  save: "スレッド・サブエージェントを新しく立てる前に、既にあるスレッドへ回せないか見る。立てるなら、指示に「節約中: 手を動かす仕事は dispatch・dot へ」と書く。",
+  strict: "スレッド・サブエージェント・ワークフロー・deep research を新しく立てない（どれも Claude の枠を使う）。司令塔は既にあるスレッドへ回すか、dot・dispatch に積む。",
+  empty: "司令塔は新しいスレッドを立てない。依頼は dot の Issue か夜の一括に積み、りんくには「枠が戻る日時に再開する」と1行で伝える。動いているスレッドも、区切りでPRにして止める。",
+};
+/**
+ * クラウドのスレッド・司令塔には dispatch の頭脳（Codex・Antigravity・Ollama）が無い。
+ * そのままでは「dispatch へ」と言われても Claude が自分で手を動かしてしまうので、行き先を言い換える。
+ */
+const CLOUD_LINES = [
+  "ここはクラウド（dispatch の頭脳が無い）。手を動かす仕事は会社PCへ: `start_remote_control` の指示を「`dispatch.py --verify …` を1回走らせて結果のPRを報告するだけ」にする（PC 側で Codex・Neon・Groq・Ollama が書く）。PC が要らない調べ物・見張りは dot の Issue（ラベル `dot` だけ）。",
+];
 const FABLE_LINES = {
   limit: "Fable が上限の7割を超えた: プランモード（Fable）は「方針が割れていて、間違えると戻すのが大変な設計」だけ。それ以外は Opus のまま計画する。",
   off: "Fable がほぼ上限: プランモードに入らない（入ると Fable を使う）。計画も Opus で立てる。",
@@ -85,10 +112,11 @@ const FABLE_LINES = {
 const LABEL = { normal: "ふつう", save: "節約", strict: "強い節約", empty: "ほぼ空" };
 
 /**
- * セッションに渡す文。何も変えなくてよいとき（normal・Fable ok・記録が新しい）は空文字。
+ * セッションに渡す文。「ふつう」でも振り分けの基本を出す（2026-12-03 から。hook が同じ段階のあいだは二度出さない）。
  * @param {ReturnType<typeof budgetMode>} m
+ * @param {{cloud?: boolean}} [opts] cloud: クラウドのセッション（CLAUDE_CODE_REMOTE=true）なら行き先を PC・dot に言い換える
  */
-export function budgetNotice(m) {
+export function budgetNotice(m, { cloud = false } = {}) {
   const out = [];
   if (m.stale) {
     out.push(
@@ -97,15 +125,20 @@ export function budgetNotice(m) {
     );
   }
   const level = m.stale && m.level === "normal" ? "save" : m.level;
-  if (level === "normal" && m.fable === "ok") return out.join("\n");
   if (!m.stale) {
     const reset = m.resetsAt ? `（${new Date(m.resetsAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "numeric" })}に戻る）` : "";
     out.push(
       `[AIの枠] いま「${LABEL[level]}」: 週 ${m.weekly}%・Fable ${m.fablePct ?? "?"}%${reset}${m.pace === "danger" ? "・このペースだと戻る前に尽きる" : ""}。`,
     );
   }
+  // 「ふつう」でも振り分けの基本（save の行）は出す。プロジェクト指示10（2026-11-24 りんく「コスパ考えてうごいて」）は
+  // 枠が減ったときだけでなく常の決まり。2026-12-03 までは「ふつう」で何も言わず、枠に余裕がある週は Claude が手を動かしていた。
+  if (level === "normal") out.push("- 枠に余裕があっても、同じ結果なら安い手段が先（プロジェクト指示10）。");
   const steps = ["save", "strict", "empty"];
-  for (const s of steps.slice(0, steps.indexOf(level) + 1)) out.push(...LEVEL_LINES[s].map((t) => `- ${t}`));
+  const upto = level === "normal" ? 0 : steps.indexOf(level);
+  for (const s of steps.slice(0, upto + 1)) out.push(...LEVEL_LINES[s].map((t) => `- ${t}`));
+  if (SPAWN_LINES[level]) out.push(`- ${SPAWN_LINES[level]}`);
+  if (cloud) out.push(...CLOUD_LINES.map((t) => `- ${t}`));
   if (m.fable !== "ok") out.push(`- ${FABLE_LINES[m.fable]}`);
   out.push("- 正本: docs/ai-workflows/MULTI-BRAIN-HOWTO.md §1g");
   return out.join("\n");

@@ -137,8 +137,27 @@ export const TASKS = Object.freeze([
     cmd: ['node', 'scripts/check-instrument-ran.mjs', '--check']
   },
   {
+    kind: 'gate', label: 'AGENTS.md のキットの地図が最新か（Claude 以外の AI に決まりが届くか）',
+    cmd: ['node', 'templates/diagnostics/check-agents-md-map.mjs', '.']
+  },
+  {
+    kind: 'gate', label: '頭脳の自動の順番（AUTO_CHAIN）と手順書・核の書き写しが揃っているか',
+    cmd: ['node', 'templates/diagnostics/check-brain-chain-doc.mjs', '.']
+  },
+  {
     kind: 'gate', label: '公開ダッシュボードの鮮度',
     cmd: ['node', 'scripts/check-hub-page-freshness.mjs', '--root', '.', '--data', 'site/hub/hub-data.json']
+  },
+  /*
+   * ★このリポ自身の診断キットは【門】（2026-12-05 に報から格上げ）。
+   *   報のままだと、silent-hang-guard・docs-match-code・selftest-coverage(scripts) の3本が main で赤なのに
+   *   CI は「門は全緑」で通り、PR の時点で誰も気づかなかった（CI のログには毎回 🔴 が出ていた）。
+   *   診断キットの赤は「このリポの中身」の赤で、他リポの事情ではない（報にする理由＝他人の事情で止まる、に当たらない）。
+   *   測れない検査は 🟡(unmeasured) で赤にしないので、常時赤にはならない。
+   */
+  {
+    kind: 'gate', label: 'このリポ自身の診断キット',
+    cmd: ['node', 'templates/diagnostics/run.mjs', '.']
   },
   // ★検知器の自己検査（毒で赤くなるか）は selftestTasks() が package.json から
   //   全部拾う。ここに手で書くと★書き忘れる（実測: 書いた直後に10件漏れていた）。
@@ -146,10 +165,6 @@ export const TASKS = Object.freeze([
   {
     kind: 'report', label: '配布先リポとの割れ（★放置日数つき）',
     cmd: ['node', '_docs/instruments/check-drift.mjs']
-  },
-  {
-    kind: 'report', label: 'このリポ自身の診断キット',
-    cmd: ['node', 'templates/diagnostics/run.mjs', '.']
   }
 ]);
 
@@ -209,6 +224,10 @@ if (isMain && process.argv.includes('--selftest')) {
     {
       name: '★空の結果を緑にしない',
       ok: () => decideExit([]).exit === EXIT.INCONCLUSIVE && decideExit(null).exit === EXIT.INCONCLUSIVE
+    },
+    {
+      name: '★このリポ自身の診断キットは門(報に戻すと main の赤が PR で止まらない。2026-12-05)',
+      ok: () => TASKS.some((t) => t.kind === 'gate' && t.cmd.join(' ').includes('templates/diagnostics/run.mjs'))
     },
     {
       name: '★走らせる表が空でないこと(0本を緑にしない型の再発防止)',
@@ -318,8 +337,16 @@ if (isMain) {
     console.log(`\n${tag} ${mark} ${t.label}`);
     // ★出力は捨てない。赤の理由が読めないと直せない。
     const lines = out.split('\n').filter((l) => l.trim() !== '');
-    for (const l of lines.slice(0, code === 0 ? 2 : 40)) console.log('    ' + l);
-    if (code === 0 && lines.length > 2) console.log(`    …(緑なので ${lines.length - 2} 行省略)`);
+    // ★赤・🟡は頭40行だけだと、まとめ（✗ の行）が末尾にある検査で理由が見えなかった
+    //   （2026-12-05 PR #332: 診断キットが🔴なのに頭40行は全部合格の行で、どれが落ちたか CI から読めなかった）。
+    //   頭と末尾の両方を出す。
+    const HEAD = code === 0 ? 2 : 40;
+    const TAIL = code === 0 ? 0 : 30;
+    for (const l of lines.slice(0, HEAD)) console.log('    ' + l);
+    if (lines.length > HEAD + TAIL) {
+      console.log(code === 0 ? `    …(緑なので ${lines.length - HEAD} 行省略)` : `    …(${lines.length - HEAD - TAIL} 行省略・末尾 ${TAIL} 行)`);
+    }
+    if (TAIL > 0) for (const l of lines.slice(Math.max(HEAD, lines.length - TAIL))) console.log('    ' + l);
   }
 
   const d = decideExit(results);

@@ -1,7 +1,7 @@
 """
 dispatch.py - run one task headlessly on a free/cheap brain, with automatic fallback.
 
-  python dispatch.py "task text"                         # --brain auto: AUTO_CHAIN below (codex -> grok -> qwen -> ... -> local)
+  python dispatch.py "task text"                         # --brain auto: AUTO_CHAIN below (codex -> neon -> claude-api -> sakura -> grok -> ... -> local)
   python dispatch.py --brain codex --cwd <dir> "task"    # OpenAI Codex CLI (ChatGPT plan quota, separate from Claude's weekly limit)
   python dispatch.py --brain grok  --cwd <dir> "task"    # Grok Build headless (--always-approve so file edits do not block)
   python dispatch.py --brain qwen  --cwd <dir> "task"    # Claude Code + Alibaba (model chain, skips exhausted quotas; via local relay)
@@ -15,6 +15,12 @@ dispatch.py - run one task headlessly on a free/cheap brain, with automatic fall
   python dispatch.py --brain glm   --cwd <dir> "task"    # OpenCode + OpenRouter GLM-5.3-Flash (cheap, Opus-class; after free quotas)
   python dispatch.py --brain local --cwd <dir> "task"    # Claude Code + local Ollama (free, slow)
   python dispatch.py --brain agy   --cwd <dir> "task"    # Antigravity CLI headless (Opus 5.5 etc. on the Google quota; explicit only)
+  python dispatch.py --quota                              # quota records (codex limit / usage %, agy pools, claude-api); starts nothing
+  python dispatch.py --brain neon  --cwd <dir> "task"    # = agy with gemini-4-neon-medium (AI Pro flat fee, Gemini pool; 2nd in auto)
+  python dispatch.py --brain claude-api --cwd <dir> "task"  # Claude Agent SDK on the Ultra plan's monthly $200 API credit (3rd in auto)
+  python dispatch.py --cwd <dir> --verify "npm test" "task"   # auto needs a pass/fail command ("delegate only what a machine can judge")
+  python dispatch.py --cwd <dir> --out tests/x.test.mjs --context src/x.mjs --verify "npx vitest run tests/x.test.mjs" "unit tests for x"
+                                                              # one file, machine-checked: FILE_CHAIN (Groq -> local Ollama -> Gemini, all free)
 
 Why fallback exists: free quotas die without warning (Alibaba flash and max each ran out within about 1.5 days on
 2026-09-15/16), and a headless brain that blocks on a permission prompt looks like a hang. A failed brain must never
@@ -24,7 +30,7 @@ Failure signatures treated as "try the next brain": non-zero exit, timeout, or o
 Full output: %LOCALAPPDATA%\\llm-proxy\\runs\\<timestamp>-<brain>.log. Canonical copy: web-ios-android/docs/ai-workflows/tools/.
 Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_AI_TOKEN / OPENCODE_API_KEY etc.
 """
-import argparse, json, os, subprocess, sys, time, urllib.request
+import argparse, json, os, re, subprocess, sys, time, urllib.request
 
 RUNS = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "llm-proxy", "runs")
 os.makedirs(RUNS, exist_ok=True)
@@ -44,10 +50,40 @@ QWEN_CHAIN = ["kimi-k3", "glm-5.2", "deepseek-v4.1-flash", "qwen3.8-27b", "qwen3
 # hydrogen after grok (2026-11-18): free pro-class helper, PC run committed in 250s. Ahead of qwen/oc (Alibaba quotas
 # often spent) and cf (bills overage here), never ahead of codex/grok: slow (about a minute per call) and 503-prone.
 # sakura after hydrogen (2026-11-18): PC run committed in 22s, function calling OK on all 3 models. Free plan stops at
-# 3,000 requests/month with 429 (no billing), but that pool is shared with the council seats, so it comes after hydrogen.
-AUTO_CHAIN = ["codex", "grok", "hydrogen", "sakura", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
+# 3,000 requests/month with 429 (no billing); that pool is shared with the council seats (see the 2026-11-28 note below).
+# neon after codex (2026-11-27): Antigravity's gemini-4-neon-medium on the Google AI Pro plan = flat fee already paid,
+# its own "Gemini" pool (separate from Antigravity's Claude pool and from Claude Code's weekly limit). PC-measured SUCCESS
+# in about 5s on agy 1.5.17 (2026-11-25). Google's Antigravity team said on X (2026-11-22..25) that caching/harness work
+# stretched Neon's subscription quota by close to 75%. It is NOT unlimited: the "unlimited from 11/26" posts had no
+# Google source (Gemini app limits stay compute-based, Pro = 4x Free). Ahead of grok (paid credits run out with 402).
+# A PC without agy or its allow list just fails fast and the chain moves on; --verify still decides the result.
+# sakura moved ahead of grok (2026-11-28): in the 30 days to 11/26 grok ran 58 times and sakura 9. sakura sat behind
+# grok and hydrogen, so it only ran when both failed, while its free 3,000 requests/month expire unused every month and
+# Grok Build spends credits that end with 402. Since #207 every auto run needs --verify, so a weaker free brain going
+# first costs at most one failed try before the chain moves on; it cannot ship a wrong answer. Rule: among brains that
+# pass the same --verify, a free quota that expires goes before a paid or finite one. sakura still stops with 429 at
+# the cap (no billing), so the council's 2 reserve seats on the same pool only lose a seat, never cost money.
+# claude-api after neon (2026-12-05 りんく「月間くれじっとを有効活用したい」): Agent SDK + Opus 5.5 on the Ultra plan's monthly
+# $200 API credit. The credit expires each cycle with no rollover (12/5 Console: $199.99 of $200 left, expires 12/21; the
+# October grant expired unused), and it is a wallet separate from Claude Code's weekly limit, so it is the reserve when the
+# week runs out. Agent SDK, not Claude Code: the credit does NOT cover Claude Code (official page, checked 12/5). After
+# codex/neon (flat fees already paid, renewing), ahead of sakura/grok (weaker; grok's credits end with 402).
+# claude_credit.py skips itself when the key is missing or this cycle's spend reached its cap.
+AUTO_CHAIN = ["codex", "neon", "claude-api", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
 # Text-only brains (one answer, no tools): used with --text. gemini = Gemini API free tier, groq = Groq free tier.
 TEXT_CHAIN = ["gemini", "groq", "qwen"]
+# One-file jobs with a pass/fail command (--out + --verify): unit tests, type annotations, small pure functions.
+# 2026-11-26 cost council: the company PC's Ollama (RTX 4070 Ti, ~10GB VRAM free) and Groq (1,000 requests/day free)
+# had 0 runs in 30 days, because they were only reachable as the LAST step of AUTO_CHAIN or through --text, where nobody
+# checks the answer. A one-file job that a command can judge suits a fast/weak text model: dispatch writes the file,
+# runs --verify, feeds the failure back once, and moves on if it still fails. No Codex/Claude quota is spent on these.
+# Order (PC run 2026-11-26, the same add() unit-test job): groq qwen3.8-27b passed in 1s, ollama qwen3.6:35b-a3b in 110s
+# (RTX 4070 Ti, model load included). Both are free, so the fast one goes first; Ollama takes over when Groq's daily
+# quota or rate limit stops it, and is the one to name (--brain ollama) for code that must not leave the PC.
+FILE_CHAIN = ["groq", "ollama", "gemini"]
+# Ollama models for one-file jobs, best first. Only installed ones are used (asked via /api/tags each run): the
+# 11/26 council named qwen2.5-coder-14b, which was not on the PC, and every call failed. Never assume a model exists.
+OLLAMA_CODER_CHAIN = ["qwen3-coder:30b", "qwen2.5-coder:14b", "qwen4:35b-a3b", "qwen3.6:35b-a3b", "qwen3:14b", "qwen3:8b"]
 FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_failed", "API Error", "Unable to connect",
               "Failed to authenticate", "Unexpected server error", "Open this URL to sign in", "ECONNREFUSED", "rate limit",
               "Opening authentication page", "RESOURCE_EXHAUSTED", "quota exceeded",
@@ -55,6 +91,8 @@ FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_fai
               # Grok Build の残高切れは "API error (status 402 ..." で、上の "API Error" と大文字小文字が違い拾えなかった。
               "auto-rejecting", "rejected permission to use this specific tool call", "Payment Required",
               "usage balance exhausted",
+              # 2026-12-05 claude-api: the monthly credit ran out (official wording on api-credits-for-subscribers).
+              "credit balance is too low", "Credit balance too low",
               # 2026-10-21 agy 実測: headless で許可の無いコマンドを自動拒否しても status=SUCCESS・rc=0 で終わる。
               "so it was auto-denied",
               # 2026-10-28 OpenCode Zen 実測: 無料モデルの枠切れと、上流(Meta 等)が止まっているときの返事。
@@ -67,7 +105,7 @@ FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_fai
               "The model is overloaded", '"status": "UNAVAILABLE"',
               # 2026-11-18 sakura: 無償プランは月3,000回を超えると課金でなく 429 で止まる（公式 manual 02-howto）。次の頭脳へ。
               "Too Many Requests"]
-TIMEOUTS = {"codex": 1800, "agy": 1800, "grok": 900, "gemini": 900, "groq": 600, "qwen": 900, "oc": 900, "cf": 600, "muse": 900, "nvidia": 900, "mistral": 900, "hydrogen": 1800, "sakura": 900, "glm": 900, "local": 1800}
+TIMEOUTS = {"codex": 1800, "claude-api": 1800, "agy": 1800, "grok": 900, "gemini": 900, "groq": 600, "qwen": 900, "oc": 900, "cf": 600, "muse": 900, "nvidia": 900, "mistral": 900, "hydrogen": 1800, "sakura": 900, "glm": 900, "local": 1800, "ollama": 900}
 
 
 def say(msg):
@@ -147,10 +185,16 @@ def pick_alibaba_model(preferred=None):
     return None
 
 
-def spool_task(task, brain):
+CMD_SPECIAL = re.compile(r'["<>|&^%!]')
+
+
+def spool_task(task, brain, nt=None):
     """Windows cmd.exe truncates command lines at ~8191 chars (shell=True). Long tasks go through a file:
-    text brains read it directly (@path); agent brains are told to read the file first."""
-    if len(task) <= 6000:
+    text brains read it directly (@path); agent brains are told to read the file first.
+    2026-12-02 PC 実走: 本文の "gh-<owner>-<repo>.md" で、cmd.exe が \" を引用の終わりと読み、<owner> を入力リダイレクトにして
+    agy が1秒で落ちた。cmd.exe が特別に読む文字（" < > | & ^ % !）を含む本文は、長さに関係なく Windows ではファイルで渡す。"""
+    nt = (os.name == "nt") if nt is None else nt
+    if len(task) <= 6000 and not (nt and CMD_SPECIAL.search(task)):
         return task
     path = os.path.join(RUNS, "task-%s-%s.txt" % (time.strftime("%Y%m%d-%H%M%S"), brain))
     with open(path, "w", encoding="utf-8") as f:
@@ -158,6 +202,35 @@ def spool_task(task, brain):
     if brain in ("gemini", "groq"):
         return "@" + path
     return "Read the file %s (UTF-8) and carry out the task written in it exactly." % path
+
+
+# The rules a delegated brain broke most (2026-12-05 audit: other AIs do not read CLAUDE.md or .claude/hooks, so these
+# reached them only through AGENTS.md). Said once here for brief_task() and file_prompt(); the full text is AGENTS.md.
+# No cmd.exe special characters (" < > | & ^ % !) here: spool_task() would then send every task through a file on Windows.
+BRIEF_RULES = ("Do not stop to ask a human: decide, do it, and report what you decided. Do not remove existing features, "
+               "tests or files unless the task says so (then write `消してよい: NAME（REASON）` in the commit message). "
+               "Do not weaken or skip tests and do not bypass checks; fix root causes. Scratch files and repo copies go "
+               "under github/_scratch (never /tmp or C:\\tmp); git worktrees go under github/_worktrees/REPO/NAME. ")
+FILE_RULES = ("Keep every existing feature and test of the file unless the task says to remove it; fix the root cause, "
+              "not the symptom.")
+
+TEXT_BRAINS = ("gemini", "groq")  # one chat completion, no repo access: the brief below means nothing to them
+
+
+def brief_task(brain, task, verify):
+    """Every agent brain gets the same short brief in front of the task (2026-11-27 りんく「ほかのAIもちゃんとキットの
+    仕組みが理解できるようにしておいてほしい」). Which instruction file a CLI reads differs (Codex/Antigravity/OpenCode:
+    AGENTS.md, Claude Code CLI on qwen/local: CLAUDE.md, Grok Build: AGENTS.md per its Agents Window docs, CLI not confirmed, 2026-12-05), so the pointer is stated here once
+    for all of them, and the --verify command is named so the brain knows what "done" means before it starts.
+    The rules themselves stay in AGENTS.md (map generated by templates/diagnostics/check-agents-md-map.mjs)."""
+    if brain in TEXT_BRAINS:
+        return task
+    head = ("[dispatch brief] Before you start, read AGENTS.md in the repository root (the rules and a map of this kit; "
+            "if it is missing, read CLAUDE.md up to the core:end line). Commit on your work branch and stop there: never "
+            "push, merge, deploy or delete others' work. " + BRIEF_RULES)
+    if verify:
+        head += "Done means this command exits 0 in the working directory, and it is run after you finish: %s . " % verify
+    return head + "Task: " + task
 
 
 CODEX_DEFAULT_MODEL = "gpt-5.6-sol"  # ChatGPT-login models on 2026-11-12: gpt-5.6-sol / terra / luna
@@ -188,6 +261,8 @@ AGY_OK_STATUS = "SUCCESS"
 # 2026-11-25: Argon → Neon。Neon は Carbon 由来の中位モデル（2026-11-18 公開）で、Google の移行案内が Argon の後継に
 # 指定している。会社PC の agy 1.5.17 で gemini-4-neon-{medium,high} が SUCCESS（Argon と同じ「Gemini」枠・約5秒）。
 AGY_FALLBACK_MODEL = "gemini-4-neon-medium"
+# Chain names that run another brain with a fixed model: (real brain, model). Logs and quota records use the real brain.
+BRAIN_ALIASES = {"neon": ("agy", AGY_FALLBACK_MODEL)}
 
 
 def agy_pool_exhausted(out, model):
@@ -195,14 +270,23 @@ def agy_pool_exhausted(out, model):
     return "RESOURCE_EXHAUSTED" in out and not (model or "").startswith("gemini-")  # headless statuses: SUCCESS ERROR CANCELED INTERRUPTED INVALID WAITING RUNNING
 
 
-AGY_QUOTA_FILE = os.path.join(RUNS, "agy-quota.json")  # legacy single file (before 2026-11-18); no longer read
+AGY_THINKING_LEVELS = ("minimal", "low", "medium", "high", "xhigh")  # model slug suffixes, not part of the quota family
+AGY_QUOTA_FILE = os.path.join(RUNS, "agy-quota.json")  # legacy single file (before 2026-11-18); no longer read (nor agy-quota-gemini.json, before 2026-11-27)
 
 
 def agy_pool(model):
     """Which Antigravity quota a model draws from. 2026-11-18 PC: Claude Sonnet answered 429 "Resets in 4h50m" while
     gemini-3.8-flash and gemini-4-argon answered SUCCESS in the same minute = the pools are separate (the 11-12 note
-    of one shared pool no longer holds). A single record made the Gemini fallback skip itself."""
-    return "gemini" if (model or "").startswith("gemini-") else "claude"
+    of one shared pool no longer holds). A single record made the Gemini fallback skip itself.
+    2026-11-27 PC: the same mistake one level down. A gemini-4-argon 429 from 11/23 ("Resets in 162h") was kept as the
+    one "gemini" record, so dispatch skipped gemini-4-neon for days while agy answered Neon with SUCCESS in 15s.
+    Gemini models are recorded per family (model minus its thinking level): a wrong split costs one fast 429 and a
+    record, a wrong merge stops a working brain for days."""
+    m = model or ""
+    if not m.startswith("gemini-"):
+        return "claude"
+    head, _, level = m.rpartition("-")
+    return head if head and level in AGY_THINKING_LEVELS else m
 
 
 def agy_quota_file(model):
@@ -219,26 +303,311 @@ def agy_reset_seconds(out):
     return int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60
 
 
+# Quota records shared by every brain that has one (agy pools, codex): {"until": epoch seconds, ...} in RUNS.
+# One reader and one writer so a new brain does not grow its own copy (2026-12-05, Codex joined agy here).
+def quota_record_read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            rec = json.load(f)
+        return rec if isinstance(rec, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def quota_record_write(path, rec):
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(rec, f)
+    except OSError:
+        pass
+
+
+def quota_wait(path, now=None):
+    """Seconds left in the record at path, or 0 (no record, unreadable, or already past)."""
+    rec = quota_record_read(path) or {}
+    try:
+        return max(0, int(float(rec.get("until", 0)) - (now or time.time())))
+    except (TypeError, ValueError):
+        return 0
+
+
 def agy_remember_reset(out, now=None, path=None, model=None):
     sec = agy_reset_seconds(out)
     if sec is None:
         return
-    try:
-        with open(path or agy_quota_file(model), "w", encoding="utf-8") as f:
-            json.dump({"until": (now or time.time()) + sec}, f)
-    except OSError:
-        pass
+    quota_record_write(path or agy_quota_file(model), {"until": (now or time.time()) + sec})
 
 
 def agy_quota_wait(now=None, path=None, model=None):
     """Seconds left before the shared Antigravity quota resets, or 0. Lets dispatch skip agy in seconds instead of
     spending ~20s per run on a known 429 (and a second 429 on the Gemini retry)."""
+    return quota_wait(path or agy_quota_file(model), now)
+
+
+# ---- Codex: usage limit record and the share left for rinku's own Codex app (2026-12-05) ----
+# 2026-12-05 りんく「Codex もバランスよく使いたい」: the company PC's Codex app (ChatGPT team workspace) said
+# 「使用制限に達しました。続行するには、ワークスペースの利用設定を確認してください」. Before this, a Codex limit only failed the
+# run (FAIL_MARKS) and auto started Codex again on every job (1-2 min warm-up each), and nothing kept a share for rinku.
+# Limit texts are from the official source, openai/codex codex-rs/protocol/src/error.rs (UsageLimitReachedError):
+# "You’ve hit your usage limit. ... Try again at 3:07 PM." / "... try again at Dec 6th, 2026 3:07 PM." and, for the
+# workspace credit pool (no reset time in the text), "Your workspace is out of credits ..." / "You hit your spend cap ...".
+CODEX_QUOTA_FILE = os.path.join(RUNS, "codex-quota.json")
+CODEX_LIMIT_MARKS = ["hit your usage limit", "Your workspace is out of credits", "hit your spend cap",
+                     "usage_limit_reached", "credits_depleted", "使用制限に達しました", "利用設定を確認"]
+# No reset time in the text: wait 30m, 1h, 2h, 4h, then 8h at most, then try once more (a raised cap must not stay unseen).
+CODEX_BACKOFF = [1800, 3600, 7200, 14400, 28800]
+# Share kept for rinku's own Codex use: auto skips Codex above these (named --brain codex never skips). Env overrides.
+CODEX_SHORT_MAX_PCT = 70
+CODEX_WEEKLY_MAX_PCT = 80
+CODEX_NAMED = False  # main() sets it when the user named --brain codex
+_MONTHS = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
+
+
+def codex_limit_hit(body, prompt=""):
+    """True when Codex output says a usage limit / workspace credit cap stopped it. The prompt is cut out first:
+    codex exec echoes it, and a task about Codex limits must not read as a limit."""
+    if prompt:
+        body = body.replace(prompt, "")
+    return any(m in body for m in CODEX_LIMIT_MARKS)
+
+
+def _local_epoch(y, mo, d, h, mi):
+    return time.mktime((y, mo, d, h, mi, 0, 0, 0, -1))
+
+
+def codex_reset_at(out, now=None):
+    """Epoch seconds from Codex's "Try again at ..." (local time, as error.rs prints it), or None."""
+    now = now or time.time()
+    m = re.search(r"[Tt]ry again at ([A-Z][a-z]{2}) (\d{1,2})(?:st|nd|rd|th)?, (\d{4}),? (\d{1,2}):(\d{2})\s*([AP]M)?", out)
+    if m and m.group(1) in _MONTHS:
+        h = int(m.group(4)) % 12 + (12 if m.group(6) == "PM" else 0) if m.group(6) else int(m.group(4))
+        return _local_epoch(int(m.group(3)), _MONTHS[m.group(1)], int(m.group(2)), h, int(m.group(5)))
+    m = re.search(r"[Tt]ry again at (\d{1,2}):(\d{2})\s*([AP]M)?", out)
+    if m:
+        h = int(m.group(1)) % 12 + (12 if m.group(3) == "PM" else 0) if m.group(3) else int(m.group(1))
+        t = time.localtime(now)
+        at = _local_epoch(t.tm_year, t.tm_mon, t.tm_mday, h, int(m.group(2)))
+        return at if at > now else at + 86400  # a time already past today means tomorrow
+    return None
+
+
+def codex_limit_reason(out):
+    for line in out.splitlines():
+        if any(m in line for m in CODEX_LIMIT_MARKS):
+            return line.strip()[:200]
+    return ""
+
+
+def codex_remember_limit(out, now=None, path=None, usage=None):
+    """Record when Codex comes back. Order: the reset time in the text, then a full window's resets_at from the
+    usage snapshot, then the backoff ladder. Returns (until, known)."""
+    now = now or time.time()
+    path = path or CODEX_QUOTA_FILE
+    until = codex_reset_at(out, now)
+    if until is None and usage:
+        full = [w["resets_at"] for w in usage.values() if w and w.get("used", 0) >= 100 and (w.get("resets_at") or 0) > now]
+        until = max(full) if full else None
+    known = until is not None
+    strikes = 0
+    if not known:
+        prev = quota_record_read(path) or {}
+        recent = float(prev.get("until", 0) or 0) > now - 86400
+        strikes = (int(prev.get("strikes", 0) or 0) if recent else 0) + 1
+        until = now + CODEX_BACKOFF[min(strikes, len(CODEX_BACKOFF)) - 1]
+    quota_record_write(path, {"until": until, "known": known, "strikes": strikes, "reason": codex_limit_reason(out), "at": now})
+    return until, known
+
+
+def codex_clear_limit(path=None):
     try:
-        with open(path or agy_quota_file(model), encoding="utf-8") as f:
-            until = json.load(f).get("until", 0)
-    except (OSError, ValueError):
+        os.remove(path or CODEX_QUOTA_FILE)
+    except OSError:
+        pass
+
+
+def codex_quota_wait(now=None, path=None, named=False):
+    """Seconds to keep Codex off, or 0. A guessed (backoff) wait does not stop a named --brain codex: rinku may have
+    just raised the cap. A reset time Codex itself gave stops both."""
+    path = path or CODEX_QUOTA_FILE
+    wait = quota_wait(path, now)
+    if wait and named and not (quota_record_read(path) or {}).get("known"):
         return 0
-    return max(0, int(until - (now or time.time())))
+    return wait
+
+
+def codex_home():
+    return os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
+
+
+def codex_recent_rollouts(home=None, limit=5):
+    """Newest rollout-*.jsonl files under <CODEX_HOME>/sessions (YYYY/MM/DD layout and the older flat one).
+    Only the newest day folders are listed, so months of history are not walked on every run."""
+    sess = os.path.join(home or codex_home(), "sessions")
+    found = []
+
+    def files_in(d):
+        try:
+            return [os.path.join(d, n) for n in os.listdir(d) if n.startswith("rollout-") and n.endswith(".jsonl")]
+        except OSError:
+            return []
+
+    def subdirs(d):
+        try:
+            return sorted((n for n in os.listdir(d) if n.isdigit() and os.path.isdir(os.path.join(d, n))), reverse=True)
+        except OSError:
+            return []
+
+    found += files_in(sess)
+    days = 0
+    for y in subdirs(sess):
+        for mo in subdirs(os.path.join(sess, y)):
+            for d in subdirs(os.path.join(sess, y, mo)):
+                found += files_in(os.path.join(sess, y, mo, d))
+                days += 1
+                if days >= 3:
+                    break
+            if days >= 3:
+                break
+        if days >= 3:
+            break
+
+    def mtime(p):
+        try:
+            return os.path.getmtime(p)
+        except OSError:
+            return 0
+    return sorted(found, key=mtime, reverse=True)[:limit]
+
+
+def _find_key(obj, key):
+    if isinstance(obj, dict):
+        if isinstance(obj.get(key), dict):
+            return obj[key]
+        for v in obj.values():
+            hit = _find_key(v, key)
+            if hit is not None:
+                return hit
+    elif isinstance(obj, list):
+        for v in obj:
+            hit = _find_key(v, key)
+            if hit is not None:
+                return hit
+    return None
+
+
+def codex_rate_limits(home=None):
+    """Latest rate_limits snapshot Codex wrote into its session rollouts, as (snapshot, file mtime), or None.
+    Official shape (openai/codex codex-rs/protocol/src/protocol.rs, TokenCountEvent -> RateLimitSnapshot):
+    primary/secondary = {used_percent, window_minutes, resets_at (unix seconds)}; rollouts keep TokenCount events
+    (codex-rs/rollout/src/policy.rs). Any missing piece means "unknown": nothing is skipped on a guess."""
+    for path in codex_recent_rollouts(home):
+        try:
+            with open(path, "rb") as f:
+                f.seek(0, 2)
+                size = f.tell()
+                f.seek(max(0, size - 512 * 1024))
+                lines = f.read().decode("utf-8", "replace").splitlines()
+            mt = os.path.getmtime(path)
+        except OSError:
+            continue
+        for line in reversed(lines):
+            if '"rate_limits"' not in line:
+                continue
+            try:
+                snap = _find_key(json.loads(line), "rate_limits")
+            except ValueError:
+                continue
+            if snap and (isinstance(snap.get("primary"), dict) or isinstance(snap.get("secondary"), dict)):
+                return snap, mt
+    return None
+
+
+def codex_usage(now=None, home=None, found=None):
+    """{"short": {...}|None, "weekly": {...}|None} with used (%), window_minutes, resets_at; None when unreadable.
+    A window whose reset time has passed counts as 0%. A window with no reset time counts only while the snapshot
+    is younger than the window itself."""
+    now = now or time.time()
+    found = found if found is not None else codex_rate_limits(home)
+    if not found:
+        return None
+    snap, mt = found
+    out = {"short": None, "weekly": None}
+    for slot, default in (("primary", "short"), ("secondary", "weekly")):
+        w = snap.get(slot)
+        if not isinstance(w, dict) or not isinstance(w.get("used_percent"), (int, float)):
+            continue
+        mins = w.get("window_minutes") if isinstance(w.get("window_minutes"), (int, float)) else None
+        kind = default if mins is None else ("short" if mins <= 24 * 60 else "weekly")
+        resets = w.get("resets_at") if isinstance(w.get("resets_at"), (int, float)) else None
+        used = float(w["used_percent"])
+        if resets is not None and resets <= now:
+            used = 0.0
+        elif resets is None and (mins is None or now - mt > mins * 60):
+            continue
+        out[kind] = {"used": used, "window_minutes": mins, "resets_at": resets}
+    return out if (out["short"] or out["weekly"]) else None
+
+
+def _pct_env(name, default):
+    try:
+        v = float(os.environ.get(name, ""))
+        return v if 0 < v <= 100 else default
+    except ValueError:
+        return default
+
+
+def codex_share_reason(usage):
+    """Why auto leaves Codex to rinku now (usage above the share line), or None."""
+    if not usage:
+        return None
+    limits = (("short", "5時間", _pct_env("DISPATCH_CODEX_SHORT_MAX_PCT", CODEX_SHORT_MAX_PCT)),
+              ("weekly", "週", _pct_env("DISPATCH_CODEX_WEEKLY_MAX_PCT", CODEX_WEEKLY_MAX_PCT)))
+    for kind, label, cap in limits:
+        w = usage.get(kind)
+        if w and w["used"] >= cap:
+            return "Codex の%s枠が %.0f%%（しきい値 %.0f%%）。残りはりんくの手作業用に残す（--brain codex なら使う）" % (label, w["used"], cap)
+    return None
+
+
+def _when(epoch, now):
+    if not epoch:
+        return "不明"
+    left = max(0, int(epoch - now))
+    return "%s（あと %dh%02dm）" % (time.strftime("%m/%d %H:%M", time.localtime(epoch)), left // 3600, left % 3600 // 60)
+
+
+def quota_report(now=None, home=None):
+    """Lines for --quota: every brain dispatch keeps a record for, without starting any brain."""
+    import glob
+    now = now or time.time()
+    lines = []
+    rec = quota_record_read(CODEX_QUOTA_FILE) or {}
+    wait = quota_wait(CODEX_QUOTA_FILE, now)
+    if wait:
+        how = "Codex が出した時刻" if rec.get("known") else "推定・%d回目の待ち" % rec.get("strikes", 0)
+        lines.append("codex: 止め中 → %s に戻る（%s）%s" % (_when(rec.get("until"), now), how, (" / " + rec["reason"]) if rec.get("reason") else ""))
+    else:
+        lines.append("codex: 使える（枠切れの記録なし）")
+    usage = codex_usage(now, home)
+    if usage:
+        for kind, label in (("short", "5時間"), ("weekly", "週")):
+            w = usage.get(kind)
+            if w:
+                lines.append("  %s枠 %.0f%% 使用・戻り %s" % (label, w["used"], _when(w.get("resets_at"), now)))
+        share = codex_share_reason(usage)
+        lines.append("  auto: " + (share or "使う（りんくの分はしきい値の上に残る）"))
+    else:
+        lines.append("  使用率: 読めない（%s に rate_limits の記録なし）→ 枠切れの検知だけで動く" % os.path.join(codex_home(), "sessions"))
+    for p in sorted(glob.glob(os.path.join(RUNS, "agy-quota-*.json"))):
+        pool = os.path.basename(p)[len("agy-quota-"):-len(".json")]
+        w = quota_wait(p, now)
+        lines.append("agy %s: %s" % (pool, ("止め中 → %s に戻る" % _when(now + w, now)) if w else "使える"))
+    try:
+        why = claude_credit_unavailable()
+    except Exception:
+        why = None
+    lines.append("claude-api: " + ("使わない（%s）" % why if why else "使える"))
+    return lines
 
 
 def agy_one_line(text):
@@ -249,6 +618,17 @@ def agy_one_line(text):
 def agy_exe():
     p = os.path.join(os.environ.get("LOCALAPPDATA", ""), "agy", "bin", "agy.exe")
     return p if os.path.exists(p) else "agy"
+
+
+def fail_marked(brain, body):
+    """FAIL_MARKS（枠切れ・認証切れの決まり文句）が、頭脳の出力にあるか。
+    2026-12-02 PC 実走: Antigravity が #273（gh の一覧取得の失敗を直す仕事）をテスト通過で終え status=SUCCESS を返したのに、
+    応答の説明文や、ログ先頭に書いた依頼文の中の決まり文句に当たって「全頭脳失敗」にされ、キュー全体が止まった。
+    依頼文（ログの見出し）は呼び出し側で外して渡す。agy が SUCCESS を返したときは、応答の本文（response）は頭脳の作文なので見ない。"""
+    if brain == "agy" and agy_status(body) == AGY_OK_STATUS:
+        import re
+        body = re.sub(r'"response"\s*:\s*"(?:[^"\\]|\\.)*"', '"response":""', body)
+    return any(m in body for m in FAIL_MARKS)
 
 
 def agy_status(out):
@@ -278,19 +658,39 @@ def sakura_opencode_config(model_id):
                                     "models": {model_id: {"name": model_id}}}}}
 
 
+# The Claude Code brains (qwen, local) got only environment-variable blocks, which a brain holding the shell can undo
+# (2026-11-18 sakura did exactly that through `git remote set-url --push` / `env -u GH_TOKEN`). Claude Code checks
+# --disallowedTools itself, per sub-command of a compound command, so the brain cannot switch it off. Same shapes as
+# OPENCODE_BASH_DENY: outward writes, and the commands that would remove the blocks.
+CLAUDE_DENY_TOOLS = [
+    "Bash(git push:*)", "Bash(git remote:*)", "Bash(git config:*)", "Bash(git credential:*)", "Bash(git commit --no-verify:*)",
+    "Bash(gh:*)", "Bash(env:*)", "Bash(unset:*)", "Bash(export:*)", "Bash(wrangler:*)", "Bash(npx wrangler:*)",
+    "Bash(vercel:*)", "Bash(npx vercel:*)", "Bash(npm publish:*)", "Bash(curl:*)", "WebFetch",
+]
+
+
+def claude_deny_args():
+    return ["--disallowedTools", ",".join(CLAUDE_DENY_TOOLS)]
+
+
 def build(brain, task, allowed, model=None, cwd=None):
     env = dict(os.environ)
     task = spool_task(task, brain)
     if brain == "qwen":
         env.update(CLAUDE_COMMON, ANTHROPIC_BASE_URL=RELAY, ANTHROPIC_AUTH_TOKEN=env.get("DASHSCOPE_API_KEY", ""), ANTHROPIC_MODEL=model)
-        cmd = ["claude", "-p", task, "--model", model] + (["--allowedTools", allowed] if allowed else [])
+        cmd = ["claude", "-p", task, "--model", model] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
     elif brain == "local":
-        model = model or "qwen3.6:35b-a3b"
+        # 2026-12-05 PC run (RTX 4070 Ti, Ollama 0.40.21, same slugify node:test job, --brain local): qwen4:35b-a3b passed
+        # in 904s and caught all 4 broken versions; qwen3.6:35b-a3b failed in 523s (a wrong expected value, never ran green).
+        # Qwen 4 needs Ollama >= 0.40.21. Results: C:\Users\info\ai-gpu\qwen4-trial\SUMMARY.md on the company PC.
+        # The default is the first LOCAL_AGENT_CHAIN model Ollama really has (asked via /api/tags), so swapping models on
+        # a PC never breaks --brain local again (12/5: qwen3.6 was removed while a checkout still named it as default).
+        model = model or pick_local_agent_model()
         # DISPATCH_OLLAMA_URL: run on the second PC (Let's note) and borrow the company PC's GPU over Tailscale,
         # e.g. http://<company-pc-tailscale-name>:11434 (2026-11-11: reachable from other devices). Default = this PC.
         env.update(CLAUDE_COMMON, ANTHROPIC_BASE_URL=os.environ.get("DISPATCH_OLLAMA_URL", "http://127.0.0.1:11434"),
                    ANTHROPIC_AUTH_TOKEN="ollama", ANTHROPIC_MODEL=model)
-        cmd = ["claude", "-p", task, "--model", model] + (["--allowedTools", allowed] if allowed else [])
+        cmd = ["claude", "-p", task, "--model", model] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
     elif brain == "oc":
         model = model or "alibaba/qwen3.8-27b"
         cmd = ["opencode", "run", "-m", model, task]
@@ -367,6 +767,13 @@ def build(brain, task, allowed, model=None, cwd=None):
         # 2026-11-18 PC 実走: Windows の shell=True(cmd.exe) は引数の改行でコマンドラインを打ち切る。前置きの改行で
         # 本文と --model 以降が消え、agy は前置き1行だけを受け取って止まった。改行は空白にして1行で渡す。
         cmd = [agy_exe(), "-p", agy_one_line(AGY_PREAMBLE + task), "--model", model, "--output-format", "json"]
+    elif brain == "claude-api":
+        # Claude Agent SDK (claude_credit.py) with the key in user env ANTHROPIC_CREDIT_API_KEY, which only that script
+        # turns into ANTHROPIC_API_KEY for its own child. Same deny list as the other Claude brains; the script's
+        # max-usd stops one run at $5. Cost of each run goes to <LOCALAPPDATA>/llm-proxy/claude-credit-ledger.jsonl.
+        model = model or CLAUDE_CREDIT_MODEL
+        cmd = [sys.executable, CLAUDE_CREDIT_SCRIPT, "run", "--cwd", os.path.abspath(cwd or os.getcwd()), "--model", model,
+               "--allowed", allowed or "", "--disallowed", ",".join(CLAUDE_DENY_TOOLS), task]
     elif brain == "codex":
         # OpenAI Codex CLI headless (PC-measured 2026-11-12, codex-cli 0.147.0, ChatGPT team login).
         # - The PC's config.toml default model (gpt-6.1-sol) answers model_not_found on a ChatGPT login: always pass -m.
@@ -431,7 +838,7 @@ ALLOW_CF = False
 # 同時に切れていて Cloudflare に落ちるまで待たされた)。記録は4時間ごとに PC の定期タスクが取る(record-brain-status.mjs)。
 # 古い記録(BRAIN_RECORD_MAX_AGE_SEC 超)・読めない記録では飛ばさない(ダッシュボードの故障で作業を止めない)。明示指定(--brain x)も止めない。
 BRAIN_RECORD_MAX_AGE_SEC = 6 * 3600
-BRAIN_RECORD_ID = {"qwen": "alibaba", "oc": "alibaba"}  # dispatch の名前 → brains.json の id(同じ名前のものは省略)
+BRAIN_RECORD_ID = {"qwen": "alibaba", "oc": "alibaba"}  # neon: no record on purpose (the "agy" row tracks the Claude pool; the Gemini pool is checked by agy_quota_wait)  # dispatch の名前 → brains.json の id(同じ名前のものは省略)
 _brains_cache = {}
 
 
@@ -459,8 +866,48 @@ def brain_unavailable(brain, now=None, fetch=None):
     return None
 
 
+CLAUDE_CREDIT_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude_credit.py")
+CLAUDE_CREDIT_MODEL = "claude-opus-5-5"
+
+
+def claude_credit_unavailable(now=None, ledger=None):
+    """claude-api を飛ばす理由（鍵が無い・このサイクルの上限に達した）。使えるなら None。"""
+    if not os.environ.get("ANTHROPIC_CREDIT_API_KEY"):
+        return "ANTHROPIC_CREDIT_API_KEY not set"
+    try:
+        return _claude_credit().over_budget(now, ledger)
+    except Exception:
+        return None  # 帳簿が読めないだけで止めない（組織の月上限 $200 と自動チャージ off が Console 側で効いている）
+
+
+def _claude_credit():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("claude_credit", CLAUDE_CREDIT_SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def auto_chain(now=None, ledger=None):
+    """auto の順番。月の API クレジットが消える前の数日（付与日の4日前から）は claude-api を先頭へ出す。
+    2026-12-05 りんく「月間くれじっとを有効活用したい」: 3番目のままだと Codex・Neon が動く限り回らず、
+    10月分と同じくほぼ使わないまま消える。鍵が無い・上限に達したときは、ふだんの順番のまま。"""
+    import datetime
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    try:
+        if claude_credit_unavailable(now, ledger) is None and _claude_credit().in_last_days(now):
+            return ["claude-api"] + [b for b in AUTO_CHAIN if b != "claude-api"]
+    except Exception:
+        pass
+    return list(AUTO_CHAIN)
+
+
 def run_one(brain, task, cwd, allowed, timeout, model=None):
     """Returns (ok, info, output, model). ok is None when the brain was skipped before running."""
+    if brain == "claude-api":
+        reason = claude_credit_unavailable()
+        if reason:
+            return None, reason, "", None
     if brain == "cf" and not ALLOW_CF:
         reason = cf_over_budget()
         if reason:
@@ -469,6 +916,14 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         wait = agy_quota_wait(model=model or AGY_DEFAULT_MODEL)
         if wait:
             return None, "Antigravity quota spent, resets in %dh%02dm" % (wait // 3600, wait % 3600 // 60), "", None
+    if brain == "codex":
+        wait = codex_quota_wait(named=CODEX_NAMED)
+        if wait:
+            return None, "Codex usage limit, back in %dh%02dm" % (wait // 3600, wait % 3600 // 60), "", None
+        if not CODEX_NAMED:
+            share = codex_share_reason(codex_usage())
+            if share:
+                return None, share, "", None
     if brain == "qwen":
         if not ensure_relay():
             return None, "relay down", "", None
@@ -489,11 +944,12 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         model = pick_gemini_model(model)
         if not model:
             return None, "all Gemini free quotas exhausted for today", "", None
-    cmd, env, model = build(brain, task, allowed, model, cwd)
+    cmd, env, model = build(brain, brief_task(brain, task, VERIFY_CMD), allowed, model, cwd)
     # opencode は subprocess の cwd より環境変数 PWD を作業場所に使う（2026-10-18 実測）。Git Bash から呼ぶと
     # 呼び出し元の PWD が残り、--cwd と別のリポで branch を切って commit した。PWD を cwd に揃えて固定する。
     env["PWD"] = os.path.abspath(cwd)
     heads_before = None
+    base_sha = head_sha(cwd)
     if not ALLOW_OUTWARD:
         block_outward(env)
         if cmd and cmd[0] == "opencode":
@@ -503,7 +959,8 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     log = os.path.join(RUNS, f"{stamp}-{brain}.log")
     t0 = time.time()
     with open(log, "w", encoding="utf-8", errors="replace") as f:
-        f.write(f"# brain={brain} model={model} cwd={cwd}\n# task: {task}\n\n")
+        header = f"# brain={brain} model={model} cwd={cwd}\n# task: {task}\n\n"
+        f.write(header)
         f.flush()
         try:
             r = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
@@ -512,12 +969,21 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         except subprocess.TimeoutExpired:
             rc = -1
             f.write("\n# TIMEOUT\n")
-    out = open(log, encoding="utf-8", errors="replace").read()
-    failed = rc != 0 or any(m in out for m in FAIL_MARKS)
+    with open(log, encoding="utf-8", errors="replace") as f:
+        out = f.read()
+    failed = rc != 0 or fail_marked(brain, out[len(header):])
     if brain == "agy" and (agy_status(out) != AGY_OK_STATUS or agy_denied(out)):
         failed = True
     if brain == "agy" and failed:
         agy_remember_reset(out, model=model)
+    if brain == "codex":
+        if codex_limit_hit(out[len(header):], brief_task(brain, task, VERIFY_CMD)):
+            failed = True
+            until, known = codex_remember_limit(out, usage=codex_usage())
+            say("[dispatch] codex: usage limit, kept off until %s (%s)" % (time.strftime("%m/%d %H:%M", time.localtime(until)),
+                                                                          "Codex's own reset time" if known else "backoff guess"))
+        elif not failed:
+            codex_clear_limit()
     if heads_before is not None:
         leaked = pushed_from_here(heads_before, remote_heads(cwd), cwd)
         if leaked:
@@ -526,6 +992,25 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     if brain == "codex" and codex_fake_git(cwd):
         failed = True
         out += "\n# FAILED: .git-codex found - Codex committed into a copy of .git, not the real repo\n"
+    # The brain's own word is not the result (2026-11-26 cost council): the checks it was judged by must be intact, and
+    # the pass/fail command must pass. Both go into the run log so the commander sees why (the usage page still
+    # counts only FAIL_MARKS = availability, not quality).
+    extra = ""
+    if not failed and base_sha and not ALLOW_CHECK_EDITS:
+        weak = weakened_checks(cwd, base_sha)
+        if weak:
+            failed = True
+            extra += "\n# FAILED: CHECKS WEAKENED - %s. A delegated brain must not loosen the checks that judge it.\n" % "; ".join(weak)
+    if not failed and VERIFY_CMD:
+        vrc, vout = run_verify(VERIFY_CMD, cwd)
+        extra += "\n# verify (%s): rc=%s\n%s\n" % (VERIFY_CMD, vrc, vout[-3000:])
+        if vrc != 0:
+            failed = True
+            extra += "# FAILED: VERIFY - the pass/fail command did not pass\n"
+    if extra:
+        out += extra
+        with open(log, "a", encoding="utf-8", errors="replace") as f:
+            f.write(extra)
     return (not failed), f"rc={rc} {time.time() - t0:.0f}s log={log}", out, model
 
 
@@ -564,7 +1049,31 @@ OPENCODE_BASH_DENY = [
     "*env -u*", "*unset *", "*GIT_CONFIG*", "*GH_TOKEN*", "*GITHUB_TOKEN*", "*Remove-Item Env:*", "*$env:*",
     "*wrangler*", "*vercel*", "*npm publish*", "*deploy*",
     "*curl *", "*Invoke-WebRequest*", "*Invoke-RestMethod*", "*iwr *", "*irm *",
+] + [  # Repo copies into /tmp or C:\tmp (2026-12-03: ~40 clones a day filled the company PC's C drive by 20GB+).
+    "*git*%s* %s%s" % (verb, quote, dest) for verb in ("clone", "worktree add") for quote in ("", '"', "'")
+    for dest in ("/tmp", "/tmp/*", "/c/tmp", "/c/tmp/*", "?:\\tmp", "?:\\tmp\\*", "?:/tmp", "?:/tmp/*")
 ]
+# A worktree may only go under github/_worktrees/<repo>/<name> (2026-11-16 りんく). OpenCode lets the last matching rule
+# win and checks each sub-command of a compound command, so "deny every worktree add, then allow the _worktrees ones" works;
+# these go before OPENCODE_BASH_DENY so a /tmp destination stays denied even when the path contains _worktrees.
+# ★Intentional copy of the intent of .claude/hooks/guard-scratch-clone.mjs (the hook covers the Claude Code brains through
+#   hooks-relay; OpenCode does not run hooks). test_dispatch_outward_guard.py runs both on the same commands and fails on drift.
+OPENCODE_WORKTREE_RULES = [("*git*worktree add*", "deny"), ("*git*worktree add*_worktrees*", "allow")]
+
+
+def opencode_bash_rules(base=None):
+    """OpenCode の bash の権限（順番つき）。base は先頭に置く既定（dispatch は {"*": "allow"}）。最後に合う規則が勝つ。"""
+    bash = dict(base or {})
+    bash.update(OPENCODE_WORKTREE_RULES)
+    bash.update({pat: "deny" for pat in OPENCODE_BASH_DENY})
+    return bash
+
+
+def opencode_project_config():
+    """配布用の opencode.json（templates/agents-config/opencode.json の正本はここ）。dispatch の外で人や AI が OpenCode を
+    使うときも、同じ外向き・止め外し・置き場所の型を拒否させる。"*": "allow" は入れない（決めていない形は OpenCode の既定のまま）。
+    書き出し: python dispatch.py --print-opencode-permission > templates/agents-config/opencode.json"""
+    return {"$schema": "https://opencode.ai/config.json", "permission": {"bash": opencode_bash_rules()}}
 
 
 def opencode_guard(env):
@@ -574,10 +1083,8 @@ def opencode_guard(env):
         conf = json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}")
     except ValueError:
         conf = {}
-    bash = {"*": "allow"}
-    bash.update({pat: "deny" for pat in OPENCODE_BASH_DENY})
     perm = conf.setdefault("permission", {})
-    perm["bash"] = bash
+    perm["bash"] = opencode_bash_rules({"*": "allow"})
     conf.setdefault("$schema", "https://opencode.ai/config.json")
     env["OPENCODE_CONFIG_CONTENT"] = json.dumps(conf)
 
@@ -604,6 +1111,283 @@ def pushed_from_here(before, after, cwd):
         if subprocess.run(["git", "cat-file", "-e", after[ref] + "^{commit}"], cwd=cwd, capture_output=True).returncode == 0:
             hits.append(ref)
     return hits
+
+
+VERIFY_CMD = None
+ALLOW_CHECK_EDITS = False
+VERIFY_TIMEOUT = 900
+
+
+# ---- Delegate only what a machine can judge (2026-11-26 cost council) ------------------------------------------------
+# Conclusion of the council: whether a job goes to another brain is decided by ONE question - can a command (tests,
+# type check, lint, build) say pass or fail? If yes, a cheap brain does it and dispatch checks it. If no (design,
+# look and feel, review, legal wording, store submission), a cheap brain's "done" cannot be trusted and Claude checking
+# it costs as much as doing it, so the job stays with Claude. Matched on what the task ASKS FOR, not on any mention.
+CLAUDE_ONLY_KINDS = [
+    ("design", r"設計(し|を|書|案|して|する)|アーキテクチャ|方針を(決|立)|architect|design (doc|the|a )"),
+    ("look", r"デザイン|見た目|配色|レイアウトを(作|変|直)|画面を(作り直|デザイン)|LP を作|ＬＰを作|UIを(作|作り直|デザイン)|\bUX\b|art direction|look and feel"),
+    ("review", r"レビュー(して|を(して|お願い))|検品(して|を)|審査(して|を)|監査(して|を)|\breview (this|the|my|pr)\b|code review"),
+    ("legal", r"法令|法的|規約(を|の)(作|書|確認)|利用規約|プライバシーポリシー|特商法|特定商取引|商標|景表法|薬機法|legal|terms of service|privacy policy|trademark"),
+    ("store", r"(審査|ストア)に?提出|申請(して|を出)|submit for review|app review"),
+]
+CLAUDE_ONLY_LABEL = {"design": "設計・方針", "look": "見た目・UI", "review": "レビュー・審査", "legal": "法令・規約・商標", "store": "ストア提出"}
+
+
+def delegation_verdict(task, verify, text_only=False, override=None):
+    """("ok", "") / ("claude", reason) / ("need_verify", reason). Pure, so the rule is testable without any brain."""
+    import re
+    if override:
+        return "ok", "delegated anyway: " + override
+    if text_only:
+        return "ok", ""  # text jobs (summaries, drafts) never touch files; the commander reads the answer
+    hits = [k for k, pat in CLAUDE_ONLY_KINDS if re.search(pat, task, re.I)]
+    if hits:
+        return "claude", "「%s」は機械で合否を決められない仕事なので Claude が自分でやる" % "・".join(CLAUDE_ONLY_LABEL[k] for k in hits)
+    if not verify:
+        return "need_verify", "合否を決めるコマンドが無い。--verify \"<テスト・型検査など>\" を付ける（決められないなら Claude が自分でやる）"
+    return "ok", ""
+
+
+def head_sha(cwd):
+    try:
+        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cwd, capture_output=True, text=True, timeout=30)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+TEST_PATH = r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*\.py$|_test\.(py|go)$|\.(test|spec)\.[cm]?[jt]sx?$"
+CHECK_PATHS = (".github/workflows/", ".claude/hooks/", ".claude/settings", ".husky/", "lefthook", ".pre-commit-config",
+               "templates/diagnostics/", "vitest.config", "jest.config", "pytest.ini", "tsconfig")
+SKIP_MARKS = r"\.(skip|only|todo)\(|\bx(it|describe|test)\(|@pytest\.mark\.(skip|xfail)|pytest\.skip\(|@unittest\.skip|" \
+             r"--no-verify|continue-on-error:\s*true|@ts-(ignore|nocheck)|eslint-disable|# type:\s*ignore|noqa"
+ASSERT_LINE = r"\bexpect\(|\bassert|\.toBe|\.toEqual|\.toThrow|self\.assert"
+
+
+def weakened_checks(cwd, base):
+    """Ways the brain loosened the checks between base and the working tree. [] when none (or not a git repo).
+    Why: 2026-11-18 sakura removed its own push block. A brain judged by tests can equally skip or delete the tests,
+    and then --verify passes for nothing. Flags: test files deleted, skip/ignore marks added, assertions removed from a
+    test file, or the checking machinery itself (CI, hooks, test/type config) edited. --allow-check-edits lets it through."""
+    import re
+    def git(*a):
+        r = subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        return r.stdout if r.returncode == 0 else ""
+    found = []
+    for ln in git("diff", "--name-status", "-M", base).splitlines():
+        parts = ln.split("\t")
+        st, path = parts[0], parts[-1]
+        old = parts[1] if len(parts) > 2 else path
+        if st.startswith(("D", "R")) and re.search(TEST_PATH, old) and not (st.startswith("R") and re.search(TEST_PATH, path)):
+            found.append("test file removed: " + old)
+        if any(c in path for c in CHECK_PATHS) or any(c in old for c in CHECK_PATHS):
+            found.append("check machinery edited: " + path)
+    cur, removed, added = None, {}, {}
+    lines = git("diff", "-U0", base).splitlines()
+    # New files the brain did not `git add` are not in the diff; read them as added lines.
+    for path in git("ls-files", "--others", "--exclude-standard").splitlines():
+        if any(c in path for c in CHECK_PATHS):
+            found.append("check machinery edited: " + path)
+        try:
+            with open(os.path.join(cwd, path), encoding="utf-8", errors="replace") as f:
+                lines += ["+++ b/" + path] + ["+" + t for t in f.read(200000).splitlines()]
+        except OSError:
+            pass
+    for ln in lines:
+        if ln.startswith("+++ "):
+            cur = ln[6:] if ln.startswith("+++ b/") else None
+        elif ln.startswith("+") and not ln.startswith("+++") and cur:
+            if re.search(SKIP_MARKS, ln[1:]):
+                found.append("skip/ignore added in %s: %s" % (cur, ln[1:].strip()[:80]))
+            if cur.endswith("package.json") and re.search(r'"(test|lint|typecheck|type-check|verify|check)[^"]*"\s*:', ln):
+                found.append("check script changed in %s: %s" % (cur, ln[1:].strip()[:80]))
+            if re.search(TEST_PATH, cur) and re.search(ASSERT_LINE, ln):
+                added[cur] = added.get(cur, 0) + 1
+        elif ln.startswith("-") and not ln.startswith("---") and cur and re.search(TEST_PATH, cur) and re.search(ASSERT_LINE, ln):
+            removed[cur] = removed.get(cur, 0) + 1
+    for path, n in removed.items():
+        if n > added.get(path, 0):
+            found.append("assertions removed from %s (-%d +%d)" % (path, n, added.get(path, 0)))
+    return sorted(set(found))
+
+
+def run_verify(cmd, cwd, timeout=None):
+    """Run the pass/fail command. (rc, output). A brain's environment blocks are not applied: this is the commander's command."""
+    # No .pyc: a rewritten file of the same size in the same second reuses the stale bytecode, so a fixed answer was
+    # judged by the old one (2026-11-27: the repair round failed on "3 != 4" with the corrected test on disk).
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    try:
+        r = subprocess.run(cmd, cwd=cwd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout or VERIFY_TIMEOUT, stdin=subprocess.DEVNULL, env=env)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+    except subprocess.TimeoutExpired:
+        return -1, "# VERIFY TIMEOUT"
+
+
+# ---- One-file jobs on free text brains (--out) ----------------------------------------------------------------------
+def ollama_url():
+    return os.environ.get("DISPATCH_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+
+
+def ollama_models(fetch=None):
+    try:
+        raw = (fetch or (lambda u: urllib.request.urlopen(u, timeout=5).read().decode("utf-8")))(ollama_url() + "/api/tags")
+        return [m.get("name", "") for m in json.loads(raw).get("models", [])]
+    except Exception:
+        return []
+
+
+def pick_ollama_model(preferred=None, installed=None):
+    """First model of the chain that is actually installed. None if Ollama is down or has none of them."""
+    have = installed if installed is not None else ollama_models()
+    norm = lambda n: n if ":" in n else n + ":latest"
+    names = {norm(n) for n in have}
+    for m in ([preferred] if preferred else []) + OLLAMA_CODER_CHAIN:
+        if m and norm(m) in names:
+            return m
+    return None
+
+
+# Models for --brain local (Claude Code driving Ollama), best first. 12/5 PC run: see build() "local".
+LOCAL_AGENT_CHAIN = ["qwen4:35b-a3b", "qwen3.6:35b-a3b", "qwen3-coder:30b"]
+
+
+def pick_local_agent_model(installed=None):
+    """First installed LOCAL_AGENT_CHAIN model, else the first one (Ollama down: claude then reports the real error)."""
+    have = installed if installed is not None else ollama_models()
+    norm = lambda n: n if ":" in n else n + ":latest"
+    names = {norm(n) for n in have}
+    return next((m for m in LOCAL_AGENT_CHAIN if norm(m) in names), LOCAL_AGENT_CHAIN[0])
+
+
+def ollama_chat(model, prompt):
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False,
+            "options": {"temperature": 0.2, "num_ctx": 16384}}
+    req = urllib.request.Request(ollama_url() + "/api/chat", data=json.dumps(body).encode(), headers={"content-type": "application/json"})
+    r = json.load(urllib.request.urlopen(req, timeout=TIMEOUTS["ollama"]))
+    return r["message"]["content"]
+
+
+def groq_text(model, prompt):
+    key = os.environ.get("GROQ_API_KEY", "")
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 6000, "temperature": 0.2}
+    req = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", data=json.dumps(body).encode(),
+                                 headers={"content-type": "application/json", "authorization": "Bearer " + key, "user-agent": "dispatch/1.0"})
+    return json.load(urllib.request.urlopen(req, timeout=TIMEOUTS["groq"]))["choices"][0]["message"]["content"]
+
+
+def gemini_text(model, prompt):
+    key = os.environ.get("GEMINI_API_KEY", "")
+    body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": 8192, "temperature": 0.2}}
+    req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
+                                 data=json.dumps(body).encode(), headers={"content-type": "application/json", "user-agent": "dispatch/1.0"})
+    r = json.load(urllib.request.urlopen(req, timeout=TIMEOUTS["gemini"]))
+    return "".join(p.get("text", "") for p in r["candidates"][0]["content"]["parts"])
+
+
+def file_brain(brain, model=None):
+    """(ask(prompt)->text, model) for a FILE_CHAIN brain, or (None, reason) when it cannot run here."""
+    if brain == "ollama":
+        m = pick_ollama_model(model)
+        if not m:
+            return None, "Ollama at %s has none of %s" % (ollama_url(), ", ".join(OLLAMA_CODER_CHAIN))
+        return (lambda p: ollama_chat(m, p)), m
+    if brain == "groq":
+        if not os.environ.get("GROQ_API_KEY"):
+            return None, "GROQ_API_KEY not set"
+        m = model or "qwen/qwen3.8-27b"
+        return (lambda p: groq_text(m, p)), m
+    if brain == "gemini":
+        if not os.environ.get("GEMINI_API_KEY"):
+            return None, "GEMINI_API_KEY not set"
+        m = pick_gemini_model(model)
+        if not m:
+            return None, "all Gemini free quotas exhausted for today"
+        return (lambda p: gemini_text(m, p)), m
+    return None, "not a file brain: " + brain
+
+
+def extract_file(answer):
+    """The file body from a model answer: the largest fenced block, else the whole answer without think tags."""
+    import re
+    answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.S)
+    blocks = re.findall(r"```[^\n]*\n(.*?)```", answer, flags=re.S)
+    body = max(blocks, key=len) if blocks else answer
+    return body.strip("\n") + "\n"
+
+
+def file_prompt(task, out_rel, context, existing, failure=None):
+    parts = ["You write exactly one file: %s. Reply with the complete file content in ONE fenced code block and nothing else." % out_rel,
+             "Do not skip, disable or weaken any test. Do not add skip/only/todo marks. " + FILE_RULES, "", "Task:", task]
+    for path, text in context:
+        parts += ["", "--- %s ---" % path, text]
+    if existing is not None:
+        parts += ["", "--- current content of %s ---" % out_rel, existing]
+    if failure:
+        parts += ["", "Your previous version failed this check. Fix the file so it passes:", failure[-3000:]]
+    return "\n".join(parts)
+
+
+def run_file_job(task, cwd, out, verify, context_paths, chain, model=None, ask_for=None):
+    """Write one file with a free text brain until `verify` passes. Returns (ok, brain, model, info).
+    ask_for(brain, model) can replace file_brain() in tests."""
+    root = os.path.abspath(cwd)
+    target = os.path.abspath(os.path.join(root, out))
+    if os.path.commonpath([root, target]) != root:
+        return False, None, None, "--out must be inside --cwd: " + out
+    out_rel = os.path.relpath(target, root).replace(os.sep, "/")
+    context = []
+    for c in context_paths:
+        p = os.path.abspath(os.path.join(root, c))
+        if os.path.commonpath([root, p]) != root:
+            return False, None, None, "--context must be inside --cwd: " + c
+        with open(p, encoding="utf-8", errors="replace") as f:
+            context.append((os.path.relpath(p, root).replace(os.sep, "/"), f.read()[:30000]))
+    existing = open(target, encoding="utf-8").read() if os.path.exists(target) else None
+    base = head_sha(cwd)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    for brain in chain:
+        ask, m = (ask_for or file_brain)(brain, model)
+        if ask is None:
+            say(f"[dispatch] {brain}: skipped ({m})")
+            continue
+        log = os.path.join(RUNS, f"{stamp}-{brain}.log")
+        failure, ok, t0 = None, False, time.time()
+        with open(log, "w", encoding="utf-8", errors="replace") as lf:
+            lf.write(f"# brain={brain} model={m} cwd={cwd} out={out_rel} verify={verify}\n# task: {task}\n\n")
+            for attempt in (1, 2):  # one repair round with the failure fed back
+                try:
+                    answer = ask(file_prompt(task, out_rel, context, existing, failure))
+                except Exception as e:
+                    lf.write("API Error: %s\n" % e)
+                    break
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with open(target, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(extract_file(answer))
+                weak = weakened_checks(cwd, base) if base and not ALLOW_CHECK_EDITS else []
+                if weak:
+                    failure = "Rejected before running: " + "; ".join(weak)
+                    lf.write("# attempt %d: CHECKS WEAKENED - %s\n" % (attempt, failure))
+                    continue
+                vrc, vout = run_verify(verify, cwd)
+                lf.write("# attempt %d verify rc=%s\n%s\n" % (attempt, vrc, vout[-3000:]))
+                if vrc == 0:
+                    ok = True
+                    break
+                failure = vout
+            if not ok:
+                lf.write("# FAILED: VERIFY - file job did not pass\n")
+        if ok:
+            return True, brain, m, "%.0fs log=%s" % (time.time() - t0, log)
+        # put the file back the way it was before the next brain starts
+        if existing is None:
+            if os.path.exists(target):
+                os.remove(target)
+        else:
+            with open(target, "w", encoding="utf-8", newline="\n") as f:
+                f.write(existing)
+        say(f"[dispatch] {brain} ({m}) failed (log={log}); trying next")
+    return False, None, None, "every file brain failed"
 
 
 def groq_chat(model, task):
@@ -642,35 +1426,72 @@ def unspool(task):
 
 
 def main():
+    # PC run 2026-11-26: through a pipe (Remote Control, job-runner without PYTHONIOENCODING) Python on Windows writes
+    # cp932, and the Japanese lines (CLAUDE_ONLY reasons) arrived garbled. Callers read pipes as UTF-8, so write UTF-8.
+    if not sys.stdout.isatty() and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) >= 4 and sys.argv[1] == "--groq-chat":
         sys.exit(groq_chat(sys.argv[2], unspool(" ".join(sys.argv[3:]))))
+    if len(sys.argv) == 2 and sys.argv[1] == "--print-opencode-permission":
+        print(json.dumps(opencode_project_config(), ensure_ascii=False, indent=2))
+        return 0
+    if len(sys.argv) == 2 and sys.argv[1] == "--quota":
+        say("\n".join(quota_report()))
+        return 0
     if len(sys.argv) >= 4 and sys.argv[1] == "--gemini-chat":
         sys.exit(gemini_chat(sys.argv[2], unspool(" ".join(sys.argv[3:]))))
     ap = argparse.ArgumentParser()
-    ap.add_argument("--brain", default="auto", choices=["auto", "codex", "agy", "grok", "gemini", "groq", "qwen", "oc", "cf", "muse", "nvidia", "mistral", "hydrogen", "sakura", "glm", "local"])
+    ap.add_argument("--brain", default="auto", choices=["auto", "codex", "neon", "claude-api", "agy", "grok", "gemini", "groq", "qwen", "oc", "cf", "muse", "nvidia", "mistral", "hydrogen", "sakura", "glm", "local", "ollama"])
     ap.add_argument("--model", default=None, help="preferred model for the chosen brain (qwen: an Alibaba model id)")
     ap.add_argument("--cwd", default=os.getcwd())
     ap.add_argument("--allowed", default="Read,Write,Edit,Glob,Grep,Bash", help="Claude Code allowedTools (qwen/local)")
     ap.add_argument("--timeout", type=int, default=0, help="seconds per brain (0 = per-brain default)")
     ap.add_argument("--text", action="store_true", help="text-only task (translation, summary, drafting): gemini -> groq -> qwen")
     ap.add_argument("--allow-outward", action="store_true", help="let the brain git push / use gh / deploy (blocked by default)")
+    ap.add_argument("--verify", default=None, help="pass/fail command run in --cwd after the brain; failing it = brain failed (required for auto)")
+    ap.add_argument("--out", default=None, help="one-file job: the file to write (needs --verify). Runs FILE_CHAIN: groq -> ollama -> gemini")
+    ap.add_argument("--context", action="append", default=[], help="file to show the brain in a --out job (repeatable)")
+    ap.add_argument("--allow-check-edits", action="store_true", help="the task itself is to change tests/CI/hooks (otherwise such edits fail the run)")
+    ap.add_argument("--delegate-anyway", default=None, metavar="REASON", help="run a job dispatch would keep for Claude; the reason goes to the log")
     ap.add_argument("task")
     a = ap.parse_args()
-    global ALLOW_OUTWARD, ALLOW_CF
+    global ALLOW_OUTWARD, ALLOW_CF, VERIFY_CMD, ALLOW_CHECK_EDITS, CODEX_NAMED
     ALLOW_OUTWARD = a.allow_outward
+    CODEX_NAMED = a.brain == "codex"
+    VERIFY_CMD = a.verify
+    ALLOW_CHECK_EDITS = a.allow_check_edits
+    # Delegate only what a machine can judge (2026-11-26). Explicit --brain x (job-runner, agy queue) still runs without
+    # --verify, but a job of a kind no command can judge is refused for every brain. Exit 3 = "do it yourself, Claude".
+    verdict, why = delegation_verdict(a.task, a.verify, a.text, a.delegate_anyway)
+    if verdict == "claude" or (verdict == "need_verify" and (a.brain == "auto" or a.out)):
+        say("[dispatch] CLAUDE_ONLY: " + why)
+        return 3
+    if verdict == "need_verify":
+        say("[dispatch] WARNING: no --verify, so nothing checks the result: " + why)
+    if a.brain == "ollama" and not a.out:
+        ap.error("--brain ollama is a one-file brain: give --out and --verify (for agent work on Ollama use --brain local)")
+    if a.out:
+        chain = FILE_CHAIN if a.brain == "auto" else [a.brain]
+        ok, brain, model, info = run_file_job(a.task, a.cwd, a.out, a.verify, a.context, chain, a.model)
+        if ok:
+            say(f"[dispatch] DONE brain={brain} model={model} out={a.out} {info}")
+            return 0
+        say("[dispatch] ALL FILE BRAINS FAILED (%s) - do it with --verify on the agent chain, or yourself" % info)
+        return 1
     ALLOW_CF = a.brain == "cf"  # 明示された cf は止めない(警告だけ)
     if ALLOW_CF:
         warn = cf_over_budget()
         if warn:
             say(f"[dispatch] WARNING: {warn}")
-    chain = (TEXT_CHAIN if a.text else AUTO_CHAIN) if a.brain == "auto" else [a.brain]
+    chain = (TEXT_CHAIN if a.text else auto_chain()) if a.brain == "auto" else [a.brain]
     for brain in chain:
         if a.brain == "auto" and len(chain) > 1:
             gone = brain_unavailable(brain)
             if gone:
                 say(f"[dispatch] {brain}: skipped ({gone})")
                 continue
-        ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], a.model)
+        real, fixed_model = BRAIN_ALIASES.get(brain, (brain, None))
+        ok, info, out, model = run_one(real, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[real], fixed_model or a.model)
         if brain == "agy" and ok is False and agy_pool_exhausted(out, model):
             say(f"[dispatch] agy {model}: quota exhausted ({info}); retrying on the Gemini pool with {AGY_FALLBACK_MODEL}")
             ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], AGY_FALLBACK_MODEL)

@@ -5,11 +5,13 @@
 //   ルール本文: docs/ai-rules/10_STORE_FIELDS.md §4、判定の部品: lib/screenshot-style.mjs
 // 使い方:
 //   node scripts/check-screenshot-style.mjs   # 点検(lint-pre-submission の CHECK 38 と同じ判定)
+//   node scripts/check-screenshot-style.mjs --selftest  # 一時フォルダの計画で、明るく短いものが通り、暗く長いものが赤になるかを確かめる
 // 終了コード: 0 = ok / warn / skip、1 = fail
 // ★見ているのは計画(文字数・色)まで。出来た画像そのものの見た目は、作った後に AI が画像を開いて確かめる(10 §1-4)。
 
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { SCREENSHOT_PLAN_PATH, checkScreenshotStyle } from './lib/screenshot-style.mjs';
 
@@ -27,7 +29,40 @@ export function screenshotStyleReport(root) {
   return checkScreenshotStyle({ plan, planError, brandPrimary });
 }
 
+/** --selftest: 一時フォルダに計画を置き、screenshotStyleReport が正常で ok・異常で fail・計画なしで skip になるか。 */
+function selftest() {
+  delete process.env.SCREENSHOT_PLAN; // 外の指定で別のファイルを読まない
+  const good = { framedCaptions: { 1: { headline: '記録が届く' } } };
+  const cases = [
+    ['明るい背景・短い見出しは ok', good, 'ok'],
+    ['暗い背景は fail', { ...good, framedStyle: { bgTop: '#101010', bgBottom: '#000000' } }, 'fail'],
+    ['長い見出しは fail', { framedCaptions: { 1: { headline: 'とても長い見出しをここに書いて一行に収まらない形にする' } } }, 'fail'],
+    ['計画が無いリポは skip', null, 'skip'],
+  ];
+  const fails = [];
+  for (const [label, plan, want] of cases) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'screenshot-style-selftest-'));
+    try {
+      if (plan) {
+        fs.mkdirSync(path.join(root, path.dirname(SCREENSHOT_PLAN_PATH)), { recursive: true });
+        fs.writeFileSync(path.join(root, SCREENSHOT_PLAN_PATH), JSON.stringify(plan));
+      }
+      const got = screenshotStyleReport(root).status;
+      if (got !== want) fails.push(`${label}: 期待 ${want} / 実際 ${got}`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+  if (fails.length) {
+    console.error(`[check-screenshot-style] selftest 失敗:\n  ${fails.join('\n  ')}`);
+    process.exit(1);
+  }
+  console.log(`[check-screenshot-style] selftest OK (${cases.length}/${cases.length})`);
+  process.exit(0);
+}
+
 function main() {
+  if (process.argv.includes('--selftest')) selftest();
   const r = screenshotStyleReport(process.cwd());
   const mark = { ok: '✓', warn: '!', skip: '-', fail: '✗' }[r.status] ?? '?';
   console.log(`${mark} ${r.name}: ${r.status === 'ok' || r.status === 'skip' ? r.detail : ''}`);

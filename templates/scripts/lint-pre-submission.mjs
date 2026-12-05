@@ -43,6 +43,8 @@ import { storeFieldsReport } from './check-store-fields.mjs';
 import { trademarkReport } from './check-trademark.mjs';
 import { appLinkReport } from './check-app-link.mjs';
 import { screenshotStyleReport } from './check-screenshot-style.mjs';
+import { playTraderReport } from './check-play-trader.mjs';
+import { euPldReport } from './check-eu-pld.mjs';
 import { SURFACE_PATHS, checkNoFormerNames, pathsForSurfaces } from './lib/former-names-check.mjs';
 import {
   findCreativeAssetIssues,
@@ -1306,6 +1308,34 @@ function hasDistinctionObject(d) {
 // ----------------------------------------------------------------------------
 {
   const r = screenshotStyleReport(ROOT);
+  if (r.status === 'ok') ok(r.name, r.detail);
+  else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
+  else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);
+  else skip(r.name, r.detail);
+}
+
+// ----------------------------------------------------------------------------
+// CHECK 39 — Google Play の事業者申告に要る利用規約の URL(app.config.json の contact.termsUrl)。
+//   Google Play は 2027/2/1 までに全デベロッパーへ「事業者／非事業者」の申告を求め、事業者はアプリごとに利用規約の URL を出す。
+//   無いと申告を終えられず、期限を過ぎるとアップデート停止・削除がありうる。りんくの指示(2026-12-01)。
+//   ルールは docs/ai-rules/18_PLAY_TRADER_STATUS.md、判定は lib/play-trader.mjs。Play に出さないアプリは skip。
+// ----------------------------------------------------------------------------
+{
+  const r = playTraderReport(ROOT);
+  if (r.status === 'ok') ok(r.name, r.detail);
+  else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
+  else skip(r.name, r.detail);
+}
+
+// ----------------------------------------------------------------------------
+// CHECK 40 — EU の改正製造物責任指令(Directive (EU) 2024/2853)への備え。
+//   2026-12-09 より後に EU で出すソフトウェアは無過失責任になり、仕事に使っていないデータの消失も損害、規約の免責は効かず、
+//   安全のための更新を出さない欠陥は免責されない(第6条・第11条(2)(c)・第15条)。りんくの指示(2026-12-05)。
+//   依存の自動更新(dependabot/renovate)が無い・データを持つのに取り戻し方が空・けがの恐れがあるのに注意表示が空なら止める。
+//   ルールは docs/ai-rules/19_EU_PRODUCT_LIABILITY.md、判定は lib/eu-pld.mjs。app.config.json が無いリポは skip。
+// ----------------------------------------------------------------------------
+{
+  const r = euPldReport(ROOT);
   if (r.status === 'ok') ok(r.name, r.detail);
   else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
   else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);

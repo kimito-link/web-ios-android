@@ -24,12 +24,11 @@
 // この限界ゆえブロックしない — permissionDecisionは常にallowで、
 // systemMessageで気づきを促すだけに留める。
 //
-// 標準入力(JSON): session_id, transcript_path, tool_name, tool_input
-// require-claude-md-read.mjs・check-ask-preceded-by-research.mjsと同じ
-// transcript_path走査パターンを流用する（PAIRS対象。3箇所目の複製である
-// ことをここに明記し、いずれかを直したら他も揃える）。
+// 標準入力(JSON): session_id, transcript_path, tool_name, tool_input, cwd
+// transcript の走査は lib/transcript-reads.mjs の collectRecentToolNames（共通部品・2026-12-05 に複製を解消）。
+// 注意を出したら結末台帳(lib/record-outcome.mjs)に decision:'warn' で残す（効いているかを後で数えるため）。
 
-import { readFileSync, existsSync } from 'node:fs';
+import { collectRecentToolNames, readStdin } from './lib/transcript-reads.mjs';
 
 const SEARCH_TOOLS = new Set(['Grep', 'Glob']);
 const LOOKBACK_TOOL_USES = 15;
@@ -44,55 +43,6 @@ const NEW_FUNCTION_PATTERNS = [
   /def\s+[A-Za-z_][\w]*\s*\(/, // Python
 ];
 
-function normalizeWindowsPath(p) {
-  if (process.platform !== 'win32' || typeof p !== 'string') return p;
-  const m = /^\/([a-zA-Z])\/(.*)$/.exec(p);
-  if (m) return `${m[1]}:\\${m[2].replace(/\//g, '\\')}`;
-  return p;
-}
-
-function readStdin() {
-  try {
-    return readFileSync(0, 'utf8');
-  } catch {
-    return '';
-  }
-}
-
-// check-ask-preceded-by-research.mjsと同一ロジック（3箇所目の複製）。
-function collectRecentToolNames(transcriptPathRaw, limit) {
-  const transcriptPath = normalizeWindowsPath(transcriptPathRaw);
-  if (!transcriptPath || !existsSync(transcriptPath)) return [];
-  let raw;
-  try {
-    raw = readFileSync(transcriptPath, 'utf8');
-  } catch {
-    return [];
-  }
-
-  const names = [];
-  const lines = raw.split('\n');
-  for (let i = lines.length - 1; i >= 0 && names.length < limit; i--) {
-    const trimmed = lines[i].trim();
-    if (!trimmed) continue;
-    let entry;
-    try {
-      entry = JSON.parse(trimmed);
-    } catch {
-      continue;
-    }
-    const content = entry && entry.message ? entry.message.content : null;
-    if (!Array.isArray(content)) continue;
-    for (let j = content.length - 1; j >= 0 && names.length < limit; j--) {
-      const block = content[j];
-      if (block && block.type === 'tool_use' && typeof block.name === 'string') {
-        names.push(block.name);
-      }
-    }
-  }
-  return names;
-}
-
 // 新規に書こうとしている内容(new_stringまたはcontent)に、新規関数定義らしき
 // パターンが含まれるか。含まれなければ「重複検索が要る変更」ではない可能性が
 // 高い（単純な文言修正・既存関数の呼び出し追加等）ので、このhookの対象外とする。
@@ -102,7 +52,7 @@ function looksLikeNewFunctionDefinition(toolInput) {
   return NEW_FUNCTION_PATTERNS.some((re) => re.test(text));
 }
 
-function main() {
+async function main() {
   const stdin = readStdin();
   let input;
   try {
@@ -125,6 +75,9 @@ function main() {
   if (hasSearch) {
     process.exit(0);
   }
+
+  // 台帳の部品は注意を出すときだけ読む（黙って通る大半の呼び出しで読み込み時間を払わない）。fail-open。
+  await import('./lib/record-outcome.mjs').then((m) => m.recordOutcome(input, { hook: 'check-write-preceded-by-search', decision: 'warn', reasonCategory: 'no-search' })).catch(() => {});
 
   // 非ブロッキング: permissionDecisionは明示的にallow、systemMessageで
   // モデルのコンテキストへ警告を注入する。fail-open — このhook自体が

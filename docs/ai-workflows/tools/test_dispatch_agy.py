@@ -2,7 +2,7 @@
 agy は起動しない（コマンドの組み立てと結果の判定だけを見る）。
 なぜ要るか: --dangerously-skip-permissions は拒否リストを無視して push まで通した（2026-10-21 PC 実測）。
 誰かが「止まるから」と足した瞬間にここで落とす。"""
-import importlib.util, os, unittest
+import importlib.util, os, unittest, unittest.mock
 
 spec = importlib.util.spec_from_file_location("dispatch", os.path.join(os.path.dirname(__file__), "dispatch.py"))
 dispatch = importlib.util.module_from_spec(spec)
@@ -55,7 +55,8 @@ class AgyQuota(unittest.TestCase):
     def test_pools_are_recorded_separately(self):
         # 2026-11-18 PC: Claude pool 429 while Gemini answered; the Gemini fallback must not be skipped by the Claude record.
         self.assertEqual(dispatch.agy_pool("claude-sonnet-5-5-medium"), "claude")
-        self.assertEqual(dispatch.agy_pool("gemini-4-argon-medium"), "gemini")
+        self.assertEqual(dispatch.agy_pool("gemini-4-argon-medium"), "gemini-4-argon")
+        self.assertEqual(dispatch.agy_pool("gemini-4-argon-high"), "gemini-4-argon")  # 考える深さは同じ枠
         self.assertEqual(dispatch.agy_pool(None), "claude")
         self.assertNotEqual(dispatch.agy_quota_file("claude-opus-5-5-medium"), dispatch.agy_quota_file("gemini-4-argon-medium"))
 
@@ -104,6 +105,51 @@ class AgyStatus(unittest.TestCase):
 
     def test_no_json_is_none(self):
         self.assertIsNone(dispatch.agy_status("plain text, rc 0"))
+
+
+
+class NeonInAutoChain(unittest.TestCase):
+    """2026-11-27: Neon on the AI Pro flat fee goes 2nd in auto (after codex), as an alias of agy with a fixed model."""
+
+    def test_right_after_codex(self):
+        c = dispatch.AUTO_CHAIN
+        self.assertEqual(c.index("neon"), c.index("codex") + 1)
+        self.assertLess(c.index("neon"), c.index("grok"))
+
+    def test_alias_is_agy_on_the_gemini_pool(self):
+        real, model = dispatch.BRAIN_ALIASES["neon"]
+        self.assertEqual(real, "agy")
+        self.assertTrue(model.startswith("gemini-4-neon-"))
+        self.assertTrue(dispatch.agy_pool(model).startswith("gemini-4-neon"))
+        self.assertIn(real, dispatch.TIMEOUTS)
+
+    def test_argon_429_does_not_stop_neon(self):
+        # 2026-11-27 PC: an Argon 429 kept in the one "gemini" record skipped Neon for days while Neon was free
+        self.assertNotEqual(dispatch.agy_quota_file("gemini-4-argon-medium"), dispatch.agy_quota_file("gemini-4-neon-medium"))
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(dispatch, "RUNS", d):
+            dispatch.agy_remember_reset("RESOURCE_EXHAUSTED ... Resets in 162h", model="gemini-4-argon-medium", now=1000)
+            self.assertGreater(dispatch.agy_quota_wait(model="gemini-4-argon-medium", now=1000 + 60), 0)
+            self.assertEqual(dispatch.agy_quota_wait(model="gemini-4-neon-medium", now=1000 + 60), 0)
+
+    def test_not_skipped_by_the_claude_pool_record(self):
+        # the dashboard's "agy" row follows the Claude pool; a spent Claude pool must not skip Neon
+        self.assertNotEqual(dispatch.BRAIN_RECORD_ID.get("neon"), "agy")
+
+    def test_main_runs_agy_with_the_neon_model(self):
+        import sys
+        from unittest import mock
+        calls = []
+
+        def fake_run_one(brain, task, cwd, allowed, timeout, model=None):
+            calls.append((brain, model))
+            return True, "ok", "done", model
+
+        argv = ["dispatch.py", "--brain", "neon", "--cwd", os.getcwd(), "--verify", "true", "add a unit test for x"]
+        with mock.patch.object(dispatch, "run_one", fake_run_one), mock.patch.object(sys, "argv", argv):
+            rc = dispatch.main()
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [("agy", dispatch.BRAIN_ALIASES["neon"][1])])
 
 
 if __name__ == "__main__":

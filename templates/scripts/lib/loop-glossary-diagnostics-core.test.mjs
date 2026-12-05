@@ -58,11 +58,31 @@ describe("実物のキットの検査（templates/diagnostics）", () => {
     const missing = files.filter((f) => describeCheck(readFileSync(join(DIAG_DIR, f), "utf8"), f) === null);
     expect(missing).toEqual([]);
   });
-  it("全検査の用語集が、用語集の上限(4KiB)に収まり、検査（秘密・メール）を通る", () => {
-    const checks = files.map((f) => ({ name: f.replace(/\.mjs$/, ""), desc: describeCheck(readFileSync(join(DIAG_DIR, f), "utf8"), f) }));
-    const text = formatDiagnosticsGlossary(checks, CARD_GLOSSARY);
-    expect(Buffer.byteLength(text)).toBeLessThan(MAX_GLOSSARY_BYTES);
-    expect(() => assertGlossary(text)).not.toThrow();
+  // ★2026-12-05 書き直し: 以前は「全検査の用語集が 4KiB に収まる」を求めていたが、キットの検査が 35 本に増えて
+  //   4827 バイトになり赤のままだった（vitest が CI で走っておらず誰も気づかなかった。Issue #309）。
+  //   SPEC-loop-propose-v1.md「生成」の決まりは「検査が多いプロジェクトで 4KiB を超えるときは --cards で絞る」＝
+  //   全部が収まることは仕様ではない。仕様どおりに「どの検査のカードに絞っても収まり・秘密検査を通る」と
+  //   「全部が上限を超えたら CLI が --cards を案内して止まる」を確かめる（上限そのものはゆるめない）。
+  const checks = files.map((f) => ({ name: f.replace(/\.mjs$/, ""), desc: describeCheck(readFileSync(join(DIAG_DIR, f), "utf8"), f) }));
+  it("どの検査のカードに絞っても、用語集が上限(4KiB)に収まり、検査（秘密・メール）を通る", () => {
+    for (const c of checks) {
+      const text = formatDiagnosticsGlossary([c], CARD_GLOSSARY);
+      expect(Buffer.byteLength(text), c.name).toBeLessThan(MAX_GLOSSARY_BYTES);
+      expect(() => assertGlossary(text), c.name).not.toThrow();
+    }
+  });
+  it("全検査の用語集が上限を超えるなら、CLI は何も書かずに止まり --cards を案内する（収まるなら書ける）", () => {
+    const full = formatDiagnosticsGlossary(checks, CARD_GLOSSARY);
+    const cli = fileURLToPath(new URL("../loop-glossary-diagnostics.mjs", import.meta.url));
+    const r = spawnSync(process.execPath, [cli, "--stdout", "--dir", DIAG_DIR], { encoding: "utf8" });
+    if (Buffer.byteLength(full) > MAX_GLOSSARY_BYTES) {
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("--cards");
+      expect(r.stdout).toBe("");
+    } else {
+      expect(r.status).toBe(0);
+      expect(r.stdout).toBe(full);
+    }
   });
 });
 

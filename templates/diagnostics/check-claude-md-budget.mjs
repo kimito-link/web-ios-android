@@ -7,7 +7,7 @@
 // 規則: 「規範と検査の入口」だけを核に残し、実損エピソードは site/learnings/ か _docs/ へ移す。
 //
 // 使い方:
-//   node check-claude-md-budget.mjs [対象ディレクトリ] [上限行数]   (既定: cwd / 450)
+//   node check-claude-md-budget.mjs [対象ディレクトリ] [上限行数]   (既定: cwd / 300)
 //   node check-claude-md-budget.mjs --selftest
 //   exit 0 = 上限内、または CLAUDE.md が無い／核の宣言(マーカー)が無い(対象外) / exit 1 = 核が上限超過・マーカーが2つ以上
 // ★検査できるのは行数と、マーカーが1つだけかまで。核に入れる内容の良し悪しは意味判断で、人が決める。
@@ -16,7 +16,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const DEFAULT_CORE_MAX = 450;
+// 上限 300 行（2026-12-05 に 450 から下げた。整理後の核は約280行）。核に足すときは、同じ量を正本へ移して上限内に収める。
+//   上限を上げて足すのではなく、何かを正本（docs/claude-md/・docs/ai-rules/・_docs/）へ移すしかない形にしておく。
+export const DEFAULT_CORE_MAX = 300;
 const MARKER_RE = /^<!--\s*core:end\b/;
 
 // 核の行数を測る。マーカーが無ければ declared=false(対象外)。
@@ -40,12 +42,12 @@ export function judge(text, max = DEFAULT_CORE_MAX) {
 function selftest() {
   const mk = (n, marker = true, extra = 0) => [...Array.from({ length: n }, (_, i) => `行${i}`), ...(marker ? ['<!-- core:end -->'] : []), ...Array.from({ length: extra }, () => '外')].join('\n');
   const cases = [
-    ['上限内は ok', judge(mk(100, true, 900), 450).status === 'ok'],
-    ['上限ちょうどは ok', judge(mk(449, true, 5), 450).status === 'ok'],
-    ['上限超過は fail(毒)', judge(mk(500, true, 5), 450).status === 'fail'],
-    ['マーカー無しは skip', judge(mk(900, false), 450).status === 'skip'],
-    ['マーカー2つは fail', judge(`${mk(10)}\n${mk(10)}`, 450).status === 'fail'],
-    ['核の外が増えても核の判定は変わらない', judge(mk(100, true, 5000), 450).status === 'ok'],
+    ['上限内は ok', judge(mk(100, true, 900), DEFAULT_CORE_MAX).status === 'ok'],
+    ['上限ちょうどは ok', judge(mk(DEFAULT_CORE_MAX - 1, true, 5)).status === 'ok'],
+    ['上限超過は fail(毒)', judge(mk(DEFAULT_CORE_MAX + 50, true, 5)).status === 'fail'],
+    ['マーカー無しは skip', judge(mk(900, false), DEFAULT_CORE_MAX).status === 'skip'],
+    ['マーカー2つは fail', judge(`${mk(10)}\n${mk(10)}`, DEFAULT_CORE_MAX).status === 'fail'],
+    ['核の外が増えても核の判定は変わらない', judge(mk(100, true, 5000), DEFAULT_CORE_MAX).status === 'ok'],
   ];
   let bad = 0;
   for (const [name, pass] of cases) {

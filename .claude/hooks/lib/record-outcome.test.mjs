@@ -105,4 +105,19 @@ describe('recordOutcome — 末尾に重複があれば二重記録しない(E2E
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('.loop/ に「*」の .gitignore を置き、どのリポでも作業コピーを汚さない', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rec-ign-'));
+    mkdirSync(join(dir, '.git'), { recursive: true });
+    try {
+      const r = recordOutcome(
+        { session_id: 'sess-IGN', tool_use_id: 'toolu_ign', cwd: dir },
+        { hook: 'guard-external-actions', reasonCategory: 'no-coord' }
+      );
+      expect(r.recorded).toBe(true);
+      expect(readFileSync(join(dir, '.loop', '.gitignore'), 'utf8')).toBe('*\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

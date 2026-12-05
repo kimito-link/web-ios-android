@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "scripts": [
+    {
+      "name": "lookup-script",
+      "path": "scripts/lookup-script.mjs",
+      "command": "node scripts/lookup-script.mjs",
+      "inputs": ["task"],
+      "description": "定型作業に既存スクリプトがあるかを、表照合だけで探す（LLM は使わない）",
+      "aliases": ["script registry", "レジストリ照合", "lookup script", "script-registry"],
+      "tests": "npm run script-registry:selftest"
+    },
+    {
+      "name": "verify-all",
+      "path": "scripts/verify-all.mjs",
+      "command": "node scripts/verify-all.mjs",
+      "inputs": [],
+      "description": "キットの検査を1本で全部走らせる入口",
+      "aliases": ["verify all", "検査を全部", "npm run verify"],
+      "tests": "npm run verify:selftest"
+    },
+    {
+      "name": "verify-internal-links",
+      "path": "scripts/verify-internal-links.mjs",
+      "command": "node scripts/verify-internal-links.mjs",
+      "inputs": [],
+      "description": "site/**/*.html の内部リンク切れを機械的に検出する",
+      "aliases": ["内部リンク", "リンク切れ", "site links", "site:links"],
+      "tests": "npm run site:links"
+    },
+    {
+      "name": "verify-doc-impl-coverage",
+      "path": "scripts/verify-doc-impl-coverage.mjs",
+      "command": "node scripts/verify-doc-impl-coverage.mjs",
+      "inputs": [],
+      "description": "ドキュメントに書いた実装がコード側に無い漏れを検出する",
+      "aliases": ["doc impl coverage", "lint:docs", "ドキュメント実装漏れ"],
+      "tests": "npm run lint:docs"
+    },
+    {
+      "name": "verify-claims-coverage",
+      "path": "scripts/verify-claims-coverage.mjs",
+      "command": "node scripts/verify-claims-coverage.mjs",
+      "inputs": [],
+      "description": "サイトの数値主張に対応する検証スクリプトが実在するかを見る",
+      "aliases": ["claims coverage", "site:claims", "数値主張の検証"],
+      "tests": "npm run site:claims"
+    },
+    {
+      "name": "verify-numeric-claims-provenance",
+      "path": "scripts/verify-numeric-claims-provenance.mjs",
+      "command": "node scripts/verify-numeric-claims-provenance.mjs",
+      "inputs": [],
+      "description": "数値主張に出典コメントがあるか、日付が古すぎないかを見る",
+      "aliases": ["claims provenance", "数値の出典", "claims:provenance"],
+      "tests": "npm run claims:provenance:selftest"
+    },
+    {
+      "name": "verify-learnings-map",
+      "path": "scripts/verify-learnings-map.mjs",
+      "command": "node scripts/verify-learnings-map.mjs",
+      "inputs": [],
+      "description": "学びの地図と実ファイルのずれを検出する",
+      "aliases": ["learnings map", "site:learnings-map"],
+      "tests": "npm run site:learnings-map:selftest"
+    },
+    {
+      "name": "verify-served-html-declared",
+      "path": "scripts/verify-served-html-declared.mjs",
+      "command": "node scripts/verify-served-html-declared.mjs",
+      "inputs": [],
+      "description": "公開している HTML が宣言どおりかを見る",
+      "aliases": ["served html", "site:served-declared"],
+      "tests": "npm run site:served-declared:selftest"
+    },
+    {
+      "name": "check-hub-page-freshness",
+      "path": "scripts/check-hub-page-freshness.mjs",
+      "command": "node scripts/check-hub-page-freshness.mjs --root . --data site/hub/hub-data.json",
+      "inputs": [],
+      "description": "ハブページの生成時刻が古すぎないかを見る",
+      "aliases": ["hub freshness", "ハブの鮮度", "check:hub-freshness"],
+      "tests": "npm run check:hub-freshness:selftest"
+    },
+    {
+      "name": "generate-hub-dashboard",
+      "path": "scripts/generate-hub-dashboard.mjs",
+      "command": "node scripts/generate-hub-dashboard.mjs --root . --out site/hub",
+      "inputs": [],
+      "description": "ハブのダッシュボード HTML をデータから生成する",
+      "aliases": ["ハブダッシュボード", "hub page", "hub:page"],
+      "tests": "npm run hub:page:selftest"
+    },
+    {
+      "name": "generate-architecture-map",
+      "path": "scripts/generate-architecture-map.mjs",
+      "command": "node scripts/generate-architecture-map.mjs",
+      "inputs": [],
+      "description": "今あるコードからアーキテクチャマップを機械的に生成する",
+      "aliases": ["architecture map", "hub:architecture-map", "構成図"],
+      "tests": "npm run hub:architecture-map:selftest"
+    },
+    {
+      "name": "generate-revenue-dashboard",
+      "path": "scripts/generate-revenue-dashboard.mjs",
+      "command": "node scripts/generate-revenue-dashboard.mjs --root . --out site/hub/revenue",
+      "inputs": [],
+      "description": "売上ダッシュボード HTML をデータから生成する",
+      "aliases": ["売上ダッシュボード", "revenue page", "revenue:page"],
+      "tests": "npm run revenue:page:selftest"
+    },
+    {
+      "name": "generate-service-status-dashboard",
+      "path": "scripts/generate-service-status-dashboard.mjs",
+      "command": "node scripts/generate-service-status-dashboard.mjs --root . --out site/hub/status",
+      "inputs": [],
+      "description": "サービス稼働ダッシュボード HTML をデータから生成する",
+      "aliases": ["稼働ダッシュボード", "status page", "status:page"],
+      "tests": "npm run status:page:selftest"
+    },
+    {
+      "name": "check-improvement",
+      "path": "scripts/check-improvement.mjs",
+      "command": "node scripts/check-improvement.mjs",
+      "inputs": [],
+      "description": "改善計器の検査を走らせる",
+      "aliases": ["improvement check", "check:improvement"],
+      "tests": "npm run check:improvement:selftest"
+    },
+    {
+      "name": "check-workflow-timeouts",
+      "path": "templates/scripts/check-workflow-timeouts.mjs",
+      "command": "node templates/scripts/check-workflow-timeouts.mjs .",
+      "inputs": ["repoRoot"],
+      "description": "GitHub Actions の workflow に timeout があるかを見る",
+      "aliases": ["workflow timeouts", "ci:timeouts"],
+      "tests": "npm run ci:timeouts:selftest"
+    },
+    {
+      "name": "check-actions-usage",
+      "path": "templates/scripts/check-actions-usage.mjs",
+      "command": "node templates/scripts/check-actions-usage.mjs .",
+      "inputs": ["repoRoot"],
+      "description": "GitHub Actions の使用量を確認する",
+      "aliases": ["actions usage", "ci:usage"],
+      "tests": "npm run ci:usage:selftest"
+    },
+    {
+      "name": "check-dependabot-queue",
+      "path": "templates/scripts/check-dependabot-queue.mjs",
+      "command": "node templates/scripts/check-dependabot-queue.mjs .",
+      "inputs": ["repoRoot"],
+      "description": "Dependabot の待ち行列を確認する",
+      "aliases": ["dependabot queue", "ci:dependabot"],
+      "tests": "npm run ci:dependabot:selftest"
+    },
+    {
+      "name": "check-trademark",
+      "path": "templates/scripts/check-trademark.mjs",
+      "command": "node templates/scripts/check-trademark.mjs",
+      "inputs": [],
+      "description": "商標の点検（検査のみ。出願はしない）",
+      "aliases": ["trademark check", "商標チェック", "trademark:check"],
+      "tests": "npm run trademark:check"
+    },
+    {
+      "name": "check-screenshot-style",
+      "path": "templates/scripts/check-screenshot-style.mjs",
+      "command": "node templates/scripts/check-screenshot-style.mjs",
+      "inputs": [],
+      "description": "ストア用スクショの見出しスタイルを点検する（提出はしない）",
+      "aliases": ["screenshot style", "スクショ見出し", "screenshot-style:check"],
+      "tests": "npm run screenshot-style:check"
+    },
+    {
+      "name": "check-app-link",
+      "path": "templates/scripts/check-app-link.mjs",
+      "command": "node templates/scripts/check-app-link.mjs --registry",
+      "inputs": [],
+      "description": "Web からアプリへのリンク登録を点検する",
+      "aliases": ["app link", "app-link:check"],
+      "tests": "npm run app-link:check"
+    },
+    {
+      "name": "verify-responsive-design",
+      "path": "templates/scripts/verify-responsive-design.mjs",
+      "command": "node templates/scripts/verify-responsive-design.mjs site",
+      "inputs": ["dir"],
+      "description": "サイトのレスポンシブ設計を点検する",
+      "aliases": ["responsive check", "responsive:check"],
+      "tests": "npm run responsive:check:selftest"
+    },
+    {
+      "name": "verify-external-links",
+      "path": "templates/scripts/verify-external-links.mjs",
+      "command": "node templates/scripts/verify-external-links.mjs site",
+      "inputs": ["dir"],
+      "description": "サイトの外部リンクを点検する",
+      "aliases": ["external links", "links:external"],
+      "tests": "npm run links:external:selftest"
+    },
+    {
+      "name": "run-diagnostics",
+      "path": "templates/diagnostics/run.mjs",
+      "command": "node templates/diagnostics/run.mjs .",
+      "inputs": ["repoRoot"],
+      "description": "キット同梱の診断検査をまとめて走らせる",
+      "aliases": ["diagnostics", "診断検査"],
+      "tests": "npm run diagnostics"
+    },
+    {
+      "name": "context-engine",
+      "path": "templates/scripts/context-engine.mjs",
+      "command": "node templates/scripts/context-engine.mjs --check .",
+      "inputs": ["repoRoot"],
+      "description": "計器コンテキストの生成・点検（LLM は呼ばない）",
+      "aliases": ["context engine", "context:check"],
+      "tests": "npm run context:selftest"
+    }
+  ]
+}
