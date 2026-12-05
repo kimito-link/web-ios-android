@@ -375,6 +375,21 @@
           <td><code>check-claude-md-budget</code></td>
           <td>★<b>指示書(CLAUDE.md)の「必ず読む核」が太りすぎている状態</b>を数えます。<code>core:end</code> マーカーまでの行数が上限(450行)を超えると赤。マーカーが無いプロジェクトは対象外です。核に入れる内容の良し悪しは見ません。</td>
         </tr>
+        <!-- 出典: templates/diagnostics/check-agents-md-map.mjs（2026-11-27 りんく「ほかのAIもちゃんとキットの仕組みが理解できるようにしておいてほしい」） -->
+        <tr>
+          <td><code>check-agents-md-map</code></td>
+          <td>★<b>Claude 以外の AI（Codex・Antigravity など）が読む AGENTS.md の「キットの地図」が古いまま</b>のものを赤にします。決まり・進め方・金型の実ファイルの見出しから地図を作り直して比べ、載っていない・題が違う・24KBを超える、のどれかで止めます。題の分かりやすさは見ません。</td>
+        </tr>
+        <!-- 出典: templates/diagnostics/check-docs-no-human-steps.mjs（2026-11-22 りんく「人間の手がかかるのでやって欲しい」） -->
+        <tr>
+          <td><code>check-docs-no-human-steps</code></td>
+          <td>★<b>ルール・手順書の本文に「本人が貼る」「りんくに押してもらう」のような人がやる手順が、理由なしで書かれている</b>ものを赤にします。手順の主語は AI です。本当に人しかできない行は、同じ行に <code>人の手: 理由</code> を書けば外せます。言い回しを変えた頼みごとまでは見ません。</td>
+        </tr>
+        <!-- 出典: templates/diagnostics/check-vercel-build-skip.mjs（2026-11-24 りんく「Vercelのビルド費用を減らす」） -->
+        <tr>
+          <td><code>check-vercel-build-skip</code></td>
+          <td>★<b>Vercel にビルドさせているのに、サイトに関係ない変更でもビルドを省かない</b>ものを赤にします。<code>vercel.json</code> に <code>ignoreCommand</code> があり、呼ぶスクリプトが実在するかを見ます。<code>vercel.json</code> が無いリポは対象外です。ダッシュボード側の設定や、実際に省けた回数は見ません。</td>
+        </tr>
       </table>
 
       <div class="code-block">

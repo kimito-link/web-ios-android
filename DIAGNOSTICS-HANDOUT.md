@@ -61,6 +61,9 @@ node "C:/Users/info/OneDrive/デスクトップ/Resilio/github/web-ios-android/t
 | `check-auth-domains-allowed` | **アプリ内ログインが外部ブラウザへ飛ぶ設定**（Capacitor の `allowNavigation` に、使っているログイン手段のドメインが無い。iOS で「ログインを押した瞬間にアプリの外へ出る」）。使っていない手段は要求しない |
 | `check-file-header-comment` | **新しく追加したソースの先頭に、役割・使い方・なぜ要るかのコメントが無い**もの（新規だけ。既存は対象外。コメントの中身の正しさは見ない） |
 | `check-claude-md-budget` | **指示書(CLAUDE.md)の「必読の核」が太りすぎ**ているもの(`<!-- core:end` までの行数が上限450行を超える。核の宣言が無いリポは対象外。内容の良し悪しは見ない) |
+| `check-agents-md-map` | ★**Claude 以外の AI が読む `AGENTS.md` の「キットの地図」が古い**もの（決まり・進め方・金型の見出しから作った地図と比べる。24KB超も赤。題の分かりやすさは見ない） |
+| `check-docs-no-human-steps` | ★**ルール・手順書に「本人が貼る」等の人がやる手順が理由なしで書かれている**もの（手順の主語は AI。本当に人しかできない行は `人の手: <理由>` で外す） |
+| `check-vercel-build-skip` | ★**Vercel にビルドさせているのに要らないビルドを省く `ignoreCommand` が無い**もの（呼ぶスクリプトの実在も見る。`vercel.json` が無いリポは対象外） |
 
 ## いちばん大事な設計：3値で答えます
 

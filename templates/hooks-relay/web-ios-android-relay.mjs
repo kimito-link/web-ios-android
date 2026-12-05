@@ -18,6 +18,15 @@
 //   5. ~/.claude/web-ios-android（hook 専用の浅い clone）
 //   「web-ios-android の checkout」とは、package.json の name が web-ios-android で `.claude/hooks/` があるフォルダ。
 //
+// ■ 二重に走らせない（2026-12-05）
+//   web-ios-android 自身（や同じ hook を直接配線したプロジェクト）を開くと、~/.claude/settings.json の relay 行と
+//   プロジェクトの .claude/settings.json の行が両方走る（コマンド文字列が違うので Claude Code は重複と見なさない）。
+//   そこで、いまのプロジェクトが「同じ hook」を同じイベント・同じ matcher で直接配線しているときは、relay は何もせず exit 0 する。
+//   - いまのプロジェクト = 環境変数 CLAUDE_PROJECT_DIR（Claude Code がプロジェクト設定を読んだ場所）。無ければ stdin の cwd の git の最上位
+//   - 「同じ hook」= プロジェクトの .claude/hooks/<名前> が実在し、かつ そのプロジェクトが web-ios-android の checkout か、
+//     relay が見つけた本体とファイルの中身が同じ（古いコピーを配線したプロジェクトでは、正本の方も走らせる）
+//   - 見るのは .claude/settings.json と .claude/settings.local.json。relay 経由の行（web-ios-android-relay.mjs <名前>）は数えない
+//
 // ■ 失敗したとき（既存 hook 群と同じ fail-open）
 //   checkout が無い・hook ファイルが無い・引数が不正 → hook を起動せず exit 0（stderr に1行）。
 //   hook 自体の不具合や置き場所の問題でセッションを止めない。止めるかどうかは起動した hook の終了コードだけが決める。
@@ -98,6 +107,83 @@ export function candidateRoots({ env = process.env, cwds = [], home = homedir(),
   return out;
 }
 
+/** dir から上へたどって最初の git の最上位（.git がフォルダでもファイルでもよい）。無ければ null。 */
+export function gitTop(dir) {
+  if (!dir) return null;
+  let d = resolve(dir);
+  for (;;) {
+    if (existsSync(join(d, '.git'))) return d;
+    const up = dirname(d);
+    if (up === d) return null;
+    d = up;
+  }
+}
+
+/** Claude Code の matcher（`Edit|Write` 等の正規表現・空や `*` は全部）が tool 名に当たるか。 */
+export function matcherHits(matcher, toolName) {
+  if (matcher === undefined || matcher === null || matcher === '' || matcher === '*') return true;
+  if (!toolName) return true; // tool の無いイベント（UserPromptSubmit 等）は matcher を見ない
+  try {
+    return new RegExp(`^(?:${matcher})$`).test(toolName);
+  } catch {
+    return matcher === toolName;
+  }
+}
+
+function escapeRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * プロジェクトの settings が hookName を（relay を通さず）直接配線しているか。
+ * @param {{ projectRoot: string, hookName: string, event?: string, toolName?: string }} p
+ * @returns {string|null} 配線された hook ファイルのパス。無ければ null
+ */
+export function projectWiredHook({ projectRoot, hookName, event, toolName }) {
+  if (!projectRoot || !isValidHookName(hookName)) return null;
+  const file = join(projectRoot, '.claude', 'hooks', hookName);
+  if (!existsSync(file)) return null;
+  const re = new RegExp(`\\.claude[\\/\\\\]+hooks[\\/\\\\]+${escapeRe(hookName)}(?![A-Za-z0-9._-])`);
+  for (const name of ['settings.json', 'settings.local.json']) {
+    let settings;
+    try {
+      settings = JSON.parse(readFileSync(join(projectRoot, '.claude', name), 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      continue;
+    }
+    const hooks = settings?.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
+    for (const [ev, groups] of Object.entries(hooks)) {
+      if (event && ev !== event) continue;
+      for (const g of Array.isArray(groups) ? groups : []) {
+        if (!matcherHits(g?.matcher, toolName)) continue;
+        for (const h of Array.isArray(g?.hooks) ? g.hooks : []) {
+          const cmd = typeof h?.command === 'string' ? h.command : '';
+          if (re.test(cmd) && !cmd.includes('web-ios-android-relay')) return file;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function sameBytes(a, b) {
+  try {
+    return readFileSync(a).equals(readFileSync(b));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * relay が起動しようとしている hook を、いまのプロジェクトが自分で走らせるか（＝relay は黙って抜けてよいか）。
+ * @param {{ projectRoot: string|null, found: {root:string,file:string}, hookName: string, event?: string, toolName?: string }} p
+ */
+export function projectRunsSameHook({ projectRoot, found, hookName, event, toolName }) {
+  const wired = projectWiredHook({ projectRoot, hookName, event, toolName });
+  if (!wired) return false;
+  return isCheckout(projectRoot) || sameBytes(wired, found.file);
+}
+
 /** 候補のうち、指定の hook ファイルを持つ最初の checkout を返す。無ければ null。 */
 export function findHook(hookName, opts) {
   for (const root of candidateRoots(opts)) {
@@ -124,12 +210,13 @@ function main() {
   } catch {
     // stdin が無い（手で試したとき等）
   }
-  let inputCwd = null;
+  let input = {};
   try {
-    inputCwd = normalizePath(JSON.parse(stdin.toString('utf8'))?.cwd);
+    input = JSON.parse(stdin.toString('utf8')) || {};
   } catch {
-    // JSON でなければ cwd は使わない
+    // JSON でなければ cwd・イベント名は使わない
   }
+  const inputCwd = normalizePath(input.cwd);
   const found = findHook(hookName, {
     cwds: [inputCwd, normalizePath(process.env.CLAUDE_PROJECT_DIR), process.cwd()],
     relayDir: dirname(fileURLToPath(import.meta.url)),
@@ -138,6 +225,10 @@ function main() {
     note(`${hookName} を持つ web-ios-android の checkout が見つからないので素通しします（WEB_IOS_ANDROID_DIR で場所を指定できます）`);
     process.exit(0);
   }
+  const projectRoot = normalizePath(process.env.CLAUDE_PROJECT_DIR) || gitTop(inputCwd || process.cwd());
+  const event = typeof input.hook_event_name === 'string' ? input.hook_event_name : undefined;
+  const toolName = typeof input.tool_name === 'string' ? input.tool_name : undefined;
+  if (projectRunsSameHook({ projectRoot, found, hookName, event, toolName })) process.exit(0); // プロジェクト側が走らせる（二重に走らせない）
   const r = spawnSync(process.execPath, [found.file, ...rest], { input: stdin, stdio: ['pipe', 'inherit', 'inherit'] });
   if (r.error) {
     note(`${hookName} を起動できませんでした: ${r.error.message}`);

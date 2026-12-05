@@ -58,6 +58,10 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+# Compress-Archive (rescue step) draws a progress bar. Under the scheduled task there is no console,
+# and the progress UI can block so the call never returns (measured: default = no return even for 1KB,
+# SilentlyContinue = 0.4s). Turn progress off for the whole script (templates/diagnostics/check-silent-hang-guard.mjs).
+$ProgressPreference = 'SilentlyContinue'
 $now = Get-Date
 $lowSpace = ([math]::Round((Get-PSDrive C).Free / 1GB, 1)) -lt $LowSpaceGB
 $effAgeH = if ($lowSpace) { [math]::Min($MinAgeHours, $LowSpaceMinAgeHours) } else { $MinAgeHours }
