@@ -20,6 +20,25 @@ export const SEVERITY = {
   'request-failed': 'low', // 同じサイトへの通信が途中で切れた
 };
 
+/**
+ * 外の部品（ボット対策の Cloudflare Turnstile。Clerk のサインアップ画面などが読み込む）が出す「直しようのない」コンソールの error。
+ * なぜ要るか: 2026-11-30〜12-03 に kimito.link/sign-up・voice.kimito.link/app で同じ4種が毎晩 Issue になり（#243 #244 #246 #247 #281 #284 #286 #287 #303 #304）、
+ *   自分のコードの不具合と見分けが付かなくなった。どれも Turnstile の中の「開発者ツールが開いているか」「data: へ通信できるか」の下調べで、
+ *   CSP を緩めると守りが弱くなるだけで、利用者には何も起きない。
+ * 足すときは: 出どころ（どの外部部品か）と、自分のコードでは出ない理由を1行ずつ書く。自分のサイトのエラー文は足さない。
+ */
+export const THIRD_PARTY_NOISE = [
+  // 開発者ツール検知: 見えない文字(font-size:0)で値を出し、開いているかを測る。自分のコードは見えないログを出さない
+  /^%c%[dosi] font-size:0;color:transparent\b/,
+  // data: への通信の下調べが CSP の connect-src で止められたもの（Turnstile が使える機能を確かめる）
+  /^Connecting to 'data:,' violates the following Content Security Policy directive/,
+  /^Fetch API cannot load data:,\. Refused to connect because it violates the document's Content Security Policy/,
+];
+
+export function isThirdPartyNoise(text) {
+  return THIRD_PARTY_NOISE.some((re) => re.test(String(text)));
+}
+
 export function severityOf(type) {
   return SEVERITY[type] ?? 'medium';
 }

@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { groupFindings, isSafeTarget, pickTarget, rng, signatureOf } from './lib.mjs';
+import { groupFindings, isSafeTarget, isThirdPartyNoise, pickTarget, rng, signatureOf } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const NAV_TIMEOUT = 20000;
@@ -124,7 +124,7 @@ export async function walk(browser, { startUrl, seed, steps, replay }) {
     return route.continue();
   });
   page.on('pageerror', (e) => add('js-exception', e.message));
-  page.on('console', (m) => m.type() === 'error' && !/^Failed to load resource/.test(m.text()) && add('console-error', m.text())); // 読み込み失敗は response 側で数える
+  page.on('console', (m) => m.type() === 'error' && !/^Failed to load resource/.test(m.text()) && !isThirdPartyNoise(m.text()) && add('console-error', m.text())); // 読み込み失敗は response 側で数える・外部部品の下調べ(lib.mjs THIRD_PARTY_NOISE)は数えない
   page.on('response', (r) => {
     if (!isOwn(r.url())) return;
     if (r.status() >= 500) add('server-5xx', `${r.status()} ${r.request().method()}`, r.url());
