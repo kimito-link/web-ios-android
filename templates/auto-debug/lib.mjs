@@ -54,11 +54,15 @@ export function normalizePath(url) {
  * わざと見えなくした・本体の異常の「おまけ」の行なので、異常として数えない文言（2026-12-05 #352）。
  * - `%c…font-size:0;color:transparent` は開発者ツールを開いたかを調べる仕掛けの出力で、不具合ではない（voice・sign-up で4件立った）
  * - `[ErrorBoundary]… Component stack:` は、直前の本物の例外に付いてくる呼び出し履歴の見出し
+ * - `data:,` への通信が CSP で止められた2行（Connecting to 'data:,' violates… / Fetch API cannot load data:,…）は、ボット対策の
+ *   Cloudflare Turnstile（Clerk のサインアップ画面が読み込む）が「通信できるか」を下調べしたもの。利用者には何も起きず、CSP に data: を
+ *   足すと守りが弱くなるだけなので直さない（sign-up で毎晩4件立った: #243 #244 #286 #287）。自分の API が CSP で止まるのは数える
  */
 export function isNoiseMessage(msg) {
   const first = String(msg ?? '').split('\n')[0];
   if (/^%c/.test(first) && /font-size:\s*0|color:\s*transparent/i.test(first)) return true;
   if (/^(\[[^\]]+\]\s*)+Component stack:/i.test(first)) return true;
+  if (/^Connecting to 'data:,?' violates .*Content Security Policy/i.test(first) || /^Fetch API cannot load data:,?\.? Refused to connect because it violates .*Content Security Policy/i.test(first)) return true;
   return false;
 }
 

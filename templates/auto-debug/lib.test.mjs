@@ -283,3 +283,15 @@ test('既存 Issue 一覧の取得が失敗・空出力・壊れた JSON なら 
     [217, 225],
   );
 });
+
+test('Turnstile の data: 下調べの CSP 止めは雑音・自分の API の CSP 止めは数える', () => {
+  for (const t of [
+    "Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com\"",
+    "Fetch API cannot load data:,. Refused to connect because it violates the document's Content Security Policy.",
+  ]) assert.equal(isNoiseMessage(t), true, t);
+  for (const t of [
+    "Connecting to 'https://api.example.com/' violates the following Content Security Policy directive",
+    'Fetch API cannot load https://kimito.link/api. Refused to connect because it violates the document\'s Content Security Policy.',
+    "Error: Unable to find tRPC Context. Did you forget to wrap your App inside 'withTRPC' HoC?",
+  ]) assert.equal(isNoiseMessage(t), false, t);
+});
