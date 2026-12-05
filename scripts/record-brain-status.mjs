@@ -194,7 +194,8 @@ function build(runs, P) {
   const nextOf = (chain) => { for (const c of chain) if (stOf(idOf(c)) === 'ok') return idOf(c); return null; };
   const labelOf = (id) => brains.find((b) => b.id === id)?.label || id;
   // 自動の順番に入っているのに行が無い頭脳を名指しする(2026-11-28 さくらが10日間この状態だった)。
-  // codex / neon は残量を外から調べる口が無いので行を持たない(枠切れは dispatch がその場で判定する)
+  // codex / neon は行を持たない(枠切れは dispatch がその場で判定する。codex の使用率は dispatch が PC の
+  // ~/.codex/sessions から読み、`dispatch.py --quota` で見る。2026-12-05)
   const NO_ROW_ON_PURPOSE = new Set(['codex', 'neon']);
   const untracked = AUTO_CHAIN.concat(TEXT_CHAIN).map(idOf).filter((id, i, arr) => arr.indexOf(id) === i && !NO_ROW_ON_PURPOSE.has(id) && !brains.some((b) => b.id === id));
   if (untracked.length) console.error(`record-brain-status: 順番に入っているのに行が無い頭脳: ${untracked.join(', ')}(build() に行を足す)`);

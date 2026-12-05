@@ -217,6 +217,17 @@
         { "kind": "diagnostic", "path": "templates/diagnostics/check-default-model.mjs", "mode": "gate" }
       ],
       "$comment": "止めるのは「起動時の既定が Opus で入るか」（.claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT）まで。いつ Fable に切り替えるかは設計の深さという意味判断で、機械では見ない"
+    },
+    {
+      "id": "codex-balanced-use",
+      "date": "2026-12-05",
+      "quote": "Codex もバランスよく使いたい",
+      "rule": "自動（dispatch の auto）は Codex の枠切れを記録して戻るまで起動せず、使用率が 5時間70%・週80% を超えたら Codex を飛ばしてりんくの手作業分を残す。名指しの --brain codex は止めない",
+      "source": "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+      "enforcedBy": [
+        { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
+      ],
+      "$comment": "verify.yml の「dispatch.py の単体テスト」が docs/ai-workflows/tools/test_dispatch_codex.py の CodexLimitRecord・CodexShareForRinku・CodexRunOne を走らせる。しきい値の数字そのものが妥当かは見ない（りんくの使い方で変わるので環境変数で変える）"
     }
   ]
 }
