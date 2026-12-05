@@ -7,6 +7,7 @@
 // - auto mode はプロジェクトの .claude/settings.json の autoMode を読まない（公式 docs: auto-mode-config）ので、
 //   必ずユーザーの ~/.claude/settings.json に入れる。
 // 使い方: node templates/auto-mode/install.mjs [settings.json のパス]   確認: claude auto-mode config
+// ★ふだんは templates/hooks-relay/install.mjs（hook・env・スキルと一緒に入れる1本の入口）がこの applyRules を呼ぶ。これ単体は autoMode だけ入れたいとき用。
 import { readFileSync, writeFileSync, existsSync, copyFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -28,9 +29,14 @@ export function applyRules(settings, rules) {
   return s;
 }
 
+/** rules.json を読む（templates/hooks-relay/install.mjs も同じ文を入れるのでここから取る）。 */
+export function loadRules() {
+  return JSON.parse(readFileSync(join(HERE, 'rules.json'), 'utf8'));
+}
+
 function main() {
   const target = process.argv[2] || join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json');
-  const rules = JSON.parse(readFileSync(join(HERE, 'rules.json'), 'utf8'));
+  const rules = loadRules();
   let settings = {};
   if (existsSync(target)) {
     try {

@@ -110,6 +110,12 @@
     "screenshot-style:check": "node templates/scripts/check-screenshot-style.mjs",
     "app-link:check": "node templates/scripts/check-app-link.mjs --registry",
     "play-trader:check": "node templates/scripts/check-play-trader.mjs --registry --online",
+    "trademark:check:selftest": "node templates/scripts/check-trademark.mjs --selftest",
+    "screenshot-style:check:selftest": "node templates/scripts/check-screenshot-style.mjs --selftest",
+    "play-trader:check:selftest": "node templates/scripts/check-play-trader.mjs --selftest",
+    "symptom-card:selftest": "node templates/scripts/check-symptom-card.mjs --selftest",
+    "proposal:selftest": "node templates/scripts/check-proposal.mjs --selftest",
+    "store-fields:check:selftest": "node templates/scripts/check-store-fields.mjs --selftest",
     "script-registry:lookup": "node scripts/lookup-script.mjs",
     "script-registry:selftest": "node scripts/lookup-script.mjs --selftest",
     "script-registry:validate": "node scripts/lookup-script.mjs --validate"

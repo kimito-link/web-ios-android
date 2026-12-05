@@ -6,10 +6,12 @@
 //   node scripts/check-play-trader.mjs                         # アプリのリポ: app.config.json に利用規約の URL があるか(lint CHECK 39 と同じ判定)
 //   node templates/scripts/check-play-trader.mjs --registry    # このキット: play-trader.json の決定と app-links.json の全アプリを突き合わせる
 //   node templates/scripts/check-play-trader.mjs --registry --online  # 上に加えて、各 termsUrl が本番で開けるか(200)も見る
+//   node templates/scripts/check-play-trader.mjs --selftest    # 一時フォルダの app.config.json で、規約ありが通り・規約なしが赤になるかを確かめる
 // 終了コード: 0 = ok / warn / skip、1 = fail
 
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkPlayTraderApp, checkPlayTraderRegistry, termsPageProblem } from './lib/play-trader.mjs';
 
@@ -50,7 +52,36 @@ async function onlineProblems() {
   return bad;
 }
 
+/** --selftest: 一時フォルダの app.config.json で playTraderReport が正常で ok・異常で fail・Play なしで skip になるか。 */
+function selftest() {
+  const pkg = { playPackageName: 'com.example.neko' };
+  const cases = [
+    ['利用規約の https URL があれば ok', { stores: pkg, contact: { termsUrl: 'https://example.com/terms' } }, 'ok'],
+    ['利用規約の URL が無ければ fail', { stores: pkg, contact: {} }, 'fail'],
+    ['https でない URL は fail', { stores: pkg, contact: { termsUrl: 'http://example.com/terms' } }, 'fail'],
+    ['Play に出さないアプリは skip', { stores: {} }, 'skip'],
+  ];
+  const fails = [];
+  for (const [label, config, want] of cases) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'play-trader-selftest-'));
+    try {
+      fs.writeFileSync(path.join(root, 'app.config.json'), JSON.stringify(config));
+      const got = playTraderReport(root).status;
+      if (got !== want) fails.push(`${label}: 期待 ${want} / 実際 ${got}`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+  if (fails.length) {
+    console.error(`[check-play-trader] selftest 失敗:\n  ${fails.join('\n  ')}`);
+    return 1;
+  }
+  console.log(`[check-play-trader] selftest OK (${cases.length}/${cases.length})`);
+  return 0;
+}
+
 async function main() {
+  if (process.argv.includes('--selftest')) return selftest();
   const mark = { ok: '✓', warn: '!', fail: '✗', skip: '-' };
   if (process.argv.includes('--registry')) {
     const r = playTraderRegistryReport();
