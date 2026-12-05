@@ -492,6 +492,19 @@ Console の表示も「適用対象: Agent SDK / API / Batch API / Playground / 
 - 鍵の受け取り: りんくが Console で鍵を1本作ってコピー → AI が Remote Control で `python claude_credit.py receive-key` を走らせる（クリップボードの `sk-ant-` を Haiku で試し呼びしてから、コマンドラインに載せずにユーザー環境変数へ書き、クリップボードを消す。画面に鍵は出さない）
 - 量の多い機械的な仕事（会議の席・大量の分類）は、急がないものなら Batch API（半額）でこのクレジットを使える。会議ハーネスへの組み込みは別の PR で
 
+### 1l. 同時にたくさん動かしても PC を重くしない（2026-12-05）
+
+りんく「複数起動してもオーケストレーションしてもおもくならないようにして」。会社PC（24コア）で Claude Code 7本＋dispatch＋動画の書き出しが重なり CPU 65〜96%。
+常駐の合計は約35%で、残りは重い仕事の山。何本同時に走るかの上限も、優先度の差も無かった。
+
+- **重い仕事は [`tools/heavy_slot.py`](tools/heavy_slot.py) を通す**。PC 全体で同時に `HEAVY_SLOTS` 本まで（既定は コア数÷6、最低2）、残りは順番待ち。
+  走るときは優先度を「通常以下」にするので、人が打っている Claude のセッションが先に CPU をもらえる。
+- `dispatch.py` は頭脳を起動するとき自動でこれを通す（設定不要）。待つときはログに `[heavy-slot] all N slots busy` と出る。
+- 動画の書き出し・Playwright の一括撮影・重いテストなど、dispatch 以外の重い処理も同じ枠に並べる:
+  `python docs/ai-workflows/tools/heavy_slot.py --name render -- ffmpeg ...`（終了コードはそのまま返る。`--status` で今だれが枠を持っているか）。
+- 落ちた仕事の枠は、持ち主のプロセスが消えていれば次の人が取り戻す（6時間より古い枠も）。2時間待っても空かなければ枠なしで走る（止めない）。
+- 止めたいとき: `HEAVY_SLOTS=0`（枠なし・優先度だけ下げる）、`HEAVY_PRIORITY=normal`（優先度も変えない）。
+
 ### 1d. Workflowツール（dynamic workflow）は使わないのが既定（2026-09-25確定）
 
 Claude Code公式のマルチエージェント編成機能。単語"workflow"で誤発火し得る上、
