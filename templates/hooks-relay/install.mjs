@@ -234,6 +234,33 @@ function parseArgs(argv) {
   return o;
 }
 
+/**
+ * 書いた後に、入れた物が本当にその場所に在るかを確かめ、無ければ失敗させる（2026-12-05・Issue #353。
+ * kimito-link-reply-suggest #796 で、日本語を含むパスが文字化けしたまま settings.json に書かれ、
+ * hook が道具を使うたびに「見つからない」で失敗していた。同じ壊れ方を書いた直後に止める）。
+ * 見るもの: relay の写し・checkout の記録・記録した checkout・settings.json の relay 行が指すファイル。
+ */
+export function verifyInstalled({ target, relayPath, repoRoot }, exists = existsSync) {
+  const missing = [];
+  if (!exists(relayPath)) missing.push(relayPath);
+  const record = join(dirname(relayPath), 'web-ios-android-relay.json');
+  if (!exists(record)) missing.push(record);
+  else {
+    const root = JSON.parse(readFileSync(record, 'utf8')).root;
+    if (!exists(join(root, '.claude', 'settings.json'))) missing.push(join(root, '.claude', 'settings.json'));
+  }
+  if (!exists(resolve(repoRoot))) missing.push(resolve(repoRoot));
+  if (exists(target)) {
+    const written = JSON.parse(readFileSync(target, 'utf8'));
+    for (const b of findBrokenHooks(written, exists)) {
+      if (b.command.includes(RELAY_FILE)) missing.push(b.file);
+    }
+  }
+  if (missing.length) {
+    throw new Error(`書いた後の確かめで、在るはずのファイルが無い（パスの文字化け等）: ${[...new Set(missing)].join(' / ')}`);
+  }
+}
+
 /** 実際に入れる（テストからも呼ぶ）。戻り値は結果の要約。 */
 export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log = console.log, processEnv = process.env } = {}) {
   const dir = resolve(claudeDir || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'));
@@ -290,6 +317,7 @@ export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log =
     mkdirSync(dir, { recursive: true });
     writeFileSync(target, JSON.stringify(settings, null, 2) + '\n');
   }
+  verifyInstalled({ target, relayPath, repoRoot });
   log(`[hooks-relay] OK: relay を ${relayPath} に置き、${target} に ${added.length} 件足し・古い行 ${replaced.length} 件を消し・env ${envAdded.length} 件・autoMode ${autoModeChanged ? '更新' : 'そのまま'}（既にある ${skipped.length} 件はそのまま${backup ? `・前の設定は ${backup}` : changed ? '・settings.json を新しく作成' : '・書き換えなし'}）`);
   return { ...summary, wrote: changed, backup };
 }
