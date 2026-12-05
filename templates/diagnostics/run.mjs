@@ -225,6 +225,14 @@ const CHECKS = [
   { name: 'check-unrequested-removal', path: join(__dirname, 'check-unrequested-removal.mjs') },
   // ★「今動いている機能の一覧」(features.json)が全部そろっているか(同日追加)。一覧が無いリポは 2(測れず)。
   { name: 'check-features-alive', path: join(__dirname, 'check-features-alive.mjs') },
+  // ★テストらしきファイルが「CI の vitest」か「理由つきの代わり(NOT_RUN_BY_VITEST)」のどちらかで走るか(2026-12-05追加・Issue #309)。
+  //   実損: vitest の 72 ファイル・819 件が CI のどこでも走らず、7 ファイルが壊れたまま誰も気づかなかった。
+  //   check-gates-are-wired は検査(check-*/verify-*)の配線を見る。テストファイルは見ないので別の検査にした。vitest を使わないリポは skip。
+  { name: 'check-tests-are-run', path: join(__dirname, 'check-tests-are-run.mjs') },
+  // ★持ち主が決めたこと(decisions.json)が、実際に拒否する hook／赤にする検査に結び付いているか(2026-12-05追加)。
+  //   実損: 本人の決定が CLAUDE.md・メモリの文章にしか無く、別のセッションの AI が繰り返し破った。注意だけの hook は 13 日出続けても効かなかった。
+  //   止める検査の無い件(unenforced)は理由つきで数え、比較元より増えたら赤。核の本人決定を台帳が指していなければ赤。decisions.json が無いリポは skip。
+  { name: 'check-decisions-enforced', path: join(__dirname, 'check-decisions-enforced.mjs') },
 ];
 
 console.log(`[diagnostics] 対象: ${TARGET_DIR}`);

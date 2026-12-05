@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { decide } from './guard-scratch-clone.mjs';
+import { decide, worktreeDest } from './guard-scratch-clone.mjs';
 
 const bash = (command) => decide('Bash', { command });
 const ps = (command) => decide('PowerShell', { command });
@@ -28,6 +28,20 @@ describe('guard-scratch-clone', () => {
     'git status',
   ])('通す: %s', (c) => {
     expect(bash(c)).toBeNull();
+  });
+
+  it.each([
+    'git -C line-bot worktree add ../line-bot-wt-consult -b claude/consult origin/main',
+    'git worktree add -b claude/x ../_wt-x origin/main',
+    'git -C web-ios-android worktree add "C:\\Users\\info\\github\\web-ios-android-wt-fix" origin/main',
+  ])('止める（_worktrees の外の worktree・2026-11-16 りんく）: %s', (c) => {
+    expect(bash(c)).toMatch(/_worktrees の外/);
+  });
+
+  it('worktree の行き先を読む', () => {
+    expect(worktreeDest('git worktree add -b claude/x ../_worktrees/r/x origin/main')).toBe('../_worktrees/r/x');
+    expect(worktreeDest('git worktree add --detach "D:/a b/_worktrees/r/x"')).toBe('D:/a b/_worktrees/r/x');
+    expect(worktreeDest('git worktree list')).toBeNull();
   });
 
   it('他のツールは見ない', () => {

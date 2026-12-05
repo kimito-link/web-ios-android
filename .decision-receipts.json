@@ -654,6 +654,46 @@
         "templates/scripts/lib/eu-pld.json",
         "docs/ai-rules/19_EU_PRODUCT_LIABILITY.md"
       ]
+    },
+    {
+      "at": "2026-12-05T06:39:44.192Z",
+      "responsibility": "deploy-guard: 公開前の本番比べ（本番の全ページと成果物の量・目印・空の目印を比べて公開を止める）。既存の explore.mjs(Playwrightのランダム歩行で例外を探す)・verify-served-html-declared(このリポ固有の配信HTML台帳)・check-features-alive(一覧の目印)とは責務が別。宣言の読み取りは check-unrequested-removal の parseDeclarations を再利用",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/diagnostics/check-unrequested-removal.mjs",
+      "scopePaths": [
+        "templates/deploy-guard/compare-production.mjs",
+        "templates/deploy-guard/compare-production.test.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T06:39:44.221Z",
+      "responsibility": "deploy-cloudflare-pages: 公開後の全ページ確かめ＋Cloudflare Pages APIの自動ロールバック。配布先(kimito-Link-Voice/scripts)へ写されるため API 呼び出しはファイル内に持ち、全ページ確かめ・smoke は deploy-guard / check-features-alive を動的importで再利用（無ければ従来の1枚比較に戻る）",
+      "decision": "REUSE",
+      "canonicalSource": "templates/deploy-guard/compare-production.mjs",
+      "scopePaths": [
+        "templates/scripts/deploy-cloudflare-pages.test.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T06:35:34.122Z",
+      "responsibility": "tests-are-run（テストらしきファイルが CI の vitest か理由つきの代わりで走るか。check-gates-are-wired は検査の配線で役目が別）",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/diagnostics/check-gates-are-wired.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-tests-are-run.mjs",
+        "vitest.config.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-05T06:50:30.740Z",
+      "responsibility": "decisions-enforced: 持ち主の決定台帳(decisions.json)の各件が、拒否する hook／赤にする検査に配線されているか・unenforced のラチェット・核の本人決定との結び付け。.decision-receipts.json は CANONICAL CHECK の判定記録、features.json は消えたら困る機能の目印で、どちらも『決定と止める検査の結び付け』は見ない。宣言の読み取りは check-unrequested-removal の parseDeclarations を再利用",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/diagnostics/check-unrequested-removal.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-decisions-enforced.mjs",
+        "decisions.json",
+        ".claude/hooks/check-new-rule-has-machine-check.test.mjs"
+      ]
     }
   ]
 }

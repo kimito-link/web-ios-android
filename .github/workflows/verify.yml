@@ -72,6 +72,16 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: '1'
 
+      # ★vitest のテスト（hooks・templates・site/scripts の *.test.*）は、ここで走らせないと誰も走らせない。
+      #   2026-12-05（Issue #309）: 72 ファイル・819 件が CI のどこでも走っておらず、7 ファイルが壊れたまま誰も気づかなかった。
+      #   赤なら落とす（門）。vitest は devDependencies に入れず npm test（npx・版固定）で呼ぶ。
+      #   取ってきた vitest は ~/.npm に入り、setup-node の npm キャッシュが次に作り直されるとき（package-lock が変わったとき）から
+      #   取りに行かなくなる（それまでは毎回数秒の取得。分数はほぼ増えない）。
+      #   vitest で走らせないテストは vitest.config.mjs の NOT_RUN_BY_VITEST に理由つきで宣言し、
+      #   漏れは templates/diagnostics/check-tests-are-run.mjs（次の npm run verify の中）が赤にする。
+      - name: vitest（テストが1本でも赤なら落ちる）
+        run: npm test
+
       - name: verify（門が赤なら落ちる / 報は落とさない）
         run: npm run verify
         env:

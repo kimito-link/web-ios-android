@@ -29,13 +29,14 @@
 6. **直した後は、一覧とテストを全部通してから報告する。** 「直した所が動いた」だけで「直りました」と言わない。
    `node templates/diagnostics/check-features-alive.mjs .`（本番・プレビューがあれば `--smoke <URL>`）と、そのリポのテスト・E2E を走らせ、結果を報告に書く。
 
-## 2. 機械が止める3か所
+## 2. 機械が止める4か所
 
 | いつ | 何が | 何を見るか | 止め方 |
 |---|---|---|---|
 | commit・push・PR 作成の直前 | hook [`guard-unrequested-removal.mjs`](../../.claude/hooks/guard-unrequested-removal.mjs)（PreToolUse(Bash)） | 差分から「消えたもの」（下の表）を拾い、コマンドの中のメッセージ・PR 本文と、これまでのコミットメッセージに宣言があるか | **拒否**。消えたものの一覧と直し方を返す |
 | PR を開いた・更新した・本文を直した | CI [`no-regression.yml`](../../.github/workflows/no-regression.yml)（他リポへは [`templates/workflows/no-regression.yml`](../../templates/workflows/no-regression.yml)） | 同じ判定を PR 全体に＋`features.json` の目印が全部残っているか | **赤**（チェックが赤の PR はマージしない＝CLAUDE.md の表） |
 | 週1・手動 | 同じ CI | `features.json` の smoke のページが本番で開けるか | **赤**（通知が飛ぶ） |
+| Web を公開する直前・直後 | [`templates/deploy-guard/`](../../templates/deploy-guard/README.md)・`deploy-cloudflare-pages.mjs` | 直前: 本番の全ページと比べ、ページが無い・中身が大きく減った・「未収集」が出た・id/リンクが消えた。直後: 全ページが成果物と一致し smoke が通るか | **公開しない**／外れたら**直前の本番へ自動で戻す** |
 
 「消えたもの」とみなすもの（[`check-unrequested-removal.mjs`](../../templates/diagnostics/check-unrequested-removal.mjs)）:
 
@@ -66,7 +67,7 @@
 ```
 
 - `anchors` … そのファイルがあり、その文字列を含むこと（コードの中に入口が残っているか）。消えにくく、機能に固有の文字列を選ぶ（`data-testid`・ルート・関数名）。
-- `smoke` … `--smoke <URL>` を付けたときだけ、そのページが 200 で返り、その文字列を含むこと（本番・プレビューで開けるか）。
+- `smoke` … `--smoke <URL>` を付けたときだけ、そのページが 200 で返り、その文字列を含むこと（本番・プレビューで開けるか）。`notContains` に書いた文字（「未収集」など）が出たら赤。
 - 例: このリポの [`features.json`](../../features.json)。
 
 ## 4. 入れ方（各リポ・全サービス）
@@ -77,10 +78,20 @@
    判定スクリプトは web-ios-android（公開リポ）から毎回取ってくる（各リポに写さない＝割れない）。
 3. 各リポの診断キット（`templates/diagnostics/run.mjs`）にも2本とも入っている。
 
+## 4.5 決めたこと台帳（`decisions.json`、2026-12-05）
+
+本人が決めたことは、文章（CLAUDE.md・メモリ）に書くだけでは別のセッションの AI に破られる（注意だけの hook は 13 日出続けても効かなかった）。
+そこでリポ直下の [`decisions.json`](../../decisions.json) に1件ずつ `{ id, date, quote, rule, source, enforcedBy:[{kind,path,mode}] }` を書き、
+**実際に拒否する hook（`mode: deny`）か赤にする検査（`mode: gate`）に結び付ける**。止める検査が作れない決定だけ `unenforced` に理由を書く（嘘の enforcedBy を書かない）。
+- [`check-decisions-enforced.mjs`](../../templates/diagnostics/check-decisions-enforced.mjs)（診断キット・CI `no-regression`）が赤にする: 止める検査も理由も無い／配線されていない・注意だけの hook／`unenforced` が比較元より増えた／宣言なしで件を消した（`消してよい: <id>（理由）`）／核の日付つき本人決定を指す件が無い。
+- 核に日付つきの本人決定を足すときは**先に台帳へ足す**。足していないと `check-new-rule-has-machine-check` hook が CLAUDE.md の編集を拒否する。
+- 結び方: `date` が同じで `quote` が核の引用の頭6字を含む。引用の無い決定は `marker` に核の文字を日付から書く。
+
 ## 5. 判定しないこと（機械の限界）
 
 - **消さずに中身を書き換えて壊したもの**は拾えない（ボタンは残っているが押しても動かない）。それはテスト・E2E の仕事なので、§1-6 のとおり全部走らせる。
-- `features.json` に**書いていない機能**は見ない。だから §1-1・§1-5 で一覧を育てる。
+  Web の公開に限っては、中身が空・大きく減った公開を deploy-guard が本番との比較で止める（量と目印まで。正しさは見ない）。
+- `features.json` に**書いていない機能**は、コードの差分では見ない（Web は公開前に本番そのものと比べるので、本番にあれば守られる）。
 - 名前の一致しか見ない。別名で出直したものは「消えた」と出る（宣言すれば通る）。
 - 宣言の理由が本当かは見ない。書いた事実がコミット・PR に残る＝後から検査できる、までが限界。
 - 判定スクリプトの自己検査: `node templates/diagnostics/check-unrequested-removal.mjs --selftest`・`check-features-alive.mjs --selftest`（`npm run verify` が毎回走らせる）。

@@ -12,7 +12,8 @@
 //
 // ■ 何を止めるか（Bash の中の、次のいずれか。引用符の中・heredoc の本文は除いて判定する）
 //   git push / gh pr merge / gh workflow run|enable / gh secret set / gh release create|edit|delete /
-//   gh api -X POST|PUT|PATCH|DELETE / vercel --prod|deploy / wrangler deploy|publish|secret put / npm publish
+//   gh api -X POST|PUT|PATCH|DELETE / vercel --prod|deploy / wrangler deploy|publish|secret put / npm publish /
+//   npm|pnpm|yarn|bun run deploy…（package スクリプト経由のデプロイ。…:check・…:dry-run は除く）
 //
 // ■ 止める条件（すべて「事実」だけを見る。意味判断はしない）
 //   1. cwd のリポの CLAUDE.md を、このセッションで**現在の内容のまま全文 Read していない**
@@ -61,6 +62,14 @@ export const RISKY_PATTERNS = [
   { id: 'vercel deploy', re: /(^|[\s;&|(])(?:npx\s+)?vercel\b[^\n;&|]*(?:--prod\b|\bdeploy\b)/ },
   { id: 'wrangler deploy', re: /(^|[\s;&|(])(?:npx\s+)?wrangler\s+(?:deploy|publish|secret\s+put|pages\s+deploy)\b/ },
   { id: 'npm publish', re: /(^|[\s;&|(])npm\s+publish\b/ },
+  // ★2026-12-05: `npm run deploy:site` が上のどれにも当たらず門をすり抜け、worktree から本番 /hub/ を
+  //   「未収集」ページで上書きした。中で wrangler を呼ぶ package スクリプトも外向き操作として扱う。
+  //   npm/pnpm/yarn/bun の run・run-script と、yarn/pnpm/bun の直接呼び（`yarn deploy`）を拾う。
+  //   公開せず本番と比べるだけの `deploy…:check` / `deploy…:dry-run` は外へ出さないので拾わない。
+  {
+    id: 'npm run deploy',
+    re: /(^|[\s;&|(])(?:(?:npm|pnpm|yarn|bun)\b[^\n;&|]*?\s(?:run|run-script)|yarn|pnpm|bun)\s+deploy(?![\w:-]*:(?:check|dry-run)\b)[\w:-]*/,
+  },
 ];
 
 // heredoc の本文と、引用符の中身を落とす。コミットメッセージや PR 本文に「gh pr merge」と書いてあるだけで

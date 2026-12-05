@@ -21,6 +21,33 @@ describe("detectRisky（外向き・取り消せない操作だけを拾う）",
     expect(detectRisky("npx wrangler secret put FOO")).toContain("wrangler deploy");
     expect(detectRisky("npm publish")).toContain("npm publish");
   });
+  it("★package スクリプト経由のデプロイ（npm run deploy:site 等）も拾う（2026-12-05 すり抜け事故）", () => {
+    for (const c of [
+      "npm run deploy:site",
+      "cd /x && npm run deploy",
+      "npm --prefix site run deploy:prod",
+      "npm run-script deploy:site",
+      "pnpm run deploy:site",
+      "pnpm deploy:site",
+      "yarn deploy",
+      "yarn run deploy:site",
+      "bun run deploy",
+    ]) {
+      expect(detectRisky(c), c).toContain("npm run deploy");
+    }
+  });
+  it("公開せず比べるだけの deploy…:check / :dry-run と、無関係な npm run は拾わない", () => {
+    for (const c of [
+      "npm run deploy:site:check",
+      "pnpm run deploy:site:dry-run",
+      "npm run build",
+      "npm run test -- deploy",
+      "npm install deploy-utils",
+      'git commit -m "npm run deploy:site を守る"',
+    ]) {
+      expect(detectRisky(c), c).toEqual([]);
+    }
+  });
   it("読み取りや、無関係な git/gh は拾わない", () => {
     for (const c of [
       "git status",

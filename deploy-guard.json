@@ -1,0 +1,6 @@
+{
+  "$comment": "公開前の本番比べ（templates/deploy-guard/compare-production.mjs）の設定。pages はリンクからも sitemap からも辿れない本番ページ。allow は意図した削除・縮小を1件ずつ \"<対象>（理由）\" で書く（使い終わったら消す）。",
+  "pages": ["/hub/"],
+  "emptyMarkers": [],
+  "allow": []
+}

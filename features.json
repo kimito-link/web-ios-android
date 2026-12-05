@@ -50,8 +50,28 @@
       ]
     },
     {
-      "name": "サイトの本番反映（npm run deploy:site）",
-      "anchors": [{ "file": "package.json", "contains": "\"deploy:site\":" }]
+      "name": "サイトの本番反映（npm run deploy:site）＋公開前の本番比べ・公開後の全ページ確かめ",
+      "anchors": [
+        { "file": "package.json", "contains": "\"deploy:site\":" },
+        { "file": "package.json", "contains": "templates/deploy-guard/compare-production.mjs" },
+        { "file": "templates/scripts/deploy-cloudflare-pages.mjs", "contains": "rollbackToDeployment" }
+      ]
+    },
+    {
+      "name": "サービス稼働状態（/hub/status/。中身は ai-hub のスナップショットから生成・gitignore）",
+      "anchors": [
+        { "file": "scripts/generate-service-status-dashboard.mjs", "contains": "サービス稼働状態（一元監視）" },
+        { "file": "package.json", "contains": "status:page -- --require-snapshot" }
+      ],
+      "smoke": [{ "path": "/hub/status/", "contains": "サービス稼働状態（一元監視）", "notContains": ["未収集", "まだ収集されていません"] }]
+    },
+    {
+      "name": "売上・DLボトルネック（/hub/revenue/。中身は ai-hub のスナップショットから生成・gitignore）",
+      "anchors": [
+        { "file": "scripts/generate-revenue-dashboard.mjs", "contains": "💰 売上・DLボトルネック" },
+        { "file": "package.json", "contains": "revenue:page -- --require-snapshot" }
+      ],
+      "smoke": [{ "path": "/hub/revenue/", "contains": "💰 売上・DLボトルネック", "notContains": ["未収集", "まだ収集されていません"] }]
     },
     {
       "name": "他プロジェクトのセッションへ hook を効かせる中継（hooks-relay）",
@@ -59,6 +79,15 @@
         { "file": "templates/hooks-relay/web-ios-android-relay.mjs", "contains": "export function findHook" },
         { "file": "templates/hooks-relay/install.mjs", "contains": "export function applyHooks" },
         { "file": "CLAUDE.md", "contains": "templates/hooks-relay/install.mjs" }
+      ]
+    },
+    {
+      "name": "決めたこと台帳（decisions.json）と止める検査の門",
+      "anchors": [
+        { "file": "decisions.json", "contains": "\"enforcedBy\"" },
+        { "file": "templates/diagnostics/run.mjs", "contains": "check-decisions-enforced.mjs" },
+        { "file": ".github/workflows/no-regression.yml", "contains": "check-decisions-enforced.mjs" },
+        { "file": ".claude/hooks/check-new-rule-has-machine-check.mjs", "contains": "export async function findUnledgeredDecision" }
       ]
     }
   ]
