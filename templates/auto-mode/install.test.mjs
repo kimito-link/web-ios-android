@@ -28,4 +28,10 @@ describe('auto-mode install', () => {
     expect(rules.allow.join(' ')).toMatch(/costs money/);
     expect(rules.allow.join(' ')).toMatch(/failing or still-running checks/);
   });
+  it('モデル削除の許可は、置き換え先の確認済み・取り直せるものに限る', () => {
+    const r = rules.allow.find((t) => /ollama rm/.test(t));
+    expect(r).toBeTruthy();
+    expect(r).toMatch(/confirmed working/);
+    expect(r).toMatch(/does NOT cover deleting the only working model/);
+  });
 });
