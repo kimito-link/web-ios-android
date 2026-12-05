@@ -82,7 +82,7 @@ TEXT_CHAIN = ["gemini", "groq", "qwen"]
 FILE_CHAIN = ["groq", "ollama", "gemini"]
 # Ollama models for one-file jobs, best first. Only installed ones are used (asked via /api/tags each run): the
 # 11/26 council named qwen2.5-coder-14b, which was not on the PC, and every call failed. Never assume a model exists.
-OLLAMA_CODER_CHAIN = ["qwen3-coder:30b", "qwen2.5-coder:14b", "qwen3.6:35b-a3b", "qwen3:14b", "qwen3:8b"]
+OLLAMA_CODER_CHAIN = ["qwen3-coder:30b", "qwen2.5-coder:14b", "qwen4:35b-a3b", "qwen3.6:35b-a3b", "qwen3:14b", "qwen3:8b"]
 FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_failed", "API Error", "Unable to connect",
               "Failed to authenticate", "Unexpected server error", "Open this URL to sign in", "ECONNREFUSED", "rate limit",
               "Opening authentication page", "RESOURCE_EXHAUSTED", "quota exceeded",
@@ -384,7 +384,10 @@ def build(brain, task, allowed, model=None, cwd=None):
         env.update(CLAUDE_COMMON, ANTHROPIC_BASE_URL=RELAY, ANTHROPIC_AUTH_TOKEN=env.get("DASHSCOPE_API_KEY", ""), ANTHROPIC_MODEL=model)
         cmd = ["claude", "-p", task, "--model", model] + (["--allowedTools", allowed] if allowed else []) + claude_deny_args()
     elif brain == "local":
-        model = model or "qwen3.6:35b-a3b"
+        # 2026-12-05 PC run (RTX 4070 Ti, Ollama 0.40.21, same slugify node:test job, --brain local): qwen4:35b-a3b passed
+        # in 904s and caught all 4 broken versions; qwen3.6:35b-a3b failed in 523s (a wrong expected value, never ran green).
+        # Qwen 4 needs Ollama >= 0.40.21. Results: C:\Users\info\ai-gpu\qwen4-trial\SUMMARY.md on the company PC.
+        model = model or "qwen4:35b-a3b"
         # DISPATCH_OLLAMA_URL: run on the second PC (Let's note) and borrow the company PC's GPU over Tailscale,
         # e.g. http://<company-pc-tailscale-name>:11434 (2026-11-11: reachable from other devices). Default = this PC.
         env.update(CLAUDE_COMMON, ANTHROPIC_BASE_URL=os.environ.get("DISPATCH_OLLAMA_URL", "http://127.0.0.1:11434"),
