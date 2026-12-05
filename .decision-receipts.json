@@ -683,6 +683,17 @@
         "templates/diagnostics/check-tests-are-run.mjs",
         "vitest.config.mjs"
       ]
+    },
+    {
+      "at": "2026-12-05T06:50:30.740Z",
+      "responsibility": "decisions-enforced: 持ち主の決定台帳(decisions.json)の各件が、拒否する hook／赤にする検査に配線されているか・unenforced のラチェット・核の本人決定との結び付け。.decision-receipts.json は CANONICAL CHECK の判定記録、features.json は消えたら困る機能の目印で、どちらも『決定と止める検査の結び付け』は見ない。宣言の読み取りは check-unrequested-removal の parseDeclarations を再利用",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/diagnostics/check-unrequested-removal.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-decisions-enforced.mjs",
+        "decisions.json",
+        ".claude/hooks/check-new-rule-has-machine-check.test.mjs"
+      ]
     }
   ]
 }

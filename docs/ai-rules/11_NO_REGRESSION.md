@@ -78,6 +78,15 @@
    判定スクリプトは web-ios-android（公開リポ）から毎回取ってくる（各リポに写さない＝割れない）。
 3. 各リポの診断キット（`templates/diagnostics/run.mjs`）にも2本とも入っている。
 
+## 4.5 決めたこと台帳（`decisions.json`、2026-12-05）
+
+本人が決めたことは、文章（CLAUDE.md・メモリ）に書くだけでは別のセッションの AI に破られる（注意だけの hook は 13 日出続けても効かなかった）。
+そこでリポ直下の [`decisions.json`](../../decisions.json) に1件ずつ `{ id, date, quote, rule, source, enforcedBy:[{kind,path,mode}] }` を書き、
+**実際に拒否する hook（`mode: deny`）か赤にする検査（`mode: gate`）に結び付ける**。止める検査が作れない決定だけ `unenforced` に理由を書く（嘘の enforcedBy を書かない）。
+- [`check-decisions-enforced.mjs`](../../templates/diagnostics/check-decisions-enforced.mjs)（診断キット・CI `no-regression`）が赤にする: 止める検査も理由も無い／配線されていない・注意だけの hook／`unenforced` が比較元より増えた／宣言なしで件を消した（`消してよい: <id>（理由）`）／核の日付つき本人決定を指す件が無い。
+- 核に日付つきの本人決定を足すときは**先に台帳へ足す**。足していないと `check-new-rule-has-machine-check` hook が CLAUDE.md の編集を拒否する。
+- 結び方: `date` が同じで `quote` が核の引用の頭6字を含む。引用の無い決定は `marker` に核の文字を日付から書く。
+
 ## 5. 判定しないこと（機械の限界）
 
 - **消さずに中身を書き換えて壊したもの**は拾えない（ボタンは残っているが押しても動かない）。それはテスト・E2E の仕事なので、§1-6 のとおり全部走らせる。

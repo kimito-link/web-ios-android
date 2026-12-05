@@ -385,6 +385,11 @@
           <td><code>check-tests-are-run</code></td>
           <td>★<b>テストがあるのに CI で走っていない状態</b>を見つけます。CI のどこも vitest を走らせていない、理由を書かずにテストを対象から外している、vitest 以外で走らせると宣言したテストの代わりが無い・CI から呼ばれない、のどれかで赤。vitest を使わないプロジェクトは対象外です。テストの中身の正しさは見ません。</td>
         </tr>
+        <!-- 出典: templates/diagnostics/check-decisions-enforced.mjs（2026-12-05追加・本人の決定が文章にしか無く、別のセッションの AI が繰り返し破った実損から） -->
+        <tr>
+          <td><code>check-decisions-enforced</code></td>
+          <td>★<b>持ち主が決めたこと（<code>decisions.json</code>）に、止める仕組みが結び付いていない状態</b>を見つけます。止める検査も止められない理由も書いていない、注意しか出さない hook を止める検査として数えている、検査がどこからも呼ばれていない、止める検査の無い決定が前より増えた、断りなく決定を消した、指示書の核にある本人の決定が台帳に無い、のどれかで赤。台帳の無いプロジェクトは対象外です。hook が中身としてその決定を止めているかまでは見ません。</td>
+        </tr>
         <!-- 出典: templates/diagnostics/check-agents-md-map.mjs（2026-11-27 りんく「ほかのAIもちゃんとキットの仕組みが理解できるようにしておいてほしい」） -->
         <tr>
           <td><code>check-agents-md-map</code></td>

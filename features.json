@@ -80,6 +80,15 @@
         { "file": "templates/hooks-relay/install.mjs", "contains": "export function applyHooks" },
         { "file": "CLAUDE.md", "contains": "templates/hooks-relay/install.mjs" }
       ]
+    },
+    {
+      "name": "決めたこと台帳（decisions.json）と止める検査の門",
+      "anchors": [
+        { "file": "decisions.json", "contains": "\"enforcedBy\"" },
+        { "file": "templates/diagnostics/run.mjs", "contains": "check-decisions-enforced.mjs" },
+        { "file": ".github/workflows/no-regression.yml", "contains": "check-decisions-enforced.mjs" },
+        { "file": ".claude/hooks/check-new-rule-has-machine-check.mjs", "contains": "export async function findUnledgeredDecision" }
+      ]
     }
   ]
 }

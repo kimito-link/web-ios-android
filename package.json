@@ -37,6 +37,7 @@
     "unrequested-removal:selftest": "node templates/diagnostics/check-unrequested-removal.mjs --selftest",
     "features-alive:selftest": "node templates/diagnostics/check-features-alive.mjs --selftest",
     "tests-are-run:selftest": "node templates/diagnostics/check-tests-are-run.mjs --selftest",
+    "decisions-enforced:selftest": "node templates/diagnostics/check-decisions-enforced.mjs --selftest",
     "auto-debug:selftest": "node --test templates/auto-debug/lib.test.mjs",
     "agents-md-map:selftest": "node templates/diagnostics/check-agents-md-map.mjs --selftest",
     "brain-chain-doc": "node templates/diagnostics/check-brain-chain-doc.mjs .",
