@@ -467,7 +467,8 @@ def build(brain, task, allowed, model=None, cwd=None):
         # 本文と --model 以降が消え、agy は前置き1行だけを受け取って止まった。改行は空白にして1行で渡す。
         cmd = [agy_exe(), "-p", agy_one_line(AGY_PREAMBLE + task), "--model", model, "--output-format", "json"]
     elif brain == "claude-api":
-        # Claude Agent SDK (claude_credit.py) with the key in user env ANTHROPIC_CREDIT_API_KEY, which only that script
+        # Claude Agent SDK (claude_credit.py) with the key in user env ANTHROPIC_CREDIT_API_KEY (or, once probe-profile+confirm-profile
+        # proved it bills the credit, the keyless ant auth profile), which only that script
         # turns into ANTHROPIC_API_KEY for its own child. Same deny list as the other Claude brains; the script's
         # max-usd stops one run at $5. Cost of each run goes to <LOCALAPPDATA>/llm-proxy/claude-credit-ledger.jsonl.
         model = model or CLAUDE_CREDIT_MODEL
@@ -570,17 +571,18 @@ CLAUDE_CREDIT_MODEL = "claude-opus-5-5"
 
 
 def claude_credit_unavailable(now=None, ledger=None):
-    """claude-api を飛ばす理由（鍵が無い・このサイクルの上限に達した）。使えるなら None。"""
-    if not os.environ.get("ANTHROPIC_CREDIT_API_KEY"):
-        return "ANTHROPIC_CREDIT_API_KEY not set"
+    """claude-api を飛ばす理由（鍵も確かめ済みのプロフィールも無い・鍵が期限切れ/401・このサイクルの上限に達した）。使えるなら None。"""
     try:
         import importlib.util
         spec = importlib.util.spec_from_file_location("claude_credit", CLAUDE_CREDIT_SCRIPT)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        return mod.over_budget(now, ledger)
     except Exception:
-        return None  # 帳簿が読めないだけで止めない（組織の月上限 $200 と自動チャージ off が Console 側で効いている）
+        return None if os.environ.get("ANTHROPIC_CREDIT_API_KEY") else "ANTHROPIC_CREDIT_API_KEY not set"
+    try:
+        return mod.unavailable_reason(now, ledger)
+    except Exception:
+        return None  # 帳簿・状態ファイルが読めないだけで止めない（組織の月上限 $200 と自動チャージ off が Console 側で効いている）
 
 
 def run_one(brain, task, cwd, allowed, timeout, model=None):

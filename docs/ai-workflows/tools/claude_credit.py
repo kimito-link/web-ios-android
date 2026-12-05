@@ -18,7 +18,18 @@
 使い方:
   python claude_credit.py run --cwd <dir> [--model claude-opus-5-5] [--max-usd 5] [--allowed Read,Edit,...] [--disallowed ...] "やること"
   python claude_credit.py status          # 今のサイクルで使った額・使ってよい残り（鍵の中身は出さない）
-  python claude_credit.py receive-key     # クリップボードに来た sk-ant- の鍵を試し呼びしてユーザー環境変数へ（画面に鍵は出さない）
+  python claude_credit.py receive-key [--expires none|YYYY-MM-DD]   # クリップボードの sk-ant- を試し呼びしてユーザー環境変数へ（画面に鍵は出さない）
+  python claude_credit.py probe-profile   # 鍵なし（ant auth login のプロフィール）で SDK が動くかを試し、結果を状態ファイルに残す
+  python claude_credit.py confirm-profile --billed-to-credit yes|no   # 試し呼びがクレジットから引かれたか（Console の使用量で AI が確かめた結果）
+
+鍵の発行を人の手なしにする（Issue #310、2026-12-05）:
+  - API キーは Console の画面でしか作れない（Admin API は一覧・無効化のみ）。キットの決まりで鍵は AI が作らない。
+  - だから①鍵を「期限なし」（無理なら1年）で作ってもらい、受け取り時に期限を状態ファイルへ記録する。status が
+    期限の30日前から renewDue を出し、期限切れの鍵では run しない（年1回以下・前もって分かる形に縮める）。
+  - ②Agent SDK が Anthropic プロフィール（ant auth login の OAuth・鍵なし）で besttrust 組織のクレジットに課金されると
+    PC で実測できたら、鍵そのものが要らなくなる。probe-profile で試し呼び → AI が Console の使用量を読み、
+    クレジットから引かれていたら confirm-profile --billed-to-credit yes。以後、鍵が無くても（期限切れでも）プロフィールで動く。
+    確かめるまではプロフィールを使わない（サブスクの枠や購入残高から引かれる道を、確かめずに開けない）。
 
 使ってよい額（帳簿の合計で判断。組織の月上限 $200・自動チャージ off は Console 側で別に効いている）:
   - ふだん: $140 まで（ワークスペース kimito-Link-Voice の月上限 $60 を本番の声のアプリに残す）
@@ -41,10 +52,82 @@ DROP_ENV = ("ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_U
             "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDECODE")
 
 
-def ledger_path():
+RENEW_DAYS = 30   # 鍵の期限のこの日数前から status が renewDue を出す
+
+
+def state_dir():
     base = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "llm-proxy")
     os.makedirs(base, exist_ok=True)
-    return os.path.join(base, "claude-credit-ledger.jsonl")
+    return base
+
+
+def ledger_path():
+    return os.path.join(state_dir(), "claude-credit-ledger.jsonl")
+
+
+def auth_state_path():
+    return os.path.join(state_dir(), "claude-credit-auth.json")
+
+
+def load_auth_state(path=None):
+    """{"key": {"receivedAt", "expires": "none"|"YYYY-MM-DD", "fingerprint"}, "profile": {"probedAt", "ok", "verified", ...}}。鍵の中身は書かない。"""
+    try:
+        with open(path or auth_state_path(), encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def save_auth_state(state, path=None):
+    with open(path or auth_state_path(), "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1)
+
+
+def fingerprint(key):
+    import hashlib
+    return hashlib.sha256(key.encode()).hexdigest()[:12]
+
+
+def key_days_left(state, now):
+    """鍵の期限までの日数。期限なし・記録なしは None。"""
+    exp = (state.get("key") or {}).get("expires")
+    if not exp or exp == "none":
+        return None
+    try:
+        d = datetime.date.fromisoformat(exp)
+    except ValueError:
+        return None
+    return (d - now.astimezone(JST).date()).days
+
+
+def choose_auth(now=None, state=None, key=None):
+    """("key", 鍵) / ("profile", None) / (None, 理由)。鍵が使えれば鍵、だめなら確かめ済みのプロフィール。"""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    state = load_auth_state() if state is None else state
+    key = os.environ.get(KEY_ENV, "") if key is None else key
+    reasons = []
+    if key:
+        left = key_days_left(state, now)
+        rec = state.get("key") or {}
+        if left is not None and left < 0 and rec.get("fingerprint") in (None, fingerprint(key)):
+            reasons.append("%s expired on %s" % (KEY_ENV, rec.get("expires")))
+        elif rec.get("invalid") and rec.get("fingerprint") == fingerprint(key):
+            reasons.append("%s was rejected by the API (401)" % KEY_ENV)
+        else:
+            return "key", key
+    else:
+        reasons.append("%s not set" % KEY_ENV)
+    if (state.get("profile") or {}).get("verified"):
+        return "profile", None
+    return None, "; ".join(reasons) + "（python claude_credit.py receive-key で入れる。鍵なしは probe-profile→confirm-profile で確かめてから）"
+
+
+def unavailable_reason(now=None, ledger=None, state=None):
+    """dispatch が claude-api を飛ばす理由（認証が無い・上限に達した）。使えるなら None。"""
+    mode, val = choose_auth(now, state)
+    if mode is None:
+        return val
+    return over_budget(now, ledger)
 
 
 def cycle_bounds(now):
@@ -90,18 +173,29 @@ def over_budget(now=None, path=None):
     return None
 
 
-def record(cost, model, cwd, ok, path=None):
+def record(cost, model, cwd, ok, path=None, auth="key"):
     rec = {"at": datetime.datetime.now(JST).isoformat(timespec="seconds"), "cost_usd": cost or 0,
-           "model": model, "cwd": os.path.basename(os.path.abspath(cwd or ".")), "ok": bool(ok)}
+           "model": model, "cwd": os.path.basename(os.path.abspath(cwd or ".")), "ok": bool(ok), "auth": auth}
     with open(path or ledger_path(), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
 def sdk_env(key):
-    """SDK の子プロセスへ渡す環境。鍵はここでだけ ANTHROPIC_API_KEY にする（PC 全体には置かない）。"""
-    for k in DROP_ENV:
+    """SDK の子プロセスへ渡す環境。鍵はここでだけ ANTHROPIC_API_KEY にする（PC 全体には置かない）。
+    key=None はプロフィール認証（ant auth login）: 鍵とサブスクのトークンを外し、ANTHROPIC_PROFILE だけ残す。"""
+    profile = os.environ.get("ANTHROPIC_PROFILE")
+    for k in DROP_ENV + (("ANTHROPIC_API_KEY",) if key is None else ()):
         os.environ.pop(k, None)
-    return {"ANTHROPIC_API_KEY": key, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+    env = {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+    if key is None:
+        if profile:
+            env["ANTHROPIC_PROFILE"] = profile
+    else:
+        env["ANTHROPIC_API_KEY"] = key
+    return env
+
+
+INIT_INFO = {}   # SDK の init メッセージから取った apiKeySource 等（プロフィールの実測で、どの認証が使われたかを残す）
 
 
 async def _run(prompt, cwd, model, max_usd, allowed, disallowed, key, max_turns=None, tools=True):
@@ -115,6 +209,9 @@ async def _run(prompt, cwd, model, max_usd, allowed, disallowed, key, max_turns=
     )
     result = None
     async for msg in query(prompt=prompt, options=opts):
+        if getattr(msg, "subtype", None) == "init" and isinstance(getattr(msg, "data", None), dict):
+            INIT_INFO.clear()
+            INIT_INFO.update({k: msg.data.get(k) for k in ("apiKeySource", "model") if k in msg.data})
         if isinstance(msg, AssistantMessage):
             for b in msg.content:
                 if isinstance(b, TextBlock) and b.text.strip():
@@ -129,10 +226,24 @@ def call(prompt, cwd, model, max_usd, allowed, disallowed, key, **kw):
     return anyio.run(lambda: _run(prompt, cwd, model, max_usd, allowed, disallowed, key, **kw))
 
 
+def is_auth_error(text):
+    t = (text or "").lower()
+    return "401" in t or "invalid x-api-key" in t or "authentication_error" in t or "invalid api key" in t
+
+
+def mark_key_invalid(key):
+    st = load_auth_state()
+    rec = st.setdefault("key", {})
+    if rec.get("fingerprint") in (None, fingerprint(key)):
+        rec.update({"fingerprint": fingerprint(key), "invalid": True,
+                    "invalidAt": datetime.datetime.now(JST).isoformat(timespec="seconds")})
+        save_auth_state(st)
+
+
 def cmd_run(a):
-    key = os.environ.get(KEY_ENV, "")
-    if not key:
-        print("# FAILED: %s not set (python claude_credit.py receive-key で入れる)" % KEY_ENV)
+    mode, key = choose_auth()
+    if mode is None:
+        print("# FAILED: " + key)
         return 2
     reason = over_budget()
     if reason:
@@ -143,24 +254,81 @@ def cmd_run(a):
     try:
         res = call(a.task, a.cwd, a.model, a.max_usd, allowed, disallowed, key)
     except Exception as e:  # SDK の起動失敗・API の拒否。費用は分からないので 0 で記録しない
-        print("# FAILED: claude-api: %s" % str(e)[:500])
+        if mode == "key" and is_auth_error(str(e)):
+            mark_key_invalid(key)   # 次から鍵を飛ばし、status が renewDue を出す
+        print("# FAILED: claude-api(%s): %s" % (mode, str(e)[:500]))
         return 1
     cost = (res.total_cost_usd if res else 0) or 0
     ok = bool(res) and not res.is_error and res.subtype == "success"
-    record(cost, a.model, a.cwd, ok)
-    print("# claude-api: subtype=%s cost_usd=%.4f turns=%s" % (res.subtype if res else None, cost, res.num_turns if res else 0))
+    record(cost, a.model, a.cwd, ok, auth=mode)
+    print("# claude-api(" + mode + "): subtype=%s cost_usd=%.4f turns=%s" % (res.subtype if res else None, cost, res.num_turns if res else 0))
     if res and res.is_error:
-        print("# FAILED: %s %s" % (res.subtype, (res.errors or [res.result or ""])[0][:300]))
+        detail = (res.errors or [res.result or ""])[0]
+        if mode == "key" and is_auth_error(detail):
+            mark_key_invalid(key)
+        print("# FAILED: %s %s" % (res.subtype, detail[:300]))
     return 0 if ok else 1
+
+
+def status_dict(now, state, key):
+    """status の中身。renewDue=True は「鍵の作り直しを りんくに頼む時期」（期限30日前・期限切れ・401）。
+    確かめ済みのプロフィールがあれば鍵が無くても動くので renewDue は立てない。"""
+    start, nxt = cycle_bounds(now)
+    spent, cap = spent_this_cycle(now), budget_now(now)
+    rec, prof = state.get("key") or {}, state.get("profile") or {}
+    left = key_days_left(state, now)
+    key_set = bool(key)
+    key_bad = (not key_set) or rec.get("invalid") or (left is not None and left <= RENEW_DAYS)
+    mode, _ = choose_auth(now, state, key=key or "")
+    return {"auth": mode, "keySet": key_set, "keyExpires": rec.get("expires"), "keyDaysLeft": left,
+            "keyInvalid": bool(rec.get("invalid")), "profileVerified": bool(prof.get("verified")),
+            "renewDue": bool(key_bad and not prof.get("verified")),
+            "cycleStart": start.isoformat(), "nextGrant": nxt.isoformat(), "spentUsd": spent, "budgetUsd": cap,
+            "leftUsd": round(max(cap - spent, 0), 2), "ledger": ledger_path()}
 
 
 def cmd_status(_a):
     now = datetime.datetime.now(datetime.timezone.utc)
-    start, nxt = cycle_bounds(now)
-    spent, cap = spent_this_cycle(now), budget_now(now)
-    print(json.dumps({"keySet": bool(os.environ.get(KEY_ENV) or read_user_env(KEY_ENV)), "cycleStart": start.isoformat(),
-                      "nextGrant": nxt.isoformat(), "spentUsd": spent, "budgetUsd": cap,
-                      "leftUsd": round(max(cap - spent, 0), 2), "ledger": ledger_path()}, ensure_ascii=False))
+    key = os.environ.get(KEY_ENV) or read_user_env(KEY_ENV) or ""   # 中身は出さない（有無と期限だけ）
+    print(json.dumps(status_dict(now, load_auth_state(), key), ensure_ascii=False))
+    return 0
+
+
+def cmd_probe_profile(_a):
+    """鍵なし（プロフィール）で Haiku を1回呼び、使われた認証（apiKeySource）と費用を状態ファイルに残す。
+    課金先（besttrust 組織のクレジットか）はここでは分からないので verified は立てない。AI が Console の使用量
+    （https://platform.claude.com/usage）を読んで確かめ、confirm-profile で記録する。"""
+    res, err = None, None
+    try:
+        res = call("Reply with exactly: OK", os.getcwd(), "claude-haiku-5-5", 0.05, [], [], None, max_turns=1, tools=False)
+    except Exception as e:
+        err = str(e)[:300]
+    ok = bool(res) and not res.is_error
+    st = load_auth_state()
+    st["profile"] = {"probedAt": datetime.datetime.now(JST).isoformat(timespec="seconds"), "ok": ok,
+                     "apiKeySource": INIT_INFO.get("apiKeySource"), "costUsd": (res.total_cost_usd if res else 0) or 0,
+                     "error": err or (None if ok else (res.subtype if res else "no result")), "verified": False}
+    save_auth_state(st)
+    if ok:
+        record(res.total_cost_usd, "claude-haiku-5-5", ".", True, auth="profile")
+    print(json.dumps(st["profile"], ensure_ascii=False))
+    if ok:
+        print("next: Console の使用量で、この時刻の Haiku 呼び出しが besttrust 組織・クレジットから引かれたかを確かめ、"
+              "confirm-profile --billed-to-credit yes|no で記録する")
+    return 0 if ok else 1
+
+
+def cmd_confirm_profile(a):
+    st = load_auth_state()
+    prof = st.get("profile") or {}
+    if a.billed_to_credit == "yes" and not prof.get("ok"):
+        print("# FAILED: probe-profile が通っていない（先に probe-profile）")
+        return 2
+    prof.update({"verified": a.billed_to_credit == "yes",
+                 "confirmedAt": datetime.datetime.now(JST).isoformat(timespec="seconds"), "note": a.note or ""})
+    st["profile"] = prof
+    save_auth_state(st)
+    print(json.dumps(prof, ensure_ascii=False))
     return 0
 
 
@@ -225,9 +393,13 @@ def cmd_receive_key(a):
                 continue
             write_user_env(KEY_ENV, cur)
             clear_clipboard()
+            st = load_auth_state()
+            st["key"] = {"receivedAt": datetime.datetime.now(JST).isoformat(timespec="seconds"),
+                         "expires": a.expires, "fingerprint": fingerprint(cur)}
+            save_auth_state(st)
             record(res.total_cost_usd, "claude-haiku-5-5", ".", True)
-            print("done: key length %d saved to user env %s, test call OK (cost $%.4f). clipboard cleared." % (
-                len(cur), KEY_ENV, res.total_cost_usd or 0))
+            print("done: key length %d saved to user env %s, expires %s, test call OK (cost $%.4f). clipboard cleared." % (
+                len(cur), KEY_ENV, a.expires, res.total_cost_usd or 0))
             return 0
         time.sleep(2)
     print("# FAILED: timeout (no sk-ant- key copied)")
@@ -248,8 +420,22 @@ def main(argv=None):
     k = sub.add_parser("receive-key")
     k.add_argument("--wait-min", type=int, default=30)
     k.add_argument("--accept-existing", action="store_true", help="起動前からクリップボードにある鍵も受け取る")
+    k.add_argument("--expires", type=expires_arg, default="none",
+                   help="Console で選んだ期限。none（期限なし・既定）か YYYY-MM-DD。期限の30日前から status が renewDue を出す")
+    sub.add_parser("probe-profile")
+    c = sub.add_parser("confirm-profile")
+    c.add_argument("--billed-to-credit", choices=["yes", "no"], required=True)
+    c.add_argument("--note", default="")
     a = ap.parse_args(argv)
-    return {"run": cmd_run, "status": cmd_status, "receive-key": cmd_receive_key}[a.cmd](a)
+    return {"run": cmd_run, "status": cmd_status, "receive-key": cmd_receive_key,
+            "probe-profile": cmd_probe_profile, "confirm-profile": cmd_confirm_profile}[a.cmd](a)
+
+
+def expires_arg(v):
+    if v == "none":
+        return v
+    datetime.date.fromisoformat(v)
+    return v
 
 
 if __name__ == "__main__":
