@@ -38,6 +38,7 @@
     "features-alive:selftest": "node templates/diagnostics/check-features-alive.mjs --selftest",
     "tests-are-run:selftest": "node templates/diagnostics/check-tests-are-run.mjs --selftest",
     "decisions-enforced:selftest": "node templates/diagnostics/check-decisions-enforced.mjs --selftest",
+    "gmail-scopes:selftest": "node templates/shared/gmail-line/check-gmail-scopes.mjs --selftest",
     "default-model": "node templates/diagnostics/check-default-model.mjs .",
     "default-model:selftest": "node templates/diagnostics/check-default-model.mjs --selftest",
     "auto-debug:selftest": "node --test templates/auto-debug/lib.test.mjs",
