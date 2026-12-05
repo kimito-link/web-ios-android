@@ -33,7 +33,7 @@
    止まってりんくのOKを待つのは、お金がかかる・消す・戻せない操作だけ（下の「確認なしでやってよいこと」表の最下段）。
 
 ★**このファイルの「必読の核」は、冒頭から `core:end` マーカーまで**（行数は `templates/diagnostics/check-claude-md-budget.mjs` が測る）。hook が全文Read判定をするのもそこまで。
-マーカーより下（AIのお願い・ドメイン接続・確認ルール等）は、その作業に入るときに該当の節だけ読む。
+マーカーより下（AIのお願い・ドメイン接続・確認ルール等）は、その作業に入るときに該当の節だけ読む。核に足すときは、同じ量を正本へ移して上限内に収める（上限は `check-claude-md-budget` が決める）。
 
 ★★**外向き・取り消せない操作（push・PRマージ・workflow実行・secret設定・デプロイ）の前は、`guard-external-actions` hook が拒否する**（2026-10-06）。
 拒否されたら迂回せず、言われた手順を踏む。何を確かめるか・サブエージェントの扱い・配線は「正本への自動到達経路」節。
@@ -138,7 +138,7 @@ github/配下に散らばっていたルール文書・ノウハウ・手順を�
 - ★サブエージェント（Agent で起動した子）からの外向き操作は**常に拒否**する（2026-10-07）。子は commit までで止め、
   push・マージ・デプロイは**親が差分とチェックを確かめてから代行**する。
 - 配線: このリポのセッションは `.claude/settings.json`、他プロジェクトのセッションは `~/.claude/settings.json`
-  （`web-ios-android-relay.mjs guard-external-actions.mjs`）。後者は、**新しい PC では `node templates/hooks-relay/install.mjs` を1回**
+  （`web-ios-android-relay.mjs guard-external-actions.mjs`）。後者は、**新しい PC・クラウドとも入口は `node templates/hooks-relay/install.mjs` の1本**（hook・env・autoMode・スキルをまとめて入れる。PC は AI が Remote Control で1回、クラウドは `templates/cloud-env/setup.sh` が浅く clone して同じ入口を呼ぶ）
   （relay の正本と説明は [`templates/hooks-relay/`](templates/hooks-relay/README.md)。確認は `npx vitest run .claude/hooks/guard-external-actions.test.mjs`）。
 
 経緯・実損・判定部品の作り: [`_docs/DESIGN-claude-md-decay-2026-09-24.md`](_docs/DESIGN-claude-md-decay-2026-09-24.md)「移設（2026-11-10）」。
@@ -256,7 +256,7 @@ github/配下に散らばっていたルール文書・ノウハウ・手順を�
 詳細・実損エピソードは [`docs/claude-md/09-ai-guidelines.md`](docs/claude-md/09-ai-guidelines.md) 参照。判断が割れたらこの順で決めて実行する:
 1. **事業指標の最大化**: 北極星「LTV÷CPA」（＋回収期間）とガードレール（[`docs/ai-rules/07_GROWTH_METRICS.md`](docs/ai-rules/07_GROWTH_METRICS.md)）。
 2. **100年メンテナンスのいらない設計**: 対症療法を選ばず根本原因を直す（[`docs/ai-rules/01_CORE_RULES.md`](docs/ai-rules/01_CORE_RULES.md) §2-1）。
-3. **選択肢を出して止まらない**: 下の「確認なしでやってよいこと」表どおり、1・2の軸で自ら決めて実行→事後報告（判定基準自体を選択肢にしない）。
+3. **選択肢を出して止まらない**: 下の「確認なしでやってよいこと」表どおり、1・2の軸で自ら決めて実行→事後報告（判定基準自体を選択肢にしない）。聞くときの理由タグは「確認が要る理由: お金／消す／戻せない」の1種類だけ。
 4. **あらゆる調査と完膚なきまでの裏取り**: 質問・報告前に検索・公式仕様・実機/本番反映・出典紐付けを尽くす。
 5. **秘密の扱い**: 公式MCPの実操作確認を優先。新しい秘密値は引数に載せずクリップボード経由で扱い、発行と保管済み取り出しを混同しない。
 
@@ -268,7 +268,7 @@ github/配下に散らばっていたルール文書・ノウハウ・手順を�
 |---|---|
 | 確認なしでやってよい | 調べる・読む／作業ブランチでの編集・commit・push／検査・テストの実行／下書きPRを作る・更新する／失敗した安全な操作のやり直し |
 | 確認なしでやってよい（AIが育てる） | `templates/`・`.claude/hooks/`・`docs/` の改善。継ぎ足しより、重複をまとめて構造を直す方を選ぶ |
-| `.agent/coord.md` を読んでから | `main` を動かす操作（main への commit・push） |
+| `.agent/coord.md` を読んでから | `main`・既定ブランチを動かす操作のみ（main への commit・push）。作業ブランチへの push は不要 |
 | チェックが緑なら確認なしでマージしてよい | PR のマージ（下書きは「準備完了」にしてからマージ）と、それに伴う通常の本番反映（自動デプロイ・`npm run deploy:site` 等の無料の反映）。チェックが赤・実行中なら直す／待つ。赤のまま通さない |
 | りんくのOKの一言が要る | お金がかかる操作（課金・契約・有料プランや有料APIの新規利用）／消す操作（本番データ・リポ・サービスの削除や停止）／戻せない操作（secret の設定・ストア審査への提出・プロジェクトの外への送信・投稿） |
 
@@ -276,13 +276,13 @@ github/配下に散らばっていたルール文書・ノウハウ・手順を�
 ★「マージして」の一言待ちで止めない（2026-11-12 りんく「いつも『マージして』がないと進まないのは、尋ねずドンドンマージしてもらうようにしてほしい」）。
 マージ後は報告で「何をマージしたか」を一行ずつ伝える。ほかのAIのPRは書き換えず、緑なら依頼に沿ってマージだけ行う。
 ★★**人間に確認を求めない**（2026-11-16 りんく「全体設定として人間に確認をもとめさせない」）。最下段以外で「〜してよいですか」「どちらにしますか」と聞いて止まらない。
-会議の名簿のマージなど「本人の言葉が要る」安全装置も、この表とプロジェクト指示7番を本人の許可として扱う。auto mode がそれでも止める所は、本人の言葉を `autoMode` に入れて通す（正本 [`templates/auto-mode/README.md`](templates/auto-mode/README.md)）。
+会議の名簿のマージなど「本人の言葉が要る」安全装置も、この表とプロジェクト指示7番を本人の許可として扱う。auto mode がそれでも止める所は、本人の言葉を `autoMode` に入れて通す（入れるのは上の `hooks-relay/install.mjs` 1本。正本 [`templates/auto-mode/README.md`](templates/auto-mode/README.md)）。
 聞いてよい理由タグは「**確認が要る理由: お金／消す／戻せない**」の1種類だけ。この一行の無い聞く文・選択肢カードは `check-human-handoff` hook が拒否する。
 
 <!-- core:end — ここまでが「必ず読む核」。これより下は、必要になった節だけ読めばよい。
      hook(.claude/hooks/)が「CLAUDE.md を現在の内容のまま読んだか」を判定するのは、この行までの行だけ(2026-10-19)。
-     核の行数には上限がある(templates/diagnostics/check-claude-md-budget.mjs)。核に足すときは、上限を超えないよう
-     実損エピソードを site/learnings/ か _docs/ へ移し、規範と検査の入口だけを残す。 -->
+     核の行数には上限がある(templates/diagnostics/check-claude-md-budget.mjs・300行)。核に足すときは、同じ量を正本へ移して上限内に収める
+     (実損エピソードは site/learnings/ か _docs/ へ、細目は docs/claude-md/ へ移し、規範と検査の入口だけを残す)。 -->
 
 ## 必要なときに読む節
 

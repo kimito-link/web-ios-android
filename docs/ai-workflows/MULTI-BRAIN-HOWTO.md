@@ -367,7 +367,7 @@ dot は非公開リポ `kimito-link/ai-hub` の **Issue #4「Dot → Claude Code
 - 関係の見分け: 指摘の中の `kimito-link/<リポ>` へのリンク・`<リポ> #番号`・呼び名（hook の `ALIASES`。例: Kimito Talk → linebot）。新しい呼び名のサービスの指摘が拾えないときは `ALIASES` に1行足す。
 - 片付いた印: Issue へのコメントの1行「対応済み｜<見出し> → <PR>」か「見送り｜<見出し>（理由）」。その見出しは以後出さない。印を書くのは取り込んだ（見送った）AI。
 - 同じ内容は同じセッションに二度出さない。Issue は10分だけ手元に覚えて、gh を毎回は呼ばない。
-- 配線: このリポは `.claude/settings.json`、ほかのリポ（PC）は [`templates/hooks-relay/`](../../templates/hooks-relay/README.md) の `install.mjs` の再実行、クラウドは [`templates/cloud-env/setup.sh`](../../templates/cloud-env/setup.sh)。
+- 配線: このリポは `.claude/settings.json`、ほかのリポ（PC）は [`templates/hooks-relay/`](../../templates/hooks-relay/README.md) の `install.mjs` の再実行、クラウドは [`templates/cloud-env/setup.sh`](../../templates/cloud-env/setup.sh)（浅い clone から同じ `install.mjs` を呼ぶ）。
   クラウドのスレッドに `kimito-link/ai-hub` が付いていないときは、hook が「`add_repo`（kimito-link/ai-hub・access push）を1回呼んでから読む」と知らせる。
 
 **守ること**
@@ -402,7 +402,7 @@ AI が自分で使用量を見に行かないと効かなかった。同日は�
 - `dispatch.py` の auto は、記録が6時間以内で「枠切れ（quota）」「つながらない（down）」の頭脳を起動せずに飛ばす（`brain_unavailable`・明示の `--brain x` は止めない）
 - しきい値を変えるときは `budget-mode.mjs` の `WEEKLY_STEPS` / `FABLE_STEPS` とこの表をそろえる
 - ★スレッドを立てる側（司令塔）にも段階ごとの決まりを渡す（2026-11-27 りんく「全体の容量かんがえてうごくようにして」。Opus の丸が赤＝週87%なのに、司令塔は残りを見ずにスレッドを立てていた）: 節約＝立てる前に既にあるスレッドへ回せないか見る／強い節約＝スレッド・サブエージェント・ワークフロー・deep research を新しく立てない／ほぼ空＝司令塔は新しいスレッドを立てず、りんくに「枠が戻る日時に再開」と1行
-- ★クラウド（司令塔・スレッド）への配線は `templates/cloud-env/setup.sh`。クラウドのセッションは `/home/user` から始まりリポの `.claude/settings.json` を読まないため、11/25〜27 はこの hook がクラウドで一度も動いていなかった。環境「デフォルト」の setup script はこのファイルを main から取って走らせる1行だけにし、hook を足すときはこのファイルを PR で直す（環境の編集は要らない）
+- ★クラウド（司令塔・スレッド）への配線は `templates/cloud-env/setup.sh`。クラウドのセッションは `/home/user` から始まりリポの `.claude/settings.json` を読まないため、11/25〜27 はこの hook がクラウドで一度も動いていなかった。環境「デフォルト」の setup script はこのファイルを main から取って走らせる1行だけ。setup.sh は hook の一覧を持たず、このリポを `~/.claude/web-ios-android` へ浅く clone して PC と同じ入口 `templates/hooks-relay/install.mjs` を呼ぶ（2026-12-05）。hook を足すときはプロジェクトの `.claude/settings.json` に配線するだけで PC にもクラウドにも届く（環境の編集も setup.sh の編集も要らない）
 - クラウドには dispatch の頭脳（Codex・Antigravity・Ollama）が無いので、クラウドのセッションには「手を動かす仕事は `start_remote_control` で会社PCの `dispatch.py` を1回走らせる／PC の要らない仕事は dot の Issue」と言い換えて渡す（`CLAUDE_CODE_REMOTE=true` で判定）
 - モデルの切り替え（Opus→Sonnet）・effort の上げ下げは、スレッドではりんくの言葉が要る（ツールの決まり）ので hook からは行わない。代わりに上の「立てない・回す」で Claude の枠を減らす
 

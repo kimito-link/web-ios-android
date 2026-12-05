@@ -20,7 +20,6 @@
 // ★速さ（2026-12-05 実測: 毎プロンプト 330〜384ms）: gh api が失敗すると何も書かれず、毎回 gh を呼び直していた。
 //   失敗も「失敗した」と10分キャッシュし、cwd ごとのリポ名（git remote get-url）も同じキャッシュに入れる。
 //   キャッシュが新しい間は git も gh も呼ばない（node の起動だけ）。
-// ★このファイルは templates/cloud-env/setup.sh で ~/.claude/hooks/ に単独で写されるので、相対 import をしない。
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, renameSync } from 'node:fs';
 import { join, basename } from 'node:path';

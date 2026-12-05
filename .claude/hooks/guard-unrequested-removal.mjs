@@ -17,9 +17,10 @@
 // 判定しないこと: 消した後も動くか（テスト・features.json の仕事）／宣言の理由が本当か。
 // 無効化: 環境変数 REMOVAL_CHECK_OFF=1。壊れた入力・git が無い場所は通す（fail-open）。
 
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readStdin } from './lib/transcript-reads.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CORE_CANDIDATES = [
@@ -45,12 +46,6 @@ export function classify(cmd) {
 export function leadingCd(cmd) {
   const m = /^\s*cd\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s*&&/.exec(String(cmd));
   return m ? m[1] || m[2] || m[3] : null;
-}
-
-// ★標準入力を lib/transcript-reads.mjs の readStdin で読まないのは意図的: このファイルは templates/cloud-env/setup.sh で
-//   ~/.claude/hooks/ に単独で写されて動くため、相対 import を持てない（standalone-hooks.test.mjs が見張る）。
-function readStdin() {
-  try { return readFileSync(0, 'utf8'); } catch { return ''; }
 }
 
 async function main() {
