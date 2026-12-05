@@ -40,7 +40,12 @@ export function inspectVercelJson(text, { fileExists = () => true, baseDir = '.'
   // 2026-12-05: 金型の既定を「プレビューは頼まれたときだけ」に変えた。古い写しはプレビューを毎回作り、ビルド代の大半になっていた
   // (12-03 の linktree・malwarecheck・reviewcheck・partnership)。写しが新しい版か(印 PREVIEW_DEFAULT)を見る。--preview= を明示していれば見ない。
   if (m && /vercel-ignore-build/.test(m[1]) && !/--preview=(on-request|always)/.test(cmd)) {
-    const src = readScript(join(baseDir, m[1]));
+    const scriptPath = join(baseDir, m[1]);
+    let src = readScript(scriptPath);
+    // 薄い入口(例: vercel-ignore-build-site.mjs)が同じフォルダの写しを呼ぶ形なら、その写しを見る
+    if (typeof src === 'string' && !/PREVIEW_DEFAULT/.test(src) && /['"]vercel-ignore-build\.mjs['"]/.test(src)) {
+      src = readScript(join(dirname(scriptPath), 'vercel-ignore-build.mjs'));
+    }
     if (typeof src === 'string' && !/PREVIEW_DEFAULT\s*=\s*'on-request'/.test(src) && !/--preview=(on-request|always)/.test(src)) {
       return `ignoreCommand が呼ぶ ${m[1]} が古い金型の写し(プレビューを毎回作る)。templates/vercel/vercel-ignore-build.mjs の最新版に置き換える`;
     }
@@ -96,6 +101,10 @@ function selftest() {
   if (!inspectVercelJson(tpl, { readScript: () => '// old copy\nfunction main() {}\n' })) { bad++; console.error('NG old template copy'); }
   if (inspectVercelJson(tpl, { readScript: () => "export const PREVIEW_DEFAULT = 'on-request';\n" })) { bad++; console.error('NG new template copy'); }
   if (inspectVercelJson('{"ignoreCommand":"node scripts/vercel-ignore-build.mjs --preview=on-request"}', { readScript: () => '' })) { bad++; console.error('NG explicit flag'); }
+  const wrapper = '{"ignoreCommand":"node scripts/vercel-ignore-build-site.mjs"}';
+  const files = (newCopy) => (p) => (/build-site/.test(p) ? "spawnSync(x, [join(here, 'vercel-ignore-build.mjs')])" : newCopy ? "export const PREVIEW_DEFAULT = 'on-request';" : '// old');
+  if (!inspectVercelJson(wrapper, { readScript: files(false) })) { bad++; console.error('NG wrapper old copy'); }
+  if (inspectVercelJson(wrapper, { readScript: files(true) })) { bad++; console.error('NG wrapper new copy'); }
   // 実ファイルで: 毒(ignoreCommand 無し)を入れると赤になるか
   const d = mkdtempSync(join(tmpdir(), 'vercel-skip-selftest-'));
   try {
