@@ -387,7 +387,9 @@ def build(brain, task, allowed, model=None, cwd=None):
         # 2026-12-05 PC run (RTX 4070 Ti, Ollama 0.40.21, same slugify node:test job, --brain local): qwen4:35b-a3b passed
         # in 904s and caught all 4 broken versions; qwen3.6:35b-a3b failed in 523s (a wrong expected value, never ran green).
         # Qwen 4 needs Ollama >= 0.40.21. Results: C:\Users\info\ai-gpu\qwen4-trial\SUMMARY.md on the company PC.
-        model = model or "qwen4:35b-a3b"
+        # The default is the first LOCAL_AGENT_CHAIN model Ollama really has (asked via /api/tags), so swapping models on
+        # a PC never breaks --brain local again (12/5: qwen3.6 was removed while a checkout still named it as default).
+        model = model or pick_local_agent_model()
         # DISPATCH_OLLAMA_URL: run on the second PC (Let's note) and borrow the company PC's GPU over Tailscale,
         # e.g. http://<company-pc-tailscale-name>:11434 (2026-11-11: reachable from other devices). Default = this PC.
         env.update(CLAUDE_COMMON, ANTHROPIC_BASE_URL=os.environ.get("DISPATCH_OLLAMA_URL", "http://127.0.0.1:11434"),
@@ -909,6 +911,18 @@ def pick_ollama_model(preferred=None, installed=None):
         if m and norm(m) in names:
             return m
     return None
+
+
+# Models for --brain local (Claude Code driving Ollama), best first. 12/5 PC run: see build() "local".
+LOCAL_AGENT_CHAIN = ["qwen4:35b-a3b", "qwen3.6:35b-a3b", "qwen3-coder:30b"]
+
+
+def pick_local_agent_model(installed=None):
+    """First installed LOCAL_AGENT_CHAIN model, else the first one (Ollama down: claude then reports the real error)."""
+    have = installed if installed is not None else ollama_models()
+    norm = lambda n: n if ":" in n else n + ":latest"
+    names = {norm(n) for n in have}
+    return next((m for m in LOCAL_AGENT_CHAIN if norm(m) in names), LOCAL_AGENT_CHAIN[0])
 
 
 def ollama_chat(model, prompt):
