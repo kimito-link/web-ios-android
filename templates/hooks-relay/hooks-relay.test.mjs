@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook, canRunInProcess } from './web-ios-android-relay.mjs';
-import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
+import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
 import { loadRules } from '../auto-mode/install.mjs';
 import { readdirSync } from 'node:fs';
 
@@ -417,5 +417,26 @@ describe('install: env（長いセッションの読み直しに上限）', () =
     const src = { model: 'x' };
     applyEnv(src);
     expect(src).toEqual({ model: 'x' });
+  });
+});
+
+describe('install: 既定のモデル（決定 opus-default-fable-plan）', () => {
+  it('model が無い PC には Opus を足す', () => {
+    const r = applyModel({ theme: 'dark' }, MODEL_DEFAULT, {});
+    expect(r.added).toBe(true);
+    expect(r.settings).toEqual({ theme: 'dark', model: 'claude-opus-5-5' });
+  });
+  it('人が決めた model・ANTHROPIC_MODEL・クラウド（CLAUDE_CODE_REMOTE=true）では足さない', () => {
+    expect(applyModel({ model: 'x' }, MODEL_DEFAULT, {}).settings.model).toBe('x');
+    expect(applyModel({}, MODEL_DEFAULT, { ANTHROPIC_MODEL: 'y' }).added).toBe(false);
+    expect(applyModel({}, MODEL_DEFAULT, { CLAUDE_CODE_REMOTE: 'true' }).settings.model).toBeUndefined();
+  });
+  it('install が settings.json に入れ、2回目は書かない', () => {
+    const claudeDir = join(tmp, 'home2', '.claude');
+    mkdirSync(claudeDir, { recursive: true });
+    const r1 = install({ claudeDir, processEnv: {}, log: () => {} });
+    expect(r1.modelAdded).toBe(true);
+    expect(JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8')).model).toBe(MODEL_DEFAULT);
+    expect(install({ claudeDir, processEnv: {}, log: () => {} }).modelAdded).toBe(false);
   });
 });

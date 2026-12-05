@@ -19,6 +19,9 @@
  *        lint       … templates/scripts/lint-pre-submission.mjs から呼ばれる。mode は gate
  *   3. unenforced の件数が比較元（--base、既定 origin/main の decisions.json）より増えた。減るのはよい
  *   4. CLAUDE.md の核（冒頭〜core:end）にある日付つきの本人決定が、台帳のどの件からも指されていない
+ *   4b. 核の「作業別の決まり」の表（見出しに「正本」と「止める検査」がある表）の行の正本が、台帳のどの件の source にも無い
+ *       （2026-12-05: 「（2026-12-01・12-05）」のように本人印の無い行は 4 の目印で拾えず、Play 事業者・EU 製造物責任が
+ *        台帳に無いまま緑だった。表に載る＝決まりなので、目印の有無ではなく行そのものを台帳と突き合わせる）
  *   5. 比較元にある id が消えたのに、コミット文／PR 本文に `消してよい: <id>（理由）` が無い
  *      （宣言の読み方は check-unrequested-removal.mjs の parseDeclarations を再利用）
  *
@@ -81,6 +84,30 @@ export function extractCoreMarkers(coreText) {
       const q = after.match(/^(?:指示|指定|決定)?「([^」]+)」/);
       out.push({ line: idx + 1, date: m[1], who: m[2], quote: q ? q[1] : null, raw: line.slice(m.index, m.index + 40) });
     }
+  });
+  return out;
+}
+
+/**
+ * 核の「作業別の決まり」の表（見出し行に「正本」と「止める検査」を含む表）から、行ごとの正本のパスを拾う。
+ * 本人印（本人／りんく）の無い行も漏らさないための、目印に頼らない拾い方（4b）。
+ * @returns {Array<{line:number, paths:string[], raw:string}>}
+ */
+export function extractCoreTableRows(coreText) {
+  const out = [];
+  const lines = String(coreText || '').split('\n');
+  let col = -1;
+  lines.forEach((line, idx) => {
+    if (!/^\s*\|/.test(line)) { col = -1; return; }
+    const cells = line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    if (col < 0) {
+      const i = cells.findIndex((c) => c === '正本');
+      if (i >= 0 && cells.some((c) => c.includes('止める検査'))) col = i;
+      return;
+    }
+    if (cells.every((c) => /^:?-+:?$/.test(c))) return;
+    const paths = [...String(cells[col] || '').matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)].map((m) => m[1].replace(/^\.\//, ''));
+    if (paths.length) out.push({ line: idx + 1, paths, raw: cells[0].slice(0, 30) });
   });
   return out;
 }
@@ -172,6 +199,14 @@ export function judgeLedger(o) {
       }
     }
   }
+  if (o.coreText != null) {
+    const sources = new Set(decisions.map((e) => (typeof e?.source === 'string' ? e.source.split('#')[0] : '')));
+    for (const row of extractCoreTableRows(o.coreText)) {
+      for (const path of row.paths) {
+        if (!sources.has(path)) problems.push(`★核 ${row.line} 行の作業別の決まり「${row.raw}…」の正本 ${path} を source にする件が台帳に無い（本人印の無い行も台帳に載せる）`);
+      }
+    }
+  }
   return { exit: problems.length ? EXIT.FAIL : EXIT.PASS, problems, unenforced, total: decisions.length, markers: markers.length };
 }
 
@@ -241,6 +276,8 @@ export function runSelftest() {
     '.github/workflows/w.yml': 'run: node scripts/check-c.mjs',
     'scripts/check-c.mjs': '',
     'CLAUDE.md': '',
+    'docs/r/18.md': '',
+    'docs/r/19.md': '',
   };
   const fs = { exists: (p) => Object.hasOwn(files, p), read: (p) => files[p] || '', workflows: () => ['.github/workflows/w.yml'] };
   const ok = (over = {}) => ({ id: 'd1', date: '2026-11-16', quote: '全体設定として人間に確認をもとめさせない', rule: 'r', source: 'CLAUDE.md',
@@ -248,6 +285,7 @@ export function runSelftest() {
   const L = (...d) => ({ schemaVersion: 1, decisions: d });
   const core = '…（2026-11-16 本人「人間に確認をもとめさせない」）。\n★★（2026-11-16 りんく指定）。';
   const un = (id) => ok({ id, enforcedBy: [], unenforced: '意味判断' });
+  const table = '| いつ | 決まり | 正本 | 止める検査 |\n|---|---|---|---|\n| ストア・EU（2026-12-01・12-05） | x | [`18`](docs/r/18.md)・[`19`](./docs/r/19.md#a) | lint |';
   const J = (o) => judgeLedger({ baseLedger: null, coreText: null, declText: '', fs, ...o });
   const cases = [
     { name: '平常（hook deny・配線あり）は緑', ok: () => J({ ledger: L(ok()) }).exit === EXIT.PASS },
@@ -272,6 +310,10 @@ export function runSelftest() {
     { name: '★日付が違えば指していない（赤）', ok: () => J({ ledger: L(ok({ date: '2026-11-17' })), coreText: '（2026-11-16 本人「人間に確認をもとめさせない」）' }).exit === EXIT.FAIL },
     { name: '★空の台帳を緑にしない', ok: () => J({ ledger: L() }).exit === EXIT.INCONCLUSIVE },
     { name: '★id の重複は赤', ok: () => J({ ledger: L(ok(), ok()) }).exit === EXIT.FAIL },
+    { name: '★本人印の無い作業別の表の行の正本が台帳に無ければ赤', ok: () => J({ ledger: L(ok()), coreText: table }).exit === EXIT.FAIL },
+    { name: '作業別の表の行の正本を source で全部指せば緑', ok: () => J({ ledger: L(ok(), ok({ id: 'r18', source: 'docs/r/18.md' }), ok({ id: 'r19', source: 'docs/r/19.md' })), coreText: table }).exit === EXIT.PASS },
+    { name: '★表の1行に正本が2つあり片方だけ台帳にあっても赤', ok: () => J({ ledger: L(ok(), ok({ id: 'r18', source: 'docs/r/18.md' })), coreText: table }).exit === EXIT.FAIL },
+    { name: '「止める検査」の列が無い表は見ない', ok: () => J({ ledger: L(ok()), coreText: '| 種類 | 正本 |\n|---|---|\n| x | [a](docs/zz.md) |' }).exit === EXIT.PASS },
   ];
   const failed = cases.filter((c) => { try { return !c.ok(); } catch { return true; } });
   if (failed.length) {

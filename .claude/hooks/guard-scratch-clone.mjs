@@ -9,6 +9,8 @@
 //   正本: templates/pc-janitor/README.md「作業用コピーの置き場所」
 // 使い方: .claude/settings.json の PreToolUse(matcher: Bash|PowerShell) に配線する。他プロジェクトには hooks-relay で届く。
 // 判定しないこと: 引用符や変数に隠した行き先・他のツール(Codex 等)が作るコピー(そちらは AGENTS.md と disk-janitor が受け持つ)。
+// ★同期: docs/ai-workflows/tools/dispatch.py の OPENCODE_WORKTREE_RULES と OPENCODE_BASH_DENY の /tmp の型は、この判定の意図の複製
+//   (OpenCode は hook を走らせない)。test_dispatch_outward_guard.py が同じコマンドで両方の答えを比べ、ずれたら赤にする。
 // I/O: 標準入力(JSON)で tool_name, tool_input を受け取り、該当すれば PreToolUse の deny を返す。読めなければ止めない(fail-open)。
 
 import { resolve } from 'node:path';
