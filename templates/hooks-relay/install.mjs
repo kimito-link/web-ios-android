@@ -223,7 +223,7 @@ export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log =
     mkdirSync(dir, { recursive: true });
     writeFileSync(target, JSON.stringify(settings, null, 2) + '\n');
   }
-  log(`[hooks-relay] OK: relay を ${relayPath} に置き、${target} に ${added.length} 件足し・古い行 ${replaced.length} 件を消し・env ${envAdded.length} 件・autoMode ${autoModeChanged ? '更新' : 'そのまま'}（既にある ${skipped.length} 件はそのまま${backup ? `・前の設定は ${backup}` : '・書き換えなし'}）`);
+  log(`[hooks-relay] OK: relay を ${relayPath} に置き、${target} に ${added.length} 件足し・古い行 ${replaced.length} 件を消し・env ${envAdded.length} 件・autoMode ${autoModeChanged ? '更新' : 'そのまま'}（既にある ${skipped.length} 件はそのまま${backup ? `・前の設定は ${backup}` : changed ? '・settings.json を新しく作成' : '・書き換えなし'}）`);
   return { ...summary, wrote: changed, backup };
 }
 
