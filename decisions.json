@@ -228,6 +228,17 @@
         { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
       ],
       "$comment": "verify.yml の「dispatch.py の単体テスト」が docs/ai-workflows/tools/test_dispatch_codex.py の CodexLimitRecord・CodexShareForRinku・CodexRunOne を走らせる。しきい値の数字そのものが妥当かは見ない（りんくの使い方で変わるので環境変数で変える）"
+    },
+    {
+      "id": "pr-sweep",
+      "date": "2026-12-05",
+      "quote": "開いたままの PR 245本を片づける道具 pr-sweep と決まり",
+      "rule": "開いた PR は pr-sweep で5つに分けてから進める。「状態: 確認待ち」は「確認が要る理由: お金／消す／戻せない」があるときだけ。30日より古い開いた PR を前の週より増やさない",
+      "source": "docs/ai-rules/20_PR_SWEEP.md",
+      "enforcedBy": [
+        { "kind": "ci", "path": ".github/workflows/pr-sweep-watch.yml", "mode": "gate" }
+      ],
+      "$comment": "週1の pr-sweep-watch が、30日超の本数が前の回より増えた・理由なしの「状態: 確認待ち」がある、で赤にする。分けた後に実際にマージ・閉じたかは見ない（本数の増減で間接に見る）"
     }
-  ]
+]
 }

@@ -1,0 +1,75 @@
+# ★開いたままの PR を週1で5つに分け、「30日より古い開いた PR」の本数を記録する（2026-12-05・Issue #355）。
+#
+# ■ なぜ要るか
+#   2026-12-05 実測で組織の開いた PR が245本・うち下書き32本。「確認待ち」「りんくの確認後にマージ」と書いたまま
+#   2〜8週間たったものがあった。今の決まりは「緑なら尋ねずマージ」「確かめも人に頼まない」なので、待つ理由がもう無いものが多い。
+#   決まり: docs/ai-rules/20_PR_SWEEP.md
+#
+# ■ 何をするか
+#   pr-sweep.mjs: 開いた PR を「入れる／確かめてから入れる／直す／古くなった／りんくの一言待ち（＋待つ）」の表にする。
+#   表を Issue #355 にコメントする（前の回のコメントの <!-- pr-sweep-old30: N --> と比べる）。
+#   赤（exit 1）: 30日より古い開いた PR が前の回より増えた／「状態: 確認待ち」に「確認が要る理由:」が無い PR がある。
+#   赤（exit 2）: GitHub から読めなかった。
+#
+# ■ ★この workflow はマージも閉じるもしない。表を見て、対象リポを付けたスレッドの Claude が入れる・確かめる・閉じる。
+# ■ ★見えるのはトークンが読めるリポだけ。secrets.PR_SWEEP_TOKEN（組織の PR を読める読み取り専用トークン）が無ければ
+#   github.token で公開リポだけを見る（表の最後の「見えたリポ」で分かる）。
+# ■ 費用: このリポは公開なので Actions は無料。週1・1〜3分。
+
+name: pr-sweep-watch (開いたままの PR の見回り)
+
+on:
+  schedule:
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  TRACK_ISSUE: '355'
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 前の回の本数を読む
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/issues/${TRACK_ISSUE}/comments" --paginate --jq '.[].body' > prev.md || : > prev.md
+
+      - name: 開いた PR を分ける
+        id: sweep
+        env:
+          GH_TOKEN: ${{ secrets.PR_SWEEP_TOKEN || github.token }}
+        run: |
+          set +e
+          node templates/scripts/pr-sweep.mjs --prev-file prev.md --md sweep.md --json sweep.json
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: 表を Issue に書く
+        if: steps.sweep.outputs.code != '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # コメントの上限（65536字）に収める。印（<!-- pr-sweep-old30 -->）は最後の行なので、切るときも残す。
+          marker=$(grep -o '<!-- pr-sweep-old30: [0-9]* -->' sweep.md | tail -1)
+          head -c 60000 sweep.md > body.md
+          grep -q 'pr-sweep-old30' body.md || printf '\n…（長いので切った。全部は Actions の記録）\n%s\n' "$marker" >> body.md
+          gh issue comment "$TRACK_ISSUE" --body-file body.md
+
+      - name: 増えた・理由なしの確認待ち・読めなかった なら赤にする
+        if: steps.sweep.outputs.code != '0'
+        run: exit 1
