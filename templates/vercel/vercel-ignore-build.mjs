@@ -11,10 +11,11 @@
 //   vercel.json に "ignoreCommand": "node scripts/vercel-ignore-build.mjs site/ package.json" # 引数=サイトに効くパス。ここが変わらない変更は本番もプレビューも省く
 //   Root Directory を設定したプロジェクトで引数を省くと、その Root Directory をサイトのパスとみなす。
 //   --filter=scripts/<リポ固有>.mjs でリポ固有の「サイトが変わらない差分」を外せる(applyFilter の説明)。
-//   --preview=on-request でプレビューを「頼まれたときだけ」作る(本番はいつもどおり)。頼み方は2つ:
+//   ★既定で、プレビューは「頼まれたときだけ」作る(本番はいつもどおり)。頼み方は2つ:
 //     コミットメッセージに [preview] を書く／ブランチ名を preview/ で始める。vercel.json・この判定が変わったときも作る。
-//     使いどころ: PR のプレビュー URL を誰も見ておらず、GitHub の CI が同じビルドを既に回しているリポ
-//     (2026-12-02 実測: 11/24〜12/2 のプレビュー 790 回の大半が AI の作業ブランチ。人が開いた形跡は無い)。
+//     毎回プレビューが要るリポだけ --preview=always を付ける(--preview=on-request は既定と同じ・残しても害は無い)。
+//     理由: 2026-12-02 実測で 11/24〜12/2 のプレビュー 790 回の大半が AI の作業ブランチ・人が開いた形跡は無い。
+//     付け忘れたリポで毎回作られ続けた(12/3 のビルド代の上位4リポ)ので、2026-12-05 に既定を頼まれたときだけに変えた。
 //   ★自己点検: node templates/vercel/vercel-ignore-build.mjs --selftest
 // ★分からないとき(前回の SHA が無い・git が使えない)は必ず「作る」に倒す。省きすぎて本番が古いままになる方が損が大きい。
 
@@ -40,7 +41,10 @@ const ALWAYS_BUILD = [/^vercel\.json$/, /(^|\/)vercel\.json$/, /(^|\/)vercel-ign
 
 const BOT_BRANCH = /^(dependabot|renovate)\//;
 
-/** --preview=on-request のとき、プレビューを作ってよい合図。 */
+/** check-vercel-build-skip.mjs が「プレビュー既定=頼まれたときだけ」の版の写しかを見分ける印。消さない。 */
+export const PREVIEW_DEFAULT = 'on-request';
+
+/** プレビューを頼まれたときだけ作るとき(既定)、作ってよい合図。 */
 const PREVIEW_REQUEST_MSG = /\[preview\]/i;
 const PREVIEW_REQUEST_BRANCH = /^preview\//;
 
@@ -190,7 +194,7 @@ async function main(argv) {
       if (out != null) { changed = out.split('\n').filter(Boolean); from = `first deploy of branch, vs ${base.label} ${mb ? 'merge-base' : 'tip'}`; baseSha = mb || base.sha; }
     }
   }
-  const previewOnRequest = argv.includes('--preview=on-request');
+  const previewOnRequest = !argv.includes('--preview=always');
   const message = process.env.VERCEL_GIT_COMMIT_MESSAGE || '';
   const filterArg = (argv.find((a) => a.startsWith('--filter=')) || '').slice('--filter='.length);
   if (filterArg && changed && !(previewOnRequest && env !== 'production')) {
