@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { groupFindings, isSafeTarget, pickTarget, rng, signatureOf } from './lib.mjs';
+import { findingFields, groupFindings, isNoiseMessage, isSafeTarget, pickTarget, rng, signatureOf } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const NAV_TIMEOUT = 20000;
@@ -111,6 +111,7 @@ export async function walk(browser, { startUrl, seed, steps, replay }) {
   const blocked = [];
   const add = (type, message, url = page.url()) => {
     if (!isOwn(url)) return; // 外のサイト（ログイン先の X など）の異常は数えない
+    if (isNoiseMessage(message)) return; // わざと見えなくした出力・例外のおまけの行は数えない（#352）
     findings.push({ type, message, url, step: trail.length, startUrl, seed });
   };
 
@@ -209,8 +210,9 @@ async function main() {
     if (o.replay) {
       const rp = JSON.parse(readFileSync(o.replay, 'utf8'));
       const r = await walk(browser, { startUrl: rp.startUrl, seed: rp.seed, replay: rp });
-      const hit = r.findings.some((f) => f.signature === rp.signature);
-      console.log(hit ? `✗ 再現した: ${rp.signature}` : `✓ 出なかった: ${rp.signature}`);
+      const want = rp.finding ? signatureOf(rp.finding) : rp.signature; // 指紋の作り方が変わっても今の指紋で比べる（#352）
+      const hit = r.findings.some((f) => f.signature === want);
+      console.log(hit ? `✗ 再現した: ${want}` : `✓ 出なかった: ${want}`);
       process.exit(hit ? 1 : 0);
     }
     const urls = o.registry ? registryUrls() : o.url;
@@ -228,7 +230,7 @@ async function main() {
         const steps = r.trail.slice(0, g.step);
         const again = await walk(browser, { startUrl, seed: o.seed, replay: { steps } });
         g.reproduced = again.findings.some((f) => f.signature === g.signature);
-        g.replay = { startUrl, seed: o.seed, signature: g.signature, steps };
+        g.replay = { startUrl, seed: o.seed, signature: g.signature, finding: findingFields(g), steps };
         writeFileSync(join(o.out, `${g.signature}.replay.json`), JSON.stringify(g.replay, null, 2));
         if (r.shot) writeFileSync(join(o.out, `${g.signature}.png`), r.shot);
         all.push(g);

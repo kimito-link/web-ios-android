@@ -12,19 +12,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QUIET_DAYS_TO_CLOSE, planActions, readMark, readTitleSig, signatureOf, writeMark } from './lib.mjs';
+import { QUIET_DAYS_TO_CLOSE, TYPE_JA, planActions, planResign, readMark, readTitleSig, signatureOf, titleOf, writeMark, writePages } from './lib.mjs';
 
 export const LABEL = 'エラー報告(自動)';
+export { TYPE_JA };
 const SEV_JA = { high: '重要度:高', medium: '重要度:中', low: '重要度:低' };
-const TYPE_JA = {
-  'js-exception': '画面の JavaScript が落ちた',
-  'server-5xx': 'サーバーが 500 番台を返した',
-  'blank-screen': '開いたのに真っ白',
-  stuck: '開くのに20秒以上かかって固まった',
-  'broken-link': 'サイト内のリンク先が 404',
-  'console-error': 'コンソールに error が出た',
-  'request-failed': '通信が途中で切れた',
-};
 
 const DRY = process.argv.includes('--dry-run');
 const dirArg = process.argv.indexOf('--in');
@@ -71,7 +63,7 @@ export function issueBody(f, mark) {
     JSON.stringify(f.replay ?? null),
     '```',
   ];
-  return writeMark(lines.join('\n'), mark);
+  return writeMark(writePages(lines.join('\n'), mark?.pages ?? []), mark);
 }
 
 function ensureLabels() {
@@ -128,12 +120,30 @@ export function fetchExistingIssues(runGh = gh) {
 
 async function main() {
   const found = existsSync(join(IN, 'findings.json')) ? JSON.parse(readFileSync(join(IN, 'findings.json'), 'utf8')) : [];
-  const issues = fetchExistingIssues();
+  // 指紋の作り方が変わっても・昔の作り方で割れて立っていても、今の指紋で付け直してまとめる（#352）
+  const resign = planResign(fetchExistingIssues());
+  const issues = resign.issues;
+  for (const a of resign.actions) {
+    const n = String(a.number);
+    if (a.op === 'noise') {
+      gh(['issue', 'close', n, '--reason', 'not planned', '--comment', '開発者ツールの検出などでわざと見えなくした出力で、不具合ではありません。今後は数えないようにしました（#352）。']);
+    } else if (a.op === 'merge') {
+      const comment = `同じ不具合なので #${a.into} にまとめました（指紋の作り方を直したため。#352）。`;
+      try {
+        gh(['issue', 'close', n, '--reason', 'duplicate', '--comment', comment]);
+      } catch {
+        gh(['issue', 'close', n, '--reason', 'not planned', '--comment', comment]); // 古い gh は duplicate を知らない
+      }
+    } else if (a.op === 'resign') {
+      gh(['issue', 'edit', n, '--title', a.title, '--body-file', '-'], a.body);
+    }
+    console.log(`${a.op}: #${n}${a.into ? ` → #${a.into}` : ''}`);
+  }
 
   // 開いている Issue と、閉じて間もない Issue の手順を今夜たどり直す（直ったかの自動確認・再発の検知）
   const replayed = new Map();
   const recent = Date.now() - QUIET_DAYS_TO_CLOSE * 86400000;
-  const targets = issues.filter((is) => is.state === 'OPEN' || Date.parse(is.closedAt ?? 0) >= recent);
+  const targets = issues.filter((is) => !is.mergedInto && !is.noise && (is.state === 'OPEN' || Date.parse(is.closedAt ?? 0) >= recent));
   if (targets.length) {
     const { walk, loadChromium } = await import('./explore.mjs');
     const chromium = await loadChromium();
@@ -160,7 +170,7 @@ async function main() {
     const f = a.finding;
     if (a.op === 'create') {
       const labels = [LABEL, 'ai-task', SEV_JA[a.severity], `優先度:${a.priority}`, ...(f.reproduced ? ['自動再現済み'] : [])];
-      const title = `[auto-debug:${a.mark.sig}] ${TYPE_JA[f.type] ?? f.type}: ${new URL(f.url).host}${new URL(f.url).pathname}`.slice(0, 200);
+      const title = titleOf(f, a.mark.sig);
       gh(['issue', 'create', '--title', title, '--body-file', '-', ...labels.flatMap((l) => ['--label', l])], issueBody(f, a.mark));
       console.log(`起票: ${title}`);
       continue;
@@ -174,7 +184,7 @@ async function main() {
       gh(['issue', 'comment', n, '--body', '残した再現手順をたどり直しても出ませんでした。直ったのを自動で確認しました。']);
     } else {
       const drop = ['P1', 'P2', 'P3'].filter((p) => p !== a.priority).flatMap((p) => ['--remove-label', `優先度:${p}`]);
-      gh(['issue', 'edit', n, '--body-file', '-', '--add-label', `優先度:${a.priority}`, ...drop, ...(f.reproduced ? ['--add-label', '自動再現済み'] : [])], writeMark(is.body, a.mark));
+      gh(['issue', 'edit', n, '--body-file', '-', '--add-label', `優先度:${a.priority}`, ...drop, ...(f.reproduced ? ['--add-label', '自動再現済み'] : [])], writePages(writeMark(is.body, a.mark), a.mark.pages ?? []));
       if (a.op === 'reopen') gh(['issue', 'reopen', n, '--comment', `閉じたあとに同じ異常がまた出ました（差し戻し）。合計 ${a.mark.count} 回。`]);
       else gh(['issue', 'comment', n, '--body', `今夜も出ました（合計 ${a.mark.count} 回・${a.priority}）。${f.reproduced ? '同じ手順で再現します。' : ''}`]);
     }
