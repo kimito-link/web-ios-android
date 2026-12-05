@@ -85,14 +85,12 @@ jobs:
             cat watch-output.txt
             echo '```'
           } > body.md
-          # 同じ鍵なら1件にまとめる・直ったら下の段で閉じる（共通部品 issue-upsert、#352）
-          node templates/scripts/issue-upsert.mjs upsert --key "eu-pld:terms" --title "$title" --body-file body.md --label ai-task
-
-      - name: 規約がすべて ok に戻ったら Issue を閉じる
-        if: steps.terms.outputs.attention == '0'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node templates/scripts/issue-upsert.mjs resolve --key "eu-pld:terms" --comment "週1の見張りで、登録された全アプリの利用規約が ok に戻ったので閉じます。"
+          num=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body-file body.md
+          else
+            gh issue create --title "$title" --label ai-task --body-file body.md
+          fi
 
       - name: 全アプリの利用規約を本番で読み、丸ごと免責を探す（EU 製造物責任）
         id: terms
@@ -120,12 +118,14 @@ jobs:
             cat terms-output.txt
             echo '```'
           } > body.md
-          num=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
-          if [ -n "$num" ]; then
-            gh issue comment "$num" --body-file body.md
-          else
-            gh issue create --title "$title" --label ai-task --body-file body.md
-          fi
+          # 同じ鍵なら1件にまとめる・直ったら下の段で閉じる（共通部品 issue-upsert、#352）
+          node templates/scripts/issue-upsert.mjs upsert --key "eu-pld:terms" --title "$title" --body-file body.md --label ai-task
+
+      - name: 規約がすべて ok に戻ったら Issue を閉じる
+        if: steps.terms.outputs.attention == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node templates/scripts/issue-upsert.mjs resolve --key "eu-pld:terms" --comment "週1の見張りで、登録された全アプリの利用規約が ok に戻ったので閉じます。"
 
       - name: 一覧が読めなければ赤にする
         if: steps.watch.outputs.code == '2'
