@@ -19,6 +19,10 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Se
 
 # runaway-guard every 15 minutes (2026-12-01: a hung one-shot AI CLI ate 40GB and grew pagefile.sys by 25GB)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'runaway-guard.ps1') -Destination (Join-Path $dest 'runaway-guard.ps1') -Force
+# heavy-priority: runaway-guard lowers running llama-server/ffmpeg; -Install makes Windows start them Below Normal
+# (HKLM, so it only takes effect when this script runs as admin; otherwise the 15-minute layer still works).
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'heavy-priority.ps1') -Destination (Join-Path $dest 'heavy-priority.ps1') -Force
+& (Join-Path $dest 'heavy-priority.ps1') -Install
 $rgArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dest\runaway-guard.ps1`""
 $rgAction = New-ScheduledTaskAction -Execute $pwsh -Argument $rgArgs
 $rgTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
