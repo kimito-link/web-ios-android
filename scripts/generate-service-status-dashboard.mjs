@@ -9,15 +9,21 @@
  *
  * ★スナップショットが無い/古い(3日超)ときはexit 0で赤い状態ページを出す
  * (generate-revenue-dashboard.mjsと同じ設計方針)。
+ * ★ただし deploy:site からは --require-snapshot 付きで呼び、スナップショットがどこにも無いときは
+ * exit 1 で止める（未収集ページで本番 /hub/ を上書きしない、2026-12-05）。古いだけなら従来どおり
+ * 黄色の経過バナー付きで出す。探す順は今の worktree → 同じリポの本体の作業ツリー
+ * （gitignore 対象なので linked worktree には無い。scripts/lib/repo-root.mjs の localStateFileCandidates）。
  *
  * Usage:
  *   node scripts/generate-service-status-dashboard.mjs --root . --out site/hub/status
  *   node scripts/generate-service-status-dashboard.mjs --selftest
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findRepoRoot } from './lib/repo-root.mjs';
+import { spawnSync } from 'node:child_process';
+import { localStateFileCandidates } from './lib/repo-root.mjs';
+import { makeLinkedWorktreeFixture } from './lib/git-worktree-fixture.mjs';
 import { MATRIX_TABLE_CSS } from './lib/matrix-table-component.mjs';
 
 const argv = process.argv.slice(2);
@@ -177,9 +183,14 @@ ${allDanger.length > 0 ? `<div class="danger-line">🔴 異常あり: ${allDange
 `;
 }
 
-function loadSnapshot(kitRoot) {
-  const path = join(kitRoot, '.service-status-snapshot.json');
-  if (!existsSync(path)) return { state: 'missing' };
+/**
+ * ★今の worktree → 同じリポの本体の作業ツリーの順で探す（gitignore 対象なので
+ * linked worktree には無い。2026-12-05）。探した場所は missing のときに返す。
+ */
+function loadSnapshot(root) {
+  const candidates = localStateFileCandidates('.service-status-snapshot.json', root);
+  const path = candidates.find((p) => existsSync(p));
+  if (!path) return { state: 'missing', searched: candidates };
   let raw;
   try {
     raw = readFileSync(path, 'utf8');
@@ -195,7 +206,7 @@ function loadSnapshot(kitRoot) {
   if (!json.generatedAt || !json.services) {
     return { state: 'broken', error: 'generatedAt または services が不正です' };
   }
-  return { state: 'ok', snapshot: json };
+  return { state: 'ok', snapshot: json, path };
 }
 
 function main() {
@@ -205,9 +216,7 @@ function main() {
 
   const root = resolve(option('--root', '.'));
   const outDir = resolve(root, option('--out', 'site/hub/status'));
-  const kitRoot = findRepoRoot(root);
-
-  const result = loadSnapshot(kitRoot);
+  const result = loadSnapshot(root);
   mkdirSync(outDir, { recursive: true });
 
   if (result.state === 'broken') {
@@ -215,6 +224,17 @@ function main() {
     process.exit(1);
   }
   if (result.state === 'missing') {
+    /*
+     * ★deploy:site からは --require-snapshot 付きで呼ぶ。どこにも無いのに未収集ページを作ると、
+     * そのまま本番の /hub/ を「未収集」で上書きする（fail-closed、2026-12-05）。
+     * 単独で走らせたとき（フラグなし）は従来どおり未収集ページを作って exit 0。
+     */
+    if (has('--require-snapshot')) {
+      console.error('[generate-service-status-dashboard] FAIL  .service-status-snapshot.json がどこにもありません（--require-snapshot）。未収集ページで本番を上書きしないため、ここで止めます。探した場所:');
+      for (const p of result.searched) console.error(`          - ${p}`);
+      console.error('        直し方: 本体の作業ツリーで npm run status:collect を走らせてから、もう一度 npm run deploy:site。');
+      process.exit(1);
+    }
     writeFileSync(join(outDir, 'index.html'), renderStatePage('.service-status-snapshot.json がまだありません（一度も収集していません）。'), 'utf8');
     console.log('[generate-service-status-dashboard] OK    未収集の赤い状態ページを生成しました');
     process.exit(0);
@@ -249,6 +269,39 @@ function runSelfTest() {
     if (!html.includes('stale-banner')) fails.push('正常系: staleバナーが出ない');
     if (!html.includes('kimito-link/p1')) fails.push('正常系: GitHub行が出ない');
     if (!html.includes('x:p1')) fails.push('正常系: SNS行が出ない');
+  }
+
+  // 対照・毒: linked worktree（github/_worktrees/<リポ>/<作業名>）から本体のスナップショットを読めるか／
+  // どこにも無いとき deploy:site 用の --require-snapshot が exit 1 で止まるか（2026-12-05、本物の git worktree で作る）
+  {
+    const fx = makeLinkedWorktreeFixture('generate-service-status-dashboard-wt-');
+    if (!fx) {
+      console.log('[generate-service-status-dashboard] 🟡 worktree の検査は測れませんでした（git が呼べない環境。緑ではなく未検証）');
+    } else {
+      try {
+        const self = fileURLToPath(import.meta.url);
+        const out = join(fx.base, 'out');
+        const run = (...extra) => spawnSync(process.execPath, [self, '--root', fx.worktree, '--out', out, ...extra], { cwd: fx.worktree, encoding: 'utf8' });
+        writeFileSync(join(fx.main, '.service-status-snapshot.json'), JSON.stringify({ generatedAt: new Date().toISOString(), services: { github: [{ id: 'wt-fixture', repo: 'kimito-link/wt-fixture', status: 'normal', detail: 'ok' }] } }), 'utf8');
+        const ok = run('--require-snapshot');
+        const html = existsSync(join(out, 'index.html')) ? readFileSync(join(out, 'index.html'), 'utf8') : '';
+        if (ok.status !== 0 || !html.includes('kimito-link/wt-fixture')) fails.push(`worktree: 本体のスナップショットを読めなかった (exit=${ok.status}) ${ok.stderr}`);
+        rmSync(join(fx.main, '.service-status-snapshot.json'));
+        rmSync(out, { recursive: true, force: true });
+        const ng = run('--require-snapshot');
+        if (ng.status !== 1) fails.push(`poison(どこにも無い + --require-snapshot): exit 1 で止まらなかった (exit=${ng.status})`);
+        if (!ng.stderr.includes(join(fx.worktree, '.service-status-snapshot.json')) || !ng.stderr.includes(join(fx.main, '.service-status-snapshot.json'))) {
+          fails.push('poison(どこにも無い + --require-snapshot): 探した場所（worktree と本体）を出していない');
+        }
+        if (existsSync(join(out, 'index.html'))) fails.push('poison(どこにも無い + --require-snapshot): 止まったのに未収集ページを書いた');
+        const solo = run();
+        if (solo.status !== 0 || !readFileSync(join(out, 'index.html'), 'utf8').includes('まだ収集されていません')) {
+          fails.push('対照(フラグなしの単独実行): 従来どおり未収集ページを作って exit 0 にならない');
+        }
+      } finally {
+        fx.cleanup();
+      }
+    }
   }
 
   if (fails.length) {

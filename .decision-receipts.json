@@ -632,6 +632,15 @@
       "scopePaths": [
         "templates/diagnostics/check-brain-chain-doc.mjs"
       ]
+    },
+    {
+      "at": "2026-12-05T06:10:54.639Z",
+      "responsibility": "selftest用: 本物の git worktree で本体＋linked worktree を一時フォルダに作る",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "scripts/lib/git-worktree-fixture.mjs"
+      ]
     }
   ]
 }
