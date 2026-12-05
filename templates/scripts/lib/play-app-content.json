@@ -1,0 +1,54 @@
+{
+  "_readme": "Play Console「ポリシーとプログラム > アプリのコンテンツ」の申告（位置情報の利用許可・コンテンツのレーティングなど）で入れる答えの正本。答えはアプリのコードから決めた根拠つき。Play Console に入れたら submittedAt に日付を書く。事業者の申告は別の play-trader.json。",
+  "apps": {
+    "com.kimito.link.fujisancompass": {
+      "name": "富士山コンパス",
+      "issue": "kimito-link/web-ios-android#255",
+      "source": {
+        "repo": "compass（りんくのPC。このワークフローのトークンからは見えない）",
+        "checkedAt": "2026-12-01",
+        "how": "Android アプリは本番 Web（https://fujisan01.com/）を読み込む Capacitor シェル。本番の JS（/assets/main-kbtHJRkG.js）を読んで確かめた",
+        "findings": [
+          "位置は WebView の navigator.geolocation だけで取る（watchPosition・getCurrentPosition、enableHighAccuracy:true）。バックグラウンド位置・位置の前面サービス・ジオフェンスの実装は無い",
+          "画面が隠れたら追跡を止め（visibilitychange で hidden のとき停止）、戻ったら取り直す＝アプリを開いている間だけ",
+          "取り始めは利用者が「位置情報を使う」ボタン（#locationStartBtn）を押したとき",
+          "現在地から富士山までの方角と距離をリアルタイムに出すのが本体の機能。歩きながら向きを合わせるので連続して取る",
+          "地名の表示のため緯度経度を小数3桁（約100m）に丸めて OpenStreetMap Nominatim に送る。広告・分析・ほかの利用者への共有には使わない",
+          "広告 SDK・アプリ内課金は無い（admob/billing/purchase の文字列が 0 件）"
+        ],
+        "unverified": "AndroidManifest.xml の権限一覧は compass リポで最終確認する（ACCESS_BACKGROUND_LOCATION が入っていたら消す。WebView の位置は前面の FINE/COARSE だけで足りる）"
+      },
+      "locationPermissions": {
+        "deadline": "2027-01-27",
+        "deadlineNote": "Play Console の表示は 2027-01-28、ヘルプ 16558241 の発効日は 2027-01-27。早い方に合わせる",
+        "permissions": [
+          "ACCESS_FINE_LOCATION",
+          "ACCESS_COARSE_LOCATION"
+        ],
+        "background": false,
+        "foregroundService": false,
+        "preciseNeeded": true,
+        "useType": "アプリを開いている間の継続利用（一回だけではない）",
+        "answerJa": "富士山コンパスは、現在地から富士山がどの方角に何km先にあるかを、コンパスの針と距離でリアルタイムに示すアプリで、位置情報はこの本体の機能だけに使います。富士山の近く（富士五湖・静岡県東部など、山頂から数十km以内）では、おおよその位置（約2〜3kmの誤差）だと方角が数度〜十数度ずれ、針が実際の富士山と違う方向を指してしまうため、正確な位置が必要です。利用者が歩きながら向きを合わせるので、アプリを開いている間は位置を続けて更新します。一回だけ取る位置情報ボタンでは、移動に合わせた更新ができません。位置は利用者がボタンを押したときから取り始め、アプリが画面から隠れたら止めます。バックグラウンドでは取得しません。広告・分析には使いません。",
+        "answerEn": "Fuji Compass shows, in real time, the direction and distance from the user's current location to Mount Fuji with a compass needle. Location is used only for this core feature. Near the mountain (within a few dozen km, e.g. the Fuji Five Lakes area), approximate location (2-3 km error) shifts the bearing by several to more than ten degrees, so the needle would point away from the real mountain; precise location is required. Users walk while aligning the needle, so the location is updated continuously while the app is open; a one-time location button cannot follow the user's movement. Location access starts only when the user taps the location button and stops when the app goes to the background. No background location. Not used for ads or analytics.",
+        "submittedAt": null
+      },
+      "contentRating": {
+        "category": "その他のすべてのアプリの種類（All Other App Types）。ゲーム・SNS・参考資料/ニュース/教育のどれでもないため",
+        "answers": {
+          "暴力": "いいえ",
+          "恐怖": "いいえ",
+          "性的な内容": "いいえ",
+          "冒とく的な言葉・下品なユーモア": "いいえ",
+          "規制薬物（アルコール・タバコ・薬物）": "いいえ",
+          "ギャンブル・模擬ギャンブル": "いいえ",
+          "ユーザー同士のやりとり・コンテンツ共有": "いいえ（アプリ内で利用者どうしがやりとりする場は無い。X へのシェアは外部アプリに渡すだけ）",
+          "ユーザーの現在地をほかのユーザーと共有": "いいえ",
+          "デジタル商品の購入": "いいえ"
+        },
+        "expected": "IARC 3+ / 全年齢",
+        "submittedAt": null
+      }
+    }
+  }
+}

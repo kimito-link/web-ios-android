@@ -39,6 +39,10 @@
   08 §3.5 の形（りんくの Chrome にいる Claude にそのまま貼る文）で渡し、返ってきた画面の値を記録と突き合わせる。
   人の手: Play Console に申告の API が無く、本人のログインでしか押せないため（年1回以下）。
 
+- **同じ「アプリのコンテンツ」にある別の申告**（位置情報の利用許可・コンテンツのレーティングなど）は、答えと根拠（コードのどこを見たか）を
+  `templates/scripts/lib/play-app-content.json` に残してから入れ、入れたら `submittedAt` を書く。
+  位置情報: Android 17（API 37）以上は正確な位置（FINE）を使うなら「おおよその位置・一回だけの位置ボタンでは足りない理由」を申告する（[ヘルプ 16558241](https://support.google.com/googleplay/android-developer/answer/16558241)、発効 2027-01-27）。
+
 ## 4. ほかのストア
 
 - App Store（EU の DSA）にも同じ「事業者」申告がある（App Store Connect の「ビジネス」にある Digital Services Act の項目）。
