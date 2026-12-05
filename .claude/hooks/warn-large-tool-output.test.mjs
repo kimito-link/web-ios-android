@@ -93,3 +93,21 @@ describe('judgeRepeat（決まった処理はプログラムへ）', () => {
     expect(judgeRepeat({ tool_name: 'Bash', tool_input: {} }).msg).toBeNull();
   });
 });
+
+describe('結末台帳（2026-12-05: 注意を出したら warn で残す）', () => {
+  it('注意を出したときだけ、台帳に warn で1行残す', async () => {
+    const { mkdtempSync, readFileSync, existsSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(join(tmpdir(), 'wlto-'));
+    spawnSync('git', ['init', '-q'], { cwd: dir });
+    const sid = `ledger-${Math.random().toString(36).slice(2)}`;
+    const base = { session_id: sid, cwd: dir, tool_name: 'Bash', tool_input: { command: 'ls' } };
+    spawnSync('node', [HOOK], { input: JSON.stringify({ ...base, tool_use_id: 'toolu_small', tool_response: 'ok' }), encoding: 'utf8' });
+    const ledger = join(dir, '.loop', 'hook-outcomes.jsonl');
+    expect(existsSync(ledger)).toBe(false);
+    spawnSync('node', [HOOK], { input: JSON.stringify({ ...base, tool_use_id: 'toolu_big', tool_response: big }), encoding: 'utf8' });
+    const rows = readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(rows).toEqual([expect.objectContaining({ hook: 'warn-large-tool-output', decision: 'warn', reasonCategory: 'large-output', toolUseId: 'toolu_big' })]);
+  });
+});

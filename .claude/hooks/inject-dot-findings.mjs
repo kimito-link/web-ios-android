@@ -16,8 +16,13 @@
 //
 // 標準入力(JSON): session_id, cwd
 // 環境変数: DOT_FINDINGS_FILE（テスト用。{issue:{body}, comments:[{body}]} の JSON を読み、gh を呼ばない）
+//           DOT_FINDINGS_CACHE_DIR（テスト用。キャッシュの置き場所。既定は OS の一時フォルダ/dot-findings）
+// ★速さ（2026-12-05 実測: 毎プロンプト 330〜384ms）: gh api が失敗すると何も書かれず、毎回 gh を呼び直していた。
+//   失敗も「失敗した」と10分キャッシュし、cwd ごとのリポ名（git remote get-url）も同じキャッシュに入れる。
+//   キャッシュが新しい間は git も gh も呼ばない（node の起動だけ）。
+// ★このファイルは templates/cloud-env/setup.sh で ~/.claude/hooks/ に単独で写されるので、相対 import をしない。
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, renameSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -26,7 +31,8 @@ import { pathToFileURL } from 'node:url';
 
 export const ISSUE = { repo: 'kimito-link/ai-hub', number: 4 };
 const CACHE_MS = 10 * 60 * 1000;
-const DIR = join(tmpdir(), 'dot-findings');
+const DIR = process.env.DOT_FINDINGS_CACHE_DIR || join(tmpdir(), 'dot-findings');
+const CACHE_FILE = join(DIR, 'cache.json');
 const MAX_CHARS = 2500;
 
 /** 見出しにリポ名が書かれないときの呼び名（例: Kimito Talk の中身は linebot）。 */
@@ -99,7 +105,30 @@ export function matchesRepo(f, repo) {
   return (ALIASES[repo] || []).some((a) => lower.includes(a.toLowerCase()));
 }
 
-function loadIssue(now) {
+/** キャッシュ（{ issue: { at, data | err }, repos: { [cwd]: { at, repos } } }）。読めなければ空。 */
+export function readCache() {
+  try {
+    const c = JSON.parse(readFileSync(CACHE_FILE, 'utf8'));
+    return c && typeof c === 'object' ? { issue: c.issue || null, repos: c.repos || {} } : { issue: null, repos: {} };
+  } catch {
+    return { issue: null, repos: {} };
+  }
+}
+
+function writeCache(cache, now) {
+  try {
+    // 古い cwd の記録を捨てて膨らませない
+    for (const [k, v] of Object.entries(cache.repos)) if (!v || now - v.at >= CACHE_MS) delete cache.repos[k];
+    mkdirSync(DIR, { recursive: true });
+    const tmp = `${CACHE_FILE}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(cache));
+    renameSync(tmp, CACHE_FILE); // 書きかけを他のセッションに読ませない
+  } catch {}
+}
+
+const fresh = (entry, now) => entry && typeof entry.at === 'number' && now - entry.at >= 0 && now - entry.at < CACHE_MS;
+
+function loadIssue(now, cache) {
   if (process.env.DOT_FINDINGS_FILE) {
     try {
       return { ok: JSON.parse(readFileSync(process.env.DOT_FINDINGS_FILE, 'utf8')) };
@@ -107,11 +136,8 @@ function loadIssue(now) {
       return { err: 'read' };
     }
   }
-  const cacheFile = join(DIR, 'issue.json');
-  try {
-    const c = JSON.parse(readFileSync(cacheFile, 'utf8'));
-    if (now - c.fetchedAt < CACHE_MS) return { ok: c.data };
-  } catch {}
+  if (fresh(cache.issue, now)) return cache.issue.err ? { err: cache.issue.err } : { ok: cache.issue.data };
+  let got;
   try {
     const base = `repos/${ISSUE.repo}/issues/${ISSUE.number}`;
     const issue = JSON.parse(sh('gh', ['api', base]));
@@ -121,15 +147,15 @@ function loadIssue(now) {
       comments.push(...batch);
       if (batch.length < 100) break;
     }
-    const data = { issue: { body: issue.body }, comments: comments.map((c) => ({ body: c.body })) };
-    mkdirSync(DIR, { recursive: true });
-    writeFileSync(cacheFile, JSON.stringify({ fetchedAt: now, data }));
-    return { ok: data };
+    got = { ok: { issue: { body: issue.body }, comments: comments.map((c) => ({ body: c.body })) } };
   } catch (e) {
     const msg = `${e?.stderr || ''}${e?.message || ''}`;
-    if (/not enabled for this session|add_repo/i.test(msg)) return { err: 'not-attached' };
-    return { err: 'other' };
+    got = { err: /not enabled for this session|add_repo/i.test(msg) ? 'not-attached' : 'other' };
   }
+  // 失敗も10分覚える（以前は失敗だと何も書かず、毎プロンプト gh を呼び直して 300ms 超かかっていた）
+  cache.issue = got.err ? { at: now, err: got.err } : { at: now, data: got.ok };
+  cache.dirty = true;
+  return got;
 }
 
 function once(sessionId, sig) {
@@ -144,11 +170,30 @@ function once(sessionId, sig) {
 }
 
 export function run(input, now = Date.now()) {
+  const cache = readCache();
+  try {
+    return runWith(input, now, cache);
+  } finally {
+    if (cache.dirty) {
+      delete cache.dirty;
+      writeCache(cache, now);
+    }
+  }
+}
+
+function runWith(input, now, cache) {
   const cwd = input?.cwd || process.cwd();
-  const repos = detectRepos(cwd);
+  let repos;
+  if (fresh(cache.repos[cwd], now) && Array.isArray(cache.repos[cwd].repos)) {
+    repos = cache.repos[cwd].repos;
+  } else {
+    repos = detectRepos(cwd);
+    cache.repos[cwd] = { at: now, repos };
+    cache.dirty = true;
+  }
   if (!repos.length) return '';
   const url = `https://github.com/${ISSUE.repo}/issues/${ISSUE.number}`;
-  const got = loadIssue(now);
+  const got = loadIssue(now, cache);
   if (got.err === 'not-attached') {
     if (!once(input?.session_id, 'not-attached')) return '';
     return [

@@ -10,7 +10,10 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+
+// node:crypto は読み込むだけで約5ms かかり、sha256 を使わない hook（大半）まで毎回払っていた。使うときだけ読む（2026-12-05）。
+const requireBuiltin = createRequire(import.meta.url);
 
 // Git Bash 等が渡す /c/Users/... をWindowsネイティブパスへ。素通しすると path.resolve が
 // ドライブ直下からの相対扱いにして、存在するファイルを「無い」と誤判定する（実際に踏んだ）。
@@ -47,7 +50,7 @@ export function normalizeNewlines(text) {
 }
 
 export function sha256(text) {
-  return createHash('sha256').update(normalizeNewlines(text), 'utf8').digest('hex');
+  return requireBuiltin('node:crypto').createHash('sha256').update(normalizeNewlines(text), 'utf8').digest('hex');
 }
 
 // Read ツールの出力は先頭に "1\t" のような行番号が付く(cat -n 形式)。生ファイルと比べるため剥がす。
@@ -88,6 +91,47 @@ export function readTranscriptEntries(transcriptPathRaw) {
     }
   }
   return out;
+}
+
+// transcript の末尾からさかのぼり、直近 limit 回の tool_use を { name, input } で集める（新しい順）。
+// これから呼ばれるツール自身はまだ transcript に書かれていないので、そのまま末尾から数えればよい。
+// ★2026-12-05 ここへ1つにまとめた: 以前は check-ask-preceded-by-research / check-write-preceded-by-search /
+//   check-target-file-reachability / check-commit-preceded-by-verification が同じ走査を各自に複製していた。
+export function collectRecentToolUses(transcriptPathRaw, limit) {
+  const transcriptPath = normalizeWindowsPath(transcriptPathRaw);
+  if (!transcriptPath || !existsSync(transcriptPath)) return [];
+  let raw;
+  try {
+    raw = readFileSync(transcriptPath, 'utf8');
+  } catch {
+    return [];
+  }
+  const uses = [];
+  const lines = raw.split('\n');
+  for (let i = lines.length - 1; i >= 0 && uses.length < limit; i--) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) continue;
+    let entry;
+    try {
+      entry = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
+    const content = entry && entry.message ? entry.message.content : null;
+    if (!Array.isArray(content)) continue;
+    for (let j = content.length - 1; j >= 0 && uses.length < limit; j--) {
+      const block = content[j];
+      if (block && block.type === 'tool_use' && typeof block.name === 'string') {
+        uses.push({ name: block.name, input: block.input || {} });
+      }
+    }
+  }
+  return uses;
+}
+
+/** collectRecentToolUses の名前だけ版（新しい順）。 */
+export function collectRecentToolNames(transcriptPathRaw, limit) {
+  return collectRecentToolUses(transcriptPathRaw, limit).map((u) => u.name);
 }
 
 // targetPath を Read した全チャンク（行番号つき）を集める。25000 トークン上限で

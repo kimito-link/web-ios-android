@@ -17,10 +17,12 @@
 // 長さ・解像度・音量）は検査スクリプトに任せ、AI は最後にまとめ画像を1回見るだけにする（正本 §1b「決まった処理はプログラムへ」）。
 // 同じ画像を IMG_REPEAT 回目に Read したとき／同じ形のコマンドを CMD_REPEAT 回目に走らせたときに1行足す。
 //
-// 標準入力(JSON): session_id, tool_name, tool_input, tool_response
+// 標準入力(JSON): session_id, tool_use_id, cwd, tool_name, tool_input, tool_response
+// 注意を出したら結末台帳(lib/record-outcome.mjs)に decision:'warn' で残す（効いているかを後で数えるため）。
 // 無効化: WARN_LARGE_OUTPUT_DISABLE=1
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readStdin } from './lib/transcript-reads.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -110,11 +112,11 @@ function stateFile(sessionId) {
   return join(tmpdir(), 'claude-warn-large-output', `${safe}.json`);
 }
 
-function main() {
+async function main() {
   if (process.env.WARN_LARGE_OUTPUT_DISABLE === '1') return;
   let input;
   try {
-    input = JSON.parse(readFileSync(0, 'utf8'));
+    input = JSON.parse(readStdin());
   } catch {
     return;
   }
@@ -136,16 +138,17 @@ function main() {
     /* 数えられなくても注意は出す */
   }
   if (!msg) return;
+  // 台帳の部品は注意を出すときだけ読む（黙って通る大半の呼び出しで読み込み時間を払わない）。fail-open。
+  await import('./lib/record-outcome.mjs').then((m) => m.recordOutcome(input, { hook: 'warn-large-tool-output', decision: 'warn', reasonCategory: big ? 'large-output' : 'repeat' })).catch(() => {});
   process.stdout.write(
     JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: msg } }),
   );
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  try {
-    main();
-  } catch {
-    /* fail-open */
-  }
-  process.exit(0);
+  main()
+    .catch(() => {
+      /* fail-open */
+    })
+    .finally(() => process.exit(0));
 }

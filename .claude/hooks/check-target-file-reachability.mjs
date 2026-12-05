@@ -22,9 +22,11 @@
 // この限界ゆえブロックしない — permissionDecisionは常にallowで、
 // systemMessageで気づきを促すだけに留める。
 //
-// 標準入力(JSON): session_id, transcript_path, tool_name, tool_input
+// 標準入力(JSON): session_id, transcript_path, tool_name, tool_input, cwd
+// transcript の走査は lib/transcript-reads.mjs の collectRecentToolUses（共通部品・2026-12-05 に複製を解消）。
+// 注意を出したら結末台帳(lib/record-outcome.mjs)に decision:'warn' で残す。
 
-import { readFileSync, existsSync } from 'node:fs';
+import { collectRecentToolUses, readStdin } from './lib/transcript-reads.mjs';
 
 const LOOKBACK_TOOL_USES = 20;
 
@@ -38,21 +40,6 @@ const NETWORK_TOOLS = new Set(['WebFetch']);
 const ROUTING_BASH_PATTERN = /\b(curl|wget)\b/;
 const GREP_ROUTING_PATTERN = /app\.get|app\.use|sendFile|router\.|routes?\.js|urlpatterns/i;
 
-function normalizeWindowsPath(p) {
-  if (process.platform !== 'win32' || typeof p !== 'string') return p;
-  const m = /^\/([a-zA-Z])\/(.*)$/.exec(p);
-  if (m) return `${m[1]}:\\${m[2].replace(/\//g, '\\')}`;
-  return p;
-}
-
-function readStdin() {
-  try {
-    return readFileSync(0, 'utf8');
-  } catch {
-    return '';
-  }
-}
-
 function isTargetFile(filePath) {
   if (typeof filePath !== 'string') return false;
   // .html の既存ファイル書き換えのみ対象。プロジェクトのトップレベル
@@ -65,40 +52,6 @@ function isLargeRewrite(toolInput) {
   const text = typeof toolInput.new_string === 'string' ? toolInput.new_string
     : typeof toolInput.content === 'string' ? toolInput.content : '';
   return text.length >= MIN_CHANGED_CHARS;
-}
-
-// check-write-preceded-by-search.mjs と同型（PAIRS対象・4箇所目の複製）。
-function collectRecentToolUses(transcriptPathRaw, limit) {
-  const transcriptPath = normalizeWindowsPath(transcriptPathRaw);
-  if (!transcriptPath || !existsSync(transcriptPath)) return [];
-  let raw;
-  try {
-    raw = readFileSync(transcriptPath, 'utf8');
-  } catch {
-    return [];
-  }
-
-  const uses = [];
-  const lines = raw.split('\n');
-  for (let i = lines.length - 1; i >= 0 && uses.length < limit; i--) {
-    const trimmed = lines[i].trim();
-    if (!trimmed) continue;
-    let entry;
-    try {
-      entry = JSON.parse(trimmed);
-    } catch {
-      continue;
-    }
-    const content = entry && entry.message ? entry.message.content : null;
-    if (!Array.isArray(content)) continue;
-    for (let j = content.length - 1; j >= 0 && uses.length < limit; j--) {
-      const block = content[j];
-      if (block && block.type === 'tool_use' && typeof block.name === 'string') {
-        uses.push({ name: block.name, input: block.input || {} });
-      }
-    }
-  }
-  return uses;
 }
 
 function hasReachabilityCheck(uses) {
@@ -115,7 +68,7 @@ function hasReachabilityCheck(uses) {
   return false;
 }
 
-function main() {
+async function main() {
   const stdin = readStdin();
   let input;
   try {
@@ -140,6 +93,9 @@ function main() {
   if (hasReachabilityCheck(recentUses)) {
     process.exit(0);
   }
+
+  // 台帳の部品は注意を出すときだけ読む（黙って通る大半の呼び出しで読み込み時間を払わない）。fail-open。
+  await import('./lib/record-outcome.mjs').then((m) => m.recordOutcome(input, { hook: 'check-target-file-reachability', decision: 'warn', reasonCategory: 'no-routing-check' })).catch(() => {});
 
   const output = {
     hookSpecificOutput: {

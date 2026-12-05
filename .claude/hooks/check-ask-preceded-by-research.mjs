@@ -33,73 +33,19 @@ const DESIGN_PRINCIPLE_KEYWORDS = [
   'CPA', 'ROAS', 'ARPU', 'NPS', 'バイラル係数', '回収期間', '事業指標',
 ];
 
-// ★2026-10-18追加: 「理由タグ」必須（拒否）。本人の指摘「100年後安心できる設計・CVR/LTV・ユーザーにとって一番いい
-//   選択肢を自動で選ぶ、と言っているのに選択肢を尋ねられることが多い」への対処。上の警告（非ブロッキング）は
-//   読まれても行動に繋がらなかった（CLAUDE.md「非ブロッキングの警告は読まれなければ形だけ」節と同型）ので、
-//   質問に「確認が必要な理由」の分類タグが無ければ**拒否**する。タグは3種だけ許す:
-//     事実不在 … 調べても存在しない情報（本人だけが知る事業判断・未記入の設定値）
-//     取り消せない操作 … 課金・公開・削除・本番反映など対外的で戻せない操作
-//     好みのみ … 複数の正しい選択肢のうち、どれを採るかが純粋な好みの問題
-//   判定するのは「タグの有無」という形だけ（タグの中身が本当か＝意味判断は検出できない）。タグ無しで来たら
-//   「基準で自分が決めて実行→報告」へ戻す、または理由を書いて聞き直す、の二択を強いる＝自己分類が記録に残る。
-//   fail-open（このhookが壊れても質問は止めない）。無効化: 環境変数 ASK_REASON_TAG_OFF=1。
+// ★理由タグの判定はここでは持たない（2026-12-05 一本化）。2026-10-18〜12-05 はこの hook が独自に
+//   「確認が必要な理由: 事実不在／取り消せない操作／好みのみ」を求めて拒否していたが、2026-11-16 の本人決定
+//   「人間に確認を求めない。止まってよいのは お金・消す・戻せない だけ」で check-human-handoff.mjs が
+//   「確認が要る理由: お金／消す／戻せない」を AskUserQuestion にも求めるようになり、2つの拒否が食い違った
+//   （片方の言う通りに書くと、もう片方に止められる）。タグの判定は check-human-handoff.mjs の
+//   CONFIRM_REASON_RE 1か所だけにし、この hook は本来の役目「調べた形跡なしで聞こうとしていないか」の注意に戻す。
+//   「好みのみ」「事実不在」は、聞いてよい理由ではなくなった（基準で自分が決めて実行→報告）。
 
-import { readFileSync, existsSync } from 'node:fs';
-import { recordOutcome } from './lib/record-outcome.mjs';
+import { CONFIRM_REASON_RE } from './check-human-handoff.mjs';
+import { collectRecentToolNames, readStdin } from './lib/transcript-reads.mjs';
 
 const RESEARCH_TOOLS = new Set(['Grep', 'Glob', 'WebFetch', 'WebSearch', 'Agent', 'Task']);
 const LOOKBACK_TOOL_USES = 20;
-
-function normalizeWindowsPath(p) {
-  if (process.platform !== 'win32' || typeof p !== 'string') return p;
-  const m = /^\/([a-zA-Z])\/(.*)$/.exec(p);
-  if (m) return `${m[1]}:\\${m[2].replace(/\//g, '\\')}`;
-  return p;
-}
-
-function readStdin() {
-  try {
-    return readFileSync(0, 'utf8');
-  } catch {
-    return '';
-  }
-}
-
-// transcriptの末尾からさかのぼり、直近N回のtool_use名を集める。
-// AskUserQuestion自身の呼び出しはまだtranscriptに記録されていない
-// (これから呼ばれる番なので)、そのまま末尾から数えればよい。
-function collectRecentToolNames(transcriptPathRaw, limit) {
-  const transcriptPath = normalizeWindowsPath(transcriptPathRaw);
-  if (!transcriptPath || !existsSync(transcriptPath)) return [];
-  let raw;
-  try {
-    raw = readFileSync(transcriptPath, 'utf8');
-  } catch {
-    return [];
-  }
-
-  const names = [];
-  const lines = raw.split('\n');
-  for (let i = lines.length - 1; i >= 0 && names.length < limit; i--) {
-    const trimmed = lines[i].trim();
-    if (!trimmed) continue;
-    let entry;
-    try {
-      entry = JSON.parse(trimmed);
-    } catch {
-      continue;
-    }
-    const content = entry && entry.message ? entry.message.content : null;
-    if (!Array.isArray(content)) continue;
-    for (let j = content.length - 1; j >= 0 && names.length < limit; j--) {
-      const block = content[j];
-      if (block && block.type === 'tool_use' && typeof block.name === 'string') {
-        names.push(block.name);
-      }
-    }
-  }
-  return names;
-}
 
 // AskUserQuestionのtool_inputから、question・header・options[].label・
 // options[].descriptionのテキストを全て集め、設計方針キーワードを含むかを見る。
@@ -128,15 +74,12 @@ export function findDesignPrincipleKeyword(texts) {
   return null;
 }
 
-export const REASON_TAGS = ['事実不在', '取り消せない操作', '好みのみ'];
-const REASON_TAG_RE = new RegExp('確認が必要な理由[:：]\\s*(' + REASON_TAGS.join('|') + ')');
-
-/** 質問群のどこかに「確認が必要な理由: <許可タグ>」があるか。 */
-export function hasReasonTag(texts) {
-  return texts.some((t) => REASON_TAG_RE.test(t));
+/** 質問群のどこかに、聞いてよい理由（check-human-handoff と同じ「確認が要る理由: お金／消す／戻せない」）があるか。 */
+export function hasConfirmReason(texts) {
+  return texts.some((t) => CONFIRM_REASON_RE.test(t));
 }
 
-function main() {
+async function main() {
   const stdin = readStdin();
   let input;
   try {
@@ -149,29 +92,11 @@ function main() {
     process.exit(0);
   }
 
-  // 検査0（拒否）: 理由タグが無い質問は通さない。判定基準を自分で適用して決める方へ戻す。
-  if (process.env.ASK_REASON_TAG_OFF !== '1' && !hasReasonTag(extractQuestionTexts(input.tool_input))) {
-    // 結末台帳へ(観測・冪等・fail-open)。council §7 / P3。
-    recordOutcome(input, { hook: 'check-ask-preceded-by-research', reasonCategory: 'no-reason-tag' });
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason:
-          '質問を止めました。CLAUDE.md「選択肢を出して止まらない」: 人間がやる必要のない判断は、' +
-          'CVR/LTV最大化と100年メンテナンスのいらない設計の2基準で**自分が1つに決めて実行し、決めた内容と理由を報告**する。' +
-          'それでも本当に聞く必要があるなら、質問文のどこかに「確認が必要な理由: ' + REASON_TAGS.join(' / ') + '」のいずれか1つを書いて聞き直す' +
-          '（事実不在=調べても存在しない情報／取り消せない操作=課金・公開・削除など／好みのみ=複数の正しい選択肢の好み）。' +
-          '調べれば分かること・基準で決められることは、これに当たらない。',
-      },
-    }));
-    process.exit(0);
-  }
-
   const messages = [];
 
   // 検査1: 設計方針キーワードが選択肢に紛れ込んでいないか（調査の有無を問わず常に見る）。
   const questionTexts = extractQuestionTexts(input.tool_input);
+  const categories = [];
   const matchedKeyword = findDesignPrincipleKeyword(questionTexts);
   if (matchedKeyword) {
     messages.push(
@@ -181,6 +106,7 @@ function main() {
       '判定基準そのものを選択肢として人間に投げるのは、この基準の趣旨と逆です' +
       '（2026-09-28、soushin-suggest.linkの実損）。'
     );
+    categories.push('design-keyword');
   }
 
   // 検査2: 直近に調査ツールを呼んだか（call-before-ask heuristic）。
@@ -189,13 +115,21 @@ function main() {
   if (!hasResearch) {
     messages.push(
       '★直近' + LOOKBACK_TOOL_USES + '回のツール呼び出しにGrep/Glob/WebFetch/WebSearch/Agentが見当たりません。' +
-      'CLAUDE.md「あらゆる調査を尽くす」の4項目を確認しましたか（調べようがない事実だけを聞く場面なら無視してよい）。'
+      'CLAUDE.md「あらゆる調査を尽くす」の4項目を確認しましたか。' +
+      (hasConfirmReason(questionTexts)
+        ? '（お金・消す・戻せない操作の確認でも、調べれば分かる前提は先に調べてから聞く）'
+        : '（そもそも聞いてよいのは「確認が要る理由: お金／消す／戻せない」の操作だけ。それ以外は基準で自分が決めて実行し、あとで報告する）')
     );
+    categories.push('no-research');
   }
 
   if (messages.length === 0) {
     process.exit(0);
   }
+
+  // 結末台帳へ(観測・冪等・fail-open)。注意を出した事実だけを残す(従ったかは別に測る)。
+  // 台帳の部品は注意を出すときだけ読む（黙って通る大半の呼び出しで読み込み時間を払わない）。fail-open。
+  await import('./lib/record-outcome.mjs').then((m) => m.recordOutcome(input, { hook: 'check-ask-preceded-by-research', decision: 'warn', reasonCategory: categories[0] })).catch(() => {});
 
   // 非ブロッキング: permissionDecisionは明示的にallow、systemMessageで
   // モデルのコンテキストへ警告を注入する(statusMessageはスピナー表示用の

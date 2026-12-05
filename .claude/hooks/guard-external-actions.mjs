@@ -18,7 +18,11 @@
 //   1. cwd のリポの CLAUDE.md を、このセッションで**現在の内容のまま全文 Read していない**
 //      （セッション開始後に更新されていても止まる＝古い指示書のまま外へ出さない）
 //   2. cwd のリポに .agent/coord.md があるのに、このセッションで一度も触れていない
-//      （並列セッション協調プロトコル: coord を読まずに commit/push/main 更新をしてはいけない）
+//      （並列セッション協調プロトコル: coord を読まずに main・共有資源を動かしてはいけない）。
+//      ★2026-12-05: 求めるのは「正本を動かす操作」だけ＝既定ブランチ(main/master)への push・マージ・
+//      リリース・デプロイ等。既定ブランチ以外への git push（下書き PR の作成・更新を含む）は coord なしで通す
+//      （CLAUDE.md 核「確認なしでやってよいこと」表: 作業ブランチの commit・push は確認なし、coord は main を動かす前。
+//      表が勝つ）。push 先が読めないとき（-C で別リポ・--all 等・ブランチ名が取れない）は従来どおり求める（fail-closed）。
 //   3. gh pr merge で、対象 PR のチェックに失敗がある
 //      （Gate を迂回して成功扱いにしない）。どうしても通すなら、**ユーザーがチャットで明示的に承認した後に限り**
 //      コマンドへ GATE_BYPASS_APPROVED_BY_USER="<承認の中身>" を付ける。無断で付けるのは虚偽申告。
@@ -129,6 +133,50 @@ export function parsePushTarget(cmd, currentBranch) {
 
 /** 直接 push してはいけないブランチ。★リポごとに名前が違うので両方見る。 */
 export const PROTECTED_BRANCHES = Object.freeze(['main', 'master']);
+
+/**
+ * コマンドの中の git push が、すべて「既定ブランチ以外」へ押すものだと読み切れるか。
+ * 読み切れたら true（coord に触れていなくても通してよい）。1つでも main/master へ押す・押し先が読めないなら false。
+ * ★fail-closed: 分からないものは「正本を動かすかもしれない」側に倒す。
+ *   - `git -C <dir> push` で押し先を明示していない（今いるブランチが別リポのものになる）
+ *   - --all / --mirror / --tags（どのブランチ・タグが動くか、この文字列だけでは決まらない）
+ *   - 今いるブランチ名が取れない（detached HEAD・git が無い）
+ * @param {string} cmd @param {string|null} currentBranch
+ */
+export function pushTargetsOnlyWorkBranches(cmd, currentBranch) {
+  const s = stripQuotedAndHeredocs(String(cmd || ''));
+  const re = /(^|[\s;&|(])git\s+(-C\s+\S+\s+)?push\b([^\n;&|]*)/g;
+  let m;
+  let found = 0;
+  while ((m = re.exec(s))) {
+    found++;
+    const viaC = Boolean(m[2]);
+    const rest = (m[3] || '').trim();
+    const tokens = rest.split(/\s+/).filter(Boolean);
+    if (tokens.some((t) => /^--(all|mirror|tags)$/.test(t))) return false;
+    const refs = tokens.filter((t) => !t.startsWith('-')).slice(1);
+    const targets = [];
+    if (refs.length === 0) {
+      if (viaC) return false;
+      targets.push(currentBranch);
+    } else {
+      for (const ref of refs) {
+        const r = ref.replace(/^\+/, '');
+        const parts = r.split(':');
+        let dst = parts.length > 1 ? parts[1] : parts[0];
+        if (/^HEAD$/i.test(dst)) {
+          if (viaC) return false;
+          dst = currentBranch;
+        }
+        targets.push(dst ? dst.replace(/^refs\/heads\//, '') : null);
+      }
+    }
+    for (const t of targets) {
+      if (!t || PROTECTED_BRANCHES.includes(t) || /^refs\//.test(t)) return false;
+    }
+  }
+  return found > 0;
+}
 
 
 export function parsePrMerge(cmd) {
@@ -282,9 +330,27 @@ function main() {
     }
   }
 
-  // 2. coord.md に触れたか（並列セッション協調プロトコル）
+  // git push の押し先を読むための「今いるブランチ」。2（coord）と4（保護ブランチ）で使う。
+  // ★どのリポのブランチを見るかは「コマンドが cd する先」で決める。
+  //   input.cwd（セッションの作業ディレクトリ）で読むと、
+  //   `cd <別リポ> && git push` のとき**別リポのブランチ名**を見てしまう。
+  //   2026-10-16、この実装自身がそれで誤判定した（gh pr checks の -R 問題と同じ型）。
+  let cur = null;
+  if (risky.includes('git push')) {
+    try {
+      cur = execFileSync('git', ['branch', '--show-current'], {
+        cwd: parseLeadingCd(cmd) || repoRoot, encoding: 'utf8', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim() || null;
+    } catch {
+      cur = null; // ★読めなければ「分からない」。分からないまま通さない方へ倒す
+    }
+  }
+
+  // 2. coord.md に触れたか（並列セッション協調プロトコル）。
+  //    ★正本を動かす操作だけに求める: 既定ブランチ以外への git push だけのコマンドは対象外（上の説明・核の表）。
+  const onlyWorkBranchPush = risky.every((id) => id === 'git push') && pushTargetsOnlyWorkBranches(cmd, cur);
   const coordPath = join(repoRoot, '.agent', 'coord.md');
-  if (existsSync(coordPath) && !transcriptTouchedPath(input.transcript_path, '.agent/coord.md')) {
+  if (!onlyWorkBranchPush && existsSync(coordPath) && !transcriptTouchedPath(input.transcript_path, '.agent/coord.md')) {
     reasons.push(
       `${coordPath} にこのセッションで一度も触れていません。write_lock と他セッションの files を読み、` +
         '自分の session 行を書いてから進めてください（並列セッション協調プロトコル）。'
@@ -310,18 +376,7 @@ function main() {
 
   // 4. git push: 保護ブランチへ直接押していないか（★PR を経ずに main が動く事故を止める）
   if (risky.includes('git push') && !/GATE_BYPASS_APPROVED_BY_USER\s*=/.test(cmd)) {
-    // ★どのリポのブランチを見るかは「コマンドが cd する先」で決める。
-    //   input.cwd（セッションの作業ディレクトリ）で読むと、
-    //   `cd <別リポ> && git push` のとき**別リポのブランチ名**を見てしまう。
-    //   2026-10-16、この実装自身がそれで誤判定した（gh pr checks の -R 問題と同じ型）。
-    let cur = null;
-    try {
-      cur = execFileSync('git', ['branch', '--show-current'], {
-        cwd: parseLeadingCd(cmd) || repoRoot, encoding: 'utf8', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
-      }).trim();
-    } catch {
-      cur = null; // ★読めなければ「分からない」。分からないまま通さない方へ倒す
-    }
+    // 今いるブランチ（cur）は上で1回だけ読んだものを使う。
     const target = parsePushTarget(cmd, cur);
     if (target.branch && PROTECTED_BRANCHES.includes(target.branch)) {
       reasons.push(
