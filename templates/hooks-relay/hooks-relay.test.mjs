@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook } from './web-ios-android-relay.mjs';
+import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook, canRunInProcess } from './web-ios-android-relay.mjs';
 import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
 import { loadRules } from '../auto-mode/install.mjs';
 import { readdirSync } from 'node:fs';
@@ -100,6 +100,37 @@ describe('relay: 起動', () => {
     const r = runRelay(['echo-hook.mjs'], { input: '{"code":0}', env: { WEB_IOS_ANDROID_DIR: root } });
     expect(r.status).toBe(0);
     expect(r.stdout).toBe('OUT:{"code":0}');
+  });
+  it('共通部品の readStdin で読む hook は同じ node の中で走る（stdin・引数・終了コードはそのまま）', () => {
+    const root = fakeCheckout(join(tmp, 'github', 'web-ios-android'));
+    mkdirSync(join(root, '.claude', 'hooks', 'lib'), { recursive: true });
+    writeFileSync(join(root, '.claude', 'hooks', 'lib', 'transcript-reads.mjs'), readFileSync(join(REPO_ROOT, '.claude', 'hooks', 'lib', 'transcript-reads.mjs')));
+    writeFileSync(
+      join(root, '.claude', 'hooks', 'lib-hook.mjs'),
+      "import { readStdin } from './lib/transcript-reads.mjs';\nimport { fileURLToPath } from 'node:url';\nconst s = readStdin();\nconst direct = fileURLToPath(import.meta.url) === process.argv[1];\nprocess.stdout.write('OUT:' + s + ':' + direct + ':' + process.ppid);\nprocess.stderr.write('ERR:' + process.argv.slice(2).join(','));\nprocess.exit(Number(JSON.parse(s).code ?? 0));\n",
+    );
+    const input = JSON.stringify({ cwd: join(tmp, 'github', 'line-bot'), code: 2 });
+    const r = runRelay(['lib-hook.mjs', 'a1'], { input });
+    expect(r.stdout.startsWith('OUT:' + input + ':true:')).toBe(true);
+    expect(r.stderr).toBe('ERR:a1');
+    expect(r.status).toBe(2);
+    // 親が relay を起動した node（このテスト）なら同じ node の中、relay なら別の node
+    expect(Number(r.stdout.split(':').pop())).toBe(process.pid);
+    const s = runRelay(['lib-hook.mjs', 'a1'], { input, env: { WIA_RELAY_SPAWN: '1' } });
+    expect(s.status).toBe(2);
+    expect(Number(s.stdout.split(':').pop())).not.toBe(process.pid);
+  });
+  it('同じ node で走らせてよいかはソースの形で決める（stdin を自分で読む hook は別の node）', () => {
+    expect(canRunInProcess("import { readStdin } from './lib/transcript-reads.mjs';")).toBe(true);
+    expect(canRunInProcess("import { readFileSync } from 'node:fs'; readFileSync(0, 'utf8');")).toBe(false);
+    expect(canRunInProcess("import { readStdin } from './lib/transcript-reads.mjs'; for await (const c of process.stdin) {}")).toBe(false);
+    expect(canRunInProcess(null)).toBe(false);
+    // このリポの hook のうち、読む部品を使うものは全部同じ node で走れる
+    const dir = join(REPO_ROOT, '.claude', 'hooks');
+    const inproc = readdirSync(dir).filter((f) => /\.mjs$/.test(f) && !/\.test\./.test(f)).filter((f) => canRunInProcess(readFileSync(join(dir, f), 'utf8')));
+    expect(inproc).toContain('guard-fable-manual-work.mjs');
+    expect(inproc).toContain('warn-large-tool-output.mjs');
+    expect(inproc).toContain('guard-external-actions.mjs');
   });
   it('checkout も hook も無ければ素通し（exit 0）', () => {
     const r = runRelay(['echo-hook.mjs'], { input: '{"code":2}' });

@@ -337,8 +337,16 @@ if (isMain) {
     console.log(`\n${tag} ${mark} ${t.label}`);
     // ★出力は捨てない。赤の理由が読めないと直せない。
     const lines = out.split('\n').filter((l) => l.trim() !== '');
-    for (const l of lines.slice(0, code === 0 ? 2 : 40)) console.log('    ' + l);
-    if (code === 0 && lines.length > 2) console.log(`    …(緑なので ${lines.length - 2} 行省略)`);
+    // ★赤・🟡は頭40行だけだと、まとめ（✗ の行）が末尾にある検査で理由が見えなかった
+    //   （2026-12-05 PR #332: 診断キットが🔴なのに頭40行は全部合格の行で、どれが落ちたか CI から読めなかった）。
+    //   頭と末尾の両方を出す。
+    const HEAD = code === 0 ? 2 : 40;
+    const TAIL = code === 0 ? 0 : 30;
+    for (const l of lines.slice(0, HEAD)) console.log('    ' + l);
+    if (lines.length > HEAD + TAIL) {
+      console.log(code === 0 ? `    …(緑なので ${lines.length - HEAD} 行省略)` : `    …(${lines.length - HEAD - TAIL} 行省略・末尾 ${TAIL} 行)`);
+    }
+    if (TAIL > 0) for (const l of lines.slice(Math.max(HEAD, lines.length - TAIL))) console.log('    ' + l);
   }
 
   const d = decideExit(results);
