@@ -34,6 +34,8 @@ import argparse, json, os, re, subprocess, sys, time, urllib.request
 
 RUNS = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "llm-proxy", "runs")
 os.makedirs(RUNS, exist_ok=True)
+HANDOFF_HOOK = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".claude", "hooks", "check-human-handoff.mjs"))
+HANDOFF_LOG_PREFIX = "# handoff_violation: "
 RELAY = "http://127.0.0.1:18081"
 ALIBABA_OPENAI = "https://ws-udyvfona8qqwei1q.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
 CLAUDE_COMMON = {"ANTHROPIC_API_KEY": "", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
@@ -455,6 +457,47 @@ def codex_final_message(body):
         if ev.get("type") == "item.completed" and it and it.get("type") == "agent_message":
             msg = str(it.get("text", ""))
     return msg
+
+
+def brain_result_text(brain, body):
+    """Return the brain's result text, excluding dispatch's task header and Codex tool/event chatter."""
+    if brain == "codex":
+        return codex_final_message(body) or ""
+    if brain == "agy":
+        for line in reversed(body.splitlines()):
+            start = line.find("{")
+            if start < 0:
+                continue
+            try:
+                response = json.loads(line[start:]).get("response")
+                if isinstance(response, str):
+                    return response
+            except (json.JSONDecodeError, AttributeError):
+                continue
+    return body.strip()
+
+
+def check_handoff_violation(text, run=None):
+    """Ask the canonical Node hook to inspect a result. Missing/broken Node is deliberately fail-open."""
+    if not text:
+        return None
+    try:
+        r = (run or subprocess.run)(["node", HANDOFF_HOOK, "--check-text"], input=text, capture_output=True,
+                                    text=True, encoding="utf-8", errors="replace", timeout=10)
+        if r.returncode != 0 or not r.stdout.strip():
+            return None
+        violation = json.loads(r.stdout).get("violation")
+        reason = violation.get("reason") if isinstance(violation, dict) else None
+        return reason.strip() if isinstance(reason, str) and reason.strip() else None
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, UnicodeError):
+        return None
+
+
+def handoff_violation_from_output(output):
+    """Read the last logged violation reason for the one-line dispatch summary."""
+    found = [line[len(HANDOFF_LOG_PREFIX):].strip() for line in output.splitlines()
+             if line.startswith(HANDOFF_LOG_PREFIX)]
+    return found[-1] if found else None
 
 
 def codex_limit_hit(body, prompt=""):
@@ -1116,6 +1159,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
             f.write("\n# TIMEOUT\n")
     with open(log, encoding="utf-8", errors="replace") as f:
         out = f.read()
+    result_text = brain_result_text(brain, out[len(header):])
     failed = rc != 0 or fail_marked(brain, out[len(header):])
     if brain == "agy" and (agy_status(out) != AGY_OK_STATUS or agy_denied(out)):
         failed = True
@@ -1144,6 +1188,12 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
                                                                           "Codex's own reset time" if known else "backoff guess"))
         elif not failed:
             codex_clear_limit()
+    handoff_reason = check_handoff_violation(result_text)
+    if handoff_reason:
+        handoff_note = "\n%s%s\n" % (HANDOFF_LOG_PREFIX, handoff_reason.replace("\r", " ").replace("\n", " "))
+        out += handoff_note
+        with open(log, "a", encoding="utf-8", errors="replace") as f:
+            f.write(handoff_note)
     if heads_before is not None:
         leaked = pushed_from_here(heads_before, remote_heads(cwd), cwd)
         if leaked:
@@ -1658,11 +1708,17 @@ def main():
         if ok is None:
             say(f"[dispatch] {brain}: skipped ({info})")
             continue
+        handoff_violation = handoff_violation_from_output(out)
         if ok:
             say(f"[dispatch] DONE brain={brain} model={model} {info}")
-            say("\n".join(out.strip().splitlines()[-12:]))
+            if handoff_violation:
+                say(f"[dispatch] handoff_violation: {handoff_violation}")
+            tail = [line for line in out.strip().splitlines() if not line.startswith(HANDOFF_LOG_PREFIX)]
+            say("\n".join(tail[-12:]))
             return 0
         say(f"[dispatch] {brain} failed ({info}); trying next")
+        if handoff_violation:
+            say(f"[dispatch] handoff_violation: {handoff_violation}")
     say("[dispatch] ALL BRAINS FAILED - escalate to the human/Claude")
     return 1
 

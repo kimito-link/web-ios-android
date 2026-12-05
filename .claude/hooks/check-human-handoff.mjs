@@ -159,6 +159,40 @@ export function findHumanHandoff(texts) {
   return null;
 }
 
+/**
+ * 頭脳が人へ返す結果文を、hook と同じ判定部品で検査する。
+ * dispatch.py など Claude の PreToolUse hook が届かない経路向けの薄い入口。
+ */
+export function findResultHandoffViolation(text) {
+  const texts = [typeof text === 'string' ? text : ''];
+  if (!texts.some((t) => CONFIRM_REASON_RE.test(t))) {
+    const ask = findConfirmationAsk('', texts);
+    if (ask) return { kind: 'confirmation_ask', reason: '人に確認・許可・選択を求める文: ' + ask.slice(0, 120) };
+  }
+
+  const placeMissing = findCommandWithoutPlace(texts);
+  if (placeMissing && (texts.some((t) => REASON_RE.test(t)) || findHumanHandoff(texts))) {
+    return { kind: 'command_without_place', reason: '人に渡すコマンドの実行場所が不足: ' + placeMissing.join('・') };
+  }
+
+  if (texts.some((t) => REASON_RE.test(t))) {
+    const weak = findWeakReason(texts);
+    if (weak) return { kind: 'weak_reason', reason: '「人に頼む理由:」が不十分: ' + weak };
+  }
+
+  const hit = findHumanHandoff(texts);
+  if (!hit || texts.some((t) => REASON_RE.test(t))) return null;
+  return { kind: 'human_handoff', reason: '人に手作業を頼む文: ' + hit.slice(0, 120) };
+}
+
+function checkTextMain() {
+  if (process.env.HUMAN_HANDOFF_CHECK_OFF === '1') {
+    process.stdout.write(JSON.stringify({ violation: null }));
+    return;
+  }
+  process.stdout.write(JSON.stringify({ violation: findResultHandoffViolation(readStdin()) }));
+}
+
 function main() {
   let input;
   try {
@@ -258,4 +292,7 @@ function main() {
   process.exit(0);
 }
 
-if (process.argv[1]?.endsWith('check-human-handoff.mjs')) main();
+if (process.argv[1]?.endsWith('check-human-handoff.mjs')) {
+  if (process.argv.includes('--check-text')) checkTextMain();
+  else main();
+}

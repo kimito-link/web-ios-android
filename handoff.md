@@ -9,6 +9,23 @@
 
 # Handoff — web-ios-android（AI開発総合ルール正本＋ストア申請自動化キット）
 
+## 最新作業: dispatch の結果文 handoff 違反検査（2026-12-05）
+
+STATUS: 実装と対象検証は完了。依頼の複合ゲートは Windows 固有の既存テスト2件が赤。コミットは Git 管理領域がこのセッションで読取専用のため未完了。
+ROOT_CAUSE: Claude 以外の頭脳が返す最終結果文は `check-human-handoff.mjs` の PreToolUse を通らず、人への確認依頼・手作業依頼を検知できなかった。
+WORKED_BY: Codex / GPT-6.2
+FILES_CHANGED: `.claude/hooks/check-human-handoff.mjs`; `.claude/hooks/check-human-handoff.test.mjs`; `docs/ai-workflows/tools/dispatch.py`; `docs/ai-workflows/tools/test_dispatch_handoff_check.py`; `handoff.md`
+TESTS_RUN:
+- `python -m unittest docs.ai-workflows.tools.test_dispatch_handoff_check` → 5/5 PASS。
+- `npx vitest run .claude/hooks/check-human-handoff.test.mjs` → 26/26 PASS。
+- `GIT_CONFIG_COUNT=1` で `commit.gpgsign=false`、`LOCALAPPDATA` を許可済み一時領域へ向けて `python -m unittest discover -s docs/ai-workflows/tools -p "test_dispatch*.py"` → 148件 PASS、1件 SKIP。
+- 依頼どおり `python -m unittest discover -s docs/ai-workflows/tools -p "test_dispatch*.py" && npx vitest run .claude/hooks .` → 前半で9件 ERROR。8件は一時 Git リポの commit が端末の署名設定を継承し、読めない `C:/Users/info/.ssh/id_kimitolink.pub` を要求。1件はサンドボックス外の `%LOCALAPPDATA%/llm-proxy/runs` へ書けず失敗。環境補正後の unittest は上記のとおり緑。
+- `npx vitest run .claude/hooks .` → 928/930 PASS。既存2件が Windows 前提差で FAIL（`warn-long-running-session.test.mjs` は `TMPDIR` を Windows の `os.tmpdir()` が採用する前提、`inject-dot-findings.test.mjs` は拡張子なしの偽 `gh` シェルスクリプトを Windows で実行できる前提）。今回変更した hook テストは26/26 PASS。
+- `node templates/diagnostics/check-unrequested-removal.mjs .`; `node templates/diagnostics/check-features-alive.mjs .`; `node templates/scripts/check-decision-receipt.mjs`; `node templates/diagnostics/check-gates-are-wired.mjs`; `node templates/diagnostics/check-runner-registers-all.mjs`; `git diff --check` → すべて PASS。
+TEST_RESULT: hook の既存正規表現を正本のまま標準入力 JSON 入口から再利用し、確認依頼・手作業依頼・弱い理由を検出する。Node 不在・異常時は fail-open。違反は実行ログと終了時の1行要約に残るが、`--verify` の合否は変えないことを負例・正例・Node 不在・verify 成功の各テストで確認した。
+REMAINING_RISKS: 依頼の複合ゲート全体は上記既存2件のためこの Windows 環境では未合格。非構造化 CLI の頭脳はプロセス出力全体を結果文として検査し、Codex と Antigravity は構造化出力から最後の応答だけを抽出する。`git add` / `git commit` は本体リポの `.git/worktrees/codex-handoff-check/index.lock` を作れず `Permission denied` で未実施。
+NEXT_ACTION: 書込可能な Claude Code セッションが差分を検品・コミットし、Windows 固有の既存2テストを別件で直すか Linux CI で複合ゲートを再実行する。push・PR・マージ・デプロイは行っていない。
+
 ## 最新作業: 指示改善の比較実験（2026-11-27）
 
 STATUS: 比較実験と独立採点完了。今回の1課題では成功率向上を確認できず。
