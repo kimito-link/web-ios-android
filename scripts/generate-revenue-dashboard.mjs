@@ -229,7 +229,7 @@ ${unassignedRows}
     </tbody>
   </table></div>
 </section>
-${!snapshot.reconcile.ok && snapshot.reconcile.ok !== null ? `<p class="worst-line">🔴 突合ズレ: プロダクト別合計 ${fmtMoney(snapshot.reconcile.sumOfProducts)} vs Stripe純額 ${fmtMoney(snapshot.reconcile.stripeNet30d)}（1%超のズレ）</p>` : ''}
+${!snapshot.reconcile.ok && snapshot.reconcile.ok !== null ? `<p class="worst-line">🔴 突合ズレ: 売上から計算した入金 ${fmtMoney(snapshot.reconcile.expectedNet30d ?? snapshot.reconcile.sumOfProducts)} vs Stripe の売上入金 ${fmtMoney(snapshot.reconcile.stripeNet30d)}（1%超のズレ）</p>` : ''}
 ${socialSection}
 <section class="rule-list">
   <h3>ボトルネック判定ルール</h3>

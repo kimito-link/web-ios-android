@@ -120,10 +120,14 @@ async function collectCheckoutSessions(secretKey, sinceUnix) {
  * lines.data[].pricing.price_details.product で振り分ける(2025-03以降のAPI形)。
  */
 async function collectPaidInvoices(secretKey, sinceUnix) {
-  return stripeListAll(secretKey, '/invoices', {
+  // ★窓は「払われた日」で切る(2026-12-06)。カードが通らず再試行した請求は、作られた日が窓の外でも
+  // 入金(balance_transaction)は窓の中に入る。作られた日で切ると入金側だけに出て突合がずれる。
+  // 再試行は最長でおよそ1か月なので、作られた日は60日前まで広げて読み、paid_at で絞る。
+  const invoices = await stripeListAll(secretKey, '/invoices', {
     status: 'paid',
-    'created[gte]': sinceUnix,
+    'created[gte]': sinceUnix - 60 * 86400,
   });
+  return invoices.filter((inv) => (inv.status_transitions?.paid_at ?? inv.created ?? 0) >= sinceUnix);
 }
 
 async function collectActiveSubscriptions(secretKey) {
@@ -134,6 +138,43 @@ async function collectBalanceTransactions(secretKey, sinceUnix) {
   return stripeListAll(secretKey, '/balance_transactions', { 'created[gte]': sinceUnix });
 }
 
+// 売上の入金として突合に使う種類と、返金の種類。
+const SALE_TYPES = new Set(['charge', 'payment']);
+const REFUND_TYPES = new Set(['refund', 'payment_refund', 'payment_failure_refund']);
+
+/**
+ * balance_transactions を「売上の入金」と「それ以外」に分ける。
+ * ★2026-12-06: 以前は全種類の net を足して突合していた。振込(payout)・Stripe の月額や自動税計算の手数料
+ * (stripe_fee)・税の端数調整(adjustment)まで混ざり、売上と関係なく毎回「ズレ」になっていた。
+ * 突合は売上の入金と返金だけで行い、ほかは別の数として出す(黙って捨てない)。
+ * @param {Array<{type?: string, amount?: number, fee?: number, net?: number}>} balanceTx
+ */
+export function summarizeBalance(balanceTx) {
+  const out = { salesGross: 0, stripeNet: 0, refunds: 0, fees: 0, platformFees: 0, payouts: 0, other: 0, otherTypes: [] };
+  const otherTypes = new Set();
+  for (const tx of balanceTx) {
+    const type = tx.type ?? '';
+    if (SALE_TYPES.has(type)) {
+      out.salesGross += tx.amount ?? 0;
+      out.fees += tx.fee ?? 0;
+      out.stripeNet += tx.net ?? 0;
+    } else if (REFUND_TYPES.has(type)) {
+      out.refunds += Math.abs(tx.amount ?? 0);
+      out.fees += tx.fee ?? 0;
+      out.stripeNet += tx.net ?? 0;
+    } else if (type === 'payout') {
+      out.payouts += Math.abs(tx.net ?? 0);
+    } else if (type === 'stripe_fee' || type === 'adjustment') {
+      out.platformFees += -(tx.net ?? 0);
+    } else {
+      out.other += tx.net ?? 0;
+      otherTypes.add(type);
+    }
+  }
+  out.otherTypes = Array.from(otherTypes).sort();
+  return out;
+}
+
 /**
  * @param {string} secretKey
  * @param {{ days: number }} window
@@ -141,7 +182,7 @@ async function collectBalanceTransactions(secretKey, sinceUnix) {
  *   ok: true,
  *   byProduct: Map<string, { gross: number, paidCount: number, activeSubs: number, mrr: number, currency: string }>,
  *   unassignedStripe: Array<{ productId: string, name: string, gross: number }>,
- *   reconcile: { stripeNet: number, refunds: number, fees: number },
+ *   reconcile: { stripeNet: number, salesGross: number, refunds: number, fees: number, platformFees: number, payouts: number, other: number, otherTypes: string[] },
  *   currencyMismatch: boolean
  * } | { ok: false, error: string }>}
  */
@@ -243,13 +284,7 @@ export async function collectStripeRevenue(secretKey, window) {
       }));
 
     // 突合
-    const balanceTx = await collectBalanceTransactions(secretKey, sinceUnix);
-    let stripeNet = 0, refunds = 0, fees = 0;
-    for (const tx of balanceTx) {
-      stripeNet += tx.net ?? 0;
-      fees += tx.fee ?? 0;
-      if (tx.type === 'refund') refunds += Math.abs(tx.amount ?? 0);
-    }
+    const balance = summarizeBalance(await collectBalanceTransactions(secretKey, sinceUnix));
 
     const unassignedStripe = Array.from(unassignedGross.entries()).map(([productId, gross]) => {
       const meta = unassigned.find((u) => u.id === productId);
@@ -263,7 +298,16 @@ export async function collectStripeRevenue(secretKey, window) {
       outOfFunnelGross,
       excludedSelfGross,
       atRisk,
-      reconcile: { stripeNet, refunds, fees },
+      reconcile: {
+        stripeNet: balance.stripeNet,
+        salesGross: balance.salesGross,
+        refunds: balance.refunds,
+        fees: balance.fees,
+        platformFees: balance.platformFees,
+        payouts: balance.payouts,
+        other: balance.other,
+        otherTypes: balance.otherTypes,
+      },
       currencyMismatch: currencySeen.size > 1,
     };
   } catch (e) {
