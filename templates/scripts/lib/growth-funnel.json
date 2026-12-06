@@ -1,0 +1,222 @@
+{
+  "_readme": "各サービスの「お客さんの流れ（来る→使い始める→払う→続ける→勧める）」を、どこで数えるかの台帳（正本）。物差しは docs/ai-rules/07_GROWTH_METRICS.md、この台帳の決まりは同 §7。check-growth-funnel.mjs が、app-links.json の全サービスがここにあるか・各段に数える場所か『まだ測れていない』が書いてあるか・Stripe の商品が二つのサービスに割り当たっていないかを見る。★status は正直に書く: 自動の成績表(scripts/revenue)が実際に数を取れる段だけ measured。イベントはあっても成績表に届いていない段は unmeasured。★売上・人数の実数はこのファイル（公開リポ）に書かない。",
+  "_updated": "2026-12-06",
+  "stages": ["acquire", "activate", "convert", "retain", "refer"],
+  "sources": ["gsc", "asc", "play", "stripe", "app-event", "line", "partner-ref", "none"],
+  "services": [
+    {
+      "id": "web-health-check",
+      "name": "君斗りんくのWEBサイト健康診断",
+      "appLinkId": "web-health-check",
+      "gscProperty": "https://web-health-check.link/",
+      "stripe": { "apps": ["web-health-check", "web-health-check-app"] },
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured", "note": "無料診断の完了数を成績表へ送る口が無い" },
+        "convert": { "source": "stripe", "status": "measured" },
+        "retain": { "source": "stripe", "status": "measured", "note": "毎月の見回り・掲示板の見張りの継続本数" },
+        "refer": { "source": "partner-ref", "status": "unmeasured", "note": "Checkout の metadata.ref(WEBHC など)はあるが集計していない" }
+      }
+    },
+    {
+      "id": "malwarecheck",
+      "name": "サイト侵害チェック",
+      "appLinkId": "malwarecheck",
+      "gscProperty": "sc-domain:malwarecheck.site",
+      "stripe": { "apps": ["malwarecheck"] },
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured", "note": "無料診断の完了数を成績表へ送る口が無い" },
+        "convert": { "source": "stripe", "status": "measured" },
+        "retain": { "source": "none", "status": "notApplicable", "note": "単発の調査だけ（継続課金なし）" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "voice",
+      "name": "Kimito Link Voice",
+      "appLinkId": "voice",
+      "gscProperty": "sc-domain:kimito.link",
+      "funnel": {
+        "acquire": { "source": "asc", "status": "measured", "note": "ストアの新規DL。Web は sc-domain:kimito.link にまとまっていてサービス別に分けていない" },
+        "activate": { "source": "app-event", "status": "unmeasured" },
+        "convert": { "source": "none", "status": "notApplicable", "note": "課金なし（無料）" },
+        "retain": { "source": "app-event", "status": "unmeasured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "yukkuri-exosome",
+      "name": "ゆっくりエクソソーム",
+      "appLinkId": "yukkuri-exosome",
+      "gscProperty": "sc-domain:kimito.link",
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured" },
+        "convert": { "source": "none", "status": "notApplicable", "note": "課金なし（無料）" },
+        "retain": { "source": "app-event", "status": "unmeasured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "doin",
+      "name": "君斗りんくの動員ちゃれんじ",
+      "appLinkId": "doin",
+      "gscProperty": "sc-domain:kimito.link",
+      "funnel": {
+        "acquire": { "source": "asc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured" },
+        "convert": { "source": "none", "status": "notApplicable", "note": "課金なし（無料）" },
+        "retain": { "source": "app-event", "status": "unmeasured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "reversehack-partner",
+      "name": "リバースハック",
+      "appLinkId": "reversehack-partner",
+      "gscProperty": "https://partner.reverse-re-birth-hack.com/",
+      "stripe": {
+        "apps": ["reverse-hack"],
+        "productIds": ["prod_Unujqz3GVSbHnJ", "prod_UnujvOGNWNtLyO", "prod_Uns6BJbViPv7f2", "prod_UcfgAdhOaMH3Pv", "prod_VNzlEI2beRLRaZ", "prod_VBOjeNbptgXYIn"],
+        "productIdsNote": "metadata.app の無い継続監視(松・梅・無印・1URL・月額)とマルウェア駆除。Stripe 側に metadata を足したら、ここから消してよい"
+      },
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured", "note": "問い合わせ・無料診断の数は trafficTracking にあるが成績表へ届いていない" },
+        "convert": { "source": "stripe", "status": "measured" },
+        "retain": { "source": "stripe", "status": "measured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured", "note": "パートナー経由の割合（07 §2）を数える口が無い" }
+      }
+    },
+    {
+      "id": "kimito-link",
+      "name": "kimito.link（キミトリンク）",
+      "appLinkId": "kimito-link",
+      "gscProperty": "https://kimito.link/",
+      "stripe": { "productIds": ["prod_VThOYpqc98HI5G"], "productIdsNote": "健康記録プレミアム（metadata は product/source の形）" },
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured", "note": "@vercel/analytics は入っているが成績表へ届いていない" },
+        "convert": { "source": "stripe", "status": "measured" },
+        "retain": { "source": "stripe", "status": "measured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "surechigai",
+      "name": "君斗りんくのすれ違ひ通信",
+      "appLinkId": "surechigai",
+      "gscProperty": "sc-domain:kimito.link",
+      "funnel": {
+        "acquire": { "source": "asc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured" },
+        "convert": { "source": "none", "status": "notApplicable", "note": "課金なし（無料）" },
+        "retain": { "source": "app-event", "status": "unmeasured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "tsuioku",
+      "name": "追憶のきらめき ライブビュー",
+      "appLinkId": "tsuioku",
+      "gscProperty": "https://tsuioku-no-kirameki.com/",
+      "stripe": { "apps": ["tsuioku-no-kirameki"] },
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured" },
+        "convert": { "source": "stripe", "status": "measured" },
+        "retain": { "source": "stripe", "status": "measured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "henshin-hisho",
+      "name": "君斗りんくのAI返信秘書・AI返信サジェスト",
+      "appLinkId": "henshin-hisho",
+      "gscProperty": "sc-domain:henshin-hisho.link",
+      "stripe": {
+        "productIds": ["prod_UyOMBJoqKxrpHI", "prod_UpheHKzBMDa1Wg", "prod_UokePE2WxvWttl"],
+        "productIdsNote": "AI返信サジェスト プレミアム・返信秘書 Founding Member・Gmail秘書モード（metadata なし）"
+      },
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured", "note": "api/lp-event.js はあるが成績表へ届いていない" },
+        "convert": { "source": "stripe", "status": "measured" },
+        "retain": { "source": "stripe", "status": "measured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "kimitotalk",
+      "name": "Kimito Talk（メールをLINEで・キミの分身）",
+      "gscProperty": "sc-domain:kimitotalk.link",
+      "stripe": { "apps": ["kimitotalk"] },
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "line", "status": "unmeasured", "note": "LINE の友だち追加・初回の返信は D1 にあるが成績表へ届いていない" },
+        "convert": { "source": "stripe", "status": "measured" },
+        "retain": { "source": "stripe", "status": "measured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured", "note": "entry-routes の utm は D1 にある" }
+      }
+    },
+    {
+      "id": "ai-health-check",
+      "name": "AIの健康診断",
+      "stripe": { "apps": ["ai-health-check"] },
+      "funnel": {
+        "acquire": { "source": "none", "status": "unmeasured", "note": "GSC のプロパティが台帳に無い" },
+        "activate": { "source": "app-event", "status": "unmeasured", "note": "probe-monitor-funnel はあるが成績表へ届いていない" },
+        "convert": { "source": "stripe", "status": "measured" },
+        "retain": { "source": "none", "status": "notApplicable", "note": "単発のみ" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "soushin-suggest",
+      "name": "送信サジェスト",
+      "stripe": { "apps": ["soushin-suggest"] },
+      "funnel": {
+        "acquire": { "source": "none", "status": "unmeasured", "note": "GSC のプロパティが台帳に無い" },
+        "activate": { "source": "app-event", "status": "unmeasured" },
+        "convert": { "source": "stripe", "status": "measured", "note": "応援寄付のみ" },
+        "retain": { "source": "none", "status": "notApplicable" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "reviewcheck",
+      "name": "レビューチェック",
+      "gscProperty": "sc-domain:reviewcheck.jp",
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured" },
+        "convert": { "source": "none", "status": "unmeasured", "note": "課金の商品が Stripe に無い" },
+        "retain": { "source": "none", "status": "unmeasured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "resend",
+      "name": "resend（CC/BCC）",
+      "gscProperty": "https://resend.kimito-link.com/",
+      "stripe": { "productIds": ["prod_UoZWOR9VNkPZ9m"] },
+      "funnel": {
+        "acquire": { "source": "gsc", "status": "measured" },
+        "activate": { "source": "app-event", "status": "unmeasured" },
+        "convert": { "source": "stripe", "status": "measured" },
+        "retain": { "source": "stripe", "status": "measured" },
+        "refer": { "source": "partner-ref", "status": "unmeasured" }
+      }
+    },
+    {
+      "id": "consulting",
+      "name": "受託・個別請求（サービスの外）",
+      "outOfFunnel": true,
+      "stripe": {
+        "productIds": ["prod_TBPe5QcPXwKAV2", "prod_TBPcHicgdHkpgf", "prod_S2eWz167dZZGko", "prod_S2eGWmLpX0HAYr", "prod_RJ0Ol5YJvbbIAI", "prod_Quv2T7h64K2jQ7", "prod_QgVMU2L4oQZx1U", "prod_QgVJDEeZkBrEiC", "prod_QgVHUjjCJHEta3", "prod_QeGXCGX8i19TUb", "prod_QeGL22FJvG1f50", "prod_QeFzaTjkBYwBwa", "prod_QFxicisR8S4hkT", "prod_Q17rYagqFccPjx", "prod_NWoVI4gRzqTNS9"],
+        "productIdsNote": "お客さまごとの個別請求。サービスの成績には入れず、成績表の『未割当』にも出さない。取引先名はここに書かない（公開リポ）"
+      }
+    }
+  ]
+}

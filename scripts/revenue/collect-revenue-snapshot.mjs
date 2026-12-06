@@ -253,7 +253,10 @@ async function collectAll() {
   const stripeNet30d = stripeResult.ok ? stripeResult.reconcile.stripeNet : 0;
   const refunds30d = stripeResult.ok ? stripeResult.reconcile.refunds : 0;
   const fees30d = stripeResult.ok ? stripeResult.reconcile.fees : 0;
-  const expectedNet = reconcileSumOfProducts - refunds30d - fees30d;
+  // ★受託(outOfFunnel)と持ち主の試し払い(REVENUE_EXCLUDE_EMAILS)はサービスの成績から外すが、Stripe の入金には入っているので突合では足し戻す。
+  const outOfFunnelGross30d = stripeResult.ok ? (stripeResult.outOfFunnelGross ?? 0) : 0;
+  const excludedSelfGross30d = stripeResult.ok ? (stripeResult.excludedSelfGross ?? 0) : 0;
+  const expectedNet = reconcileSumOfProducts + outOfFunnelGross30d + excludedSelfGross30d - refunds30d - fees30d;
   const reconcileOk = stripeResult.ok
     ? (stripeNet30d === 0 ? true : Math.abs(expectedNet - stripeNet30d) / Math.max(1, Math.abs(stripeNet30d)) <= 0.01)
     : null;
@@ -264,9 +267,15 @@ async function collectAll() {
     sources,
     products: productOut,
     unassignedStripe,
+    // 成長の台帳(growth-funnel.json)の id ごとの Stripe の数。台帳の id と best-trust の product id が違っても、ここには必ず全部残る(黙って消さない)。
+    stripeByService: stripeResult.ok ? Object.fromEntries(stripeResult.byProduct) : {},
+    // カードが通らず再試行中の継続課金(気づかないと解約と同じ)。金額と件数だけ。
+    atRisk: stripeResult.ok ? stripeResult.atRisk : [],
     reconcile: {
       stripeNet30d,
       sumOfProducts: reconcileSumOfProducts,
+      outOfFunnelGross30d,
+      excludedSelfGross30d,
       refunds30d,
       fees30d,
       ok: reconcileOk,
@@ -294,6 +303,9 @@ async function collectAll() {
   ];
   console.log(formatProbeReport(results, { label: 'revenue:collect' }));
   console.log(`\n書き込み: ${SNAPSHOT_PATH}`);
+  if (snapshot.atRisk.length) {
+    console.log(`🔴 カードが通らず止まりかけの請求 ${snapshot.atRisk.length} 件（Stripe の画面 https://dashboard.stripe.com/invoices?status=open で相手と次の再試行日を見る）`);
+  }
   if (reconcileOk === false) {
     console.log(`🔴 突合ズレ検出: sumOfProducts=${reconcileSumOfProducts} vs stripeNet=${stripeNet30d}（1%超のズレ）`);
   }

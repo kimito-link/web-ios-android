@@ -10,6 +10,12 @@
  * ★1アカウント共有(設計F1)なので、振り分けキーは必ずProduct/Price。
  * webhook誤発火と同じ事故を再現しない(D-3)。
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveStripeProduct } from '../../../templates/scripts/lib/growth-funnel.mjs';
+
+const GROWTH_REGISTRY = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'templates', 'scripts', 'lib', 'growth-funnel.json');
 const API_BASE = 'https://api.stripe.com/v1';
 const API_VERSION = '2025-08-27.basil';
 
@@ -52,26 +58,42 @@ async function stripeListAll(secretKey, path, params = {}) {
 }
 
 /**
- * Product.metadata.product_id → registry product id のマッピングを、
- * Stripe側から読み取る(設計B-1: 対応表をStripeの中に置く)。
+ * Stripe の商品 → サービス id の振り分け。
+ * ★2026-12-06: 設計 B-1 は「metadata.product_id だけを見る」だったが、実物の商品に product_id は1件も無く
+ * (各サービスは metadata.app を入れていた)、全部が未割当になる作りだった。振り分けの正本を成長の台帳
+ * (templates/scripts/lib/growth-funnel.json)に移し、product_id → 台帳の productIds → metadata.app の順で見る
+ * (resolveStripeProduct)。product_id は従来どおり最優先なので、入れてある商品の振り分けは変わらない。
+ * 受託(outOfFunnel)の商品はサービスの成績にも未割当にも入れず、別の箱(outOfFunnel)に数える。
  */
 export async function loadStripeProductMapping(secretKey) {
   const products = await stripeListAll(secretKey, '/products', { active: true });
-  const mapping = new Map(); // stripeProductId -> registryProductId
-  const unassigned = []; // metadata.product_id が無いProduct
-  for (const p of products) {
-    const registryId = p.metadata?.product_id;
-    if (registryId) {
-      mapping.set(p.id, registryId);
-    } else {
-      unassigned.push({ id: p.id, name: p.name });
-    }
-  }
-  return { mapping, unassigned, allProducts: products };
+  return mapStripeProducts(loadGrowthRegistry(), products);
 }
 
-function toRegistryId(mapping, stripeProductId) {
-  return mapping.get(stripeProductId) || null;
+/** I/O なしの本体(試験用に分けた)。 */
+export function mapStripeProducts(registry, products) {
+  const mapping = new Map(); // stripeProductId -> serviceId
+  const outOfFunnel = new Set(); // 受託など、サービスの成績に入れない商品
+  const unassigned = []; // どこにも当たらない商品
+  for (const p of products) {
+    const r = resolveStripeProduct(registry, p);
+    if (r.outOfFunnel) outOfFunnel.add(p.id);
+    else if (r.id) mapping.set(p.id, r.id);
+    else unassigned.push({ id: p.id, name: p.name });
+  }
+  return { mapping, outOfFunnel, unassigned, allProducts: products };
+}
+
+/**
+ * 売上から外す客(持ち主自身の試し払いなど)。メールは公開リポに書かず、環境変数で渡す。
+ * REVENUE_EXCLUDE_EMAILS="a@example.com,b@example.com"
+ */
+export function excludedEmails(env = process.env) {
+  return new Set(String(env.REVENUE_EXCLUDE_EMAILS || '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean));
+}
+
+function loadGrowthRegistry() {
+  return JSON.parse(readFileSync(GROWTH_REGISTRY, 'utf8'));
 }
 
 /**
@@ -123,7 +145,11 @@ export async function collectStripeRevenue(secretKey, window) {
     const now = Math.floor(Date.now() / 1000);
     const sinceUnix = now - window.days * 86400;
 
-    const { mapping, unassigned } = await loadStripeProductMapping(secretKey);
+    const { mapping, outOfFunnel, unassigned } = await loadStripeProductMapping(secretKey);
+    const skipEmails = excludedEmails();
+    const isSelf = (email) => !!email && skipEmails.has(String(email).toLowerCase());
+    let outOfFunnelGross = 0;
+    let excludedSelfGross = 0;
 
     const byProduct = new Map();
     const unassignedGross = new Map(); // stripeProductId -> gross
@@ -131,6 +157,10 @@ export async function collectStripeRevenue(secretKey, window) {
 
     function addGross(registryIdOrNull, stripeProductId, amount, currency, kind) {
       currencySeen.add(currency);
+      if (outOfFunnel.has(stripeProductId)) {
+        outOfFunnelGross += amount;
+        return;
+      }
       if (registryIdOrNull) {
         if (!byProduct.has(registryIdOrNull)) {
           byProduct.set(registryIdOrNull, {
@@ -148,6 +178,7 @@ export async function collectStripeRevenue(secretKey, window) {
     // 買い切り
     const sessions = await collectCheckoutSessions(secretKey, sinceUnix);
     for (const s of sessions) {
+      if (isSelf(s.customer_details?.email)) { excludedSelfGross += s.amount_total ?? 0; continue; }
       const items = s.line_items?.data || [];
       for (const item of items) {
         const stripeProductId = typeof item.price?.product === 'string' ? item.price.product : item.price?.product?.id;
@@ -160,6 +191,7 @@ export async function collectStripeRevenue(secretKey, window) {
     // サブスク(初回+更新)
     const invoices = await collectPaidInvoices(secretKey, sinceUnix);
     for (const inv of invoices) {
+      if (isSelf(inv.customer_email)) { excludedSelfGross += inv.amount_paid ?? 0; continue; }
       const lines = inv.lines?.data || [];
       for (const line of lines) {
         const stripeProductId = line.pricing?.price_details?.product;
@@ -172,6 +204,7 @@ export async function collectStripeRevenue(secretKey, window) {
     // 継続本数・MRR目安
     const activeSubs = await collectActiveSubscriptions(secretKey);
     for (const sub of activeSubs) {
+      if (outOfFunnel.size && (sub.items?.data || []).every((it) => outOfFunnel.has(typeof it.price?.product === 'string' ? it.price.product : it.price?.product?.id))) continue;
       const items = sub.items?.data || [];
       for (const item of items) {
         const stripeProductId = typeof item.price?.product === 'string' ? item.price.product : item.price?.product?.id;
@@ -189,6 +222,20 @@ export async function collectStripeRevenue(secretKey, window) {
         entry.mrr += interval === 'year' ? Math.round(unitAmount / 12) : unitAmount;
       }
     }
+
+    // ★止まりかけの継続課金(2026-12-06): カードが通らず再試行中の請求は、気づかないと解約と同じになる(LTV が黙って減る)。
+    // 金額と件数だけを出す(誰の請求かは Stripe の画面で見る。公開リポ・ページに個人名を出さない)。
+    const failing = await stripeListAll(secretKey, '/invoices', { status: 'open' });
+    const atRisk = failing
+      .filter((inv) => (inv.attempt_count ?? 0) > 0 && inv.amount_remaining > 0)
+      .map((inv) => ({
+        invoiceId: inv.id,
+        amount: inv.amount_remaining,
+        currency: inv.currency,
+        attempts: inv.attempt_count,
+        nextAttemptAt: inv.next_payment_attempt ? new Date(inv.next_payment_attempt * 1000).toISOString() : null,
+        outOfFunnel: (inv.lines?.data || []).some((l) => outOfFunnel.has(l.pricing?.price_details?.product)),
+      }));
 
     // 突合
     const balanceTx = await collectBalanceTransactions(secretKey, sinceUnix);
@@ -208,6 +255,9 @@ export async function collectStripeRevenue(secretKey, window) {
       ok: true,
       byProduct,
       unassignedStripe,
+      outOfFunnelGross,
+      excludedSelfGross,
+      atRisk,
       reconcile: { stripeNet, refunds, fees },
       currencyMismatch: currencySeen.size > 1,
     };
