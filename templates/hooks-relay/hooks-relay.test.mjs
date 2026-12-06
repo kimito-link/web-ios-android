@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook, canRunInProcess, delegateTarget } from './web-ios-android-relay.mjs';
-import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
+import { verifyInstalled, findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
 import { loadRules } from '../auto-mode/install.mjs';
 import { readdirSync } from 'node:fs';
 
@@ -316,6 +316,41 @@ describe('install: 配線', () => {
     }
     expect(existsSync(join(claudeDir, 'skills', 'anything-frontend-art-direction', 'references', 'visual-direction.md'))).toBe(true);
     expect(readFileSync(join(claudeDir, 'skills', 'my-own', 'SKILL.md'), 'utf8')).toBe('mine');
+  });
+  it('日本語を含むパス（checkout も ~/.claude も）でも、書いた行が実在のファイルを指し、relay が hook を起動できる（Issue #353）', () => {
+    const repoRoot = fakeCheckout(join(tmp, '開発', 'web-ios-android'));
+    writeFileSync(
+      join(repoRoot, '.claude', 'settings.json'),
+      JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR}/.claude/hooks/echo-hook.mjs"' }] }] } }),
+    );
+    const claudeDir = join(tmp, 'ユーザー', 'りんく', '.claude');
+    const r = install({ claudeDir, repoRoot, processEnv: {}, log: () => {} });
+    expect(r.added.map((e) => e.hookName)).toEqual(['echo-hook.mjs']);
+    const written = JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8'));
+    const cmd = written.hooks.PreToolUse.flatMap((g) => g.hooks).find((h) => h.command.includes('echo-hook.mjs')).command;
+    expect(cmd).toContain(join(claudeDir, 'hooks', 'web-ios-android-relay.mjs'));
+    expect(findBrokenHooks(written)).toEqual([]);
+    expect(JSON.parse(readFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), 'utf8')).root).toBe(repoRoot);
+    const run = spawnSync(process.execPath, [join(claudeDir, 'hooks', 'web-ios-android-relay.mjs'), 'echo-hook.mjs'], {
+      input: JSON.stringify({ code: 0, cwd: join(tmp, 'よそ') }),
+      cwd: tmp,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: join(tmp, 'home'), USERPROFILE: join(tmp, 'home'), WEB_IOS_ANDROID_DIR: '', CLAUDE_PROJECT_DIR: '', WIA_RELAY_NO_DELEGATE: '1' },
+    });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toMatch(/^OUT:/);
+  });
+  it('書いた後に relay 行の指すファイルが無ければ install は失敗する（文字化けしたパスを書いたまま成功にしない）', () => {
+    const claudeDir = join(tmp, 'home', '.claude');
+    mkdirSync(join(claudeDir, 'hooks'), { recursive: true });
+    const relayPath = join(claudeDir, 'hooks', 'web-ios-android-relay.mjs');
+    writeFileSync(relayPath, '');
+    writeFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), JSON.stringify({ root: REPO_ROOT }));
+    const target = join(claudeDir, 'settings.json');
+    writeFileSync(target, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node "/繧ｭ/web-ios-android-relay.mjs" x.mjs' }] }] } }));
+    expect(() => verifyInstalled({ target, relayPath, repoRoot: REPO_ROOT })).toThrow(/在るはずのファイルが無い/);
+    writeFileSync(target, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: relayCommand(relayPath, 'x.mjs') }] }] } }));
+    expect(() => verifyInstalled({ target, relayPath, repoRoot: REPO_ROOT })).not.toThrow();
   });
   it('入れた relay が、このリポの本物の hook を起動できる（記録した checkout の場所を使う）', () => {
     const claudeDir = join(tmp, 'home', '.claude');
