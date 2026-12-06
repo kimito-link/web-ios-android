@@ -41,8 +41,8 @@
 
 ## いつも守ること（Claude Code の hook はあなたには効かないので、ここで止める）
 
-- **人に確認を求めず、決めて進めて報告する**。止まって OK を待つのはお金がかかる・消す・戻せない操作だけ。人に押す・貼る・画面を見る・スクショを頼まない（[`08_NO_HUMAN_HANDS.md`](docs/ai-rules/08_NO_HUMAN_HANDS.md)）。人に渡す文はファイルにせず返事に書く。
-- **直すのは頼まれた所だけ**。`消してよい: 名前（理由）` をコミット文か PR 本文に書かずに、機能・テスト・ファイルを消さない（[`11_NO_REGRESSION.md`](docs/ai-rules/11_NO_REGRESSION.md)）。
+- **人に確認を求めず、決めて進めて報告する**。止まって OK を待つのはお金がかかる・消す・戻せない操作だけ。人に押す・貼る・画面を見る・スクショを頼まない（`docs/ai-rules/08`）。人に渡す文はファイルにせず返事に書く。
+- **直すのは頼まれた所だけ**。`消してよい: 名前（理由）` をコミット文か PR 本文に書かずに、機能・テスト・ファイルを消さない（`docs/ai-rules/11`）。
 - **テストを消さない・弱めない・`.skip` で止めない。直したら必ず走らせる**。検査が赤のまま進めない・報告しない。`--no-verify` 等で門を迂回しない。
 - **根本原因を直す**。症状を消すだけの応急処置を出さない。
 - **Web の公開は `templates/deploy-guard/` の本番との比較を通す**（迂回しない。消える公開を止める門）。
@@ -90,8 +90,8 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 
 ## 作業別の決まり（入る前に正本を読む。本文は下の台帳と地図から）
 
-- Web画面を作る／作り直す: [`.claude/skills/frontend-design/SKILL.md`](.claude/skills/frontend-design/SKILL.md) と [`anything-frontend-art-direction`](.claude/skills/anything-frontend-art-direction/SKILL.md) を読み、方向を自分で決めて報告する（ブランド規定が勝つ）。
-- ストア・商標・Play 事業者・EU 製造物責任・アプリへの導線・Vercel のビルド: `docs/ai-rules/10`・`14`・`18`・`19`・`15`・`16`。J-PlatPat はロボットアクセス禁止なので検索スクリプトを作らない。
+- 画面・LP・文言: `21_NO_AI_SLOP.md` からデザインスキルへ。方向は自分で決めて報告（ブランド規定が勝つ）。
+- ストア・商標・Play・EU・導線・Vercel: 地図の 10・14・18・19・15・16。J-PlatPat はロボットアクセス禁止なので検索スクリプトを作らない。
 - 他の AI ツールの設定（`GEMINI.md`・`opencode.json`）: [`templates/agents-config/`](templates/agents-config/README.md) で置く。手で書き換えない。
 - PC のアプリを見る・触る: 人にスクショを頼まず `agent-desktop` で自分で見て押して確かめる（[`AGENT-DESKTOP-HOWTO.md`](docs/ai-workflows/AGENT-DESKTOP-HOWTO.md)）。
 
@@ -129,6 +129,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - [`docs/ai-rules/18_PLAY_TRADER_STATUS.md`](docs/ai-rules/18_PLAY_TRADER_STATUS.md) — 18. Google Play の「事業者／非事業者」申告（2026-12-01）
 - [`docs/ai-rules/19_EU_PRODUCT_LIABILITY.md`](docs/ai-rules/19_EU_PRODUCT_LIABILITY.md) — 19. EU の改正製造物責任指令（PLD）に備える（2026-12-05）
 - [`docs/ai-rules/20_PR_SWEEP.md`](docs/ai-rules/20_PR_SWEEP.md) — 20. 開いたままの PR を片づける（pr-sweep、2026-12-05・Issue #355）
+- [`docs/ai-rules/21_NO_AI_SLOP.md`](docs/ai-rules/21_NO_AI_SLOP.md) — 21. AIスロップを足さない（2026-12-06）
 
 ### 進め方（`docs/ai-workflows/`）
 
@@ -197,5 +198,6 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `github-root-layout`: github 直下に置けるのはリポと決まった置き場だけ。AI の出力は _outputs/<種類…（hook guard-github-root・check-github-root）
 - `keys-via-mcp-not-human`: 鍵・トークンの値・置き場所・コピーを人に頼まない。先に MCP・コネクタで鍵の要らない道（Git…（hook check-human-handoff）
 - `growth-funnel-registry`: 全サービスの「来る→使い始める→払う→続ける→勧める」を成長の段の台帳(growth-funne…（CI verify）
+- `no-ai-slop`: AIスロップ（紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・「〜を、〜。」・同じ文の繰り返し…（CI check-ai-slop）
 
 <!-- agents-map:end -->

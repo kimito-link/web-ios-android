@@ -270,6 +270,16 @@
       "enforcedBy": [
         { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
       ]
+    },
+    {
+      "id": "no-ai-slop",
+      "date": "2026-12-06",
+      "quote": "全体設計としてこれにならないようにして",
+      "rule": "AIスロップ（紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・「〜を、〜。」・同じ文の繰り返し・水増し・古い CSS/HTML/JS の書き方）を足さない。PR の足した行を check-ai-slop が赤にし、SNS 文・ストア文言は出す前に --stdin で通す",
+      "source": "docs/ai-rules/21_NO_AI_SLOP.md",
+      "enforcedBy": [
+        { "kind": "ci", "path": "templates/diagnostics/check-ai-slop.mjs", "mode": "gate" }
+      ]
     }
   ]
 }

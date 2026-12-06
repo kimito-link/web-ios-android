@@ -97,6 +97,7 @@ LINE配信は「教育」ではなく**依頼の入口**。Xで到達を測り�
 
 ### C-1. X投稿（水）
 1. AIの下書き4本は**文字数実測つき**（1字=2・URL=23・上限280。全本 205〜260 に収める）
+   下書きは `node templates/diagnostics/check-ai-slop.mjs --stdin < 下書き.txt` も通す（ポエム調・水増し・「〜を、〜。」を落とす。[21_NO_AI_SLOP.md](ai-rules/21_NO_AI_SLOP.md)）
 2. 人が §C-3 を通す → x.com で4本を連投（リプライ連結）→ 投稿1を固定
 3. 投稿4のURLは経路別短縮URL（OA Manager「友だち追加経路」`bp-x` 等。無ければ `config.js` の LINE_URL 1本）
 4. **AIは投稿しない**（X APIの書き込みは使わない。非公式API・cookie方式は禁止=既存メモリ）

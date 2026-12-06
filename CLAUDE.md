@@ -69,8 +69,7 @@ Enter・スクショを頼む前に、①もう保管されていないか ②�
 `frontend-design` を通す**（2026-10-31確立）。**作る前に方向性（色4〜6・書体・配置・原則）を決め、AIのありがちな型と比べて直してから**コードを書く。
 正本 [`.claude/skills/frontend-design/SKILL.md`](.claude/skills/frontend-design/SKILL.md)（公式の無改変コピー）。このリポ流の読み替え: ①「方向性をクライアントに確認する」は、
 **方向を自分で決めて作り、決めた方向と理由を報告する**（言語化には [`DESIGN-NAMING-PROMPT.md`](docs/ai-workflows/DESIGN-NAMING-PROMPT.md)）②ブランド規定（[`LOGO-RULES.md`](docs/brand/LOGO-RULES.md)・キャラ・既存部品）がある所ではそちらが勝つ
-③作った後は自分でスクリーンショットを撮って見直す。★続けて [`anything-frontend-art-direction`](.claude/skills/anything-frontend-art-direction/SKILL.md) で**方向の根拠を実在の作品と制作者の理由から取り**、
-和文の書体・採用条件（同じ中身の2案比較）で詰める（併用、2026-11-23）。経緯・更新手順: [`_docs/DESIGN-frontend-design-skill-2026-10-31.md`](_docs/DESIGN-frontend-design-skill-2026-10-31.md)・[`_docs/DESIGN-anything-frontend-skill-2026-11-23.md`](_docs/DESIGN-anything-frontend-skill-2026-11-23.md)。
+③作った後は自分でスクリーンショットを撮って見直す。★続けて [`anything-frontend-art-direction`](.claude/skills/anything-frontend-art-direction/SKILL.md) で**方向の根拠を実在の作品と制作者の理由から取り**、和文の書体・採用条件（同じ中身の2案比較）で詰める（併用、2026-11-23。経緯は 21 番から辿る）。
 
 ### 作業別の決まり（その作業に入るとき正本を読む。検査が止める）
 
@@ -82,6 +81,7 @@ Enter・スクショを頼む前に、①もう保管されていないか ②�
 | アプリがある Web サービス（2026-11-22 本人「アプリがあるものは必ずアプリへの導線を入れて欲しい」） | LP・サイト・Web 版に公式バッジと `apple-itunes-app` を金型 [`templates/web/`](templates/web/README.md) で置く。新しいアプリは `templates/scripts/lib/app-links.json` に1行足す | [`15_APP_LINK_FROM_WEB.md`](docs/ai-rules/15_APP_LINK_FROM_WEB.md) | `check-app-link.mjs`（lint CHECK 37）・週1の `app-link-watch.yml` |
 | Vercel にビルドさせるリポ（2026-11-24 本人「Vercelのビルド費用を減らす」） | サイトが変わるときだけビルドする。[`vercel-ignore-build.mjs`](templates/vercel/README.md) を `ignoreCommand` で呼び、1リポ1ブランチを2プロジェクトにつながない | [`16_VERCEL_BUILD_COST.md`](docs/ai-rules/16_VERCEL_BUILD_COST.md) | `check-vercel-build-skip.mjs` |
 | 本番の不具合（2026-11-27 本人「自動デバッグシステムも活用されてないような」） | 人が見る前に機械が見つける。毎晩 `auto-debug-watch.yml` が全 web を歩いて Issue にし、直ったら同じ手順で確かめる。直した後「見てください」と人に頼まない | [`17_AUTO_DEBUG.md`](docs/ai-rules/17_AUTO_DEBUG.md) | `auto-debug-watch.yml` |
+| 画面・LP・SEO ページ・ストア文言・SNS 文を作るとき（2026-12-06 本人「全体設計としてこれにならないようにして」） | AIスロップ（紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・「〜を、〜。」・同じ文の繰り返し・古い CSS/HTML/JS）を足さない。型を避けて終わらせず方向は上のスキルで決める。まだファイルでない文は `--stdin` で出す前に通す | [`21_NO_AI_SLOP.md`](docs/ai-rules/21_NO_AI_SLOP.md) | `check-ai-slop.mjs`（no-regression） |
 
 ★★**AIの修正で、元々動いていた機能を消さない（2026-11-14 本人指示「これがおこらないようにして」「サイト全体で」）**。直すのは頼まれた所だけ（丸ごと書き直さない）。
 頼まれて消すものはコミット/PR に `消してよい: 名前（理由）` を1件ずつ書く。書いていない削除（ボタン・リンク・関数・テスト・ファイル・大きな削除）は

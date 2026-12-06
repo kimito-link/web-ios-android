@@ -4,6 +4,8 @@
 #   1. 頼まれていない削除 … PR の差分から、消えたボタン・リンク・ルート・公開関数・テスト・コードのファイル・
 #      大きな削除を拾う。PR 本文かコミットメッセージに「消してよい: 名前（理由）」が無いものがあれば赤。
 #   2. 機能の一覧 … features.json に書いた「消えたら困る機能」の目印が全部残っているか。
+#   1.5 AIスロップ … 足した行に紫のグラデ・ポエム調・古い CSS/HTML/JS の型が無いか（2026-12-06、正本 docs/ai-rules/21_NO_AI_SLOP.md）。
+#      わざとなら行に「slop-ok: 理由」か PR 本文に「スロップ許可: ID（理由）」。
 #   2.5 決めたこと台帳 … decisions.json の各決定が拒否する hook／赤にする検査に結び付いているか・止める検査の無い件が
 #      増えていないか・宣言なしで件を消していないか・CLAUDE.md の核の本人決定が全部台帳から指されているか（2026-12-05）。
 #   3. 本番の確かめ（週1・手動）… features.json の smoke のページが本番で開けるか。
@@ -54,6 +56,12 @@ jobs:
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node templates/diagnostics/check-unrequested-removal.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
+
+      - name: AIスロップの型を足していないか（足した行だけ。正本 docs/ai-rules/21_NO_AI_SLOP.md）
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node templates/diagnostics/check-ai-slop.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
 
       - name: 決めたこと台帳（decisions.json）が全部止める検査に結び付いているか
         if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
