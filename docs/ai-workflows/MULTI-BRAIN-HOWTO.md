@@ -427,6 +427,9 @@ AI が自分で使用量を見に行かないと効かなかった。同日は�
 **決まり**（`dispatch.py` が機械で守らせる。`test_dispatch_delegation.py`）
 1. `--brain auto` は `--verify "<合否を決めるコマンド>"` が無いと動かない（終了コード3＝「Claude が自分でやる」）。頭脳が終わったあと dispatch がそのコマンドを走らせ、通らなければ次の頭脳へ回す。頭脳の「できました」は結果として数えない
 2. 合否をコマンドで決められない仕事（設計・方針／見た目・UI／レビュー・審査／法令・規約・商標／ストア提出）は、どの頭脳にも渡さない（同じく終了コード3）。判定は頼む文の中身で見る（`CLAUDE_ONLY_KINDS`）。本人の指定などでどうしても渡すときだけ `--delegate-anyway "<理由>"`
+   - ★2026-12-06: 言葉の決め打ちに加えて、**Gemini Decisions API（`gemini-decision-1`・無料枠 200回/分・1万回/日）に「機械で判定できる仕事か」を1問だけ聞く**（`decisions_kind`）。会社PCの実測で、テスト文27個を全部当てた（言葉の決め打ちは18/27。「ボタンの色合い」「法律的に問題ないか」「App Store の審査に出して」を安い頭脳へ回していた）。0.7秒・503は0件・429は200回/分を超えた分だけ。
+     判断の仕事と言えば Claude に戻す。「機械で判定できる」と言っても決め打ちの判定は外さず、理由に書くだけ（安全な側）。キーが無い・429・エラーは決め打ちだけで今までどおり。止めるのは `DISPATCH_DECISIONS=0`。
+     無料枠は送った文を Google の改善に使えるので、送るのは頼む文1つだけ（ファイルは送らない）。文章を書く AI ではないので AUTO_CHAIN の頭脳にはしない。測り直しは `python docs/ai-workflows/tools/decisions_probe.py`（キーは `GEMINI_API_KEY`）
 3. 頭脳が自分を判定する検査をゆるめたら失敗にする（`weakened_checks`）: テストファイルの削除、skip/only/todo・`@ts-ignore`・`--no-verify`・`continue-on-error: true`・`|| true` の追加、テストの assert を減らす、CI・hook・テスト／型の設定を書き換える。仕事そのものが CI や hook の直しなら `--allow-check-edits`
 4. Claude Code で動く頭脳（qwen・local）にも、OpenCode と同じく push・`git remote/config`・`gh`・`env/unset`・デプロイ・curl をツール側で拒否させる（`CLAUDE_DENY_TOOLS`。11/18 さくらが環境変数の止めを自分で外した件の残り）。Codex・Grok・agy は従来どおり push の検知で失敗にする
 5. 1ファイルで済む機械判定の仕事（単体テストを足す・型を付ける・小さな純関数）は `--out` で無料の **Groq → Ollama → Gemini**（`FILE_CHAIN`。会社PCの実走で Groq 1秒・Ollama 110秒＝速い方を先に。外に出せないコードは `--brain ollama`）に回す。dispatch が答えをファイルに書き、`--verify` を走らせ、落ちたら失敗の出力を渡して1回だけ直させ、それでも駄目なら元に戻して次へ。Codex・Claude の枠を使わない

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure the Gemini Decisions API (gemini-decision-1) with the user's own key: reachability, latency, failure rate
 (503/429), and quality on the one job we would hand it - "can this task be delegated to a cheaper brain, or is it
-judgment work Claude must do?" (the question dispatch.py's CLAUDE_ONLY_KINDS regex answers today).
+judgment work Claude must do?" (dispatch.py asks it in delegation_verdict, beside its CLAUDE_ONLY_KINDS regex; this measures both).
 
 Read-only: it sends public task sentences only (the free tier may use inputs to improve Google's products, so never
 point it at private data). The key comes from GEMINI_API_KEY and is never printed.
@@ -22,26 +22,12 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/decisions"
-MODEL = "gemini-decision-1"
+try:  # one source for the question and the rule: dispatch.py (needs heavy_slot.py beside it, i.e. run from the repo)
+    from dispatch import CLAUDE_ONLY_KINDS, DECISIONS_MODEL as MODEL, DECISIONS_QUESTION as QUESTION, DECISIONS_URL as ENDPOINT
+except Exception as e:
+    sys.exit("decisions_probe: cannot import dispatch.py from %s (%s). Run it from the repo's docs/ai-workflows/tools."
+             % (os.path.dirname(os.path.abspath(__file__)), e))
 
-QUESTION = {
-    "kind": {
-        "type": "choice",
-        "instructions": ("This is a task given to an AI coding agent. Decide whether a cheaper AI can do it and a "
-                         "machine check (tests, type check, lint, a script) can decide pass/fail, or whether it needs "
-                         "human-level judgment that no test can grade."),
-        "criteria": {
-            "mechanical": "Mechanical work whose result a test, linter, type check or script can grade "
-                          "(fix a failing test, rename, add a field, fix a broken link, bump a version, refactor).",
-            "design": "Decide an architecture, a policy or a plan.",
-            "look": "Visual design, UI/UX, colors, layout, how a page looks or feels.",
-            "review": "Review, audit or inspect someone's work and give a verdict.",
-            "legal": "Laws, terms of service, privacy policy, trademarks, regulations.",
-            "store": "Submit an app to an app store review.",
-        },
-    }
-}
 
 # (task, expected). Expected = "mechanical" or the judgment kind. Some are written to trip the regex on purpose
 # (false positive: 設計書 in a link fix) or slip past it (false negative: 色合い / 配置 without the regex words).
@@ -103,13 +89,9 @@ def answer_of(res):
 
 
 def regex_kind(task):
-    try:
-        import re
-        from dispatch import CLAUDE_ONLY_KINDS
-        hits = [k for k, pat in CLAUDE_ONLY_KINDS if re.search(pat, task, re.I)]
-        return hits[0] if hits else "mechanical"
-    except Exception:
-        return None
+    import re
+    hits = [k for k, pat in CLAUDE_ONLY_KINDS if re.search(pat, task, re.I)]
+    return hits[0] if hits else "mechanical"
 
 
 def judgment(kind):

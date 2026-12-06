@@ -42,6 +42,29 @@ class Verdict(unittest.TestCase):
         self.assertEqual(dispatch.delegation_verdict("LP のデザイン案を文章で要約", None, text_only=True)[0], "ok")
         self.assertEqual(dispatch.delegation_verdict("LP のデザイン", None, override="りんく指定")[0], "ok")
 
+    def test_decisions_second_opinion(self):
+        # 2026-12-06: the regex misses 色合い/配置 etc.; gemini-decision-1 catches them. Its "mechanical" never lifts a
+        # regex hit (safe side) but says so; no answer (no key / 429) leaves the regex alone.
+        look = lambda t: ("look", 0.99)
+        self.assertEqual(dispatch.delegation_verdict("ボタンの色合いを整えて", "npm test", classify=look)[0], "claude")
+        self.assertEqual(dispatch.delegation_verdict("ボタンの色合いを整えて", "npm test")[0], "ok")
+        unsure = lambda t: ("look", 0.3)
+        self.assertEqual(dispatch.delegation_verdict("ボタンの色合いを整えて", "npm test", classify=unsure)[0], "ok")
+        mech = lambda t: ("mechanical", 0.99)
+        v, why = dispatch.delegation_verdict("設計書のリンク切れを直して", "npm test", classify=mech)
+        self.assertEqual(v, "claude")
+        self.assertIn("--delegate-anyway", why)
+        self.assertEqual(dispatch.delegation_verdict("テストを足す", "npm test", classify=lambda t: None)[0], "ok")
+
+    def test_decisions_kind_needs_a_key(self):
+        old = {k: os.environ.pop(k, None) for k in ("GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY")}
+        try:
+            self.assertIsNone(dispatch.decisions_kind("テストを足す"))
+        finally:
+            for k, v in old.items():
+                if v is not None:
+                    os.environ[k] = v
+
 
 class Weakened(unittest.TestCase):
     def test_clean_change_passes(self):
