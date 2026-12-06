@@ -73,7 +73,7 @@ dot はクラウドで動き、司令塔に commit を渡せないので、`dot/
 
 ## 置き場所（2026-11-16・12-05）
 
-`github` 直下に置けるのはリポと決まった置き場だけ（`check-github-root` が赤）。worktree は `github\_worktrees\<リポ名>\<作業名>`（動かすときは `git worktree move`）、残す出力は `github\_outputs\<種類>\`、一時ファイル・ログは `github\_scratch\`、退避は `github\_archive\`。
+`github` 直下に置けるのはリポと決まった置き場だけ（`check-github-root` が赤）。worktree は `github\_worktrees\<リポ>\<作業>`、出力は `_outputs\`、一時ファイルは `_scratch\`、退避は `_archive\`。
 `C:	mp`・`/tmp` に clone しない。中間ファイル・キャッシュ名の決まりは `CLAUDE.md`「置き場所」。
 
 ## コミットの名前とメール（2026-11-05）
@@ -196,5 +196,6 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `pr-sweep`: 開いた PR は pr-sweep で5つに分けてから進める。「状態: 確認待ち」は「確認が要る…（CI verify）
 - `github-root-layout`: github 直下に置けるのはリポと決まった置き場だけ。AI の出力は _outputs/<種類…（hook guard-github-root・check-github-root）
 - `keys-via-mcp-not-human`: 鍵・トークンの値・置き場所・コピーを人に頼まない。先に MCP・コネクタで鍵の要らない道（Git…（hook check-human-handoff）
+- `growth-funnel-registry`: 全サービスの「来る→使い始める→払う→続ける→勧める」を成長の段の台帳(growth-funne…（CI verify）
 
 <!-- agents-map:end -->

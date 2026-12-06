@@ -260,6 +260,16 @@
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
       ]
+    },
+    {
+      "id": "growth-funnel-registry",
+      "date": "2026-12-06",
+      "quote": "100年後安心できる設計でCVRLTVCPA最大化",
+      "rule": "全サービスの「来る→使い始める→払う→続ける→勧める」を成長の段の台帳(growth-funnel.json)に書き、数える場所か「まだ測れていない」を正直に書く。新しいサービスは台帳にも足す",
+      "source": "docs/ai-rules/07_GROWTH_METRICS.md",
+      "enforcedBy": [
+        { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
+      ]
     }
   ]
 }

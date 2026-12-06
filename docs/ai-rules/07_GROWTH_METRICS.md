@@ -133,4 +133,24 @@ Cloudflare は、無料の利用が増えるほど通信会社と直接つなが
 
 - **見ている**: 物差しの名前（CVR・LTV・CPA・ROAS・ARPU・NPS など）が AskUserQuestion の質問文・選択肢に入っていないか（`.claude/hooks/check-ask-preceded-by-research.mjs` の `DESIGN_PRINCIPLE_KEYWORDS`。非ブロッキングの警告。タグ無しの質問そのものは別の検査で拒否される）。
 - **見ている**: ストアのスクショ計画が「明るい背景・短い見出し」か（`templates/scripts/check-screenshot-style.mjs`、lint CHECK 38。ストアの転換率のつまみ。[10 §4](10_STORE_FIELDS.md)）。
+- **見ている**: 全サービスの「来る→使い始める→払う→続ける→勧める」に、数える場所か「まだ測れていない」が書いてあるか（`templates/scripts/check-growth-funnel.mjs`、`npm run verify` の門。§7）。
 - **見ていない（理由）**: 「その案で本当に LTV÷CPA が上がるか」は、作る前には測れず、作った後の実測でしか分からない意味判断なので、事前の機械検査にはしない。企画書に「動かす数字」の1行があるかを検査する案はあるが、新しい検査は実損が出てから足す（CLAUDE.md「新しいルールを書いたら機械検査化を検討する」節の3番）。
+
+## 7. 測る仕組み（成長の段の台帳と、止まりかけの売上の見張り、2026-12-06）
+
+> 本人指示（2026-12-06）「100年後安心できる設計で CVR LTV CPA 最大化」。
+
+**なぜ要るか（実測）**: 調べたら、売上の成績表（`scripts/revenue/`、設計 `_docs/DESIGN-revenue-bottleneck-dashboard-2026-09-08.md`）は作られたまま一度も動いていなかった。
+理由は3つ: ①収集の鍵が置かれていない ②設計は Stripe の商品に `metadata.product_id` を入れる約束だったが、実物は1件も入っておらず（各サービスは `metadata.app` を入れていた）、動かしても全部「未割当」になる作りだった ③検索から来た人・使い始めた人・紹介で来た人は、どのサービスでも成績表まで届いていない。
+数えていない段は直しようがないので、**改善より先に「どの段をどこで数えるか」を1か所に置き、抜けを検査で止める**。
+
+**決まり**:
+1. 全サービスの段（来てもらう acquire／使い始める activate／払う convert／続ける retain／勧める refer）を、台帳 [`templates/scripts/lib/growth-funnel.json`](../../templates/scripts/lib/growth-funnel.json) に1件ずつ書く。数える場所（`source`）と、正直な状態（`measured`＝収集のコードがある／`unmeasured`＝まだ測れていない／`notApplicable`＝その段が無い、理由つき）を書く。
+2. 新しいアプリ・サービスを出したら、`app-links.json` と一緒にこの台帳にも1件足す（`check-growth-funnel.mjs` が app-links の漏れを赤にする）。
+3. Stripe の商品は、`metadata.product_id` → 台帳の `stripe.productIds` → `metadata.app` の順でサービスへ振り分ける（`resolveStripeProduct`）。新しい商品を作るときは `metadata.app` に台帳の `stripe.apps` の値を入れる。受託・個別請求は `consulting`（`outOfFunnel`）に入れ、サービスの成績にも未割当にも混ぜない。取引先名は台帳に書かない。
+4. 持ち主自身の試し払いは売上から外す。メールは公開リポに書かず、環境変数 `REVENUE_EXCLUDE_EMAILS` で渡す。
+5. **カードが通らず再試行中の継続課金**（Stripe の `open` で `attempt_count>0` の請求）は、成績表の `atRisk` に出して赤で知らせる。気づかないと解約と同じで、LTV が黙って減る。
+6. 改善の順番は、各サービスで**上の段から見て最初の「0」か「まだ測れていない」段**（`weakestStage`）。測れていない段なら、打ち手より先に数える口を作る。
+7. 売上・人数の実数は公開リポに書かない（設計 F3）。台帳に置くのは「どこで数えるか」だけ。
+
+**見ていないこと（理由）**: measured と書いた段で、実際に数が取れているか（鍵の有無と収集の成否は `npm run revenue:check` と成績表が見る）。段の数が良いか悪いかの判断（作った後の実測でしか分からない）。
