@@ -59,6 +59,8 @@ project-root/
    依存の自動更新・データを無料で取り戻せる道・規約の「法令で外せない責任は残す」をそろえる。点検は `check-eu-pld.mjs`（lint CHECK 40・`--registry --online` で全サービスの規約）
 19. ★**開いたままの PR は** `20_PR_SWEEP.md`。AI が1本ずつ目で見ず、`templates/scripts/pr-sweep.mjs` で「入れる／確かめてから入れる／直す／古くなった／りんくの一言待ち」に分けてから進める。
    「状態: 確認待ち」は「確認が要る理由:」があるときだけ。依存の更新 PR は `templates/dependabot/` でリポごとに1本へ。週1の `pr-sweep-watch.yml`（`templates/pr-sweep/`・`.github/workflows/` へ移す）が30日超の本数を記録し、増えたら赤
+20. ★**画面・LP・SEO ページ・ストア文言・SNS 文は** `21_NO_AI_SLOP.md`。紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・「〜を、〜。」・同じ文の繰り返し・古い CSS/HTML/JS を足さない。
+   PR の足した行は `check-ai-slop.mjs`（no-regression）が赤にし、まだファイルでない文は `--stdin` で出す前に通す
 
 ## 固定のWebルール
 

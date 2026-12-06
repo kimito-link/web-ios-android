@@ -42,6 +42,7 @@ node "C:/Users/info/OneDrive/デスクトップ/Resilio/github/web-ios-android/t
 | `check-human-script-no-wait` | ★**人に渡す黒い画面が「Enter を押して」で止まる**もの、日本語が入っていてダブルクリックで即閉じる `.cmd`（AIから中身が見えず、人に画面を読ませる原因） |
 | `check-unrequested-removal` | ★**AIの修正で、頼まれていない機能（ボタン・リンク・関数・テスト・ファイル）が消えた**もの。コミット/PR に `消してよい: 名前（理由）` が書かれた削除だけ通す |
 | `check-features-alive` | ★**「消えたら困る機能の一覧」（`features.json`）の入口が修正の後も全部残っているか**。`--smoke <URL>` で本番のページも開く |
+| `check-ai-slop` | ★**AIスロップ（紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・同じ文の繰り返し・古い CSS/HTML/JS）を足した**もの。差分の足した行だけを見る。`--stdin` で SNS 文・ストア文言も出す前に見られる |
 | `check-timing-instrumented` | **「遅い」と言われる経路に時間を測る計器が無い**もの |
 | `check-heartbeat-present` | **製品が「異常なし」を自分で名乗れない**もの（沈黙と正常を区別できない） |
 | `check-instruments-reachable` | 計器が**あるのに動かない**もの（try に飲まれて1件も記録されない等） |
