@@ -1472,16 +1472,76 @@ CLAUDE_ONLY_KINDS = [
 CLAUDE_ONLY_LABEL = {"design": "設計・方針", "look": "見た目・UI", "review": "レビュー・審査", "legal": "法令・規約・商標", "store": "ストア提出"}
 
 
-def delegation_verdict(task, verify, text_only=False, override=None):
-    """("ok", "") / ("claude", reason) / ("need_verify", reason). Pure, so the rule is testable without any brain."""
+# Second opinion from the Gemini Decisions API (gemini-decision-1, 2026-12-06). The regex above misses wordings it
+# does not list (色合い, 配置, おしゃれ, 目を通して判定, 法律的に, App Store の審査に出して) and fires on harmless ones
+# (設計書のリンク切れ). Measured on the company PC with the free tier: 27/27 right where the regex got 18/27 (7 judgment
+# jobs it would have delegated), p50 0.7s, 0 x 503, 429 only past 200 requests/minute. It is a classifier, not a writer:
+# it answers one closed question per call and generates no text, so it is never a brain in AUTO_CHAIN.
+# The free tier may use inputs to improve Google's products: only the task sentence is sent, never files.
+# Off with DISPATCH_DECISIONS=0. No key, an error or a 429 -> None, and the regex alone decides, as before.
+DECISIONS_URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
+DECISIONS_MODEL = "gemini-decision-1"
+DECISIONS_QUESTION = {
+    "kind": {
+        "type": "choice",
+        "instructions": ("This is a task given to an AI coding agent. Decide whether a cheaper AI can do it and a "
+                         "machine check (tests, type check, lint, a script) can decide pass/fail, or whether it needs "
+                         "human-level judgment that no test can grade."),
+        "criteria": {
+            "mechanical": "Mechanical work whose result a test, linter, type check or script can grade "
+                          "(fix a failing test, rename, add a field, fix a broken link, bump a version, refactor).",
+            "design": "Decide an architecture, a policy or a plan.",
+            "look": "Visual design, UI/UX, colors, layout, how a page looks or feels.",
+            "review": "Review, audit or inspect someone's work and give a verdict.",
+            "legal": "Laws, terms of service, privacy policy, trademarks, regulations.",
+            "store": "Submit an app to an app store review.",
+        },
+    }
+}
+DECISIONS_ADD_AT = 0.5    # a judgment kind this sure is added even when the regex saw nothing (missing one is the costly error)
+DECISIONS_CLEAR_AT = 0.95  # "mechanical" this sure against a regex hit (設計書のリンク切れ) only says so in the reason: the
+                           # hit still stands (lean to the safe side) and --delegate-anyway is the way out
+
+
+def decisions_kind(task, timeout=15):
+    """(kind, confidence) from gemini-decision-1, or None when it cannot be asked (no key, off, error, 429)."""
+    key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_GENERATIVE_AI_API_KEY")
+    if not key or os.environ.get("DISPATCH_DECISIONS", "1") == "0":
+        return None
+    body = json.dumps({"model": DECISIONS_MODEL, "input": task, "questions": DECISIONS_QUESTION}).encode()
+    req = urllib.request.Request(DECISIONS_URL, data=body, method="POST",
+                                 headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            a = json.loads(r.read().decode("utf-8")).get("answers", {}).get("kind") or {}
+        kind, conf = a.get("choice"), a.get("confidence")
+        if kind in CLAUDE_ONLY_LABEL or kind == "mechanical":
+            return kind, float(conf if conf is not None else 0)
+    except Exception:
+        pass
+    return None
+
+
+def delegation_verdict(task, verify, text_only=False, override=None, classify=None):
+    """("ok", "") / ("claude", reason) / ("need_verify", reason). Pure apart from `classify` (task -> (kind, confidence)
+    or None, e.g. decisions_kind), so the rule is testable without any brain or network."""
     import re
     if override:
         return "ok", "delegated anyway: " + override
     if text_only:
         return "ok", ""  # text jobs (summaries, drafts) never touch files; the commander reads the answer
     hits = [k for k, pat in CLAUDE_ONLY_KINDS if re.search(pat, task, re.I)]
+    ai = classify(task) if classify else None
+    note = ""
+    if ai:
+        kind, conf = ai
+        if kind in CLAUDE_ONLY_LABEL and conf >= DECISIONS_ADD_AT and kind not in hits:
+            hits.append(kind)
+        elif kind == "mechanical" and conf >= DECISIONS_CLEAR_AT and hits:
+            note = "（Gemini Decisions は機械で判定できる仕事と見た(%.2f)。そうなら --delegate-anyway \"理由\" で回せる）" % conf
     if hits:
-        return "claude", "「%s」は機械で合否を決められない仕事なので Claude が自分でやる" % "・".join(CLAUDE_ONLY_LABEL[k] for k in hits)
+        return "claude", "「%s」は機械で合否を決められない仕事なので Claude が自分でやる%s" % (
+            "・".join(CLAUDE_ONLY_LABEL[k] for k in hits), note)
     if not verify:
         return "need_verify", "合否を決めるコマンドが無い。--verify \"<テスト・型検査など>\" を付ける（決められないなら Claude が自分でやる）"
     return "ok", ""
@@ -1874,7 +1934,7 @@ def main():
     ALLOW_CHECK_EDITS = a.allow_check_edits
     # Delegate only what a machine can judge (2026-11-26). Explicit --brain x (job-runner, agy queue) still runs without
     # --verify, but a job of a kind no command can judge is refused for every brain. Exit 3 = "do it yourself, Claude".
-    verdict, why = delegation_verdict(a.task, a.verify, a.text, a.delegate_anyway)
+    verdict, why = delegation_verdict(a.task, a.verify, a.text, a.delegate_anyway, classify=decisions_kind)
     if verdict == "claude" or (verdict == "need_verify" and (a.brain == "auto" or a.out)):
         say("[dispatch] CLAUDE_ONLY: " + why)
         return 3
