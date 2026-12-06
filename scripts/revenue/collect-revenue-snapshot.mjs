@@ -256,7 +256,9 @@ async function collectAll() {
   // ★受託(outOfFunnel)と持ち主の試し払い(REVENUE_EXCLUDE_EMAILS)はサービスの成績から外すが、Stripe の入金には入っているので突合では足し戻す。
   const outOfFunnelGross30d = stripeResult.ok ? (stripeResult.outOfFunnelGross ?? 0) : 0;
   const excludedSelfGross30d = stripeResult.ok ? (stripeResult.excludedSelfGross ?? 0) : 0;
-  const expectedNet = reconcileSumOfProducts + outOfFunnelGross30d + excludedSelfGross30d - refunds30d - fees30d;
+  // ★台帳に無い商品の売上(unassignedStripe)も入金には入っているので足す(足さないと未割当があるだけでズレになる)。
+  const unassignedGross30d = unassignedStripe.reduce((sum, u) => sum + (u.gross ?? 0), 0);
+  const expectedNet = reconcileSumOfProducts + outOfFunnelGross30d + excludedSelfGross30d + unassignedGross30d - refunds30d - fees30d;
   const reconcileOk = stripeResult.ok
     ? (stripeNet30d === 0 ? true : Math.abs(expectedNet - stripeNet30d) / Math.max(1, Math.abs(stripeNet30d)) <= 0.01)
     : null;
@@ -276,8 +278,15 @@ async function collectAll() {
       sumOfProducts: reconcileSumOfProducts,
       outOfFunnelGross30d,
       excludedSelfGross30d,
+      unassignedGross30d,
       refunds30d,
       fees30d,
+      expectedNet30d: expectedNet,
+      // 売上と関係ない動き(突合には使わない。黙って捨てずに数だけ出す)
+      platformFees30d: stripeResult.ok ? stripeResult.reconcile.platformFees : 0,
+      payouts30d: stripeResult.ok ? stripeResult.reconcile.payouts : 0,
+      otherBalance30d: stripeResult.ok ? stripeResult.reconcile.other : 0,
+      otherBalanceTypes: stripeResult.ok ? stripeResult.reconcile.otherTypes : [],
       ok: reconcileOk,
     },
   };
@@ -307,7 +316,7 @@ async function collectAll() {
     console.log(`🔴 カードが通らず止まりかけの請求 ${snapshot.atRisk.length} 件（Stripe の画面 https://dashboard.stripe.com/invoices?status=open で相手と次の再試行日を見る）`);
   }
   if (reconcileOk === false) {
-    console.log(`🔴 突合ズレ検出: sumOfProducts=${reconcileSumOfProducts} vs stripeNet=${stripeNet30d}（1%超のズレ）`);
+    console.log(`🔴 突合ズレ検出: 売上から計算した入金=${expectedNet} vs Stripe の売上入金=${stripeNet30d}（1%超のズレ）`);
   }
   process.exit(computeExitCode(results));
 }
