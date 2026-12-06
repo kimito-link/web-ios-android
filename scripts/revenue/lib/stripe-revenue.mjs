@@ -92,6 +92,11 @@ export function excludedEmails(env = process.env) {
   return new Set(String(env.REVENUE_EXCLUDE_EMAILS || '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean));
 }
 
+/** 振り分け表から台帳の id を引く(当たらなければ null=未割当)。 */
+function toRegistryId(mapping, stripeProductId) {
+  return mapping.get(stripeProductId) || null;
+}
+
 function loadGrowthRegistry() {
   return JSON.parse(readFileSync(GROWTH_REGISTRY, 'utf8'));
 }
