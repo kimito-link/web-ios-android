@@ -52,8 +52,13 @@ function content(repo, path, ref) {
 
 function listRepos(owner) {
   const out = [];
+  let self = '';
+  try { self = ghJson(['api', 'user']).login; } catch { /* 読めなければ公開だけ */ }
   for (let page = 1; page < 20; page++) {
-    const r = ghJson(['api', `users/${owner}/repos?per_page=100&type=owner&page=${page}`]);
+    // ★users/<owner>/repos は公開リポしか返さない（12/7 の初回は private の返信サジェスト等が抜け、30本中13本しか出なかった）。
+    //   gh のログインが owner 本人なら user/repos（private も含む）を使う。
+    const path = self === owner ? `user/repos?affiliation=owner&per_page=100&page=${page}` : `users/${owner}/repos?per_page=100&type=owner&page=${page}`;
+    const r = ghJson(['api', path]);
     if (!r.length) break;
     out.push(...r.filter((x) => !x.archived && !x.fork).map((x) => ({ name: x.full_name, def: x.default_branch })));
   }
