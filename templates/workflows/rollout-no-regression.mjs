@@ -76,6 +76,8 @@ const PR_BODY = (repo) => `担当AI: Claude（web-ios-android の差し替え道
 
 実地: GitHub の API で ${repo} の .github/workflows/no-regression.yml を雛形に差し替え、この PR 自身の no-regression の実行で入口 no-regression-all.mjs が全部の段を走らせるかを確かめる → 結果はこの PR の検査欄（緑のものだけマージ）
 
+危険な場所を変える: .github/workflows/no-regression.yml（壊れ止めの検査を入口1本に差し替えるため。Gate1 diff-check があるリポ（doin・romi）はこの宣言が無いと赤になる）
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)`;
 
 export async function main(argv) {
