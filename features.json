@@ -45,8 +45,9 @@
       "name": "頼まれていない削除を止める仕組み（この一覧そのものを守る）",
       "anchors": [
         { "file": ".claude/settings.json", "contains": "guard-unrequested-removal.mjs" },
-        { "file": ".github/workflows/no-regression.yml", "contains": "check-unrequested-removal.mjs" },
-        { "file": ".github/workflows/no-regression.yml", "contains": "check-features-alive.mjs" }
+        { "file": ".github/workflows/no-regression.yml", "contains": "no-regression-all.mjs" },
+        { "file": "templates/diagnostics/no-regression-all.mjs", "contains": "'check-unrequested-removal.mjs'" },
+        { "file": "templates/diagnostics/no-regression-all.mjs", "contains": "'check-features-alive.mjs'" }
       ]
     },
     {
@@ -86,9 +87,22 @@
       "anchors": [
         { "file": "decisions.json", "contains": "\"enforcedBy\"" },
         { "file": "templates/diagnostics/run.mjs", "contains": "check-decisions-enforced.mjs" },
-        { "file": ".github/workflows/no-regression.yml", "contains": "check-decisions-enforced.mjs" },
+        { "file": "templates/diagnostics/no-regression-all.mjs", "contains": "'check-decisions-enforced.mjs'" },
         { "file": ".claude/hooks/check-new-rule-has-machine-check.mjs", "contains": "export async function findUnledgeredDecision" }
       ]
+    },
+    {
+      "name": "触った機能の動きを直す前と後で比べる門（no-regression の検査の表）",
+      "anchors": [
+        { "file": "templates/diagnostics/check-behavior-kept.mjs", "contains": "export function judge(" },
+        { "file": "templates/diagnostics/no-regression-all.mjs", "contains": "'check-behavior-kept.mjs'" },
+        { "file": "templates/workflows/no-regression.yml", "contains": "no-regression-all.mjs" }
+      ],
+      "behavior": {
+        "run": "node scripts/probes/no-regression-plan.mjs \"$BEHAVIOR_ROOT\"",
+        "covers": ["templates/diagnostics/no-regression-all.mjs", "templates/diagnostics/check-*.mjs", "templates/workflows/no-regression.yml", ".github/workflows/no-regression.yml"],
+        "timeoutSec": 60
+      }
     }
   ]
 }

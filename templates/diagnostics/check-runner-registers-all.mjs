@@ -59,6 +59,12 @@ export const EXCLUDED = Object.freeze([
     name: 'check-real-verification',
     why: '★判定の材料が PR 本文（「実地:」の行）なので、PR の無い手元の run.mjs からは測れない（毎回 R1 の赤になるだけ）。'
        + 'PR では必須チェック no-regression の段から --declare-env PR_BODY で呼び、selftest は npm script `real-verification:selftest` で verify-all が毎回走らせる'
+  },
+  {
+    name: 'check-behavior-kept',
+    why: '★PR が触ったファイルと直す前の分かれ目（--base）が要り、機能ごとの probe（ブラウザを開くものもある）を前後で走らせる重い検査。'
+       + '手元の run.mjs から引数なしで呼ぶと比べる相手が無い。PR・週1は必須チェック no-regression の入口 no-regression-all.mjs から呼び、'
+       + 'selftest は npm script `behavior-kept:selftest` で verify-all が毎回走らせる'
   }
 ]);
 

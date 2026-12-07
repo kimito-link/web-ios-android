@@ -12,8 +12,12 @@
 #      増えていないか・宣言なしで件を消していないか・CLAUDE.md の核の本人決定が全部台帳から指されているか（2026-12-05）。
 #   3. 本番の確かめ（週1・手動）… features.json の smoke のページが本番で開けるか。
 #
+#   4. 触った機能の動き … features.json の behavior（決まった入力で動かして見えたものを出す probe）を、PR が触った機能だけ
+#      直す前と後で走らせて比べる。違えば赤、わざとなら「変えてよい: 機能名（理由）」（2026-12-07 りんく「元から動いていたものを壊す」）。
+#   ★何を走らせるかは templates/diagnostics/no-regression-all.mjs の表が正本（各リポの写しも同じ入口を呼ぶ）。
+#
 # ■ ★判定しないこと
-#   消さずに中身を書き換えて壊したもの（それはテストの仕事）／一覧に書いていない機能。
+#   probe が見ていない所・一覧に書いていない機能。
 
 name: no-regression (頼まれていない削除を止める)
 
@@ -41,7 +45,7 @@ jobs:
     #   手動実行も名乗るのは、GITHUB_TOKEN で作ったPR（検査が自動で走らない）をこの手動実行で通すため。
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && 'no-regression' || format('no-regression ({0})', github.event_name) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -54,40 +58,8 @@ jobs:
         with:
           node-version: '22'
 
-      - name: 頼まれていない削除が無いか
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node templates/diagnostics/check-unrequested-removal.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
-
-      - name: 試さず完了になっていないか（PR 本文の「実地:」。正本 docs/claude-md/11-verification-rules.md）
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+      - name: 壊していないか（削除・実地・AIスロップ・台帳・機能の一覧・触った機能の動きの前後・本番）
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: node templates/diagnostics/check-real-verification.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
-
-      - name: 7日を超えて確かめていない未確認が無いか（週1）
-        if: github.event_name == 'schedule'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node templates/diagnostics/check-real-verification.mjs --weekly
-
-      - name: AIスロップの型を足していないか（足した行だけ。正本 docs/ai-rules/21_NO_AI_SLOP.md）
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node templates/diagnostics/check-ai-slop.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
-
-      - name: 決めたこと台帳（decisions.json）が全部止める検査に結び付いているか
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node templates/diagnostics/check-decisions-enforced.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
-
-      - name: 機能の一覧が全部そろっているか
-        run: node templates/diagnostics/check-features-alive.mjs .
-
-      - name: 本番で各ページが開けるか（週1・手動のときだけ）
-        if: github.event_name != 'pull_request'
-        run: node templates/diagnostics/check-features-alive.mjs . --smoke https://kimito-skill.link
+        run: node templates/diagnostics/no-regression-all.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY --smoke https://kimito-skill.link

@@ -301,6 +301,17 @@
         { "kind": "hook", "path": ".claude/hooks/guard-done-claim.mjs", "mode": "deny" },
         { "kind": "ci", "path": "templates/diagnostics/check-real-verification.mjs", "mode": "gate" }
       ]
+    },
+    {
+      "id": "behavior-kept",
+      "date": "2026-12-07",
+      "quote": "元から動いていたものを壊すというるーるもやぶっている",
+      "rule": "触った機能は、決まった入力で動かして見えたもの（features.json の behavior の probe）を直す前と後で比べる。違えば赤、わざとなら「変えてよい: 機能名（理由）」。新しい機能は behavior か smoke か noBehavior の理由を必ず付ける。検査は各リポの写しに並べず入口 no-regression-all.mjs から走らせる",
+      "source": "docs/ai-rules/11_NO_REGRESSION.md",
+      "enforcedBy": [
+        { "kind": "ci", "path": "templates/diagnostics/check-behavior-kept.mjs", "mode": "gate" },
+        { "kind": "ci", "path": "templates/diagnostics/check-features-alive.mjs", "mode": "gate" }
+      ]
     }
   ]
 }

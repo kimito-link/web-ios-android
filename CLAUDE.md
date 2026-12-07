@@ -85,7 +85,7 @@ Enter・スクショを頼む前に、①もう保管されていないか ②�
 
 ★★**AIの修正で、元々動いていた機能を消さない（2026-11-14 本人指示「これがおこらないようにして」「サイト全体で」）**。直すのは頼まれた所だけ（丸ごと書き直さない）。
 頼まれて消すものはコミット/PR に `消してよい: 名前（理由）` を1件ずつ書く。書いていない削除（ボタン・リンク・関数・テスト・ファイル・大きな削除）は
-`guard-unrequested-removal` hook が commit・push 前に**拒否**し、CI `no-regression` が赤にする。消えたら困る機能はリポ直下の `features.json` に書き、直した後は全部通してから報告する。正本: [`docs/ai-rules/11_NO_REGRESSION.md`](docs/ai-rules/11_NO_REGRESSION.md)。
+`guard-unrequested-removal` hook が commit・push 前に**拒否**し、CI `no-regression` が赤にする。消えたら困る機能はリポ直下の `features.json` に書き、直した後は全部通してから報告する。★消さずに書き換えて壊すのも止める（2026-12-07 本人「元から動いていたものを壊すというるーるもやぶっている」）: 機能に `behavior`（決まった入力で動かして見えたものを出す probe）を付け、PR が触った機能は直す前と後で比べて違えば赤、わざとなら `変えてよい: 機能名（理由）`（`check-behavior-kept`。同 §2.5）。正本: [`docs/ai-rules/11_NO_REGRESSION.md`](docs/ai-rules/11_NO_REGRESSION.md)。
 
 ### 知見の地図（「web-ios-androidを開けば全部の所在が分かる」の実体、2026-09-07追記）
 
