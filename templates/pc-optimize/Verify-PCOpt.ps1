@@ -1,0 +1,30 @@
+# Verify-PCOpt.ps1 - re-read every change recorded in applied.json and print PASS / FAIL. Read only.
+# English comments only. Exit code = number of FAIL lines (0 = all good).
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File Verify-PCOpt.ps1 -BackupDir <dir>
+param([Parameter(Mandatory = $true)][string]$BackupDir)
+
+. (Join-Path $PSScriptRoot 'PCOpt-Common.ps1')
+$state = @(Read-PCOptState $BackupDir)
+if ($state.Count -eq 0) { Write-Host "no applied.json in $BackupDir"; exit 0 }
+
+$fail = 0
+foreach ($s in $state) {
+  if (-not $s.ok) { Write-Host ("SKIP {0} (was not applied: {1})" -f $s.id, $s.note); continue }
+  switch ($s.kind) {
+    'refresh'  { $now = [PcOptDispSet]::Current($s.target); $pass = ($now -eq [int]$s.after); $detail = "now=${now}Hz want=$($s.after)Hz" }
+    'regdword' { $now = Get-PCOptRegValue $s.target $s.name; $pass = ($now -eq [int]$s.after); $detail = "now=$now want=$($s.after)" }
+    'startup'  { $b = Get-PCOptRegValue $s.target $s.name; $now = if ($b) { $b[0] } else { 'absent' }; $pass = ($now -eq 3); $detail = "flag=$now want=3(disabled)" }
+    'task'     { $now = Get-PCOptTaskEnabled $s.target; $pass = ($now -eq $false); $detail = "enabled=$now want=False" }
+    default    { $pass = $false; $detail = "unknown kind $($s.kind)" }
+  }
+  if (-not $pass) { $fail++ }
+  Write-Host ("{0} {1} {2}" -f $(if ($pass) { 'PASS' } else { 'FAIL' }), $s.id, $detail)
+}
+
+# Informational: background processes that were stopped should not be back after a reboot.
+foreach ($n in 'Adobe Desktop Service', 'lghub_agent', 'browser_assistant') {
+  $c = @(Get-Process -Name $n -ErrorAction SilentlyContinue).Count
+  Write-Host ("INFO process {0} running={1}" -f $n, $c)
+}
+Write-Host ("result: {0} FAIL" -f $fail)
+exit $fail
