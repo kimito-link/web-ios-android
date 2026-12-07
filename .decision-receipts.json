@@ -775,6 +775,25 @@
         ".claude/hooks/guard-fit-window.mjs",
         ".claude/hooks/guard-fit-window.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-07T01:48:22.881Z",
+      "responsibility": "real-verification-evidence-in-pr-body",
+      "decision": "REUSE",
+      "canonicalSource": "templates/diagnostics/check-unrequested-removal.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-real-verification.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:48:22.914Z",
+      "responsibility": "done-claim-needs-real-verification",
+      "decision": "REUSE",
+      "canonicalSource": "templates/diagnostics/check-real-verification.mjs",
+      "scopePaths": [
+        ".claude/hooks/guard-done-claim.mjs",
+        ".claude/hooks/guard-done-claim.test.mjs"
+      ]
     }
   ]
 }

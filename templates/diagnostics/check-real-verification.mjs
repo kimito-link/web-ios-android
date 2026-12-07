@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+/**
+ * check-real-verification.mjs — ★「試さず完了」を止める門（配布用）。PR 本文に、実際の場所で動かした証拠が無ければ赤。
+ *
+ * ───────────────────────────────────────────────────────────────────────────
+ * ■ なぜ要るか（2026-12-07 りんく「ちゃんとやったら裏どりしてできているかかくにんして　人間がつかってわかりやすいか
+ *   うごくかどうかみたいに　これ無視された」）
+ *   CLAUDE.md の核2「裏取りする」・基準4「完膚なきまでの裏取り」は 9月からあるのに、マージ済み PR 194 件のうち
+ *   実際の場所（本番・実機・PC・ブラウザ）で動かした記述があったのは 41 件だけ。68 件は「確かめたこと」が単体テストと
+ *   静的検査だけ、12 件は「状態: 確認待ち（PC で実行中）」のままマージされた（12/7 集計）。直前の例は PR #405:
+ *   PC アプリの最大化を実際の画面で一度も試さずに完了報告した。
+ *   原因: 「チェックが緑ならマージ」の運用で、緑の中に“実地で動かしたか”を見る検査が1つも無かった。
+ *   唯一の hook（check-commit-preceded-by-verification）は注意だけで、Chrome・Remote Control の確認を数えなかった。
+ *   ⟹ 必須チェック no-regression の中で、PR 本文の証拠の形を判定する。
+ *
+ * ■ 赤にする条件（文書だけの PR は見ない＝変わったファイルが全部 .md/.txt なら緑。
+ *   ただし AI の動きを変える文書＝CLAUDE.md・AGENTS.md・SKILL.md・.claude/ の下は「動きが変わる」に数える）
+ *   R1 `実地: <どこで何をした> → <見えた結果>` の行も、`未確認: <何を>（#Issue）` の行も無い
+ *   R2 `実地:` の行が、単体テスト・静的検査・CI だけを指している（vitest・node --test・lint・selftest・run.mjs など）
+ *      か、実際の場所（本番・実機・PC・画面・ブラウザ・Playwright・Appium・curl・API・URL …）を書いていないか、
+ *      「→ 見えた結果」が無い。★検査・hook・CI 設定だけの PR は、その検査を本物のデータに当てた結果を実地に数える
+ *      （行に変えたファイルの名前があり、単体テストだけを指していないこと）
+ *   R2b 実地の行のどれにも差分の対象の名前（変えたファイルの名前・URL）が出ない＝関係ない確認で通そうとしている
+ *   R3 `未確認:` の行に、開いている Issue（#番号）か、試せない理由の語（PC が切れている・実機が無い・ログインが要る …）が無い。
+ *      クラウドから試せる Web の画面だけの変更（ネイティブのファイルを含まない）は未確認にできない（Playwright で撮れる）
+ *   R3b 未確認の PR なのに、ほかの未確認の Issue（ラベル verify-pending）がまだ開いている（溜めない。1つ片づけてから）
+ *   R4 画面のファイル（html/css/jsx/tsx/vue/svelte/astro/swift/kt/dart）が変わったのに、
+ *      画面を見た `実地:` の行（画面・スクショ・Playwright・Appium・エミュレータ・ブラウザ）か `未確認:` が無い、
+ *      または `分かりやすさ: <初めて見た人が何を分かり、次に何を押すか>` の行に、差分にある画面の文言の引用「…」が無い
+ *   R5 `状態:` の行が「実行中・確かめ中・確認中」のまま（確かめ終わる前にマージしない）
+ *   W1（週1の実行）ラベル verify-pending の Issue が 7 日を超えて開いている
+ *
+ * ■ ★この検査が判定しないこと（過信を防ぐ）
+ *   ・書いた確認を本当にやったか。それは会話の中で hook guard-done-claim が見る（実地の道具を使った形跡が無い完了報告を拒否）。
+ *   ・確認が十分か・結果が良いか。測れるのは「どこで・何をして・何が見えたか」を書いた形だけ。
+ *   ・未確認の Issue が後で本当に確かめられたか。数えるのは「7 日を超えて開いている」まで（W1）。
+ *   ・証拠のハッシュ・コミットとの照合はしない（本文の自己申告に書かせても偽れる。会話ログ側の
+ *     guard-done-claim が「最後のコード編集より後に実地の道具を使ったか」を見る。2026-12-07 判断）。
+ *
+ * ■ 使い方
+ *   node check-real-verification.mjs [対象ディレクトリ] --base origin/main --declare-env PR_BODY   # CI
+ *   node check-real-verification.mjs . --body-file body.md                                       # 手元で PR 本文を試す
+ *   node check-real-verification.mjs --weekly          # W1 だけ（GITHUB_TOKEN と GITHUB_REPOSITORY が要る）
+ *   node check-real-verification.mjs --selftest
+ *   GITHUB_TOKEN と GITHUB_REPOSITORY があれば verify-pending の Issue を GitHub に聞く（無ければ R3b・W1 は見ない）。
+ *   終了コード: 0=合格 / 1=赤 / 2=測れない（git の差分が取れない）
+ */
+
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { parseUnifiedDiff, resolveBase } from './check-unrequested-removal.mjs';
+
+export const EXIT = Object.freeze({ PASS: 0, FAIL: 1, INCONCLUSIVE: 2 });
+
+// 文書だけ（動きが変わらない）とみなすファイル
+export const DOC_ONLY_RE = /\.(md|txt)$|(^|\/)(LICENSE|CHANGELOG)(\.\w+)?$/i;
+// 文書でも AI の動きを変えるもの（読まれて行動が変わる）
+export const BEHAVIOR_DOC_RE = /(^|\/)(CLAUDE|AGENTS|SKILL)\.md$|(^|\/)\.claude\//;
+// 検査・hook・CI 設定（その検査を本物のデータに当てた結果を実地に数える）
+export const TOOLING_RE = /(^|\/)(\.claude\/hooks|templates\/diagnostics|templates\/scripts|scripts|\.github\/workflows|templates\/workflows)\/|(^|\/)(decisions|features)\.json$|(^|\/)\.claude\/settings\.json$/;
+// Playwright で撮れない画面（ネイティブ）
+export const NATIVE_UI_RE = /\.(swift|kt|dart)$|(^|\/)res\/layout\//i;
+// 試せない理由の語
+export const CANNOT_TRY_RE = /(切れ|オフライン|つながらな|繋がらな|届かな|実機が無|実機がな|ログインが要|本人のログイン|審査|権限が無|権限がな|課金|お金|有料|鍵が無|鍵がな|待ち時間|時間がかか|日付|期限|来週|明日)/;
+export const PENDING_LABEL = 'verify-pending';
+// 画面のファイル
+export const UI_FILE_RE = /\.(html?|css|scss|sass|less|jsx|tsx|vue|svelte|astro|swift|kt|dart)$|(^|\/)res\/layout\/.*\.xml$/i;
+
+// 実際の場所・実際に動かす道具（これが1つも無い「実地:」は認めない）
+export const REAL_PLACE_RE = /(本番|実機|会社\s*PC|レッツノート|besttrust|\bPC\s*(で|の|上)|画面|ブラウザ|Chrome|Claude_Browser|内蔵ブラウザ|Playwright|Appium|エミュレータ|シミュレータ|curl|wget|https?:\/\/|\bAPI\b|Remote Control|RC\s*で|computer[ _-]?use|スクショ|スクリーンショット|プレビュー|TestFlight|実データ|実物|D1|DB|LINEシミュレーション|毒入り)/i;
+// テスト・静的検査・CI（これだけを指す「実地:」は認めない）
+export const TEST_ONLY_RE = /(vitest|jest|mocha|node\s+--test|--selftest|selftest|run\.mjs|run-instruments|lint|eslint|tsc|typecheck|型検査|単体テスト|ユニットテスト|テスト\s*\d+\s*件|\d+\s*件\s*(緑|合格|通過)|\bCI\b|チェックが緑|GitHub Actions)/i;
+// 画面を見た証拠
+export const SCREEN_SEEN_RE = /(画面|スクショ|スクリーンショット|Playwright|Appium|エミュレータ|シミュレータ|read_page|get_page_text|ブラウザ|見た目|表示)/i;
+
+export const EVIDENCE_LINE_RE = /^\s*[-*>]?\s*実地\s*[:：]\s*(.*)$/gm;
+export const PENDING_LINE_RE = /^\s*[-*>]?\s*未確認\s*[:：]\s*(.*)$/gm;
+export const CLARITY_LINE_RE = /^\s*[-*>]?\s*分かりやすさ\s*[:：]\s*(.*)$/gm;
+export const ISSUE_REF_RE = /(#\d+|[\w.-]+\/[\w.-]+#\d+|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+)/;
+export const STATE_RUNNING_RE = /^\s*[-*>]?\s*状態\s*[:：][^\n]*(実行中|確かめ中|確認中|測定中|待っている最中)/m;
+
+const QUOTE_RE = /「([^」]{2,40})」/g;
+const ARROW_RE = /(→|->|=>)\s*(\S.{2,})$/;
+
+/** 1行の「実地:」を判定。問題があれば理由の文字列、良ければ null。 */
+export function judgeEvidenceLine(body, { toolingNames = [] } = {}) {
+  const t = String(body || '').trim();
+  if (!t) return '中身が空';
+  const m = ARROW_RE.exec(t);
+  if (!m) return '「→ 見えた結果」が無い（どこで何をした → 何が見えた、の形で書く）';
+  const action = t.slice(0, m.index);
+  if (!REAL_PLACE_RE.test(action)) {
+    const testOnly = TEST_ONLY_RE.test(action);
+    // 検査・hook だけの PR: その検査を本物のデータに当てた結果は実地に数える（単体テストだけは不可）
+    if (!testOnly && toolingNames.some((n) => action.includes(n))) return null;
+    if (testOnly) return '単体テスト・静的検査・CI は実地の確認に数えない（それは「テスト」の欄へ。実際の場所で動かした結果を書く）';
+    return '実際の場所（本番・実機・PC・画面・ブラウザ・Playwright・Appium・curl・API・URL など）が書かれていない';
+  }
+  // 実際の場所の言葉が、テスト名の中にしか無い（例「Playwright の単体テスト 12 件緑」）のは通す＝Playwright は実際の画面を開く。
+  return null;
+}
+
+export function collect(re, text) {
+  re.lastIndex = 0;
+  const out = [];
+  let m;
+  while ((m = re.exec(text))) out.push(m[1].trim());
+  return out;
+}
+
+/**
+ * @param {{ files: string[], text: string }} o  files=変わったファイル、text=PR 本文＋コミット文
+ */
+export function nameOf(path) {
+  const base = String(path).split('/').pop();
+  return base.replace(/\.(test|spec)\.[^.]+$/, '').replace(/\.[^.]+$/, '');
+}
+
+/**
+ * @param {{ files: string[], text: string, uiAdded?: string[], openPending?: {number:number}[] }} o
+ *   files=変わったファイル、text=PR 本文＋コミット文、uiAdded=画面のファイルに足した行、openPending=開いている verify-pending の Issue
+ */
+export function judge({ files, text, uiAdded = [], openPending = null }) {
+  const problems = [];
+  const behavior = files.filter((f) => !DOC_ONLY_RE.test(f) || BEHAVIOR_DOC_RE.test(f));
+  if (behavior.length === 0) return { exit: EXIT.PASS, problems, note: `文書だけの変更（${files.length}ファイル）なので実地の確認は求めない` };
+  const ui = behavior.filter((f) => UI_FILE_RE.test(f));
+  const names = [...new Set(behavior.map(nameOf).filter((n) => n.length >= 3))];
+  const toolingNames = behavior.every((f) => TOOLING_RE.test(f) || DOC_ONLY_RE.test(f)) ? names : [];
+
+  const evidence = collect(EVIDENCE_LINE_RE, text);
+  const pending = collect(PENDING_LINE_RE, text);
+  const clarity = collect(CLARITY_LINE_RE, text);
+
+  const goodEvidence = [];
+  for (const e of evidence) {
+    const why = judgeEvidenceLine(e, { toolingNames });
+    if (why) problems.push({ id: 'R2', msg: `実地: 「${e.slice(0, 60)}」… ${why}` });
+    else goodEvidence.push(e);
+  }
+  if (goodEvidence.length && !goodEvidence.some((e) => /https?:\/\/|[\w-]+\.(com|jp|link|site|app|dev)\b/.test(e) || names.some((n) => e.includes(n)))) {
+    problems.push({ id: 'R2b', msg: `実地の行のどれにも、変えたもの（${names.slice(0, 4).join('・')} など）か URL の名前が出ていない。変えたものを実際に動かした結果を書く` });
+  }
+  const webOnlyUi = ui.length > 0 && !behavior.some((f) => NATIVE_UI_RE.test(f));
+  for (const p of pending) {
+    if (!ISSUE_REF_RE.test(p)) problems.push({ id: 'R3', msg: `未確認: 「${p.slice(0, 60)}」… 後で確かめる Issue（#番号）が無い。ラベル ${PENDING_LABEL} の Issue を立てて番号を書く` });
+    if (!CANNOT_TRY_RE.test(p)) problems.push({ id: 'R3', msg: `未確認: 「${p.slice(0, 60)}」… 今は試せない理由（PC が切れている・実機が無い・本人のログインが要る など）が無い` });
+  }
+  if (pending.length && webOnlyUi && goodEvidence.length === 0) {
+    problems.push({ id: 'R3', msg: 'Web の画面だけの変更はクラウドから Playwright で撮れるので、未確認にできない。撮って `実地:` に書く' });
+  }
+  if (pending.length && Array.isArray(openPending)) {
+    const mine = new Set(pending.flatMap((p) => [...p.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))));
+    const others = openPending.filter((i) => !mine.has(i.number));
+    if (others.length) problems.push({ id: 'R3b', msg: `ほかの未確認（${others.slice(0, 3).map((i) => '#' + i.number).join('・')}）がまだ開いている。先に確かめて閉じてから、新しい未確認を足す` });
+  }
+  if (evidence.length === 0 && pending.length === 0) {
+    problems.push({ id: 'R1', msg: '`実地: <どこで何をした> → <見えた結果>` の行も `未確認: <何を>（#Issue）` の行も無い。動きが変わる PR は、実際の場所で動かした結果を書く' });
+  }
+  if (ui.length) {
+    const sawScreen = goodEvidence.some((e) => SCREEN_SEEN_RE.test(e)) || pending.length > 0;
+    if (!sawScreen) problems.push({ id: 'R4', msg: `画面のファイルが変わった（${ui.slice(0, 3).join(', ')}${ui.length > 3 ? ' ほか' : ''}）のに、画面を見た \`実地:\` の行が無い（Playwright・スクショ・read_page など）` });
+    const addedText = uiAdded.join('\n');
+    const quoted = clarity.flatMap((c) => [...c.matchAll(QUOTE_RE)].map((m) => m[1]));
+    if (clarity.length === 0) problems.push({ id: 'R4', msg: '画面が変わったのに `分かりやすさ: <初めて見た人が何を分かり、次に何を押すか>` の行が無い' });
+    else if (!quoted.some((q) => addedText.includes(q))) problems.push({ id: 'R4', msg: '`分かりやすさ:` の行に、差分で足した画面の文言（ボタン名・見出し）の引用「…」が無い。作文でなく実際の画面の言葉で書く' });
+  }
+  if (STATE_RUNNING_RE.test(text)) {
+    problems.push({ id: 'R5', msg: '`状態:` が「実行中・確かめ中・確認中」のまま。確かめ終えて結果を `実地:` に書いてからマージする' });
+  }
+  return { exit: problems.length ? EXIT.FAIL : EXIT.PASS, problems, note: `動きが変わるファイル ${behavior.length}（画面 ${ui.length}）・実地 ${goodEvidence.length}・未確認 ${pending.length}` };
+}
+
+export function formatReport(r) {
+  if (r.exit === EXIT.PASS) return `[check-real-verification] ✅ 合格（${r.note}）`;
+  const lines = [`[check-real-verification] ❌ 試さず完了の形です（${r.note}）`];
+  for (const p of r.problems) lines.push(`  ${p.id} ${p.msg}`);
+  lines.push('  書き方（PR 本文）:');
+  lines.push('    実地: 会社PCで Remote Control から <コマンド> を走らせた → <見えた結果>');
+  lines.push('    未確認: <何を>（PC が切れていた。#123 で AI が確かめる）');
+  lines.push('    分かりやすさ: 初めて来た人は「<差分にある見出し>」で何か分かり、「<ボタン名>」を押す（画面が変わったとき）');
+  lines.push('  正本: docs/claude-md/11-verification-rules.md「完了の前に実地で試す」');
+  return lines.join('\n');
+}
+
+function git(root, args) {
+  return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+}
+
+/** 開いている verify-pending の Issue（GITHUB_TOKEN と GITHUB_REPOSITORY が無ければ null＝見ない）。 */
+export async function fetchOpenPending(env = process.env) {
+  const token = env.GITHUB_TOKEN || env.GH_TOKEN;
+  const repo = env.GITHUB_REPOSITORY;
+  if (!token || !repo) return null;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repo}/issues?state=open&labels=${PENDING_LABEL}&per_page=100`, {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'check-real-verification' },
+    });
+    if (!res.ok) return null;
+    return (await res.json()).filter((i) => !i.pull_request).map((i) => ({ number: i.number, createdAt: i.created_at, title: i.title }));
+  } catch {
+    return null;
+  }
+}
+
+export function judgeWeekly(openPending, now = Date.now()) {
+  if (openPending == null) return { exit: EXIT.PASS, text: '[check-real-verification] 🟡 GITHUB_TOKEN か GITHUB_REPOSITORY が無い（または GitHub が答えない）ので未確認の Issue を数えていません' };
+  const old = (openPending || []).filter((i) => now - Date.parse(i.createdAt) > 7 * 24 * 3600 * 1000);
+  if (!old.length) return { exit: EXIT.PASS, text: `[check-real-verification] ✅ 7日を超えた未確認は無い（開いている ${PENDING_LABEL}: ${(openPending || []).length}件）` };
+  return { exit: EXIT.FAIL, text: `[check-real-verification] ❌ 7日を超えて確かめていない未確認がある: ${old.map((i) => `#${i.number} ${i.title}`).join(' / ')}。AI が実地で確かめて閉じる` };
+}
+
+export async function run(o) {
+  const root = o.root || '.';
+  let files;
+  let text = '';
+  let uiAdded = [];
+  try {
+    const base = resolveBase(root, o.base);
+    files = git(root, ['diff', '--name-only', '-M', `${base}...HEAD`]).split('\n').map((s) => s.trim()).filter(Boolean);
+    text += git(root, ['log', '--format=%B', `${base}..HEAD`]);
+    uiAdded = parseUnifiedDiff(git(root, ['diff', '-M', '--unified=0', '--no-color', `${base}...HEAD`]))
+      .filter((f) => UI_FILE_RE.test(f.path)).flatMap((f) => f.added || []);
+  } catch (e) {
+    return { exit: EXIT.INCONCLUSIVE, text: `[check-real-verification] 🟡 測れませんでした（git の差分が取れない: ${String(e.message).split('\n')[0]}）` };
+  }
+  if (o.declareEnv && process.env[o.declareEnv]) text += '\n' + process.env[o.declareEnv];
+  if (o.bodyFile) text += '\n' + readFileSync(o.bodyFile, 'utf8');
+  const openPending = PENDING_LINE_RE.test(text) ? await fetchOpenPending() : null;
+  PENDING_LINE_RE.lastIndex = 0;
+  const r = judge({ files, text, uiAdded, openPending });
+  return { exit: r.exit, text: formatReport(r), result: r };
+}
+
+// ── selftest（★毒→赤・良い書き方→緑） ───────────────────────────────────
+
+export function runSelftest() {
+  const J = (files, text, extra = {}) => judge({ files, text, ...extra });
+  const ids = (r) => r.problems.map((p) => p.id);
+  const cases = [
+    ['文書だけは見ない', () => J(['docs/a.md', 'README.md'], '').exit === EXIT.PASS],
+    ['CLAUDE.md・SKILL.md は動きが変わるに数える', () => ids(J(['CLAUDE.md'], '')).includes('R1') && ids(J(['.claude/skills/x/SKILL.md'], '')).includes('R1')],
+    ['R1 証拠なしは赤（#405 の形）', () => ids(J(['.claude/hooks/a.mjs'], '## 確かめたこと\n- `npx vitest run` 全部緑')).includes('R1')],
+    ['R2 単体テストだけの実地は赤', () => ids(J(['src/app.mjs'], '実地: npx vitest run で 313 件 → 全部緑')).includes('R2')],
+    ['R2 hook の PR でも単体テストだけは赤', () => ids(J(['.claude/hooks/guard-x.mjs'], '実地: guard-x の vitest 8 件 → 緑')).includes('R2')],
+    ['R2 結果の無い実地は赤', () => ids(J(['src/app.mjs'], '実地: 会社PCで app を走らせた')).includes('R2')],
+    ['R2 場所の無い実地は赤', () => ids(J(['src/app.mjs'], '実地: いろいろ試した → 大丈夫だった')).includes('R2')],
+    ['R2b 関係ない確認は赤', () => ids(J(['src/billing.mjs'], '実地: 会社PCで別の道具を走らせた → 動いた')).includes('R2b')],
+    ['実地（PC で動かした結果）は緑', () => J(['tools/runaway-guard.ps1'], '実地: 会社PCで Remote Control から runaway-guard.ps1 -DryRun → 止める対象は headless の 3 本だけ').exit === EXIT.PASS],
+    ['実地（本番の URL）は緑', () => J(['templates/auto-debug/explore.mjs'], '実地: https://partner.example.com を explore で歩いた → 異常 0').exit === EXIT.PASS],
+    ['検査だけの PR は本物のデータに当てた結果を実地に数える', () => J(['templates/diagnostics/check-x.mjs'], '実地: check-x をマージ済み PR 194 件の本文に当てた → 41 件が緑・残りが赤').exit === EXIT.PASS],
+    ['R3 Issue の無い未確認は赤', () => ids(J(['src/app.mjs'], '未確認: PCアプリの最大化（PC が切れていた）')).includes('R3')],
+    ['R3 理由の無い未確認は赤', () => ids(J(['src/app.mjs'], '未確認: PCアプリの最大化（#410）')).includes('R3')],
+    ['未確認＋理由＋Issue は緑（正直に書けば通す）', () => J(['src/app.mjs'], '未確認: PCアプリの最大化（PC が切れていた。#410 で AI が確かめる）').exit === EXIT.PASS],
+    ['R3 Web の画面だけの変更は未確認にできない', () => ids(J(['site/index.html'], '未確認: 見た目（PC が切れていた。#410）\n分かりやすさ: 「無料で始める」を押す', { uiAdded: ['<a>無料で始める</a>'] })).includes('R3')],
+    ['R3b ほかの未確認が開いていれば赤', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300 }] })).includes('R3b')],
+    ['自分の未確認だけなら R3b にしない', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }] })).includes('R3b')],
+    ['R4 画面が変わったのに画面を見ていないのは赤', () => ids(J(['site/index.html'], '実地: curl https://kimito-skill.link → 200')).includes('R4')],
+    ['R4 分かりやすさが無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える')).includes('R4')],
+    ['R4 分かりやすさが作文（画面の文言の引用なし）は赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える\n分かりやすさ: 初めての人にも分かりやすい', { uiAdded: ['<a>無料で始める</a>'] })).includes('R4')],
+    ['画面＋画面の文言を引いた分かりやすさは緑', () => J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える\n分かりやすさ: 初めて来た人は見出しで何か分かり、「無料で始める」を押す', { uiAdded: ['<a class="cta">無料で始める</a>'] }).exit === EXIT.PASS],
+    ['R5 状態が実行中のままは赤（#392 の形）', () => ids(J(['tools/runaway-guard.ps1'], '状態: 確認待ち（会社PCで SelfTest と DryRun を実行中）\n実地: 会社PCで runaway-guard -SelfTest → 22 件合格')).includes('R5')],
+    ['状態: 確認待ち（チェック緑ならマージ）は赤にしない', () => !ids(J(['src/app.mjs'], '状態: 確認待ち（チェック緑ならマージ）\n実地: 会社PCで app を走らせた → 出た')).includes('R5')],
+    ['箇条書きの記号つきでも読む', () => J(['src/api.mjs'], '- 実地: 本番の api を叩いた → 200 と 3 件').exit === EXIT.PASS],
+    ['W1 7日を超えた未確認は赤', () => judgeWeekly([{ number: 1, createdAt: '2026-01-01T00:00:00Z', title: 'x' }], Date.parse('2026-01-09T00:00:00Z')).exit === EXIT.FAIL],
+    ['W1 6日なら緑', () => judgeWeekly([{ number: 1, createdAt: '2026-01-01T00:00:00Z', title: 'x' }], Date.parse('2026-01-07T00:00:00Z')).exit === EXIT.PASS],
+  ];
+  const failed = cases.filter(([, ok]) => { try { return !ok(); } catch { return true; } }).map(([n]) => n);
+  if (failed.length) {
+    console.error('[check-real-verification] ★selftest 失敗（検知器が効いていません）:');
+    for (const n of failed) console.error(`  - ${n}`);
+    process.exit(EXIT.FAIL);
+  }
+  console.log(`[check-real-verification] ✅ selftest 合格（${cases.length}件: 試さず完了は赤 / 実地・正直な未確認・文書だけは緑）`);
+  process.exit(EXIT.PASS);
+}
+
+const isMain = Boolean(process.argv[1]) && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (isMain) {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--selftest')) runSelftest();
+  const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+  const valueFlags = new Set(['--base', '--declare-env', '--body-file']);
+  const positional = argv.filter((a, i) => !a.startsWith('--') && !valueFlags.has(argv[i - 1]));
+  const r = argv.includes('--weekly')
+    ? judgeWeekly(await fetchOpenPending())
+    : await run({ root: positional[0] || '.', base: opt('--base'), declareEnv: opt('--declare-env'), bodyFile: opt('--body-file') });
+  (r.exit === EXIT.PASS ? console.log : console.error)(r.text);
+  process.exit(r.exit);
+}

@@ -66,15 +66,19 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "mcp__hearthbot__post_message|mcp__hearthbot__edit_message",
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(*commit*)",
-            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-commit-preceded-by-verification.mjs\"",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-done-claim.mjs\"",
             "timeout": 10,
-            "statusMessage": "実地検証の履歴チェック中..."
-          },
+            "statusMessage": "試さず完了と言っていないかのチェック中..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
           {
             "type": "command",
             "if": "Bash(*push*)",

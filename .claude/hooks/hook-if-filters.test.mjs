@@ -67,8 +67,8 @@ describe('hook の if が、hook の反応するコマンドを取りこぼさ�
   it('guard-unrequested-removal（commit・push・PR 作成）', () => {
     for (const c of CORPUS) if (classify(c)) expect(runs('guard-unrequested-removal.mjs', 'Bash', c), c).toBe(true);
   });
-  it('check-commit-preceded-by-verification（git commit）', () => {
-    for (const c of CORPUS) if (/\bgit\s+commit\b/.test(c)) expect(runs('check-commit-preceded-by-verification.mjs', 'Bash', c), c).toBe(true);
+  it('git commit の見本がある（commit で起動する hook の見本）', () => {
+    expect(CORPUS.some((c) => /\bgit\s+commit\b/.test(c))).toBe(true);
   });
   it('guard-scratch-clone（clone・worktree add。Bash と PowerShell）', () => {
     for (const c of CORPUS) {
@@ -105,7 +105,7 @@ describe('hook の if が、hook の反応するコマンドを取りこぼさ�
   });
   it('関係ないコマンド（echo・ls・npm test）では、これらの hook は起動しない（軽くした効果が消えていない）', () => {
     for (const c of ['echo hi', 'ls -la', 'npm test', 'cat README.md']) {
-      for (const h of ['guard-external-actions.mjs', 'guard-unrequested-removal.mjs', 'check-commit-preceded-by-verification.mjs', 'guard-scratch-clone.mjs', 'guard-agent-desktop.mjs']) {
+      for (const h of ['guard-external-actions.mjs', 'guard-unrequested-removal.mjs', 'guard-scratch-clone.mjs', 'guard-agent-desktop.mjs']) {
         expect(runs(h, 'Bash', c), `${h}: ${c}`).toBe(false);
       }
     }

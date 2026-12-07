@@ -1,5 +1,5 @@
 // 注意だけ（非ブロッキング）の hook 4本の最小回帰テスト（2026-12-05 追加。lib へ寄せたリファクタで壊していないことの確認）。
-// check-new-rule-has-machine-check / check-write-preceded-by-search / check-target-file-reachability / check-commit-preceded-by-verification
+// check-new-rule-has-machine-check / check-write-preceded-by-search / check-target-file-reachability
 // 何を守るか: 条件を満たす入力では黙り、満たさない入力では allow＋注意を出し、台帳に decision:'warn' で1行残す。
 // warn-large-tool-output は warn-large-tool-output.test.mjs。
 import { describe, expect, it } from "vitest";
@@ -47,11 +47,6 @@ const CASES = [
     name: "check-target-file-reachability",
     quiet: (d) => ["Edit", { file_path: join(d, "a.html"), new_string: "x".repeat(600) }, [{ name: "Grep", input: { pattern: "app.get" } }]],
     warn: (d) => ["Edit", { file_path: join(d, "a.html"), new_string: "x".repeat(600) }, [{ name: "Read" }]],
-  },
-  {
-    name: "check-commit-preceded-by-verification",
-    quiet: (d) => ["Bash", { command: "git commit -m x" }, [{ name: "Bash", input: { command: "curl -s https://example.com" } }]],
-    warn: (d) => ["Bash", { command: "git commit -m x" }, [{ name: "Read" }]],
   },
 ];
 

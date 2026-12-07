@@ -37,6 +37,8 @@
     "unrequested-removal:selftest": "node templates/diagnostics/check-unrequested-removal.mjs --selftest",
     "ai-slop:check": "node templates/diagnostics/check-ai-slop.mjs .",
     "ai-slop:selftest": "node templates/diagnostics/check-ai-slop.mjs --selftest",
+    "real-verification:check": "node templates/diagnostics/check-real-verification.mjs .",
+    "real-verification:selftest": "node templates/diagnostics/check-real-verification.mjs --selftest",
     "features-alive:selftest": "node templates/diagnostics/check-features-alive.mjs --selftest",
     "tests-are-run:selftest": "node templates/diagnostics/check-tests-are-run.mjs --selftest",
     "decisions-enforced:selftest": "node templates/diagnostics/check-decisions-enforced.mjs --selftest",

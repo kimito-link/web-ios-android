@@ -132,9 +132,10 @@
     ★機械化: 「git commit直前に、ブラウザでの実地確認（`mcp__Claude_Browser__*`系
     ツール）またはcurl/WebFetchでの実アクセスを行った形跡があるか」という客観的
     事実は検出できるが、「本当に正しく確認できたか」「確認結果が良好だったか」は
-    意味判断であり検出できない。`.claude/hooks/check-commit-preceded-by-verification.mjs`
-    （`check-write-preceded-by-search.mjs`と同じtranscript走査・非ブロッキング・
-    fail-open型）で実装済み、`settings.json`に配線済み。
+    意味判断であり検出できない。★2026-12-07 に commit 前の注意だけの hook をやめ、拒否する2本に替えた:
+    人への完了報告の直前で止める `.claude/hooks/guard-done-claim.mjs` と、PR 本文の `実地:` 行を
+    必須チェックで見る `templates/diagnostics/check-real-verification.mjs`（正本: `11-verification-rules.md`
+    「完了の前に実地で試す」）。commit の時点は確かめる前が普通なので、止める場所として誤りだった。
 ### トークン発行・秘密の投入が絡む場面は、使える公式MCPがあれば必ずそちらを優先する
 
 （2026-09-23確立）。手作業でダッシュボードを開いてもらう・クリップボード経由で

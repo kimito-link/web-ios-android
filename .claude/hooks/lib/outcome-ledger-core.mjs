@@ -34,10 +34,9 @@ export const HOOKS = Object.freeze([
   'guard-external-actions',
   'check-ask-preceded-by-research',
   'check-claude-md-budget-ratchet',
-  // 注意だけ(非ブロッキング)の5本。decision は 'warn'(2026-12-05)。
+  // 注意だけ(非ブロッキング)の4本。decision は 'warn'(2026-12-05)。check-commit-preceded-by-verification は 2026-12-07 に拒否する guard-done-claim へ移した。
   'check-write-preceded-by-search',
   'check-target-file-reachability',
-  'check-commit-preceded-by-verification',
   'check-new-rule-has-machine-check',
   'warn-large-tool-output',
 ]);
