@@ -42,6 +42,12 @@
 6. **自動起票が山になったら赤**: 毎晩の最後に、開いている自動起票の Issue（ボットが立てた物）を数え、30件を超えたら赤にする（`templates/scripts/issue-upsert.mjs pile`）。
    ほかの見張り（CI 失敗・メール・審査・期限）が Issue を立てるときも、自前で探さず `issue-upsert.mjs upsert / resolve` を通す（同じ鍵なら1件・直ったら閉じる）。
 
+### 埋め込んだ動画（2026-12-07）
+
+歩いた画面にある YouTube（iframe・サムネイル画像）は、ID ごとに oEmbed を1回だけ聞き、401/403/404 なら「埋め込んだ動画がこのサイトで再生できない」（`embed-blocked`・重要度 high）で起票する。
+動画の中は別のサイトなので、JS の例外にも 404 にもならず、ほかの見張りでは拾えない（partner の縦動画が「他のウェブサイトでの再生は無効」のまま載っていた）。
+持ち主の設定（`status.embeddable`）は ouenmovie の `tools/youtube_embeddable.py <ID> --apply` で直す。
+
 ## 4. この仕組みが判定しないこと
 
 - ログインが要る画面の中（入口までしか歩かない）。LINE Bot は [`12_LINE_SIMULATION.md`](12_LINE_SIMULATION.md)、拡張は `npm run verify:extension`。

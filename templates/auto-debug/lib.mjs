@@ -18,6 +18,7 @@ export const SEVERITY = {
   'broken-link': 'medium', // 同じサイト内のリンク先が 404
   'console-error': 'medium', // コンソールに error が出た
   'request-failed': 'low', // 同じサイトへの通信が途中で切れた
+  'embed-blocked': 'high', // 画面に埋め込んだ動画が「他のウェブサイトでの再生は無効」で再生できない（2026-12-07 partner）
 };
 
 export function severityOf(type) {
@@ -186,7 +187,39 @@ export const TYPE_JA = {
   'broken-link': 'サイト内のリンク先が 404',
   'console-error': 'コンソールに error が出た',
   'request-failed': '通信が途中で切れた',
+  'embed-blocked': '埋め込んだ動画がこのサイトで再生できない',
 };
+
+/**
+ * 画面に埋め込んだ YouTube 動画の ID を拾う（iframe の src・遅延読み込みのサムネイル画像の src）。
+ * 2026-12-07: partner の縦動画が「他のウェブサイトでの再生は、動画の所有者によって無効にされています」で再生できなかった。
+ * JS の例外も 404 も出ないので、ほかの見張りでは拾えない。
+ */
+const YT_ID_RES = [
+  /(?:youtube(?:-nocookie)?\.com\/(?:embed|shorts|live)\/)([A-Za-z0-9_-]{11})/,
+  /youtube\.com\/watch\?(?:[^#]*&)?v=([A-Za-z0-9_-]{11})/,
+  /youtu\.be\/([A-Za-z0-9_-]{11})/,
+  /i\d?\.ytimg\.com\/vi(?:_webp)?\/([A-Za-z0-9_-]{11})\//,
+];
+export function youtubeIdsOf(urls = []) {
+  const ids = new Set();
+  for (const u of urls) {
+    for (const re of YT_ID_RES) {
+      const m = re.exec(String(u ?? ''));
+      if (m) ids.add(m[1]);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * oEmbed（https://www.youtube.com/oembed）の答え → 埋め込みで再生できないか。
+ * 401 = 持ち主が埋め込みを止めた／非公開、403 = 止められている、404 = 消えた・ID 違い。
+ * 通信の失敗や 5xx・429 は YouTube 側の都合なので数えない（偽の起票をしない）。
+ */
+export function isEmbedBlockedStatus(status) {
+  return status === 401 || status === 403 || status === 404;
+}
 
 /** 印に残す「何が・どこで・どんな文言」。指紋の作り方を変えても、既存の Issue をこれで付け直せる（#352）。 */
 export function findingFields(f) {

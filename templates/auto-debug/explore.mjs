@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findingFields, groupFindings, isNoiseMessage, isSafeTarget, pickTarget, rng, signatureOf } from './lib.mjs';
+import { findingFields, groupFindings, isEmbedBlockedStatus, isNoiseMessage, isSafeTarget, pickTarget, rng, signatureOf, youtubeIdsOf } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const NAV_TIMEOUT = 20000;
@@ -93,6 +93,21 @@ async function press(page, t) {
 }
 
 /** 1つの入口から歩く。replay を渡すとその手順どおりに歩く。 */
+/** 動画 ID → oEmbed の状態番号（同じ晩に同じ動画を何度も聞かない）。null = 聞けなかった。 */
+const embedCache = new Map();
+async function embedStatus(id) {
+  if (!embedCache.has(id)) {
+    const url = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`;
+    embedCache.set(
+      id,
+      fetch(url, { signal: AbortSignal.timeout(10000) })
+        .then((r) => r.status)
+        .catch(() => null),
+    );
+  }
+  return embedCache.get(id);
+}
+
 export async function walk(browser, { startUrl, seed, steps, replay }) {
   // 自分のサイト＝入口の住所と、転送された先の住所（例: yukkuri-exosome.link → exosome.kimito.link）
   let origin = new URL(startUrl).origin;
@@ -146,6 +161,14 @@ export async function walk(browser, { startUrl, seed, steps, replay }) {
     await page.waitForTimeout(3000); // 描くのが遅いだけの画面を真っ白と言わない
     if (await isEmpty()) add('blank-screen', 'empty body');
   };
+  // 埋め込んだ動画が外のサイトで再生できるか（iframe の中は別のサイトなので、画面の異常としては出てこない）
+  const checkEmbeds = async () => {
+    const srcs = await page.evaluate(() => [...document.querySelectorAll('iframe[src], img[src]')].map((e) => e.src)).catch(() => []);
+    for (const id of youtubeIdsOf(srcs)) {
+      const st = await embedStatus(id);
+      if (isEmbedBlockedStatus(st)) add('embed-blocked', `YouTube ${id} の埋め込みが止まっている (oembed ${st})`);
+    }
+  };
   const go = async (fn, url) => {
     const t0 = Date.now();
     const at = url ?? page.url();
@@ -158,6 +181,7 @@ export async function walk(browser, { startUrl, seed, steps, replay }) {
         await page.waitForTimeout(IDLE_WAIT);
       }
       await checkBlank();
+      await checkEmbeds();
     } catch (e) {
       if (Date.now() - t0 >= NAV_TIMEOUT - 500) add('stuck', 'timeout', at); // ボタンが押せなかっただけ(5秒)は固まったと言わない
     }
