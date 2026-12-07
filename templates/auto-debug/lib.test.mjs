@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   TYPE_JA,
   groupFindings,
+  isEmbedBlockedStatus,
   isNoiseMessage,
   isSafeTarget,
   pickTarget,
@@ -15,6 +16,7 @@ import {
   rng,
   signatureOf,
   writeMark,
+  youtubeIdsOf,
 } from './lib.mjs';
 import { fetchExistingIssues, issueBody, parseIssueList, readReplay } from './report.mjs';
 
@@ -296,4 +298,29 @@ test('Turnstile の data: 下調べの CSP 止めは雑音・自分の API の C
     'Fetch API cannot load https://kimito.link/api. Refused to connect because it violates the document\'s Content Security Policy.',
     "Error: Unable to find tRPC Context. Did you forget to wrap your App inside 'withTRPC' HoC?",
   ]) assert.equal(isNoiseMessage(t), false, t);
+});
+
+test('埋め込んだ YouTube の ID を iframe とサムネイル画像から拾う（2026-12-07 partner の縦動画）', () => {
+  assert.deepEqual(
+    youtubeIdsOf([
+      'https://www.youtube.com/embed/nOtV5ZVp-7s?rel=0&modestbranding=1&playsinline=1',
+      'https://i.ytimg.com/vi/2fPdtpVhbQE/hqdefault.jpg',
+      'https://www.youtube-nocookie.com/embed/Ar7N2iQiyUA',
+      'https://www.youtube.com/watch?feature=x&v=ME6hgpaIKBs',
+      'https://youtu.be/nOtV5ZVp-7s',
+      'https://partner.example/images/logo.png',
+    ]),
+    ['nOtV5ZVp-7s', '2fPdtpVhbQE', 'Ar7N2iQiyUA', 'ME6hgpaIKBs'],
+  );
+});
+
+test('oEmbed が 401/403/404 なら再生できない。通信失敗・5xx・429 は数えない', () => {
+  for (const s of [401, 403, 404]) assert.equal(isEmbedBlockedStatus(s), true);
+  for (const s of [200, 429, 500, 503, null, undefined]) assert.equal(isEmbedBlockedStatus(s), false);
+});
+
+test('埋め込み不可は画面ごとに1件・日本語の題がある', () => {
+  const e = f({ type: 'embed-blocked', url: 'https://a.example/', message: 'YouTube nOtV5ZVp-7s の埋め込みが止まっている (oembed 401)' });
+  assert.equal(signatureOf(e), signatureOf({ ...e, url: 'https://a.example/?utm=1' }));
+  assert.ok(TYPE_JA['embed-blocked']);
 });
