@@ -15,7 +15,9 @@
 //     (b) 文に「実際の場所で確かめた」記述（確かめ/試し/実測/動かし + 本番・PC・画面・ブラウザ…）があり、
 //         かつ このセッションの会話ログで、最後のコード編集（.md 以外の Edit/Write）より後に
 //         実地の道具（Chrome・内蔵ブラウザ・computer use・Remote Control・device_bash・WebFetch・curl/Playwright 等）を
-//         使った形跡か、子エージェントが返した `実地:` の行がある → 通す（直す前に一度見ただけでは通さない）
+//         使った形跡か、子エージェントが返した `実地:` の行があり、その中身が変えたもの（編集したファイルの名前）か
+//         報告に書いた URL のホストに関係する → 通す（直す前に一度見ただけ・関係ない URL を1回叩いただけでは通さない。
+//         後者は 2026-12-07 に会社PCの本物の会話ログで「無関係な curl 1回で通る」と分かって足した）
 //     それ以外 → 拒否（実地で試すか、「未確認: 何を（#Issue）」と正直に書いて送り直す）
 //   書いた確認が十分かは意味判断なので見ない。会話ログが読めないときは (b) の形跡の条件だけ外す（fail-open）。
 // 無効化: 環境変数 DONE_CLAIM_CHECK_OFF=1。
@@ -69,6 +71,8 @@ export function scanEvidence(entries) {
   let lastEdit = -1;
   let lastReal = -1;
   let i = 0;
+  const edited = new Set();
+  let realTexts = []; // 最後のコード編集より後の実地の入力（関係あるものを確かめたかを見る）
   for (const e of entries || []) {
     const content = e && e.message ? e.message.content : null;
     if (!Array.isArray(content)) continue;
@@ -76,16 +80,40 @@ export function scanEvidence(entries) {
       i++;
       if (b?.type === 'tool_use') {
         const u = { name: b.name, input: b.input || {} };
-        if (isCodeEdit(u)) lastEdit = i;
-        if (isRealToolUse(u)) lastReal = i;
+        if (isCodeEdit(u)) {
+          lastEdit = i;
+          realTexts = [];
+          const base = String(u.input.file_path || u.input.notebook_path || '').split(/[\\/]/).pop().replace(/\.(test|spec)\.[^.]+$/, '').replace(/\.[^.]+$/, '');
+          if (base.length >= 3) edited.add(base);
+        }
+        if (isRealToolUse(u)) {
+          lastReal = i;
+          realTexts.push(JSON.stringify(u.input));
+        }
       } else if (b?.type === 'tool_result') {
         // 子エージェント（Agent）が確かめて返した `実地: … → …` の行も形跡に数える
         const txt = typeof b.content === 'string' ? b.content : Array.isArray(b.content) ? b.content.map((c) => c?.text || '').join('\n') : '';
-        if (SUB_EVIDENCE_RE.test(txt)) lastReal = i;
+        if (SUB_EVIDENCE_RE.test(txt)) {
+          lastReal = i;
+          realTexts.push(txt);
+        }
       }
     }
   }
-  return { edited: lastEdit >= 0, realAfterEdit: lastReal > lastEdit, realAny: lastReal >= 0 };
+  return { edited: lastEdit >= 0, realAfterEdit: lastReal > lastEdit, realAny: lastReal >= 0, editedNames: [...edited], realTexts };
+}
+
+const HOST_RE = /https?:\/\/([\w.-]+\.[a-z]{2,})/gi;
+/** 直した後の実地が、変えたもの（編集したファイルの名前）か、報告に書いた URL のホストに関係するか。 */
+export function isRelevant(text, scan) {
+  if (!scan?.edited) return true;
+  const names = scan.editedNames || [];
+  const reportHosts = [...String(text || '').matchAll(HOST_RE)].map((m) => m[1].toLowerCase());
+  return (scan.realTexts || []).some((t) => {
+    if (names.some((n) => t.includes(n))) return true;
+    const hosts = [...t.matchAll(HOST_RE)].map((m) => m[1].toLowerCase());
+    return hosts.some((h) => reportHosts.includes(h));
+  });
 }
 
 /** 報告文と会話ログの形跡から判定。null=通す、文字列=拒否の理由。scan=null は会話ログが読めない（形跡の条件は外す）。 */
@@ -103,6 +131,9 @@ export function judgeDoneClaim(text, scan) {
   }
   if (scan && !scan.realAfterEdit) {
     return `実地の確認が最後のコード編集より前にしか無い（直した後のものを試していない）`;
+  }
+  if (scan && !isRelevant(t, scan)) {
+    return `直した後の実地の確認が、変えたもの（${(scan.editedNames || []).slice(0, 3).join('・')}）にも報告に書いた URL にも関係していない（関係ない所を1回叩いただけでは通さない）`;
   }
   return null;
 }

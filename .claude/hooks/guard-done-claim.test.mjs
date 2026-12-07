@@ -9,9 +9,9 @@ import { judgeDoneClaim, isRealToolUse, scanEvidence } from './guard-done-claim.
 const HOOK = fileURLToPath(new URL('./guard-done-claim.mjs', import.meta.url));
 const use = (name, input = {}) => ({ message: { content: [{ type: 'tool_use', name, input }] } });
 const result = (text) => ({ message: { content: [{ type: 'tool_result', content: text }] } });
-const chrome = use('mcp__claude-in-chrome__navigate');
+const chrome = use('mcp__claude-in-chrome__navigate', { url: 'https://shop.example.com/a' });
 const vitest = use('Bash', { command: 'npx vitest run .claude/hooks' });
-const edit = use('Edit', { file_path: '/r/src/a.mjs' });
+const edit = use('Edit', { file_path: '/r/src/billing.mjs' });
 const S = (...entries) => scanEvidence(entries);
 
 describe('guard-done-claim', () => {
@@ -28,7 +28,7 @@ describe('guard-done-claim', () => {
   });
 
   it('実地で確かめた記述＋道具の形跡があれば通す', () => {
-    expect(judgeDoneClaim('マージしました。本番の画面を Chrome で開いて確かめ、ボタンが出ました。', S(edit, vitest, chrome))).toBeNull();
+    expect(judgeDoneClaim('マージしました。本番の画面 https://shop.example.com を Chrome で開いて確かめ、ボタンが出ました。', S(edit, vitest, chrome))).toBeNull();
   });
 
   it('未確認を正直に書けば通す', () => {
@@ -48,12 +48,27 @@ describe('guard-done-claim', () => {
   });
 
   it('子エージェントが返した実地の行も形跡に数える', () => {
-    expect(judgeDoneClaim('直しました。会社PCで子に走らせて確かめました。', S(edit, result('実地: 会社PCで a.mjs を走らせた → 3 件出た')))).toBeNull();
+    expect(judgeDoneClaim('直しました。会社PCで子に走らせて確かめました。', S(edit, result('実地: 会社PCで billing.mjs を走らせた → 3 件出た')))).toBeNull();
   });
 
   it('コード編集の後に PR の URL を渡すときも見る', () => {
     expect(judgeDoneClaim('PR です https://github.com/a/b/pull/12', S(edit))).toMatch(/どこで動かして/);
     expect(judgeDoneClaim('PR です https://github.com/a/b/pull/12', S())).toBeNull();
+  });
+
+  it('関係ない URL を1回叩いただけでは通さない（会社PCで見つけた抜け道）', () => {
+    const curl = use('Bash', { command: 'curl -sI https://kimito-skill.link' });
+    expect(judgeDoneClaim('直しました。会社PCで確かめて動きました。', S(edit, curl))).toMatch(/関係していない/);
+  });
+
+  it('変えたファイルを動かした実地なら通す', () => {
+    const run = use('Bash', { command: 'node src/billing.mjs https://example.com/api' });
+    expect(judgeDoneClaim('直しました。会社PCで billing を走らせて確かめました。', S(edit, run))).toBeNull();
+  });
+
+  it('報告に書いた URL と同じホストを開いた実地なら通す', () => {
+    const nav = use('mcp__claude-in-chrome__navigate', { url: 'https://partner.example.com/lp' });
+    expect(judgeDoneClaim('直しました。https://partner.example.com を Chrome で開いて確かめました。', S(edit, nav))).toBeNull();
   });
 
   it('実地の道具の見分け', () => {
