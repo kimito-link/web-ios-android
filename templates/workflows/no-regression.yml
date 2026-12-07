@@ -9,6 +9,8 @@
 # ■ ★検査の中身はコピーしない
 #   判定のスクリプトは web-ios-android（公開リポ）から毎回取ってくる。
 #   各リポに写すと、片方だけ直って割れる（このキットが一番嫌う形）。
+#   ★何を走らせるかも写さない（2026-12-07）。段を写しに並べていた頃は、足した検査（実地:・AIスロップ）が
+#   他のリポの写しに届かなかった。写しは入口 no-regression-all.mjs を呼ぶ1段だけにし、中身はそちらで決める。
 
 name: no-regression (頼まれていない削除を止める)
 
@@ -45,7 +47,7 @@ jobs:
       github.event_name != 'deployment_status' ||
       (github.event.deployment_status.state == 'success' && contains(fromJSON('["Production","production"]'), github.event.deployment.environment))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30   # 触った機能の動きを前後で走らせる（check-behavior-kept）ので長め
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -64,41 +66,9 @@ jobs:
         with:
           node-version: '22'
 
-      - name: 頼まれていない削除が無いか
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node .no-regression-kit/templates/diagnostics/check-unrequested-removal.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
-
-      - name: 試さず完了になっていないか（PR 本文の「実地:」。正本 docs/claude-md/11-verification-rules.md）
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+      - name: 壊していないか（削除・実地・AIスロップ・台帳・機能の一覧・触った機能の動きの前後・本番）
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .no-regression-kit/templates/diagnostics/check-real-verification.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
-
-      - name: 7日を超えて確かめていない未確認が無いか（週1）
-        if: github.event_name == 'schedule'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node .no-regression-kit/templates/diagnostics/check-real-verification.mjs --weekly
-
-      - name: AIスロップの型を足していないか（足した行だけ。正本 docs/ai-rules/21_NO_AI_SLOP.md）
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node .no-regression-kit/templates/diagnostics/check-ai-slop.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
-
-      - name: 決めたこと台帳（decisions.json）が止める検査に結び付いているか（台帳の無いリポは skip）
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node .no-regression-kit/templates/diagnostics/check-decisions-enforced.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY
-
-      - name: 機能の一覧が全部そろっているか
-        if: github.event_name != 'deployment_status'
-        run: node .no-regression-kit/templates/diagnostics/check-features-alive.mjs .
-
-      - name: 本番で各ページが開けるか（週1・手動・本番公開の直後）
-        if: github.event_name != 'pull_request' && env.SMOKE_URL != ''
-        run: node .no-regression-kit/templates/diagnostics/check-features-alive.mjs . --smoke "$SMOKE_URL"
+          SMOKE_URL: ${{ env.SMOKE_URL }}
+        run: node .no-regression-kit/templates/diagnostics/no-regression-all.mjs . --base "origin/${{ github.base_ref || github.event.repository.default_branch }}" --declare-env PR_BODY

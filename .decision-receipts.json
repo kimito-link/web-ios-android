@@ -794,6 +794,17 @@
         ".claude/hooks/guard-done-claim.mjs",
         ".claude/hooks/guard-done-claim.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-07T02:26:22.451Z",
+      "responsibility": "behavior-kept-before-after-probe",
+      "decision": "REUSE",
+      "canonicalSource": "templates/diagnostics/check-unrequested-removal.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-behavior-kept.mjs",
+        "templates/diagnostics/no-regression-all.mjs",
+        "scripts/probes/no-regression-plan.mjs"
+      ]
     }
   ]
 }

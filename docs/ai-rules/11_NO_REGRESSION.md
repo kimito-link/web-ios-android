@@ -36,6 +36,7 @@
 | commit・push・PR 作成の直前 | hook [`guard-unrequested-removal.mjs`](../../.claude/hooks/guard-unrequested-removal.mjs)（PreToolUse(Bash)） | 差分から「消えたもの」（下の表）を拾い、コマンドの中のメッセージ・PR 本文と、これまでのコミットメッセージに宣言があるか | **拒否**。消えたものの一覧と直し方を返す |
 | PR を開いた・更新した・本文を直した | CI [`no-regression.yml`](../../.github/workflows/no-regression.yml)（他リポへは [`templates/workflows/no-regression.yml`](../../templates/workflows/no-regression.yml)） | 同じ判定を PR 全体に＋`features.json` の目印が全部残っているか | **赤**（チェックが赤の PR はマージしない＝CLAUDE.md の表） |
 | 週1・手動・本番公開の直後（Vercel など deployment を報告するもの） | 同じ CI | `features.json` の smoke のページが本番で開けるか | **赤**（通知が飛ぶ） |
+| PR を開いた・更新した（触った機能だけ）／週1（全部） | 同じ CI の [`check-behavior-kept.mjs`](../../templates/diagnostics/check-behavior-kept.mjs)（§2.5） | `features.json` の `behavior` の probe を直す前と後の木で走らせ、出力が同じか | **赤**（わざとなら `変えてよい: 機能名（理由）`） |
 | Web を公開する直前・直後 | [`templates/deploy-guard/`](../../templates/deploy-guard/README.md)・`deploy-cloudflare-pages.mjs` | 直前: 本番の全ページと比べ、ページが無い・中身が大きく減った・「未収集」が出た・id/リンクが消えた。直後: 全ページが成果物と一致し smoke が通るか | **公開しない**／外れたら**直前の本番へ自動で戻す** |
 
 「消えたもの」とみなすもの（[`check-unrequested-removal.mjs`](../../templates/diagnostics/check-unrequested-removal.mjs)）:
@@ -52,21 +53,45 @@
 このリポの過去200件のコミットに当てた実測（2026-11-14）: 引っかかったのは3件で、3件とも本当に消していた（生成物の追跡停止・関数の削除・hook の書き直し）。
 ふつうの修正・文書の変更・名前の変更では出ない。
 
+## 2.5 書き換えて壊したものを止める（動きの前後比べ、2026-12-07）
+
+りんく「元から動いていたものを壊すというるーるもやぶっている」。§2 の4か所は「消したか」と「入口の文字が残っているか」しか見ておらず、
+§5 の「書き換えて壊したもの」は「テストの仕事」と書いただけで止める物が無かった。
+
+- 実例: 返信サジェストの #647〜#653（2026-11-30、6時間で7件）。どれもチェックは緑のまま、統合チャットと会話一覧が全サービスで壊れ、#656 で丸ごと戻した。
+  #762（12/4）も緑のまま 300 件の区切りで発言が消え、#789 で直した。テストは書いた人が思いついた所しか見ないので、思いつかなかった壊れは通る。
+- 仕組み: 機能ごとに「決まった入力で動かし、見えたものを JSON で標準出力に出す」probe を `features.json` の `behavior` に書く。
+  PR が `covers` のファイルを触ったら、**同じ probe**（後の木のもの）を直す前の木（分かれ目）と後の木で走らせ、出力を比べる。
+  - 後で probe が失敗 → 赤。前と出力が違う → 赤（違いの行を出す）。わざと変えたなら PR 本文かコミットに `変えてよい: 機能名（理由）`。
+  - 後を2回走らせて出力が揺れたら赤（時刻・乱数・順番を probe の中で固定する）。前の木で走らない probe は比べず、後が動けば緑。
+  - 週1は全部の probe を後の木だけで走らせ、動かないものがあれば赤。
+  - 新しく足した機能は `behavior` か `smoke` か `"noBehavior": "理由"` のどれかが要る（無いと赤）。
+- 試した証拠: 壊れる前（#646 のマージ `ae44c09f`）と壊れた後（#653 のマージ `9637f847`）の木で、会話一覧の試作 probe を同じ入力で走らせると、
+  一覧の6行すべてで顔が画像から頭文字に変わり、LINE の行に「要返信」が付いた差が出た（テストは両方とも緑）。
+- probe の書き方: 本物の部品を動かす（拡張なら本物を Chromium に読み込む・Web ならページを開く）。入力は probe の中に固定で持つ。
+  出力は人が見て意味の分かる物（一覧の行の文字・件数・開いた会話の発言）にする。内部の値の写しにしない（変わるたびに宣言が要って形だけになる）。
+- 検査の入口は1本: 各リポの `no-regression.yml` は [`no-regression-all.mjs`](../../templates/diagnostics/no-regression-all.mjs) を呼ぶ1段だけ。
+  何を走らせるかはその表が正本で、web-ios-android から毎回取ってくる。12/6〜7 に足した検査（AIスロップ・実地:）は、段を写しに並べていたため
+  他のリポに1つも届いていなかった（返信サジェスト・linebot の写しで確かめた）。古い写しは `check-features-alive` が赤にする。
+
 ## 3. `features.json` の形
 
 ```json
 {
+  "behaviorSetup": "npm ci",
   "features": [
     {
       "name": "ログイン",
       "anchors": [ { "file": "src/components/Header.tsx", "contains": "data-testid=\"login\"" } ],
-      "smoke":   [ { "path": "/login", "contains": "ログイン" } ]
+      "smoke":   [ { "path": "/login", "contains": "ログイン" } ],
+      "behavior": { "run": "node test/probes/login.mjs \"$BEHAVIOR_ROOT\"", "covers": ["src/auth/**", "src/components/Header.tsx"] }
     }
   ]
 }
 ```
 
 - `anchors` … そのファイルがあり、その文字列を含むこと（コードの中に入口が残っているか）。消えにくく、機能に固有の文字列を選ぶ（`data-testid`・ルート・関数名）。
+- `behavior` … §2.5。`run` は後の木で動き、`$BEHAVIOR_ROOT`（前か後の木）を動かして見えたものを出す。`covers` を触った PR だけ走る。`behaviorSetup` は木ごとに1回走る準備。
 - `smoke` … `--smoke <URL>` を付けたときだけ、そのページが 200 で返り、その文字列を含むこと（本番・プレビューで開けるか）。`notContains` に書いた文字（「未収集」など）が出たら赤。
 - 例: このリポの [`features.json`](../../features.json)。
 
@@ -89,7 +114,7 @@
 
 ## 5. 判定しないこと（機械の限界）
 
-- **消さずに中身を書き換えて壊したもの**は拾えない（ボタンは残っているが押しても動かない）。それはテスト・E2E の仕事なので、§1-6 のとおり全部走らせる。
+- **消さずに中身を書き換えて壊したもの**は、`behavior` の probe が見ている所だけ拾う（§2.5）。probe の無い機能・probe が出力に入れていない所は拾えない。
   Web の公開に限っては、中身が空・大きく減った公開を deploy-guard が本番との比較で止める（量と目印まで。正しさは見ない）。
 - `features.json` に**書いていない機能**は、コードの差分では見ない（Web は公開前に本番そのものと比べるので、本番にあれば守られる）。
 - 名前の一致しか見ない。別名で出直したものは「消えた」と出る（宣言すれば通る）。

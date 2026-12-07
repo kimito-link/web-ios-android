@@ -154,7 +154,10 @@ export function problemsOf(e, fs) {
       if (!has('templates/diagnostics/run.mjs') && !has('scripts/verify-all.mjs')) p.push(`${where}: run.mjs にも verify-all.mjs にも配線されていない`);
     } else if (b.kind === 'ci') {
       const isWorkflow = /^\.github\/workflows\/[^/]+\.ya?ml$/.test(b.path);
-      if (!isWorkflow && !fs.workflows().some((w) => fs.read(w).includes(name))) p.push(`${where}: どの workflow からも呼ばれていない`);
+      // ★workflow が入口 no-regression-all.mjs を呼ぶなら、入口の表に載っている検査も呼ばれている（2026-12-07、写しに段を並べない形）
+      const ENTRY = 'templates/diagnostics/no-regression-all.mjs';
+      const wfText = (w) => { const s = fs.read(w); return s.includes('no-regression-all.mjs') && fs.exists(ENTRY) ? s + '\n' + fs.read(ENTRY) : s; };
+      if (!isWorkflow && !fs.workflows().some((w) => wfText(w).includes(name))) p.push(`${where}: どの workflow からも呼ばれていない`);
     } else if (b.kind === 'lint') {
       if (!has('templates/scripts/lint-pre-submission.mjs')) p.push(`${where}: lint-pre-submission.mjs から呼ばれていない`);
     }
@@ -278,12 +281,16 @@ export function runSelftest() {
     'templates/scripts/lint-pre-submission.mjs': "import x from './check-l.mjs'",
     'templates/scripts/check-l.mjs': '',
     '.github/workflows/w.yml': 'run: node scripts/check-c.mjs',
+    '.github/workflows/nr.yml': 'run: node templates/diagnostics/no-regression-all.mjs .',
+    'templates/diagnostics/no-regression-all.mjs': "steps.push({ file: 'check-e.mjs' })",
+    'templates/diagnostics/check-e.mjs': '',
+    'templates/diagnostics/check-f.mjs': '',
     'scripts/check-c.mjs': '',
     'CLAUDE.md': '',
     'docs/r/18.md': '',
     'docs/r/19.md': '',
   };
-  const fs = { exists: (p) => Object.hasOwn(files, p), read: (p) => files[p] || '', workflows: () => ['.github/workflows/w.yml'] };
+  const fs = { exists: (p) => Object.hasOwn(files, p), read: (p) => files[p] || '', workflows: () => ['.github/workflows/w.yml', '.github/workflows/nr.yml'] };
   const ok = (over = {}) => ({ id: 'd1', date: '2026-11-16', quote: '全体設定として人間に確認をもとめさせない', rule: 'r', source: 'CLAUDE.md',
     enforcedBy: [{ kind: 'hook', path: '.claude/hooks/guard-x.mjs', mode: 'deny' }], ...over });
   const L = (...d) => ({ schemaVersion: 1, decisions: d });
@@ -303,6 +310,8 @@ export function runSelftest() {
       { kind: 'lint', path: 'templates/scripts/check-l.mjs', mode: 'gate' },
       { kind: 'ci', path: 'scripts/check-c.mjs', mode: 'gate' },
       { kind: 'ci', path: '.github/workflows/w.yml', mode: 'gate' }] })) }).exit === EXIT.PASS },
+    { name: '入口 no-regression-all.mjs の表に載った ci は緑', ok: () => J({ ledger: L(ok({ enforcedBy: [{ kind: 'ci', path: 'templates/diagnostics/check-e.mjs', mode: 'gate' }] })) }).exit === EXIT.PASS },
+    { name: '★入口の表にも載っていない ci は赤', ok: () => J({ ledger: L(ok({ enforcedBy: [{ kind: 'ci', path: 'templates/diagnostics/check-f.mjs', mode: 'gate' }] })) }).exit === EXIT.FAIL },
     { name: '★workflow から呼ばれない ci は赤', ok: () => J({ ledger: L(ok({ enforcedBy: [{ kind: 'ci', path: 'templates/diagnostics/check-a.mjs', mode: 'gate' }] })) }).exit === EXIT.FAIL },
     { name: 'unenforced（理由つき）は緑', ok: () => J({ ledger: L(un('d2')) }).exit === EXIT.PASS },
     { name: '★unenforced が比較元より増えたら赤', ok: () => J({ ledger: L(un('d1'), un('d2')), baseLedger: L(un('d1')) }).exit === EXIT.FAIL },

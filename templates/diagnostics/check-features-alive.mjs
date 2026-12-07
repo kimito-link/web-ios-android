@@ -111,8 +111,9 @@ export function checkWorkflowGuard(text) {
   const t = String(text).replace(/\r\n/g, '\n');
   const problems = [];
   if (!t.includes(WORKFLOW_NAME_GUARD)) problems.push('job の name: が「削除を見た実行だけ no-regression と名乗る」形になっていない');
-  const removalIf = /check-unrequested-removal\.mjs/.test(t) && !/if: github\.event_name == 'pull_request'\n/.test(t);
-  if (!removalIf) problems.push('「頼まれていない削除」の段が PR だけで走る古い形（手動実行でも走らせる）');
+  // ★2026-12-07: 段を写しに並べる形だと、足した検査（実地:・AIスロップ・動きの前後）が写しに届かなかった。
+  //   写しは入口 no-regression-all.mjs を呼ぶ1段だけにし、何を走らせるかは正本の表で決める。
+  if (!/no-regression-all\.mjs/.test(t)) problems.push('検査の入口 no-regression-all.mjs を呼んでいない古い写し（足した検査が届かない。段を並べず入口1段にする）');
   return { exit: problems.length ? EXIT.FAIL : EXIT.PASS, problems };
 }
 
@@ -124,9 +125,9 @@ async function runSelftest() {
   const reg = (anchors) => ({ features: [{ name: 'ログイン', anchors }] });
   const fake = (map) => async (url) => map[url] || { status: 404, text: '' };
   const cases = [
-    { name: '★古い写しの workflow（必須の名前を誰でも名乗る）は赤', ok: async () => checkWorkflowGuard("jobs:\n  no-regression:\n    steps:\n      - name: x\n        if: github.event_name == 'pull_request'\n        run: node check-unrequested-removal.mjs\n").exit === EXIT.FAIL },
-    { name: '新しい形の workflow は緑', ok: async () => checkWorkflowGuard(`jobs:\n  no-regression:\n    name: \${{ ${WORKFLOW_NAME_GUARD} }}\n    steps:\n      - name: x\n        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'\n        run: node check-unrequested-removal.mjs\n`).exit === EXIT.PASS },
-    { name: '★名前だけ直して削除の段が PR だけのままなら赤', ok: async () => checkWorkflowGuard(`  name: \${{ ${WORKFLOW_NAME_GUARD} }}\n        if: github.event_name == 'pull_request'\n        run: node check-unrequested-removal.mjs\n`).exit === EXIT.FAIL },
+    { name: '★古い写しの workflow（必須の名前を誰でも名乗る）は赤', ok: async () => checkWorkflowGuard("jobs:\n  no-regression:\n    steps:\n      - run: node no-regression-all.mjs .\n").exit === EXIT.FAIL },
+    { name: '新しい形の workflow は緑', ok: async () => checkWorkflowGuard(`jobs:\n  no-regression:\n    name: \${{ ${WORKFLOW_NAME_GUARD} }}\n    steps:\n      - run: node .no-regression-kit/templates/diagnostics/no-regression-all.mjs . --base origin/main\n`).exit === EXIT.PASS },
+    { name: '★名前は直っていても段を並べた古い写し（入口を呼ばない）は赤', ok: async () => checkWorkflowGuard(`  name: \${{ ${WORKFLOW_NAME_GUARD} }}\n        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'\n        run: node check-unrequested-removal.mjs\n`).exit === EXIT.FAIL },
     { name: '目印が全部あれば緑', ok: async () => checkAnchors(reg([{ file: 'a.tsx', contains: 'data-testid="login"' }]), read).exit === EXIT.PASS },
     { name: '★目印の文字列が消えたら赤', ok: async () => checkAnchors(reg([{ file: 'a.tsx', contains: 'href="/settings"' }]), read).exit === EXIT.FAIL },
     { name: '★ファイルごと消えたら赤', ok: async () => checkAnchors(reg([{ file: 'gone.tsx' }]), read).exit === EXIT.FAIL },
