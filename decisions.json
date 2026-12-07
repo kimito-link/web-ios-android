@@ -290,6 +290,17 @@
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/guard-fit-window.mjs", "mode": "deny" }
       ]
+    },
+    {
+      "id": "verify-before-done",
+      "date": "2026-12-07",
+      "quote": "ちゃんとやったら裏どりしてできているかかくにんして",
+      "rule": "完了・マージと言う前に、実際の場所（本番・PC・画面）で動かし、人が使って分かりやすいかまで確かめる。PR 本文に「実地: <どこで何をした> → <見えた結果>」、試せないときは完了と言わず「未確認: <何を>（理由・#Issue）」",
+      "source": "docs/claude-md/11-verification-rules.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-done-claim.mjs", "mode": "deny" },
+        { "kind": "ci", "path": "templates/diagnostics/check-real-verification.mjs", "mode": "gate" }
+      ]
     }
   ]
 }

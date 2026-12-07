@@ -54,6 +54,11 @@ export const EXCLUDED = Object.freeze([
     why: '★配布先ごとの引数（--mode / --deletion / --scan）が要る道具で、このキット自身には退会削除が無い。'
        + '引数なしで run.mjs から呼ぶと「測れていない」と出すだけで一度も意味のある判定をしない（check-symptom-index の実損と同型）。'
        + '代わりに selftest（毒で赤くなるか）を npm script `deletion-coverage:selftest` に配線済みで、verify-all が毎回走らせる'
+  },
+  {
+    name: 'check-real-verification',
+    why: '★判定の材料が PR 本文（「実地:」の行）なので、PR の無い手元の run.mjs からは測れない（毎回 R1 の赤になるだけ）。'
+       + 'PR では必須チェック no-regression の段から --declare-env PR_BODY で呼び、selftest は npm script `real-verification:selftest` で verify-all が毎回走らせる'
   }
 ]);
 
