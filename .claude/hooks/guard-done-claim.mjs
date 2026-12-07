@@ -23,7 +23,7 @@
 // 無効化: 環境変数 DONE_CLAIM_CHECK_OFF=1。
 
 import { readStdin, readTranscriptEntries } from './lib/transcript-reads.mjs';
-import { REAL_PLACE_RE } from '../../templates/diagnostics/check-real-verification.mjs';
+import { REAL_PLACE_RE, TEST_ONLY_RE } from '../../templates/diagnostics/check-real-verification.mjs';
 
 export const WATCHED_TOOLS = new Set(['mcp__hearthbot__post_message', 'mcp__hearthbot__edit_message']);
 
@@ -86,7 +86,10 @@ export function scanEvidence(entries) {
           const base = String(u.input.file_path || u.input.notebook_path || '').split(/[\\/]/).pop().replace(/\.(test|spec)\.[^.]+$/, '').replace(/\.[^.]+$/, '');
           if (base.length >= 3) edited.add(base);
         }
-        if (isRealToolUse(u)) {
+        // 変えたスクリプトそのものを走らせた（テストの道具でなく）のも実地に数える（12/7 会社PCで確かめて足した）
+        const runsEdited = u.name === 'Bash' && typeof u.input.command === 'string' && !TEST_ONLY_RE.test(u.input.command) &&
+          [...edited].some((n) => u.input.command.includes(n));
+        if (isRealToolUse(u) || runsEdited) {
           lastReal = i;
           realTexts.push(JSON.stringify(u.input));
         }

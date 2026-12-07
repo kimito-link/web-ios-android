@@ -66,6 +66,14 @@ describe('guard-done-claim', () => {
     expect(judgeDoneClaim('直しました。会社PCで billing を走らせて確かめました。', S(edit, run))).toBeNull();
   });
 
+  it('変えたスクリプトそのものを走らせたのは実地に数える（URL が無くても）', () => {
+    expect(judgeDoneClaim('直しました。会社PCで billing を走らせて確かめました。', S(edit, use('Bash', { command: 'node src/billing.mjs --dry-run' })))).toBeNull();
+  });
+
+  it('変えたファイルのテストを回しただけは実地に数えない', () => {
+    expect(judgeDoneClaim('直しました。会社PCで billing を確かめました。', S(edit, use('Bash', { command: 'npx vitest run src/billing.test.mjs' })))).toMatch(/形跡が無い/);
+  });
+
   it('報告に書いた URL と同じホストを開いた実地なら通す', () => {
     const nav = use('mcp__claude-in-chrome__navigate', { url: 'https://partner.example.com/lp' });
     expect(judgeDoneClaim('直しました。https://partner.example.com を Chrome で開いて確かめました。', S(edit, nav))).toBeNull();
