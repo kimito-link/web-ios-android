@@ -91,7 +91,7 @@
 ```
 
 - `anchors` … そのファイルがあり、その文字列を含むこと（コードの中に入口が残っているか）。消えにくく、機能に固有の文字列を選ぶ（`data-testid`・ルート・関数名）。
-- `behavior` … §2.5。`run` は後の木で動き、`$BEHAVIOR_ROOT`（前か後の木）を動かして見えたものを出す。`covers` を触った PR だけ走る。`behaviorSetup` は木ごとに1回走る準備。
+- `behavior` … §2.5。`run` は後の木で動き、`$BEHAVIOR_ROOT`（前か後の木）を動かして見えたものを出す。`covers` を触った PR だけ走る。`behaviorSetup` は後の木で1回走る準備（probe は後の木から走る）。前の木にもビルド等が要るときだけ `behaviorSetupBase`。
 - `smoke` … `--smoke <URL>` を付けたときだけ、そのページが 200 で返り、その文字列を含むこと（本番・プレビューで開けるか）。`notContains` に書いた文字（「未収集」など）が出たら赤。
 - 例: このリポの [`features.json`](../../features.json)。
 

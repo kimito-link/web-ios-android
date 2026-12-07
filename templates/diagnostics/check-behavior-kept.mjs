@@ -16,7 +16,8 @@
  *
  * ■ features.json の形（足すところだけ）
  *   {
- *     "behaviorSetup": "npm ci --ignore-scripts",          // 任意。各木（後・前）で1回だけ走らせる準備
+ *     "behaviorSetup": "npm ci --ignore-scripts",          // 任意。後の木で1回だけ走らせる準備（probe は後の木から走る）
+ *     "behaviorSetupBase": "npm run build",                 // 任意。前の木にも準備が要るときだけ
  *     "features": [{
  *       "name": "会話一覧",
  *       "anchors": [...],
@@ -164,11 +165,13 @@ export function run(o) {
   if (!existsSync(p)) return { exit: EXIT.PASS, text: `${TAG} features.json が無いので対象外です(skip)。` };
   const head = readRegistry(readFileSync(p, 'utf8'));
   if (!head) return { exit: EXIT.INCONCLUSIVE, text: `${TAG} 🟡 測れませんでした: features.json が読めない` };
-  const setup = head.behaviorSetup;
+  // probe は後の木から走るので、準備（依存の取得など）は後の木だけ。前の木にもビルド等が要るときだけ behaviorSetupBase を書く。
+  const setups = { head: head.behaviorSetup, base: head.behaviorSetupBase };
   const prepared = new Set();
   const trees = { head: root, base: null };
   const runner = (feature, which) => {
     const tree = trees[which];
+    const setup = setups[which];
     if (setup && !prepared.has(which)) {
       const s = sh(setup, tree, {}, 900);
       prepared.add(which);
