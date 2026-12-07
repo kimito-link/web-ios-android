@@ -36,12 +36,12 @@
   `templates/scripts/` の lint CHECK・`templates/diagnostics/` の検査が赤にする。直したら関係する検査を自分で走らせる。
 - **消してはいけない機能**: リポ直下の `features.json`。**進み具合と確定事項**: `handoff.md`。**本人が決めたこと**: `decisions.json`（下の台帳）。
 - **判断の軸**: 事業の数字（`docs/ai-rules/07_GROWTH_METRICS.md`）→ 根本解決（`docs/ai-rules/01_CORE_RULES.md` §2-1）→ 人に聞かず決めて報告。
-- **定型の再利用**: 同じ機械作業を毎回 AI に投げない。先に `node scripts/lookup-script.mjs "<作業>"` で `scripts/registry.json` を探す。正本: [`_docs/SCRIPT-REGISTRY-LOOP.md`](_docs/SCRIPT-REGISTRY-LOOP.md)。
+- **定型の再利用**: 同じ機械作業を AI に投げない。先に `node scripts/lookup-script.mjs "<作業>"` で `scripts/registry.json` を探す。正本: [`_docs/SCRIPT-REGISTRY-LOOP.md`](_docs/SCRIPT-REGISTRY-LOOP.md)。
 - **検査のパス**: 決まりの本文にある `node scripts/check-*.mjs` は配布先リポでの場所。このリポでは `templates/scripts/check-*.mjs`。
 
 ## いつも守ること（Claude Code の hook はあなたには効かないので、ここで止める）
 
-- **人に確認を求めず、決めて進めて報告する**。止まって OK を待つのはお金がかかる・消す・戻せない操作だけ。人に押す・貼る・画面を見る・スクショを頼まない（`docs/ai-rules/08`）。人に渡す文はファイルにせず返事に書く。
+- **人に確認を求めず、決めて進めて報告する**。OK を待つのはお金・消す・戻せない操作だけ。人に押す・貼る・見る・スクショを頼まない（`docs/ai-rules/08`）。人に渡す文は返事に書く。
 - **直すのは頼まれた所だけ**。`消してよい: 名前（理由）` をコミット文か PR 本文に書かずに、機能・テスト・ファイルを消さない（`docs/ai-rules/11`）。
 - **テストを消さない・弱めない・`.skip` で止めない。直したら必ず走らせる**。検査が赤のまま進めない・報告しない。`--no-verify` 等で門を迂回しない。
 - **根本原因を直す**。症状を消すだけの応急処置を出さない。
@@ -199,5 +199,6 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `no-ai-slop`: AIスロップ（紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・「〜を、〜。」・同じ文の繰り返し…（CI check-ai-slop）
 - `fit-window-before-screen-ops`: AI が画面を操作する前に、操作する窓を画面いっぱいに合わせる（Chrome は resize_…（hook guard-fit-window）
 - `verify-before-done`: 完了・マージと言う前に、実際の場所（本番・PC・画面）で動かし、人が使って分かりやすいかまで確か…（hook guard-done-claim・CI check-real-verification）
+- `behavior-kept`: 触った機能は、決まった入力で動かして見えたもの（features.json の behavior…（CI check-behavior-kept・CI check-features-alive）
 
 <!-- agents-map:end -->
