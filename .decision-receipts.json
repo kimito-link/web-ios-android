@@ -765,6 +765,16 @@
         "templates/extension-self-update/browser-guard.mjs",
         "templates/extension-self-update/browser-guard.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-07T01:31:48.476Z",
+      "responsibility": "fit-ai-browser-window-to-screen-before-screen-ops",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        ".claude/hooks/guard-fit-window.mjs",
+        ".claude/hooks/guard-fit-window.test.mjs"
+      ]
     }
   ]
 }

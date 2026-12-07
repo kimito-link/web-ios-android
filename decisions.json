@@ -280,6 +280,16 @@
       "enforcedBy": [
         { "kind": "ci", "path": "templates/diagnostics/check-ai-slop.mjs", "mode": "gate" }
       ]
+    },
+    {
+      "id": "fit-window-before-screen-ops",
+      "date": "2026-12-07",
+      "quote": "画面をclaudeがいじるとき画面にあわせるようにしておいていつもめんどう",
+      "rule": "AI が画面を操作する前に、操作する窓を画面いっぱいに合わせる（Chrome は resize_window、PCアプリは最大化）。人に合わせ直させない",
+      "source": "docs/ai-rules/09_AI_TOOL_BROWSER_SAFETY.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-fit-window.mjs", "mode": "deny" }
+      ]
     }
   ]
 }
