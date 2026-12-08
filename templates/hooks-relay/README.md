@@ -23,7 +23,7 @@ PC では AI が Remote Control でこの checkout の上で走らせる。ク�
 - このリポの `.claude/settings.json` に配線されている hook を全部、relay 経由のコマンドにして `~/.claude/settings.json` に入れる。
   一覧は手で持たない。hook を増やしたら、プロジェクトの `.claude/settings.json` に配線してもう一度走らせるだけで PC にもクラウドにも届く。
 - 同じイベントで同じ hook 名を呼ぶ古い行（旧クラウドの `~/.claude/hooks/<名前>.mjs` 直書き・別の場所の旧 relay 行）は消して、relay 行1本にする。ほかの hook・設定には触らない。
-- `env` に `CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000` を足す（settings.json にも、走らせている環境の変数にも値が無いときだけ。クラウドは環境の既定 500000 のまま）。
+- `env` に `CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000` を足す（settings.json にも、走らせている環境の変数にも値が無いときだけ。クラウドは環境の既定 500000 のまま）。
 - `model` に既定のモデル `claude-opus-5-5`（`MODEL_DEFAULT`）を入れる。`model` が既にある PC・`ANTHROPIC_MODEL` がある環境・クラウド（`CLAUDE_CODE_REMOTE=true`。画面で選ぶ）では入れない。決定 `opus-default-fable-plan`、ずれは `check-default-model` が赤にする（2026-12-05）。
 - `autoMode` に本人の常設の許可（[`../auto-mode/rules.json`](../auto-mode/README.md)）を入れる。既定の `$defaults` は残す。
 - このリポの `.claude/skills/` を `~/.claude/skills/` へ写す（下の「スキルもそろえる」）。
