@@ -155,9 +155,12 @@ export function findBrokenHooks(settings, exists = existsSync) {
  * PC の Opus は 1M 窓のまま自動要約が ~95万トークンまで来ないため、動画制作の長いセッションが
  * 1ターンごとに平均 54万トークンを読み直し、週枠の大半（PC分の約9割がキャッシュ読み）を使っていた。
  * 30万窓にすると要約が ~24万で走り、読み直しが約3分の1になる。クラウドは同じ仕組みで 50万（環境の既定）。
- * 既に値がある PC は人の決めた値として上書きしない。
+ * 2026-12-08 さらに 20万へ（要約 ~18万。週95%の分析で、1呼び出しごとの読み直し ~25万が主因だった）。
+ * 既に値がある PC は人の決めた値として上書きしない。ただし SUPERSEDED_ENV に載る「以前の既定値」は新しい既定へ置き換える。
  */
-export const ENV_DEFAULTS = Object.freeze({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' });
+export const ENV_DEFAULTS = Object.freeze({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' });
+/** 以前このスクリプトが入れた既定値。これと同じ値は人の決めた値ではないので、新しい既定へ置き換える。 */
+export const SUPERSEDED_ENV = Object.freeze({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: Object.freeze(['300000']) });
 
 /**
  * user settings の env に ENV_DEFAULTS の欠けている分だけ足す（純関数）。
@@ -170,7 +173,7 @@ export function applyEnv(userSettings, defaults = ENV_DEFAULTS, processEnv = {})
   const added = [];
   for (const [k, v] of Object.entries(defaults)) {
     if (processEnv[k] !== undefined && processEnv[k] !== '') continue;
-    if (s.env[k] === undefined || s.env[k] === '') {
+    if (s.env[k] === undefined || s.env[k] === '' || (SUPERSEDED_ENV[k] || []).includes(String(s.env[k]))) {
       s.env[k] = v;
       added.push(k);
     }
