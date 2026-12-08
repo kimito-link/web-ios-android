@@ -3,6 +3,9 @@
  * lookup-script.mjs — 定型作業に、既存の scripts/registry.json があるかを表照合する。
  *
  * 既定では LLM を呼ばない（ネットワークも使わない）。
+ * 任意: 環境変数 JEFF_ENDPOINT にローカルの Jeff（例 http://127.0.0.1:8765）があれば、Jeff に
+ *       「レジストリのどれか、または どれでもない」を選ばせる。届かない・確信が低いときは黙って表照合に戻る。
+ *       出力の decided_by に、どちらで決めたかを出す（jeff / keyword）。
  * 使い方の正本: _docs/SCRIPT-REGISTRY-LOOP.md
  *
  *   node scripts/lookup-script.mjs "内部リンクを確認して"
@@ -22,6 +25,13 @@ import {
   parseRegistryText,
   validatePaths
 } from './lib/script-registry-core.mjs';
+import {
+  NONE_KEY,
+  SCRIPT_QUESTION_INSTRUCTIONS,
+  askJeffChoice,
+  readJeffConfig,
+  registryOptions
+} from './lib/jeff-judge.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -46,9 +56,10 @@ function loadFile(path) {
   return parseRegistryText(readFileSync(path, 'utf8'));
 }
 
-function printHuman(result, jsonMode) {
+function printHuman(result, jsonMode, decision = { decidedBy: 'keyword' }) {
   if (jsonMode) {
     const payload = {
+      decided_by: decision.decidedBy,
       status: result.status,
       reason: result.reason,
       matches: result.matches.map((e, i) => ({
@@ -62,9 +73,11 @@ function printHuman(result, jsonMode) {
         score: result.scores[i]
       }))
     };
+    if (decision.jeff) payload.jeff = decision.jeff;
     console.log(JSON.stringify(payload, null, 2));
     return;
   }
+  console.log(`decided_by: ${decision.decidedBy}`);
   if (result.status === LOOKUP.MATCH) {
     const e = result.matches[0];
     console.log(`match: ${e.name}`);
@@ -239,7 +252,63 @@ function selftest() {
   process.exit(EXIT.MATCH);
 }
 
-function main(argv = process.argv.slice(2)) {
+/**
+ * 作業の照合。JEFF_ENDPOINT があれば Jeff、無ければ・だめなら表照合。
+ * @returns {Promise<{ result: object, decision: { decidedBy: 'jeff' | 'keyword', note?: string, jeff?: object } }>}
+ */
+export async function decideLookup(registry, task, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const keyword = lookup(registry, task);
+  const config = readJeffConfig(env);
+  if (!config.enabled) {
+    return { result: keyword, decision: { decidedBy: 'keyword' } };
+  }
+  if (!normalizeTask(task)) {
+    return { result: keyword, decision: { decidedBy: 'keyword', note: '作業の一文が空なので Jeff に聞かない' } };
+  }
+  const options = registryOptions(registry);
+  const jeff = await askJeffChoice({
+    config,
+    state: String(task),
+    questionKey: 'existing_script',
+    instructions: SCRIPT_QUESTION_INSTRUCTIONS,
+    options,
+    fetchImpl
+  });
+  if (!jeff.ok) {
+    return {
+      result: keyword,
+      decision: { decidedBy: 'keyword', note: `Jeff は使わなかった: ${jeff.reason}`, jeff: { used: false, reason: jeff.reason } }
+    };
+  }
+  const info = { used: true, choice: jeff.choice, confidence: jeff.confidence };
+  if (jeff.choice === NONE_KEY) {
+    return {
+      result: {
+        status: LOOKUP.NO_MATCH,
+        matches: [],
+        scores: [],
+        reason: 'Jeff は「どれでもない」を選びました。新しいスクリプトとテストを書いて registry.json に足してください'
+      },
+      decision: { decidedBy: 'jeff', jeff: info }
+    };
+  }
+  const entry = (registry.scripts || []).find((e) => e.name === jeff.choice);
+  return {
+    result: {
+      status: LOOKUP.MATCH,
+      matches: [entry],
+      scores: [jeff.confidence == null ? null : Math.round(jeff.confidence * 100)],
+      reason: `Jeff が「${entry.name}」を選びました`
+    },
+    decision: { decidedBy: 'jeff', jeff: info }
+  };
+}
+
+function normalizeTask(task) {
+  return String(task ?? '').trim();
+}
+
+async function main(argv = process.argv.slice(2)) {
   if (argv.includes('--selftest')) return selftest();
   const jsonMode = argv.includes('--json');
   const registryPath = resolve(option(argv, '--registry') || DEFAULT_REGISTRY);
@@ -290,13 +359,21 @@ function main(argv = process.argv.slice(2)) {
     process.exit(EXIT.FAIL);
   }
 
-  const result = name ? lookupByName(loaded.registry, name) : lookup(loaded.registry, task);
-  printHuman(result, jsonMode);
+  if (name) {
+    const result = lookupByName(loaded.registry, name);
+    printHuman(result, jsonMode, { decidedBy: 'name' });
+    process.exit(exitFor(result.status));
+  }
+  const { result, decision } = await decideLookup(loaded.registry, task);
+  printHuman(result, jsonMode, decision);
   process.exit(exitFor(result.status));
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
+  main().catch((e) => {
+    console.error(`lookup-script: ${e && e.message}`);
+    process.exit(EXIT.FAIL);
+  });
 }
 
 export { EXIT, main };

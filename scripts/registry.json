@@ -216,6 +216,15 @@
       "description": "計器コンテキストの生成・点検（LLM は呼ばない）",
       "aliases": ["context engine", "context:check"],
       "tests": "npm run context:selftest"
+    },
+    {
+      "name": "route-task",
+      "path": "scripts/route-task.mjs",
+      "command": "node scripts/route-task.mjs",
+      "inputs": ["task"],
+      "description": "作業を誰がやるか（既存スクリプト / Muse / Codex / 別のエージェント）に振り分ける。既定はキーワード規則、ローカルの Jeff があれば任意で使う",
+      "aliases": ["振り分け", "誰がやるか", "route task", "担当を決める"],
+      "tests": "npm run route-task:selftest"
     }
   ]
 }
