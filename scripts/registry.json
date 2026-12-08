@@ -222,7 +222,7 @@
       "path": "scripts/route-task.mjs",
       "command": "node scripts/route-task.mjs",
       "inputs": ["task"],
-      "description": "作業を誰がやるか（既存スクリプト / Muse / Codex / 別のエージェント）に振り分ける。既定はキーワード規則、ローカルの Jeff があれば任意で使う",
+      "description": "作業を誰がやるか（既存スクリプト / 無料ローカル / 無料枠 / Muse / Codex / 別のエージェント）に振り分ける。既定はキーワード規則、無料の判定役（Jeff → 手元の LLM → 無料枠の API）があれば任意で使う",
       "aliases": ["振り分け", "誰がやるか", "route task", "担当を決める"],
       "tests": "npm run route-task:selftest"
     }

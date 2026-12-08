@@ -2,15 +2,15 @@
 /**
  * route-task.mjs — 作業を「誰がやるか」に振り分ける、開発側専用の小さな入口。
  *
- *   existing-script … レジストリの既存スクリプトを実行する
- *   muse            … 小さくて作業がはっきりしたコーディング → Muse
- *   codex           … それ以外のコーディング → Codex
- *   other-agent     … 大きな設計、原因のわからない難しいバグ → 別のエージェント
+ * 頼む順番（安い順）:
+ *   1. existing-script … レジストリの既存スクリプトを実行する（AI なし）
+ *   2. free-local      … 手元の無料モデル。判定は Jeff、文章・コードは Ollama / LM Studio などの OpenAI 互換
+ *   3. free-api        … 無料枠の API（環境変数で設定。キーは環境変数からだけ読む）
+ *   4. 有料のエージェント … muse（小さくてはっきりしたコーディング）→ codex → other-agent（大きな設計・難しいバグ）
  *
- * 既定はキーワード規則（scripts/lib/task-route-core.mjs）。
- * 任意: JEFF_ENDPOINT にローカルの Jeff があれば、Jeff に4つのどれかを選ばせる。
- *       届かない・確信が低いときは黙ってキーワード規則に戻る。
- * 出力の decided_by に、どちらで決めたかを出す（jeff / keyword）。
+ * 判定する側の順番（安い順）: jeff → local-llm → free-api → keyword（キーワード規則）
+ *   設定が無い段・届かない段・確信が低い段は飛ばして、次の段へ。どれも無ければキーワード規則。
+ * 出力の decided_by に、どの段が決めたかを出す（jeff / local-llm / free-api / keyword）。
  *
  * 何もしないこと: 作業を実際に渡さない（どこにも送らない）。dispatch.py の代わりにはならない。
  * 製品・拡張・ストア提出物には入れない。
@@ -24,48 +24,105 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseRegistryText } from './lib/script-registry-core.mjs';
-import { ROUTE, routeByRules, routeState } from './lib/task-route-core.mjs';
-import {
-  ROUTE_OPTIONS,
-  ROUTE_QUESTION_INSTRUCTIONS,
-  askJeffChoice,
-  readJeffConfig
-} from './lib/jeff-judge.mjs';
+import { ESCALATION_ORDER, ROUTE, chooseAssignee, routeByRules, routeState } from './lib/task-route-core.mjs';
+import { askChoiceCascade } from './lib/choice-cascade.mjs';
+import { OPENAI_TIERS, readOpenAiChoiceConfig } from './lib/openai-choice.mjs';
+
+export const ROUTE_OPTIONS = Object.freeze({
+  'existing-script': 'An existing script in the registry already does this task; just run it. No AI needed.',
+  'free-local': 'No existing script. A free local model on this machine (Ollama / LM Studio) can write the text or small code. Use it before any paid agent.',
+  'free-api': 'No existing script and no local model. A free-tier API can do it. Use it before any paid agent.',
+  muse: 'Paid agent. Small, well-defined coding task. Use only if no free option is available.',
+  codex: 'Paid agent. Coding task of medium size. Use only if no free option is available.',
+  'other-agent': 'Paid agent. Large design work, or a hard bug whose cause is unknown.'
+});
+
+export const ROUTE_QUESTION_INSTRUCTIONS =
+  'Who should take the task described in the state? Pick one option, preferring the cheapest: ' +
+  'existing-script, then free-local, then free-api, then paid agents (muse, codex, other-agent).';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REGISTRY = join(HERE, 'registry.json');
 
 const NEXT = Object.freeze({
   [ROUTE.EXISTING]: '表示された既存スクリプトを実行してください（承認が要るものは承認まで実行しない）。',
+  [ROUTE.FREE_LOCAL]: '手元の無料ローカルモデル（Ollama / LM Studio など）に頼んでください。足りなければ無料枠の API → Muse → Codex → 別のエージェントの順で上げてください。',
+  [ROUTE.FREE_API]: '無料枠の API に頼んでください。足りなければ Muse → Codex → 別のエージェントの順で上げてください。',
   [ROUTE.MUSE]: 'Muse に、この小さい作業を頼んでください。',
   [ROUTE.CODEX]: 'Codex に、この作業を頼んでください。定型になるなら、書いたスクリプトを registry.json に足してください。',
   [ROUTE.OTHER]: '大きな設計・難しいバグとして、別のエージェントで進めてください。'
 });
 
+function freeAvailability(env) {
+  return {
+    localLlm: readOpenAiChoiceConfig(OPENAI_TIERS.LOCAL_LLM, env).enabled,
+    freeApi: readOpenAiChoiceConfig(OPENAI_TIERS.FREE_API, env).enabled
+  };
+}
+
+/** 判定役に渡す選択肢。設定されていない無料の段は外す。 */
+export function routeOptionsFor(available) {
+  const options = {};
+  for (const key of ESCALATION_ORDER) {
+    if (key === ROUTE.FREE_LOCAL && !available.localLlm) continue;
+    if (key === ROUTE.FREE_API && !available.freeApi) continue;
+    options[key] = ROUTE_OPTIONS[key];
+  }
+  return options;
+}
+
 /**
- * @returns {Promise<{ route: string, reason: string, decidedBy: 'jeff' | 'keyword', jeff?: object, lookup: object | null }>}
+ * @returns {Promise<{ route: string, reason: string, decidedBy: 'jeff'|'local-llm'|'free-api'|'keyword', attempts: object[], lookup: object | null }>}
  */
 export async function decideRoute(registry, task, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const rules = routeByRules(registry, task);
-  const base = { route: rules.route, reason: rules.reason, decidedBy: 'keyword', lookup: rules.lookup };
-  const config = readJeffConfig(env);
-  if (!config.enabled || !String(task ?? '').trim()) return base;
-  const jeff = await askJeffChoice({
-    config,
+  const available = freeAvailability(env);
+
+  // 1. 既存スクリプトがあれば AI に聞かない
+  if (rules.route === ROUTE.EXISTING) {
+    return {
+      route: ROUTE.EXISTING,
+      reason: rules.reason,
+      decidedBy: 'keyword',
+      attempts: [{ tier: 'existing-script', reason: 'registry-hit' }],
+      lookup: rules.lookup
+    };
+  }
+
+  const keywordAssignee = chooseAssignee(rules, available);
+  const base = {
+    route: keywordAssignee.route,
+    reason: keywordAssignee.reason,
+    decidedBy: 'keyword',
+    paidWouldBe: keywordAssignee.paidWouldBe,
+    lookup: rules.lookup
+  };
+
+  if (!String(task ?? '').trim()) return { ...base, attempts: [] };
+
+  const judged = await askChoiceCascade({
     state: routeState(task, rules),
     questionKey: 'route',
     instructions: ROUTE_QUESTION_INSTRUCTIONS,
-    options: ROUTE_OPTIONS,
+    options: routeOptionsFor(available),
+    env,
     fetchImpl
   });
-  if (!jeff.ok) {
-    return { ...base, jeff: { used: false, reason: jeff.reason } };
+  if (!judged.ok) return { ...base, attempts: judged.attempts };
+
+  // 判定役が existing-script を選んでも、レジストリは当たっていない（ここで既存ならもう返している）
+  if (judged.choice === ROUTE.EXISTING) {
+    return {
+      ...base,
+      attempts: [...judged.attempts, { tier: judged.decidedBy, reason: 'picked-existing-but-registry-no-match' }]
+    };
   }
   return {
-    route: jeff.choice,
-    reason: `Jeff が「${jeff.choice}」を選びました`,
-    decidedBy: 'jeff',
-    jeff: { used: true, choice: jeff.choice, confidence: jeff.confidence },
+    route: judged.choice,
+    reason: `${judged.decidedBy} が「${judged.choice}」を選びました`,
+    decidedBy: judged.decidedBy,
+    paidWouldBe: keywordAssignee.paidWouldBe,
+    attempts: judged.attempts,
     lookup: rules.lookup
   };
 }
@@ -83,7 +140,9 @@ function toPayload(d) {
       matches: d.lookup.matches.map((e) => ({ name: e.name, command: e.command, requiresApproval: !!e.requiresApproval }))
     };
   }
-  if (d.jeff) payload.jeff = d.jeff;
+  if (d.paidWouldBe) payload.paid_would_be = d.paidWouldBe;
+  if (d.attempts && d.attempts.length) payload.judge_attempts = d.attempts;
+  payload.escalation_order = [...ESCALATION_ORDER];
   return payload;
 }
 
@@ -102,6 +161,7 @@ function printResult(d, jsonMode) {
     }
   }
   console.log(`次: ${payload.next}`);
+  console.log(`頼む順番: ${ESCALATION_ORDER.join(' → ')}（有料は最後）`);
 }
 
 async function selftest() {

@@ -3,9 +3,10 @@
  * lookup-script.mjs — 定型作業に、既存の scripts/registry.json があるかを表照合する。
  *
  * 既定では LLM を呼ばない（ネットワークも使わない）。
- * 任意: 環境変数 JEFF_ENDPOINT にローカルの Jeff（例 http://127.0.0.1:8765）があれば、Jeff に
- *       「レジストリのどれか、または どれでもない」を選ばせる。届かない・確信が低いときは黙って表照合に戻る。
- *       出力の decided_by に、どちらで決めたかを出す（jeff / keyword）。
+ * 任意: 表照合で見つからないときだけ、無料の判定役に「レジストリのどれか、または どれでもない」を選ばせる。
+ *       順番は jeff（JEFF_ENDPOINT）→ local-llm（LOCAL_LLM_ENDPOINT）→ free-api（FREE_API_ENDPOINT）。
+ *       どれも無い・届かない・確信が低いときは黙って表照合に戻る。
+ *       出力の decided_by に、どの段で決めたかを出す（jeff / local-llm / free-api / keyword）。
  * 使い方の正本: _docs/SCRIPT-REGISTRY-LOOP.md
  *
  *   node scripts/lookup-script.mjs "内部リンクを確認して"
@@ -28,10 +29,9 @@ import {
 import {
   NONE_KEY,
   SCRIPT_QUESTION_INSTRUCTIONS,
-  askJeffChoice,
-  readJeffConfig,
   registryOptions
 } from './lib/jeff-judge.mjs';
+import { askChoiceCascade } from './lib/choice-cascade.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -73,7 +73,9 @@ function printHuman(result, jsonMode, decision = { decidedBy: 'keyword' }) {
         score: result.scores[i]
       }))
     };
-    if (decision.jeff) payload.jeff = decision.jeff;
+    if (decision.jeff) payload.judge = decision.jeff;
+    if (decision.attempts && decision.attempts.length) payload.judge_attempts = decision.attempts;
+    if (decision.note) payload.note = decision.note;
     console.log(JSON.stringify(payload, null, 2));
     return;
   }
@@ -101,7 +103,7 @@ function printHuman(result, jsonMode, decision = { decidedBy: 'keyword' }) {
   }
   console.log('no_match: レジストリに該当するスクリプトはありません。');
   console.log(result.reason);
-  console.log('次: 高いモデル（Codex / Muse / Claude）に、新しいスクリプトとテストを書いて scripts/registry.json に1行足すことを頼んでください。小さくて作業がはっきりしていれば Muse か Codex 向きです。');
+  console.log('次: 新しいスクリプトとテストを書いて scripts/registry.json に1行足すことを頼みます。頼む先は node scripts/route-task.mjs "<作業>" で見てください（無料のローカル → 無料枠の API → 有料の Muse → Codex → 別のエージェントの順）。');
 }
 
 function exitFor(status) {
@@ -253,54 +255,56 @@ function selftest() {
 }
 
 /**
- * 作業の照合。JEFF_ENDPOINT があれば Jeff、無ければ・だめなら表照合。
- * @returns {Promise<{ result: object, decision: { decidedBy: 'jeff' | 'keyword', note?: string, jeff?: object } }>}
+ * 作業の照合。
+ *   表照合が match なら、そのまま（AI に聞かない）。
+ *   それ以外は、無料の判定役を安い順に試す: jeff → local-llm → free-api。どれもだめなら表照合（keyword）。
+ * @returns {Promise<{ result: object, decision: { decidedBy: 'jeff'|'local-llm'|'free-api'|'keyword'|'name', note?: string, jeff?: object, attempts?: object[] } }>}
  */
 export async function decideLookup(registry, task, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const keyword = lookup(registry, task);
-  const config = readJeffConfig(env);
-  if (!config.enabled) {
-    return { result: keyword, decision: { decidedBy: 'keyword' } };
+  if (keyword.status === LOOKUP.MATCH) {
+    return { result: keyword, decision: { decidedBy: 'keyword', note: '表照合で既存スクリプトが見つかったので AI に聞かない' } };
   }
   if (!normalizeTask(task)) {
-    return { result: keyword, decision: { decidedBy: 'keyword', note: '作業の一文が空なので Jeff に聞かない' } };
+    return { result: keyword, decision: { decidedBy: 'keyword', note: '作業の一文が空なので判定役に聞かない' } };
   }
   const options = registryOptions(registry);
-  const jeff = await askJeffChoice({
-    config,
+  const judged = await askChoiceCascade({
     state: String(task),
     questionKey: 'existing_script',
     instructions: SCRIPT_QUESTION_INSTRUCTIONS,
     options,
+    env,
     fetchImpl
   });
-  if (!jeff.ok) {
+  if (!judged.ok) {
     return {
       result: keyword,
-      decision: { decidedBy: 'keyword', note: `Jeff は使わなかった: ${jeff.reason}`, jeff: { used: false, reason: jeff.reason } }
+      decision: { decidedBy: 'keyword', note: '無料の判定役は使わなかった', attempts: judged.attempts }
     };
   }
-  const info = { used: true, choice: jeff.choice, confidence: jeff.confidence };
-  if (jeff.choice === NONE_KEY) {
+  const by = judged.decidedBy;
+  const info = { used: true, choice: judged.choice, confidence: judged.confidence };
+  if (judged.choice === NONE_KEY) {
     return {
       result: {
         status: LOOKUP.NO_MATCH,
         matches: [],
         scores: [],
-        reason: 'Jeff は「どれでもない」を選びました。新しいスクリプトとテストを書いて registry.json に足してください'
+        reason: `${by} は「どれでもない」を選びました。新しいスクリプトとテストを書いて registry.json に足すときは、node scripts/route-task.mjs で頼む先（無料 → 有料の順）を見てください`
       },
-      decision: { decidedBy: 'jeff', jeff: info }
+      decision: { decidedBy: by, jeff: info, attempts: judged.attempts }
     };
   }
-  const entry = (registry.scripts || []).find((e) => e.name === jeff.choice);
+  const entry = (registry.scripts || []).find((e) => e.name === judged.choice);
   return {
     result: {
       status: LOOKUP.MATCH,
       matches: [entry],
-      scores: [jeff.confidence == null ? null : Math.round(jeff.confidence * 100)],
-      reason: `Jeff が「${entry.name}」を選びました`
+      scores: [judged.confidence == null ? null : Math.round(judged.confidence * 100)],
+      reason: `${by} が「${entry.name}」を選びました`
     },
-    decision: { decidedBy: 'jeff', jeff: info }
+    decision: { decidedBy: by, jeff: info, attempts: judged.attempts }
   };
 }
 
