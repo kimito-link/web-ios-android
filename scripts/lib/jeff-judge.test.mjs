@@ -181,17 +181,17 @@ describe('lookup-script の Jeff 任意モード', () => {
 
   it('Jeff が「どれでもない」→ no_match', async () => {
     const fake = await fakeJeff({ onDecide: () => choiceAnswer('existing_script', NONE_KEY, 0.9) });
-    const d = await decideLookup(registry, '内部リンクを確認して', { env: { JEFF_ENDPOINT: fake.endpoint } });
+    const d = await decideLookup(registry, 'トップページのコピーを書き直して', { env: { JEFF_ENDPOINT: fake.endpoint } });
     expect(d.decision.decidedBy).toBe('jeff');
     expect(d.result.status).toBe('no_match');
   });
 
   it('確信が低い → 表照合に戻る', async () => {
     const fake = await fakeJeff({ onDecide: () => choiceAnswer('existing_script', 'generate-hub-dashboard', 0.3) });
-    const d = await decideLookup(registry, '内部リンクを確認して', { env: { JEFF_ENDPOINT: fake.endpoint } });
+    const d = await decideLookup(registry, 'トップページのコピーを書き直して', { env: { JEFF_ENDPOINT: fake.endpoint } });
     expect(d.decision.decidedBy).toBe('keyword');
-    expect(d.decision.jeff).toMatchObject({ used: false, reason: 'low-confidence' });
-    expect(d.result.matches[0].name).toBe('verify-internal-links');
+    expect(d.decision.attempts).toContainEqual({ tier: 'jeff', reason: 'low-confidence' });
+    expect(d.result.status).toBe('no_match');
   });
 
   it('応答が壊れている・エラー → 表照合に戻る', async () => {
@@ -212,9 +212,9 @@ describe('lookup-script の Jeff 任意モード', () => {
 
   it('判定が遅い → 時間切れで表照合', async () => {
     const fake = await fakeJeff({ delayMs: 600, onDecide: () => choiceAnswer('existing_script', NONE_KEY, 0.9) });
-    const d = await decideLookup(registry, '内部リンクを確認して', { env: { JEFF_ENDPOINT: fake.endpoint, JEFF_TIMEOUT_MS: '100' } });
+    const d = await decideLookup(registry, 'トップページのコピーを書き直して', { env: { JEFF_ENDPOINT: fake.endpoint, JEFF_TIMEOUT_MS: '100' } });
     expect(d.decision.decidedBy).toBe('keyword');
-    expect(d.decision.jeff.reason).toBe('decide-timeout');
+    expect(d.decision.attempts).toContainEqual({ tier: 'jeff', reason: 'decide-timeout' });
   });
 });
 
