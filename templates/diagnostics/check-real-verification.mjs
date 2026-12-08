@@ -81,6 +81,26 @@ export const ISSUE_REF_RE = /(#\d+|[\w.-]+\/[\w.-]+#\d+|https:\/\/github\.com\/[
 export const STATE_RUNNING_RE = /^\s*[-*>]?\s*状態\s*[:：][^\n]*(実行中|確かめ中|確認中|測定中|待っている最中)/m;
 
 const QUOTE_RE = /「([^」]{2,40})」/g;
+
+/**
+ * 足した行に「画面に出る文言」があるか。コメントを外したうえで、日本語・タグの間の文字・
+ * alt/title/aria-label/placeholder/label の値のどれかがあれば文言ありとみなす。
+ * ★文言を1つも足していない画面の変更（width を足す・画像の読み方を変える・CSS の数値だけ等）は
+ *   引用できる言葉が差分に無いので、R4 の「引用」を求めない（2026-12-08 kimitolink-linktree#609 で、
+ *   表示速度の修正が引用できる文言なしで止まった）。`分かりやすさ:` の行そのものは引き続き要る。
+ */
+export function hasVisibleText(lines = []) {
+  const strip = (l) => String(l)
+    .replace(/\{\/\*.*?\*\/\}/g, '')
+    .replace(/\/\*.*?\*\//g, '')
+    .replace(/<!--.*?-->/g, '')
+    .replace(/(^|\s)\/\/.*$/, '$1')
+    .replace(/^\s*(\*|\/\*).*$/, '');
+  return lines.map(strip).some((l) =>
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(l)
+    || />[^<>{}]*[A-Za-z]{2,}[^<>{}]*</.test(l)
+    || /\b(alt|title|aria-label|placeholder|label)\s*=\s*["'{][^"'}]*[A-Za-z]{2,}/.test(l));
+}
 const ARROW_RE = /(→|->|=>)\s*(\S.{2,})$/;
 
 /** 1行の「実地:」を判定。問題があれば理由の文字列、良ければ null。 */
@@ -164,7 +184,7 @@ export function judge({ files, text, uiAdded = [], openPending = null }) {
     const addedText = uiAdded.join('\n');
     const quoted = clarity.flatMap((c) => [...c.matchAll(QUOTE_RE)].map((m) => m[1]));
     if (clarity.length === 0) problems.push({ id: 'R4', msg: '画面が変わったのに `分かりやすさ: <初めて見た人が何を分かり、次に何を押すか>` の行が無い' });
-    else if (!quoted.some((q) => addedText.includes(q))) problems.push({ id: 'R4', msg: '`分かりやすさ:` の行に、差分で足した画面の文言（ボタン名・見出し）の引用「…」が無い。作文でなく実際の画面の言葉で書く' });
+    else if (hasVisibleText(uiAdded) && !quoted.some((q) => addedText.includes(q))) problems.push({ id: 'R4', msg: '`分かりやすさ:` の行に、差分で足した画面の文言（ボタン名・見出し）の引用「…」が無い。作文でなく実際の画面の言葉で書く' });
   }
   if (STATE_RUNNING_RE.test(text)) {
     problems.push({ id: 'R5', msg: '`状態:` が「実行中・確かめ中・確認中」のまま。確かめ終えて結果を `実地:` に書いてからマージする' });
@@ -260,6 +280,10 @@ export function runSelftest() {
     ['R4 分かりやすさが無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える')).includes('R4')],
     ['R4 分かりやすさが作文（画面の文言の引用なし）は赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える\n分かりやすさ: 初めての人にも分かりやすい', { uiAdded: ['<a>無料で始める</a>'] })).includes('R4')],
     ['画面＋画面の文言を引いた分かりやすさは緑', () => J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える\n分かりやすさ: 初めて来た人は見出しで何か分かり、「無料で始める」を押す', { uiAdded: ['<a class="cta">無料で始める</a>'] }).exit === EXIT.PASS],
+    ['文言を足していない画面の変更は引用を求めない（width だけ・コメントだけ）', () => J(['components/Badge.tsx'], '実地: 会社PCの Chrome で本番の Badge を撮った → 表示 124x48 で前と同じ\n分かりやすさ: 文言は足していない。写真が早く出るだけ', { uiAdded: ['              width={124}', '  // スマホは2列。1行目の2枚を先に読む', '  priority={i < 2}'] }).exit === EXIT.PASS],
+    ['R4 文言を足したのに引用が無いのは赤（コメントの外の日本語）', () => ids(J(['components/Badge.tsx'], '実地: 会社PCの Chrome で本番の画面を撮った → 見えた\n分かりやすさ: 文言は足していない', { uiAdded: ['  <p>今すぐ登録</p> // 説明'] })).includes('R4')],
+    ['R4 英語の文言・alt を足したのに引用が無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見えた\n分かりやすさ: 文言は足していない', { uiAdded: ['<img alt="Get it on Google Play">'] })).includes('R4')],
+    ['分かりやすさの行そのものは、文言なしの変更でも要る', () => ids(J(['components/Badge.tsx'], '実地: 会社PCの Chrome で本番の画面を撮った → 前と同じ', { uiAdded: ['width={124}'] })).includes('R4')],
     ['R5 状態が実行中のままは赤（#392 の形）', () => ids(J(['tools/runaway-guard.ps1'], '状態: 確認待ち（会社PCで SelfTest と DryRun を実行中）\n実地: 会社PCで runaway-guard -SelfTest → 22 件合格')).includes('R5')],
     ['状態: 確認待ち（チェック緑ならマージ）は赤にしない', () => !ids(J(['src/app.mjs'], '状態: 確認待ち（チェック緑ならマージ）\n実地: 会社PCで app を走らせた → 出た')).includes('R5')],
     ['箇条書きの記号つきでも読む', () => J(['src/api.mjs'], '- 実地: 本番の api を叩いた → 200 と 3 件').exit === EXIT.PASS],
