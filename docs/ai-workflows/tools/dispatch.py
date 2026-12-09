@@ -7,7 +7,7 @@ dispatch.py - run one task headlessly on a free/cheap brain, with automatic fall
   python dispatch.py --brain qwen  --cwd <dir> "task"    # Claude Code + Alibaba (model chain, skips exhausted quotas; via local relay)
   python dispatch.py --brain oc    --cwd <dir> "task"    # OpenCode + Alibaba qwen3.8-27b (direct)
   python dispatch.py --brain cf    --cwd <dir> "task"    # OpenCode + Cloudflare qwen3.8-27b (free daily quota)
-  python dispatch.py --brain muse  --cwd <dir> "task"    # OpenCode Zen + Meta Muse Spark 1.3 Contributor (free; prompts may train Meta's models)
+  python dispatch.py --brain muse  --cwd <dir> "task"    # Meta Muse Ember 1.1 (free until 2026-12-16 16:59 JST; afterwards skipped unless --model)
   python dispatch.py --brain nvidia --cwd <dir> "task"   # OpenCode + NVIDIA NIM DeepSeek V4.1 Flash (free, 80-model catalog)
   python dispatch.py --brain mistral --cwd <dir> "task"  # OpenCode + Mistral Codestral (free monthly, coding-specialised)
   python dispatch.py --brain hydrogen --cwd <dir> "task" # OpenCode + Google AI Studio gemini-4-hydrogen (free pro-class helper; slow)
@@ -46,9 +46,8 @@ QWEN_CHAIN = ["kimi-k3", "glm-5.2", "deepseek-v4.1-flash", "qwen3.8-27b", "qwen3
 # Full picture: MULTI-BRAIN-HOWTO.md §0. Grok Bot writes jobs into <repo>/_jobs/inbox; job-runner.py (Task
 # Scheduler, every 10 min) runs them through this dispatch. "The real Claude only plans/judges; hands are free brains."
 # Agent brains (can read/write files, run commands): auto tries them in this order.
-# muse (OpenCode Zen free Muse Spark) is NOT in the chain yet: on 2026-10-28 the PC test with a valid key got
-# "Model is unavailable". Only brains that actually answered go in. When the usage page shows it "ok", put it 2nd
-# (after grok): it is free and a strong agentic coder, ahead of Alibaba and Cloudflare (which bills overage here).
+# muse is not in AUTO_CHAIN itself: auto_chain() puts it first only during the Muse Ember 1.1 free campaign
+# (MUSE_FREE_FROM..MUSE_FREE_UNTIL) and drops it afterwards. (Spark 1.3 on Zen: "Model is unavailable" 10/28..12/9.)
 # codex first (2026-11-12): ChatGPT team plan = flat fee already paid, a wallet separate from Claude's weekly limit,
 # and the strongest coder in the chain. PC-measured: commit OK in 242s, 5h window 13%->15% for one small task.
 # hydrogen after grok (2026-11-18): free pro-class helper, PC run committed in 250s. Ahead of qwen/oc (Alibaba quotas
@@ -88,6 +87,56 @@ FILE_CHAIN = ["groq", "ollama", "gemini"]
 # Ollama models for one-file jobs, best first. Only installed ones are used (asked via /api/tags each run): the
 # 11/26 council named qwen2.5-coder-14b, which was not on the PC, and every call failed. Never assume a model exists.
 OLLAMA_CODER_CHAIN = ["qwen3-coder:30b", "qwen2.5-coder:14b", "qwen4:35b-a3b", "qwen3.6:35b-a3b", "qwen3:14b", "qwen3:8b"]
+# Meta Muse Ember 1.1 free campaign (2026-12-09 りんく「これも有効活用したい」). Official: free until 2026-12-15 23:59 PST
+# = 12/16 16:59 JST, 150 requests / 3M tokens per minute per team, plus a weekly cap on the free plan.
+# After it: $0.07 in / $0.35 out per 1M tokens, cached input $0.002 (models.dev meta/muse-ember-1.1, 12/9).
+# Rule (same as sakura/claude-api): a free quota that expires unused goes first while it lasts. So during the campaign
+# auto_chain() puts muse first (second when the expiring claude-api credit is first), and muse leaves auto by itself at
+# MUSE_FREE_UNTIL: nobody has to remember to take it out, and nothing is billed afterwards unless --model names a model.
+MUSE_FREE_FROM = "2026-12-08T00:00:00+00:00"
+MUSE_FREE_UNTIL = "2026-12-16T07:59:00+00:00"
+MUSE_PAID_PRICE = "$0.07 in / $0.35 out per 1M tokens (cached $0.002)"
+MUSE_PAID_MODEL = "meta/muse-ember-1.1"
+# PC-measured 12/9 (opencode 1.18.35): opencode/muse-ember-1.1-free -> "OK" in 3.8s with OPENCODE_API_KEY, but only after
+# `opencode models --refresh`; with the stale model list it failed with "Unexpected server error". Zen's free models
+# answer only inside the opencode CLI (a direct API call gets 429 FreeUsageLimitError). The same model is free on
+# OpenRouter too (OPENROUTER_API_KEY, provider Meta, cost 0, "OK" in 4.6s): the fallback when Zen's free quota stops.
+MUSE_FREE_MODEL = "opencode/muse-ember-1.1-free"
+MUSE_FALLBACK_MODEL = "openrouter/meta/muse-ember-1.1:free"
+MUSE_STALE_LIST_MARKS = ["Unexpected server error", "ProviderModelNotFoundError", "Model not found"]
+
+
+def opencode_refresh_models():
+    """Refresh opencode's cached model list (models.dev). A model added after the cache was written fails until then."""
+    try:
+        subprocess.run(["opencode", "models", "--refresh"], capture_output=True, timeout=120)
+        return True
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _utc(now=None):
+    import datetime
+    return now or datetime.datetime.now(datetime.timezone.utc)
+
+
+def muse_free_open(now=None):
+    import datetime
+    now = _utc(now)
+    return datetime.datetime.fromisoformat(MUSE_FREE_FROM) <= now < datetime.datetime.fromisoformat(MUSE_FREE_UNTIL)
+
+
+def muse_default_model():
+    return MUSE_FREE_MODEL
+
+
+def muse_unavailable(model=None, now=None):
+    """Why muse must not run now (the free campaign is over and no model was named on purpose), or None."""
+    if model or muse_free_open(now):
+        return None
+    return "Muse Ember free campaign ended at %s; paid rate %s. Pass --model to pay on purpose" % (MUSE_FREE_UNTIL, MUSE_PAID_PRICE)
+
+
 FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_failed", "API Error", "Unable to connect",
               "Failed to authenticate", "Unexpected server error", "Open this URL to sign in", "ECONNREFUSED", "rate limit",
               "Opening authentication page", "RESOURCE_EXHAUSTED", "quota exceeded",
@@ -985,12 +1034,10 @@ def build(brain, task, allowed, model=None, cwd=None):
         model = model or "openrouter/z-ai/glm-5.3-flash"
         cmd = ["opencode", "run", "-m", model, task]
     elif brain == "muse":
-        # OpenCode Zen + Meta Muse Spark 1.3 Contributor (models.dev 2026-10-28: opencode/muse-spark-1.3-contributor-free,
-        # $0 in/out). "Contributor" = Meta may train on prompts and outputs, so do not send secrets or code that must
-        # not leave the PC (same stance as the other free tiers). Paid fallbacks of the same model, by --model:
-        # meta/muse-spark-1.3-contributor ($0.10/$0.20 per 1M, key META_MODEL_API_KEY) or meta/muse-spark-1.3
-        # ($1.25/$4.25, no training). Key: user env OPENCODE_API_KEY (or `opencode auth login` -> OpenCode Zen).
-        model = model or "opencode/muse-spark-1.3-contributor-free"
+        # 2026-12-09: Meta Muse Ember 1.1 during its free campaign (MUSE_FREE_UNTIL); default model: muse_default_model().
+        # Spark 1.3 Contributor on Zen still answers "Model is unavailable" (12/9), reachable only by --model. Free tiers
+        # may train on what is sent: no secrets or code that must not leave the PC (same stance as other free tiers).
+        model = model or muse_default_model()
         cmd = ["opencode", "run", "-m", model, task]
     elif brain == "nvidia":
         # OpenCode + NVIDIA NIM (free, 80-model catalog, ~40 rpm eval tier). DeepSeek V4.1 Flash is a
@@ -1173,18 +1220,24 @@ def auto_chain(now=None, ledger=None):
     """auto の順番。月の API クレジットが消える前の数日（付与日の4日前から）は claude-api を先頭へ出す。
     2026-12-05 りんく「月間くれじっとを有効活用したい」: 3番目のままだと Codex・Neon が動く限り回らず、
     10月分と同じくほぼ使わないまま消える。鍵が無い・上限に達したときは、ふだんの順番のまま。"""
-    import datetime
-    now = now or datetime.datetime.now(datetime.timezone.utc)
+    now = _utc(now)
+    chain = list(AUTO_CHAIN)
     try:
         if claude_credit_unavailable(now, ledger) is None and _claude_credit().in_last_days(now):
-            return ["claude-api"] + [b for b in AUTO_CHAIN if b != "claude-api"]
+            chain = ["claude-api"] + [b for b in AUTO_CHAIN if b != "claude-api"]
     except Exception:
         pass
-    return list(AUTO_CHAIN)
+    if muse_free_open(now):  # 2026-12-09: Muse Ember 1.1 の無料期間だけ先頭へ（claude-api が先頭ならその次）。期限で自動で外れる
+        chain.insert(1 if chain[0] == "claude-api" else 0, "muse")
+    return chain
 
 
 def run_one(brain, task, cwd, allowed, timeout, model=None):
     """Returns (ok, info, output, model). ok is None when the brain was skipped before running."""
+    if brain == "muse":
+        reason = muse_unavailable(model)
+        if reason:
+            return None, reason, "", None
     if brain == "claude-api":
         reason = claude_credit_unavailable()
         if reason:
@@ -1967,6 +2020,13 @@ def main():
         if brain == "agy" and ok is False and agy_pool_exhausted(out, model):
             say(f"[dispatch] agy {model}: quota exhausted ({info}); retrying on the Gemini pool with {AGY_FALLBACK_MODEL}")
             ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], AGY_FALLBACK_MODEL)
+        if brain == "muse" and ok is False and not a.model:
+            if any(m in out for m in MUSE_STALE_LIST_MARKS) and opencode_refresh_models():
+                say(f"[dispatch] muse {model}: {info}; refreshed opencode's model list, retrying")
+                ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], model)
+            if ok is False and fail_marked("muse", out):  # availability only (quota, outage); a wrong answer is not retried
+                say(f"[dispatch] muse {model}: {info}; retrying the same free model on OpenRouter ({MUSE_FALLBACK_MODEL})")
+                ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], MUSE_FALLBACK_MODEL)
         if ok is None:
             say(f"[dispatch] {brain}: skipped ({info})")
             continue
