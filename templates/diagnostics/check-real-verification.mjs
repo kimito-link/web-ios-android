@@ -23,7 +23,11 @@
  *   R2b 実地の行のどれにも差分の対象の名前（変えたファイルの名前・URL）が出ない＝関係ない確認で通そうとしている
  *   R3 `未確認:` の行に、開いている Issue（#番号）か、試せない理由の語（PC が切れている・実機が無い・ログインが要る …）が無い。
  *      クラウドから試せる Web の画面だけの変更（ネイティブのファイルを含まない）は未確認にできない（Playwright で撮れる）
- *   R3b 未確認の PR なのに、ほかの未確認の Issue（ラベル verify-pending）がまだ開いている（溜めない。1つ片づけてから）
+ *   R3b 未確認の PR なのに、ほかの未確認の Issue（ラベル verify-pending）が 7 日を超えて開いている（溜めない。古いものを片づけてから）
+ *      ★2026-12-09 見直し: 以前は「ほかの未確認が1件でも開いていれば赤」。前の PR の本番確認（マージ後にしかできないもの）が
+ *        残っているだけで、関係ない次の PR まで止まり、本人の方針「聞かずにマージ」と合わなかった（linebot #345・linktree #614 で実際に詰まった）。
+ *        7 日以内の未確認は W1（週1）と同じ基準で見守り、7 日を超えたものだけ新しい PR を止める。作成日が分からない Issue は古い扱い（止める側に倒す）。
+ *        自分の PR の未確認に Issue と理由を書かせる R3 はそのまま。
  *   R4 画面のファイル（html/css/jsx/tsx/vue/svelte/astro/swift/kt/dart）が変わったのに、
  *      画面を見た `実地:` の行（画面・スクショ・Playwright・Appium・エミュレータ・ブラウザ）か `未確認:` が無い、
  *      または `分かりやすさ: <初めて見た人が何を分かり、次に何を押すか>` の行に、差分にある画面の文言の引用「…」が無い
@@ -62,7 +66,8 @@ export const TOOLING_RE = /(^|\/)(\.claude\/hooks|templates\/diagnostics|templat
 // Playwright で撮れない画面（ネイティブ）
 export const NATIVE_UI_RE = /\.(swift|kt|dart)$|(^|\/)res\/layout\//i;
 // 試せない理由の語
-export const CANNOT_TRY_RE = /(切れ|オフライン|つながらな|繋がらな|届かな|実機が無|実機がな|ログインが要|本人のログイン|審査|権限が無|権限がな|課金|お金|有料|鍵が無|鍵がな|待ち時間|時間がかか|日付|期限|来週|明日)/;
+export const CANNOT_TRY_RE = /(切れ|オフライン|つながらな|繋がらな|届かな|実機が無|実機がな|ログインが要|本人のログイン|審査|権限が無|権限がな|課金|お金|有料|鍵が無|鍵がな|待ち時間|時間がかか|日付|期限|来週|明日|マージ後|デプロイ後|デプロイで)/;
+// ★2026-12-09: 「マージ後のデプロイで本番に出る」も試せない理由に数える（本番の確認はマージ前には物理的にできない）。
 export const PENDING_LABEL = 'verify-pending';
 // 画面のファイル
 export const UI_FILE_RE = /\.(html?|css|scss|sass|less|jsx|tsx|vue|svelte|astro|swift|kt|dart)$|(^|\/)res\/layout\/.*\.xml$/i;
@@ -141,7 +146,13 @@ export function nameOf(path) {
  * @param {{ files: string[], text: string, uiAdded?: string[], openPending?: {number:number}[] }} o
  *   files=変わったファイル、text=PR 本文＋コミット文、uiAdded=画面のファイルに足した行、openPending=開いている verify-pending の Issue
  */
-export function judge({ files, text, uiAdded = [], openPending = null }) {
+export const STALE_PENDING_MS = 7 * 24 * 3600 * 1000;
+export function isStalePending(i, now = Date.now()) {
+  const t = Date.parse(i?.createdAt ?? '');
+  return !Number.isFinite(t) || now - t > STALE_PENDING_MS;
+}
+
+export function judge({ files, text, uiAdded = [], openPending = null, now = Date.now() }) {
   const problems = [];
   const behavior = files.filter((f) => !DOC_ONLY_RE.test(f) || BEHAVIOR_DOC_RE.test(f));
   if (behavior.length === 0) return { exit: EXIT.PASS, problems, note: `文書だけの変更（${files.length}ファイル）なので実地の確認は求めない` };
@@ -172,8 +183,8 @@ export function judge({ files, text, uiAdded = [], openPending = null }) {
   }
   if (pending.length && Array.isArray(openPending)) {
     const mine = new Set(pending.flatMap((p) => [...p.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))));
-    const others = openPending.filter((i) => !mine.has(i.number));
-    if (others.length) problems.push({ id: 'R3b', msg: `ほかの未確認（${others.slice(0, 3).map((i) => '#' + i.number).join('・')}）がまだ開いている。先に確かめて閉じてから、新しい未確認を足す` });
+    const others = openPending.filter((i) => !mine.has(i.number) && isStalePending(i, now));
+    if (others.length) problems.push({ id: 'R3b', msg: `ほかの未確認（${others.slice(0, 3).map((i) => '#' + i.number).join('・')}）が 7 日を超えて開いている。先に確かめて閉じてから、新しい未確認を足す` });
   }
   if (evidence.length === 0 && pending.length === 0) {
     problems.push({ id: 'R1', msg: '`実地: <どこで何をした> → <見えた結果>` の行も `未確認: <何を>（#Issue）` の行も無い。動きが変わる PR は、実際の場所で動かした結果を書く' });
@@ -226,7 +237,7 @@ export async function fetchOpenPending(env = process.env) {
 
 export function judgeWeekly(openPending, now = Date.now()) {
   if (openPending == null) return { exit: EXIT.PASS, text: '[check-real-verification] 🟡 GITHUB_TOKEN か GITHUB_REPOSITORY が無い（または GitHub が答えない）ので未確認の Issue を数えていません' };
-  const old = (openPending || []).filter((i) => now - Date.parse(i.createdAt) > 7 * 24 * 3600 * 1000);
+  const old = (openPending || []).filter((i) => isStalePending(i, now));
   if (!old.length) return { exit: EXIT.PASS, text: `[check-real-verification] ✅ 7日を超えた未確認は無い（開いている ${PENDING_LABEL}: ${(openPending || []).length}件）` };
   return { exit: EXIT.FAIL, text: `[check-real-verification] ❌ 7日を超えて確かめていない未確認がある: ${old.map((i) => `#${i.number} ${i.title}`).join(' / ')}。AI が実地で確かめて閉じる` };
 }
@@ -274,7 +285,10 @@ export function runSelftest() {
     ['R3 理由の無い未確認は赤', () => ids(J(['src/app.mjs'], '未確認: PCアプリの最大化（#410）')).includes('R3')],
     ['未確認＋理由＋Issue は緑（正直に書けば通す）', () => J(['src/app.mjs'], '未確認: PCアプリの最大化（PC が切れていた。#410 で AI が確かめる）').exit === EXIT.PASS],
     ['R3 Web の画面だけの変更は未確認にできない', () => ids(J(['site/index.html'], '未確認: 見た目（PC が切れていた。#410）\n分かりやすさ: 「無料で始める」を押す', { uiAdded: ['<a>無料で始める</a>'] })).includes('R3')],
-    ['R3b ほかの未確認が開いていれば赤', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300 }] })).includes('R3b')],
+    ['R3b ほかの未確認が7日を超えて開いていれば赤', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['R3b ほかの未確認が7日以内なら止めない（前のPRの本番確認待ちで次のPRを止めない）', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-05T00:00:00Z' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['R3 「マージ後のデプロイで本番に出る」は試せない理由に数える', () => !ids(J(['src/app.mjs'], '未確認: 本番のあいさつ（マージ後のデプロイで本番に出るため。#345）')).includes('R3')],
+    ['R3b 作成日の分からない未確認は古い扱いで止める', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300 }] })).includes('R3b')],
     ['自分の未確認だけなら R3b にしない', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }] })).includes('R3b')],
     ['R4 画面が変わったのに画面を見ていないのは赤', () => ids(J(['site/index.html'], '実地: curl https://kimito-skill.link → 200')).includes('R4')],
     ['R4 分かりやすさが無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える')).includes('R4')],
