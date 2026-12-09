@@ -4,7 +4,7 @@
 // なぜ要るか: 無料枠は頭脳ごとに別々に切れる(2026-10-19 は Grok Build の残高切れ・Alibaba の無料枠切れ・OpenRouter の残高切れが重なっていた)。
 //   切れている頭脳へ投げて失敗→次へ、を繰り返さないよう、使える頭脳と残量を一目で見えるようにする。
 // 何を調べるか(いずれも1トークン以下の軽い確認。鍵の値は出力にも保存にも載せない):
-//   Alibaba のモデルごと / Gemini のモデルごと / Cloudflare / Groq(応答ヘッダの残量) / OpenRouter(残高$) / Muse(OpenCode Zen) / NVIDIA / Mistral / さくら / ローカル(Ollama・GPU)
+//   Alibaba のモデルごと / Gemini のモデルごと / Cloudflare / Groq(応答ヘッダの残量) / OpenRouter(残高$) / Muse(OpenRouter の無料 Ember 1.1) / NVIDIA / Mistral / さくら / ローカル(Ollama・GPU)
 //   Grok Build は確認用の口が無いので、実行ログの最新結果から判定する。
 // 使い方: node scripts/record-brain-status.mjs            (保存)
 //         node scripts/record-brain-status.mjs --dry-run  (保存せず結果を表示)
@@ -73,12 +73,16 @@ async function probeOpenRouter() {
   try { const d = JSON.parse(r.bodyText).data; total = d.total_credits; used = d.total_usage; } catch { /* 読めない */ }
   return { hasKey: true, state: classifyHttp(r), total, used };
 }
-// Muse: OpenCode Zen の無料モデル(料金0)に1トークンだけ聞く。dispatch.py の --brain muse と同じモデル。
-const ZEN_BASE = 'https://opencode.ai/inference/openai/v1';
+// Muse: dispatch.py の --brain muse(Muse Ember 1.1 の無料期間)。2026-12-09 PC 実測: Zen の無料モデルは opencode の CLI の中でしか
+// 答えず、API を直接叩くと鍵があっても 429 FreeUsageLimitError になる。それを「枠切れ」と記録すると dispatch の auto が muse を
+// 飛ばしてしまうので、API で確かめられる同じ無料モデル(OpenRouter の meta/muse-ember-1.1:free)に聞く。推論に max_tokens を使うので小さくしない。
+// OpenRouter が通らなくても Zen 側は動くことがあるので、そのときは「分からない」にして、実際の実行(FAIL_MARKS)で決める。
 async function probeMuse() {
-  if (!E.OPENCODE_API_KEY) return { hasKey: false };
-  const r = await post(`${ZEN_BASE}/chat/completions`, bearer(E.OPENCODE_API_KEY), { model: 'muse-spark-1.3-contributor-free', messages: [{ role: 'user', content: 'OK' }], max_tokens: 1 });
-  return { hasKey: true, state: classifyHttp(r) };
+  if (!E.OPENCODE_API_KEY && !E.OPENROUTER_API_KEY) return { hasKey: false };
+  if (!E.OPENROUTER_API_KEY) return { hasKey: true, state: undefined };
+  const r = await post('https://openrouter.ai/api/v1/chat/completions', bearer(E.OPENROUTER_API_KEY), { model: 'meta/muse-ember-1.1:free', messages: [{ role: 'user', content: 'Reply with just: OK' }], max_tokens: 200 });
+  const state = classifyHttp(r);
+  return { hasKey: true, state: state === 'ok' ? 'ok' : undefined };
 }
 async function probeList(url, key) {
   if (!key) return { hasKey: false };
@@ -159,7 +163,7 @@ function build(runs, P) {
   brains.push({ id: 'cf', label: 'Cloudflare Workers AI', kind: 'free', role: 'agent', ...S(cfSt), gauges: cfGauges, note: nz ? `今日(UTC)の合計 ${Math.round(nz.totalNeurons).toLocaleString()} ニューロン(最大のモデル: ${nz.topModel || '?'})。無料枠は1日 10,000 で、契約は Workers Paid(2026-10-19 に請求画面で確認。次回更新 10/24)なので、超えた分は従量課金です。` : '1日 10,000 ニューロンの無料枠。今日の使用量はまだ取得できていません(予約タスクが Cloudflare の MCP で取得します)。使えるかどうかだけ確認しています。', lastRun: lastRunOf('cf') });
 
   // Muse / NVIDIA / Mistral
-  for (const [id, label, p, note] of [['muse', 'Meta Muse(OpenCode Zen)', P.muse, '無料(Contributor＝送った内容を Meta が学習に使う)。秘密や外に出せないコードは送らない。残量は取得できません。'], ['nvidia', 'NVIDIA NIM', P.nvidia, '無料の評価枠(毎分40回ほど)。残量は取得できません。'], ['mistral', 'Mistral Codestral', P.mistral, '毎月の無料枠。残量は取得できません。']]) {
+  for (const [id, label, p, note] of [['muse', 'Meta Muse Ember 1.1(OpenCode Zen・OpenRouter の無料版)', P.muse, '無料は 12/16 16:59(日本時間)まで。過ぎると dispatch の auto から自動で外れる(以後は入力 $0.07・出力 $0.35 / 100万トークン)。無料版は送った内容が学習に使われうるので、秘密や外に出せないコードは送らない。残量は取得できません。'], ['nvidia', 'NVIDIA NIM', P.nvidia, '無料の評価枠(毎分40回ほど)。残量は取得できません。'], ['mistral', 'Mistral Codestral', P.mistral, '毎月の無料枠。残量は取得できません。']]) {
     brains.push({ id, label, kind: 'free', role: 'agent', ...S(!p.hasKey ? statusOfBrain({ hasKey: false }) : statusOfBrain({ hasKey: true, probe: p.state })), gauges: [], note, lastRun: lastRunOf(id) });
   }
 

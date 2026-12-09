@@ -38,6 +38,12 @@ class OpencodeGuard(unittest.TestCase):
         for c in ["git status", "git add -A", 'git commit -m "fix"', "npm test", "npx vitest run", "node scripts/x.mjs"]:
             self.assertEqual(decide(bash, c), "allow", c)
 
+    def test_spooled_task_file_is_readable_but_nothing_else_outside(self):
+        # 2026-12-09 PC: 依頼ファイル(RUNS/task-*.txt)を external_directory で自動拒否され、依頼を読めないまま rc=0 で終わっていた
+        ext = self.guarded()["permission"]["external_directory"]
+        self.assertEqual(ext, {os.path.join(dispatch.RUNS, "*"): "allow"})
+        self.assertTrue(dispatch.spool_task('x "y"', "sakura", nt=True).count(dispatch.RUNS))
+
     def test_keeps_sakura_provider(self):
         _, env, _ = dispatch.build("sakura", "do x", "", None)
         dispatch.opencode_guard(env)
