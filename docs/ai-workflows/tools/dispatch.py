@@ -1477,6 +1477,10 @@ def opencode_guard(env):
         conf = {}
     perm = conf.setdefault("permission", {})
     perm["bash"] = opencode_bash_rules({"*": "allow"})
+    # 2026-12-09 PC 実走: 長い・cmd.exe の特別な文字を含む依頼は spool_task() が RUNS の task-*.txt で渡すが、OpenCode は作業フォルダの
+    # 外を external_directory として headless で自動拒否し（"auto-rejecting"）、sakura・hydrogen・cf が依頼を読めないまま rc=0 で終わっていた。
+    # 読ませるのは dispatch 自身が書く RUNS だけ（ほかの外のフォルダは OpenCode の既定のまま）。
+    perm["external_directory"] = {os.path.join(RUNS, "*"): "allow"}
     conf.setdefault("$schema", "https://opencode.ai/config.json")
     env["OPENCODE_CONFIG_CONTENT"] = json.dumps(conf)
 
