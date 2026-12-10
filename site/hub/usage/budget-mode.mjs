@@ -74,13 +74,13 @@ export function budgetMode(usage, nowMs) {
 /** 段階ごとの振り分け（セッションに渡す文）。上の段階は下の段階の決まりも含む。 */
 const LEVEL_LINES = {
   save: [
-    "実装・テスト追加・定型修正は自分で書かず `python docs/ai-workflows/tools/dispatch.py --cwd <dir> --verify \"<合否を決めるコマンド>\" \"<やること>\"`（auto: Codex が先頭、次に Antigravity の Gemini 4 Neon＝AI Pro の定額枠、3番目が `claude-api`＝月$200のAPIクレジットで動く Opus。枠切れの頭脳は自動で飛ばす）へ。自分で直すのは1〜2ファイル・10分ほどのものだけ。",
+    "実装・テスト追加・定型修正は自分で書かず `python docs/ai-workflows/tools/dispatch.py --cwd <dir> --verify \"<合否を決めるコマンド>\" \"<やること>\"`（auto の順番は dispatch.py の `auto_chain()` が決め、無料期間の頭脳を先に・枠切れの頭脳は自動で飛ばす。いま使える頭脳は下の「頭脳の今」の行）へ。自分で直すのは1〜2ファイル・10分ほどのものだけ。",
     "1ファイルで済む単体テスト・型付けは `dispatch.py --out <ファイル> --context <元のファイル> --verify \"<そのテスト>\"`（無料の Groq → Ollama → Gemini。通るまで dispatch が確かめる。外に出せないコードは `--brain ollama`）へ。",
     "合否をコマンドで決められない仕事（設計・見た目・審査・法令）は渡さない（dispatch も断る）。自分でやる。",
     "文章だけの仕事（要約・翻訳・下書き）は `dispatch.py --text`（Gemini・Groq の無料枠）へ。",
   ],
   strict: [
-    "調べ物もサブエージェントを立てない（Claude の枠を使う）。ファイルの読み回しは `--brain codex`（Codex の枠切れなら `--brain neon`）、PC が要らない調べ物・見張りは dot（Issue にラベル `dot` だけ）、文章は `--text` へ。",
+    "調べ物もサブエージェントを立てない（Claude の枠を使う）。ファイルの読み回しも `dispatch.py`（auto。下の「頭脳の今」で使えるものへ）、PC が要らない調べ物・見張りは dot（Issue にラベル `dot` だけ）、文章は `--text` へ。",
     "Claude（自分）は、判断・差分の検品・マージ・報告だけにする。読むときは grep・jq で要る行だけ。",
   ],
   empty: [
@@ -116,7 +116,7 @@ const LABEL = { normal: "ふつう", save: "節約", strict: "強い節約", emp
  * @param {ReturnType<typeof budgetMode>} m
  * @param {{cloud?: boolean}} [opts] cloud: クラウドのセッション（CLAUDE_CODE_REMOTE=true）なら行き先を PC・dot に言い換える
  */
-export function budgetNotice(m, { cloud = false } = {}) {
+export function budgetNotice(m, { cloud = false, brains = null, now = Date.now() } = {}) {
   const out = [];
   if (m.stale) {
     out.push(
@@ -140,6 +140,32 @@ export function budgetNotice(m, { cloud = false } = {}) {
   if (SPAWN_LINES[level]) out.push(`- ${SPAWN_LINES[level]}`);
   if (cloud) out.push(...CLOUD_LINES.map((t) => `- ${t}`));
   if (m.fable !== "ok") out.push(`- ${FABLE_LINES[m.fable]}`);
+  const live = brainsLine(brains, now);
+  if (live) out.push(`- ${live}`);
   out.push("- 正本: docs/ai-workflows/MULTI-BRAIN-HOWTO.md §1g");
   return out.join("\n");
+}
+
+/** brains.json（usage-data ブランチ。会社PCの record-brain-status が4時間ごとに書く）がこれより古ければ出さない。 */
+export const BRAINS_STALE_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * 「頭脳の今」の1行。順番や頭脳名を文に書き込むと、無料期間の頭脳（Muse 等）が先頭に来たり Codex が枠切れになったり
+ * したとき古い案内のまま残る（2026-12-10: 週88% のとき案内は「Codex が先頭」だったが、実際は Codex・Neon 枠切れで
+ * Muse が先頭だった）。だから名前は brains.json の実測から毎回作る。読めない・古いときは何も言わない。
+ * @param {{updatedAt?:string, brains?:Array<{id:string,label?:string,role?:string,status?:string,kind?:string}>}|null} brains
+ * @param {number} now
+ */
+export function brainsLine(brains, now = Date.now()) {
+  const list = Array.isArray(brains?.brains) ? brains.brains : null;
+  const at = Date.parse(brains?.updatedAt || "");
+  if (!list || !list.length || !Number.isFinite(at) || now - at > BRAINS_STALE_MS) return "";
+  const pick = (role, ok) => list.filter((b) => (b.role || "agent") === role && (b.status === "ok") === ok).map((b) => b.id);
+  const agentOk = pick("agent", true), textOk = pick("text", true), down = list.filter((b) => b.status !== "ok").map((b) => b.id);
+  const when = new Date(at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return (
+    `頭脳の今（${when} の実測）: 手を動かす=${agentOk.join("・") || "なし"}／文章=${textOk.join("・") || "なし"}` +
+    `${down.length ? `／止まっている=${down.join("・")}` : ""}。` +
+    "ここに無い頭脳（codex・neon・claude-api）は dispatch が PC の枠記録で判断して飛ばす。名指し（--brain）は使える頭脳だけにする。"
+  );
 }

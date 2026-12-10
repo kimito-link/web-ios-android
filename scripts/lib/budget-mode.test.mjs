@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetMode, budgetNotice } from "../../site/hub/usage/budget-mode.mjs";
+import { budgetMode, budgetNotice, brainsLine } from "../../site/hub/usage/budget-mode.mjs";
 
 const NOW = Date.parse("2026-11-26T00:00:00.000Z");
 const RESET = "2026-11-29T06:59:59.744Z"; // 11/25 の実際の戻り時刻
@@ -55,6 +55,23 @@ describe("budgetMode", () => {
     expect(budgetMode(usage(10, 10, { updatedAt: "2026-11-25T10:00:00.000Z" }), NOW).stale).toBe(true);
     expect(budgetMode(usage(null, null), NOW).stale).toBe(true);
     expect(budgetMode(null, NOW).stale).toBe(true);
+  });
+});
+
+describe("brainsLine", () => {
+  const b = (updatedAt) => ({ updatedAt, brains: [
+    { id: "muse", role: "agent", status: "ok" }, { id: "grok", role: "agent", status: "degraded" },
+    { id: "groq", role: "text", status: "ok" }, { id: "glm", role: "agent", status: "quota" } ] });
+  it("brains.json の実測から使える頭脳と止まっている頭脳を出す（順番・名前を文に書き込まない）", () => {
+    const t = budgetNotice(budgetMode(usage(88, 0), NOW), { brains: b(new Date(NOW - 3600e3).toISOString()), now: NOW });
+    expect(t).toContain("手を動かす=muse");
+    expect(t).toContain("文章=groq");
+    expect(t).toContain("止まっている=grok・glm");
+    expect(t).not.toContain("Codex が先頭");
+  });
+  it("brains.json が古い・無いときは何も言わない", () => {
+    expect(brainsLine(b(new Date(NOW - 13 * 3600e3).toISOString()), NOW)).toBe("");
+    expect(brainsLine(null, NOW)).toBe("");
   });
 });
 
