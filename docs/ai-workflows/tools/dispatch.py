@@ -30,7 +30,7 @@ Failure signatures treated as "try the next brain": non-zero exit, timeout, or o
 Full output: %LOCALAPPDATA%\\llm-proxy\\runs\\<timestamp>-<brain>.log. Canonical copy: web-ios-android/docs/ai-workflows/tools/.
 Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_AI_TOKEN / OPENCODE_API_KEY etc.
 """
-import argparse, json, os, re, subprocess, sys, time, urllib.request
+import argparse, datetime, json, os, re, subprocess, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import heavy_slot  # machine-wide slots + below-normal priority (2026-12-05: many sessions at once must not freeze the PC)
 
@@ -72,7 +72,7 @@ QWEN_CHAIN = ["kimi-k3", "glm-5.2", "deepseek-v4.1-flash", "qwen3.8-27b", "qwen3
 # week runs out. Agent SDK, not Claude Code: the credit does NOT cover Claude Code (official page, checked 12/5). After
 # codex/neon (flat fees already paid, renewing), ahead of sakura/grok (weaker; grok's credits end with 402).
 # claude_credit.py skips itself when the key is missing or this cycle's spend reached its cap.
-AUTO_CHAIN = ["codex", "neon", "claude-api", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
+AUTO_CHAIN = ["codex", "neon", "free", "claude-api", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
 # Text-only brains (one answer, no tools): used with --text. gemini = Gemini API free tier, groq = Groq free tier.
 TEXT_CHAIN = ["gemini", "groq", "qwen"]
 # One-file jobs with a pass/fail command (--out + --verify): unit tests, type annotations, small pure functions.
@@ -104,6 +104,35 @@ MUSE_PAID_MODEL = "meta/muse-ember-1.1"
 MUSE_FREE_MODEL = "opencode/muse-ember-1.1-free"
 MUSE_FALLBACK_MODEL = "openrouter/meta/muse-ember-1.1:free"
 MUSE_STALE_LIST_MARKS = ["Unexpected server error", "ProviderModelNotFoundError", "Model not found"]
+
+# 2026-12-10 りんく「まだ無料でつかえる性能のいいものあるはず」: --brain free = OpenCode Zen の -free・OpenRouter の :free の
+# うち、probe-free-models.py が会社PCで小テストを通したものを上から使う。名前をここへ1つずつ書き足さない（出ては消えるため）。
+# 順位ファイルが無い・古いときだけ FREE_FALLBACK_POOL。どちらも「無料の名前」だけなので課金しない。
+FREE_RANK_FILE = os.path.join(os.path.expanduser("~"), ".ai-runs", "free-models.json")
+FREE_RANK_MAX_AGE_DAYS = 7
+FREE_TRIES = 3  # 1回の dispatch で試す無料モデルの数（枠切れ・混雑なら次へ）
+FREE_FALLBACK_POOL = ["opencode/deepseek-v4.1-flash-free", "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+                      "opencode/mimo-v2.6-flash-free"]
+
+
+def free_pool(now=None, path=None):
+    """--brain free で試す順のモデル名。probe の結果（通ったものだけ）を優先し、無ければ FREE_FALLBACK_POOL。"""
+    path = path or FREE_RANK_FILE
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        at = datetime.datetime.fromisoformat(data["at"].replace("Z", "+00:00"))
+        if (_utc(now) - at).days <= FREE_RANK_MAX_AGE_DAYS:
+            good = [m["model"] for m in data.get("models", []) if m.get("ok")]
+            if good:
+                return good
+    except Exception:
+        pass
+    return list(FREE_FALLBACK_POOL)
+
+
+def is_free_model(model):
+    return bool(model) and (model.endswith("-free") or model.endswith(":free"))
 
 
 def opencode_refresh_models():
@@ -159,7 +188,7 @@ FAIL_MARKS = ["insufficient_quota", "Free quota exhausted", "data_inspection_fai
               "The model is overloaded", '"status": "UNAVAILABLE"',
               # 2026-11-18 sakura: 無償プランは月3,000回を超えると課金でなく 429 で止まる（公式 manual 02-howto）。次の頭脳へ。
               "Too Many Requests"]
-TIMEOUTS = {"codex": 1800, "claude-api": 1800, "agy": 1800, "grok": 900, "gemini": 900, "groq": 600, "qwen": 900, "oc": 900, "cf": 600, "muse": 900, "nvidia": 900, "mistral": 900, "hydrogen": 1800, "sakura": 900, "glm": 900, "local": 1800, "ollama": 900}
+TIMEOUTS = {"codex": 1800, "claude-api": 1800, "agy": 1800, "grok": 900, "gemini": 900, "groq": 600, "qwen": 900, "oc": 900, "cf": 600, "muse": 900, "free": 900, "nvidia": 900, "mistral": 900, "hydrogen": 1800, "sakura": 900, "glm": 900, "local": 1800, "ollama": 900}
 
 
 def say(msg):
@@ -1039,6 +1068,9 @@ def build(brain, task, allowed, model=None, cwd=None):
         # may train on what is sent: no secrets or code that must not leave the PC (same stance as other free tiers).
         model = model or muse_default_model()
         cmd = ["opencode", "run", "-m", model, task]
+    elif brain == "free":
+        model = model or free_pool()[0]
+        cmd = ["opencode", "run", "-m", model, task]
     elif brain == "nvidia":
         # OpenCode + NVIDIA NIM (free, 80-model catalog, ~40 rpm eval tier). DeepSeek V4.1 Flash is a
         # strong free coding model with 128K context. Key: user env NVIDIA_API_KEY. In AUTO_CHAIN after
@@ -1238,6 +1270,8 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         reason = muse_unavailable(model)
         if reason:
             return None, reason, "", None
+    if brain == "free" and model and not is_free_model(model):
+        return None, f"free: {model} is not a free model name (-free / :free); refusing so nothing is billed", "", None
     if brain == "claude-api":
         reason = claude_credit_unavailable()
         if reason:
@@ -1970,7 +2004,7 @@ def main():
     if len(sys.argv) >= 4 and sys.argv[1] == "--gemini-chat":
         sys.exit(gemini_chat(sys.argv[2], unspool(" ".join(sys.argv[3:]))))
     ap = argparse.ArgumentParser()
-    ap.add_argument("--brain", default="auto", choices=["auto", "codex", "neon", "claude-api", "agy", "grok", "gemini", "groq", "qwen", "oc", "cf", "muse", "nvidia", "mistral", "hydrogen", "sakura", "glm", "local", "ollama"])
+    ap.add_argument("--brain", default="auto", choices=["auto", "codex", "neon", "claude-api", "agy", "grok", "gemini", "groq", "qwen", "oc", "cf", "muse", "free", "nvidia", "mistral", "hydrogen", "sakura", "glm", "local", "ollama"])
     ap.add_argument("--model", default=None, help="preferred model for the chosen brain (qwen: an Alibaba model id)")
     ap.add_argument("--cwd", default=os.getcwd())
     ap.add_argument("--allowed", default="Read,Write,Edit,Glob,Grep,Bash", help="Claude Code allowedTools (qwen/local)")
@@ -2031,6 +2065,12 @@ def main():
             if ok is False and fail_marked("muse", out):  # availability only (quota, outage); a wrong answer is not retried
                 say(f"[dispatch] muse {model}: {info}; retrying the same free model on OpenRouter ({MUSE_FALLBACK_MODEL})")
                 ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], MUSE_FALLBACK_MODEL)
+        if brain == "free" and ok is False and not a.model:  # 枠切れ・混雑・答えなしなら次の無料モデルへ（最大 FREE_TRIES）
+            for nxt in [m for m in free_pool() if m != model][:FREE_TRIES - 1]:
+                say(f"[dispatch] free {model}: {info}; trying the next free model {nxt}")
+                ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], nxt)
+                if ok is not False:
+                    break
         if ok is None:
             say(f"[dispatch] {brain}: skipped ({info})")
             continue

@@ -40,7 +40,7 @@ DISPATCH = os.path.join(HERE, "dispatch.py")
 ALL_FAILED = "ALL BRAINS FAILED"
 VALID_BRAINS = {
     "auto", "codex", "neon", "agy", "grok", "gemini", "groq", "qwen", "oc", "cf",
-    "muse", "nvidia", "mistral", "hydrogen", "sakura", "glm", "local", "ollama",
+    "muse", "free", "nvidia", "mistral", "hydrogen", "sakura", "glm", "local", "ollama",
 }
 LABEL_COLORS = {"queued": "fbca04", "pr": "0e8a16", "failed": "d93f0b"}
 
