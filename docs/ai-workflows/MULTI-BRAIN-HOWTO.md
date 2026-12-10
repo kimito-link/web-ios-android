@@ -32,7 +32,7 @@ codex(ChatGPT定額) / grok / qwen(Alibaba) / oc / cf(Cloudflare) / local(Ollama
 ```
 
 <!-- auto-chain:begin -->
-**`--brain auto` の順番**（正本は `dispatch.py` の `AUTO_CHAIN`。ここはその書き写しの唯一の場所で、ずれると `templates/diagnostics/check-brain-chain-doc.mjs` が赤）: codex→neon→claude-api→sakura→grok→hydrogen→qwen→oc→cf→nvidia→mistral→glm→local。
+**`--brain auto` の順番**（正本は `dispatch.py` の `AUTO_CHAIN`。ここはその書き写しの唯一の場所で、ずれると `templates/diagnostics/check-brain-chain-doc.mjs` が赤）: codex→neon→free→claude-api→sakura→grok→hydrogen→qwen→oc→cf→nvidia→mistral→glm→local。 `free` は今タダのモデル（OpenCode Zen の -free・OpenRouter の :free）を `probe-free-models.py` が会社PCで小テストした順位から使う（2026-12-10）。
 月の API クレジットの付与日の4日前からは `claude-api` を先頭に出す（`dispatch.py` の `auto_chain()`・§1k）。`--verify "<合否を決めるコマンド>"` が無いと auto は動かない（§1h）。
 <!-- auto-chain:end -->
 
