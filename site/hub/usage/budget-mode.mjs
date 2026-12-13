@@ -166,6 +166,6 @@ export function brainsLine(brains, now = Date.now()) {
   return (
     `頭脳の今（${when} の実測）: 手を動かす=${agentOk.join("・") || "なし"}／文章=${textOk.join("・") || "なし"}` +
     `${down.length ? `／止まっている=${down.join("・")}` : ""}。` +
-    "ここに無い頭脳（codex・neon・claude-api）は dispatch が PC の枠記録で判断して飛ばす。名指し（--brain）は使える頭脳だけにする。"
+    "ここに無い頭脳（codex・neon・agy・claude-api）は dispatch が PC の枠記録で判断して飛ばす。名指し（--brain）は使える頭脳だけにする。"
   );
 }

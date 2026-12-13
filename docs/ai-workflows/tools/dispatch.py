@@ -72,7 +72,12 @@ QWEN_CHAIN = ["kimi-k3", "glm-5.2", "deepseek-v4.1-flash", "qwen3.8-27b", "qwen3
 # week runs out. Agent SDK, not Claude Code: the credit does NOT cover Claude Code (official page, checked 12/5). After
 # codex/neon (flat fees already paid, renewing), ahead of sakura/grok (weaker; grok's credits end with 402).
 # claude_credit.py skips itself when the key is missing or this cycle's spend reached its cap.
-AUTO_CHAIN = ["codex", "neon", "free", "claude-api", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
+# agy after free (2026-12-13 りんく「アンチグラビティも復活したので全体こすぱよくまわして」): Antigravity's Claude pool
+# (Opus 5.5) on the same AI Pro flat fee as neon. It resets every few days and anything unused is lost, so it goes ahead of
+# the monthly API credit and the weaker brains. Behind free (costs nothing and leaves the pool for heavier jobs). When the
+# pool is spent agy answers 429 "Resets in ...", dispatch records it (agy-quota-claude.json) and auto skips it in seconds.
+# PC-measured 2026-12-13: --brain agy (claude-opus-5-5-medium) SUCCESS + --verify rc=0 in 28s; neon SUCCESS in 32s.
+AUTO_CHAIN = ["codex", "neon", "free", "agy", "claude-api", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
 # Text-only brains (one answer, no tools): used with --text. gemini = Gemini API free tier, groq = Groq free tier.
 TEXT_CHAIN = ["gemini", "groq", "qwen"]
 # One-file jobs with a pass/fail command (--out + --verify): unit tests, type annotations, small pure functions.
@@ -1121,7 +1126,8 @@ def build(brain, task, allowed, model=None, cwd=None):
         # gemini-3.8-flash-*. Rules reach it through AGENTS.md (it does not read CLAUDE.md).
         # NEVER add --dangerously-skip-permissions: measured that it ignores the deny list and pushed (ANTIGRAVITY-HOWTO.md).
         # Headless auto-denies anything not in userSettings.globalPermissionGrants.allow (~/.gemini/config/config.json),
-        # so the allow list must be set on the PC first. Not in AUTO_CHAIN: paid quota, and the allow list is per-PC.
+        # so the allow list must be set on the PC first. In AUTO_CHAIN after free since 2026-12-13 (see the AUTO_CHAIN note);
+        # a PC without the allow list fails fast and the chain moves on.
         model = model or AGY_DEFAULT_MODEL
         # 2026-11-18 PC 実走: Windows の shell=True(cmd.exe) は引数の改行でコマンドラインを打ち切る。前置きの改行で
         # 本文と --model 以降が消え、agy は前置き1行だけを受け取って止まった。改行は空白にして1行で渡す。
