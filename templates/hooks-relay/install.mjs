@@ -185,7 +185,9 @@ export function applyEnv(userSettings, defaults = ENV_DEFAULTS, processEnv = {})
   s.env = s.env && typeof s.env === 'object' ? s.env : {};
   const added = [];
   for (const [k, v] of Object.entries(defaults)) {
-    if (processEnv[k] !== undefined && processEnv[k] !== '') continue;
+    // 走らせている Claude のセッションは settings.json の env を受け継ぐので、以前の既定値（200000 など）は環境が決めた値ではない（2026-12-13 会社PCで置き換わらなかった）
+    const fromEnv = processEnv[k];
+    if (fromEnv !== undefined && fromEnv !== '' && !(SUPERSEDED_ENV[k] || []).includes(String(fromEnv))) continue;
     if (s.env[k] === undefined || s.env[k] === '' || (SUPERSEDED_ENV[k] || []).includes(String(s.env[k]))) {
       s.env[k] = v;
       added.push(k);
