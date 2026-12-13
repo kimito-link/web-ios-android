@@ -156,11 +156,24 @@ export function findBrokenHooks(settings, exists = existsSync) {
  * 1ターンごとに平均 54万トークンを読み直し、週枠の大半（PC分の約9割がキャッシュ読み）を使っていた。
  * 30万窓にすると要約が ~24万で走り、読み直しが約3分の1になる。クラウドは同じ仕組みで 50万（環境の既定）。
  * 2026-12-08 さらに 20万へ（要約 ~18万。週95%の分析で、1呼び出しごとの読み直し ~25万が主因だった）。
+ * ★2026-12-10 20万は逆効果だったので 30万へ戻した。毎回かならず入る土台（システム・道具の一覧・遅延ツール名・MCP の説明・
+ * スキル一覧・CLAUDE.md の連鎖）だけで約16.6万トークンあり、20万窓（要約 ~17.1万）では要約しても空きが ~5K しか残らない。
+ * 2ターンごとに要約→16.6万の書き直しになり、tsuioku の1会話で要約143回・使用クレジット $50 が約1.5時間で尽きた。
+ * 窓を下げる前に BASELINE_CONTEXT_TOKENS との差（MIN_COMPACT_HEADROOM 以上）を確かめる。テストが止める。
  * 既に値がある PC は人の決めた値として上書きしない。ただし SUPERSEDED_ENV に載る「以前の既定値」は新しい既定へ置き換える。
  */
-export const ENV_DEFAULTS = Object.freeze({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' });
+export const ENV_DEFAULTS = Object.freeze({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' });
 /** 以前このスクリプトが入れた既定値。これと同じ値は人の決めた値ではないので、新しい既定へ置き換える。 */
-export const SUPERSEDED_ENV = Object.freeze({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: Object.freeze(['300000']) });
+export const SUPERSEDED_ENV = Object.freeze({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: Object.freeze(['200000']) });
+/** 要約の直後でも残る土台の大きさ（2026-12-10 会社PCの実測 164.6K〜168.0K）。道具やコネクタを足したら測り直す。 */
+export const BASELINE_CONTEXT_TOKENS = 168000;
+/** 要約が走る位置は窓の約 85.5%（20万窓で ~17.1万）。そこと土台の差がこれより小さい窓は、要約が空回りする。 */
+export const COMPACT_TRIGGER_RATIO = 0.855;
+export const MIN_COMPACT_HEADROOM = 60000;
+/** 窓の値で、要約が走るまでに土台の上へ積める量（トークン）。 */
+export function compactHeadroom(windowTokens, baseline = BASELINE_CONTEXT_TOKENS) {
+  return Math.floor(Number(windowTokens) * COMPACT_TRIGGER_RATIO) - baseline;
+}
 
 /**
  * user settings の env に ENV_DEFAULTS の欠けている分だけ足す（純関数）。
