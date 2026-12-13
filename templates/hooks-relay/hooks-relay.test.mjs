@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook, canRunInProcess, delegateTarget } from './web-ios-android-relay.mjs';
-import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, SUPERSEDED_ENV, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
+import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, SUPERSEDED_ENV, compactHeadroom, MIN_COMPACT_HEADROOM, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
 import { loadRules } from '../auto-mode/install.mjs';
 import { readdirSync } from 'node:fs';
 
@@ -443,16 +443,21 @@ describe('install: env（長いセッションの読み直しに上限）', () =
     expect(kept.added).toEqual([]);
     expect(kept.settings.env).toEqual({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '500000', FOO: '1' });
   });
-  it('以前の既定値（300000）は人の決めた値ではないので新しい既定へ置き換える', () => {
-    expect(SUPERSEDED_ENV.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toContain('300000');
-    const r = applyEnv({ env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' } });
-    expect(r.settings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('200000');
+  it('以前の既定値（200000）は人の決めた値ではないので新しい既定へ置き換える', () => {
+    expect(SUPERSEDED_ENV.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toContain('200000');
+    const r = applyEnv({ env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' } });
+    expect(r.settings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('300000');
     expect(r.added).toContain('CLAUDE_CODE_AUTO_COMPACT_WINDOW');
   });
   it('走らせている環境に値があれば足さない（クラウドの 500000 を settings.json で上書きしない）', () => {
     const r = applyEnv({}, ENV_DEFAULTS, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '500000' });
     expect(r.added).toEqual([]);
     expect(r.settings.env).toBeUndefined();
+  });
+  it('既定の窓は、要約の後も土台の上に十分な空きが残る（20万で要約143回・$50が1.5時間で尽きた 2026-12-10）', () => {
+    expect(compactHeadroom(ENV_DEFAULTS.CLAUDE_CODE_AUTO_COMPACT_WINDOW)).toBeGreaterThanOrEqual(MIN_COMPACT_HEADROOM);
+    expect(compactHeadroom(200000)).toBeLessThan(MIN_COMPACT_HEADROOM);
+    for (const v of SUPERSEDED_ENV.CLAUDE_CODE_AUTO_COMPACT_WINDOW) expect(v).not.toBe(ENV_DEFAULTS.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
   });
   it('元のオブジェクトを書き換えない', () => {
     const src = { model: 'x' };

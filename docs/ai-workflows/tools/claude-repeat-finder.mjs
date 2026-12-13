@@ -57,7 +57,7 @@ const humanRepeat = {};
 const out = { since, totalKTok: Math.round(total/1e3), sessions: sessions.slice(0,topN).map(s=>{
   for (const h of s.human) add(humanRepeat, h.slice(0,80));
   return { key:s.key, share: +(s.v/total*100).toFixed(1), kTok:Math.round(s.v/1e3), turns:s.turns, humanMsgs:s.human.length,
-    turnsPerHuman: +(s.turns/Math.max(1,s.human.length)).toFixed(1), avgCtxK: Math.round(s.ctxSum/s.turns/1e3), maxCtxK: Math.round(s.ctxMax/1e3), compacts:s.compacts,
+    turnsPerHuman: +(s.turns/Math.max(1,s.human.length)).toFixed(1), avgCtxK: Math.round(s.ctxSum/s.turns/1e3), maxCtxK: Math.round(s.ctxMax/1e3), compacts:s.compacts, compactLoop: s.compacts>=10 && s.compacts/s.turns>0.2,
     tools: top(s.tools,12), cmds: top(s.cmds,15), repeatedReads: top(s.reads,10).filter(x=>x[1]>2),
     resultKChars: top(s.resultChars,8).map(([k,v])=>[k,Math.round(v/1e3)]), images: top(s.images,6), skills: top(s.skills,6),
     tri: top(s.tri,10), humanFirst: s.human.slice(0,4), humanLast: s.human.slice(-4) };
