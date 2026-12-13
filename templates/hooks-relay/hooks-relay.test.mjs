@@ -454,6 +454,10 @@ describe('install: env（長いセッションの読み直しに上限）', () =
     expect(r.added).toEqual([]);
     expect(r.settings.env).toBeUndefined();
   });
+  it('環境の値が以前の既定値（200000）なら、settings.json から受け継いだだけなので置き換える', () => {
+    const r = applyEnv({ env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' } }, ENV_DEFAULTS, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' });
+    expect(r.settings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('300000');
+  });
   it('既定の窓は、要約の後も土台の上に十分な空きが残る（20万で要約143回・$50が1.5時間で尽きた 2026-12-10）', () => {
     expect(compactHeadroom(ENV_DEFAULTS.CLAUDE_CODE_AUTO_COMPACT_WINDOW)).toBeGreaterThanOrEqual(MIN_COMPACT_HEADROOM);
     expect(compactHeadroom(200000)).toBeLessThan(MIN_COMPACT_HEADROOM);
