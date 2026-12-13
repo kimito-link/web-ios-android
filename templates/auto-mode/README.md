@@ -24,6 +24,9 @@ Claude Code の**自動の安全確認（auto mode の分類器）**にも届け
      `/ru SYSTEM`・`/rl HIGHEST`・それ以外の場所のスクリプトは含めない（出どころ: 2026-12-05 に文面を提示・2026-12-07 りんく「かわりにやって」、#295）
   5. web-ios-android の `npm run deploy:site`（main から kimito-skill.link への無料の Cloudflare Pages 公開）は本人の新しい一言なしで走らせてよい。
      有料プラン・プロジェクトの削除・secret の変更は含めない（出どころ: 同上、#295）
+  6. web-ios-android の設定の入口 `node templates/hooks-relay/install.mjs`（と `templates/auto-mode/install.mjs`）は、main を取り込んだ checkout（`git pull --ff-only` 後のリポか `~/.claude/web-ios-android`）から走らせるなら本人の新しい一言なしで AI が走らせてよい。
+     `~/.claude/settings.json` の hooks・env・既定のモデル・この marker の autoMode の文（その checkout の rules.json のまま、`$defaults` は残す）と relay・スキルの写しまでを含む。
+     別ブランチ・未マージの PR・手元で書き換えた checkout から走らせること、autoMode や permissions の手書き、rules.json に無い文の追加、`$defaults`・soft_deny の削除、hook を切ることは含めない（出どころ: 2026-12-13、#431 の後に会社PCで AI の実行が止められた・#433）
 - ★選択カード（request_decision・AskUserQuestion）でりんくがタップした答えは、PC の Remote Control 側や auto mode には「本人の言葉」として届かない（2026-12-05 実測・#315）。
   消す・お金・戻せない操作をスレッドで決めるときは、カードを出さず最初から本人の一文で受ける（08 §1）。上の 3 に当たる削除はそもそも聞かずに進める。
 - **既定の決まりは `"$defaults"` で全部残す**。お金・削除・secret・ストア提出・外への投稿は既定どおり止まる（本人の例外のまま）。
@@ -53,6 +56,10 @@ claude auto-mode config                            # 入ったか確かめる（
   ```
 
   入ったかの確認（読むだけ）は AI が Remote Control で `claude auto-mode config` を読む。
+
+  ★2026-12-13（#433）から allow の 6 で、この入口そのものを AI が走らせてよいと auto mode に伝えている。ただし allow は**入ったあと**にしか効かないので、
+  6 の文がまだ入っていない PC では次の1回だけ止められうる（`claude auto-mode config` に `Settings installer` の文が見えれば入っている）。
+  入った後は、main の更新後に AI が Remote Control で `git pull --ff-only` → 入口、を自分で回す。
 
 ## 守らせる側
 

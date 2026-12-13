@@ -34,4 +34,11 @@ describe('auto-mode install', () => {
     expect(r).toMatch(/confirmed working/);
     expect(r).toMatch(/does NOT cover deleting the only working model/);
   });
+  it('設定の入口を走らせる許可は、main の checkout から・rules.json の文だけに限る（#433）', () => {
+    const r = rules.allow.find((t) => /hooks-relay\/install\.mjs/.test(t));
+    expect(r).toBeTruthy();
+    expect(r).toMatch(/merged default branch/);
+    expect(r).toMatch(/does NOT cover running it from another branch, an unmerged PR or a modified working tree/);
+    expect(r).toMatch(/removing \$defaults or soft_deny/);
+  });
 });
