@@ -14,6 +14,14 @@ foreach ($s in $state) {
     'refresh'  { $now = [PcOptDispSet]::Current($s.target); $pass = ($now -eq [int]$s.after); $detail = "now=${now}Hz want=$($s.after)Hz" }
     'regdword' { $now = Get-PCOptRegValue $s.target $s.name; $pass = ($now -eq [int]$s.after); $detail = "now=$now want=$($s.after)" }
     'startup'  { $b = Get-PCOptRegValue $s.target $s.name; $now = if ($b) { $b[0] } else { 'absent' }; $pass = ($now -eq 3); $detail = "flag=$now want=3(disabled)" }
+    'runmove'  {
+      # Stopped = Run has no value and the backup key holds it. A Run value that came back with flag 3 still in
+      # place (Chrome, 2026-12-14) does not start either, so that also passes; Apply moves it again next run.
+      $inRun = $null -ne (Get-PCOptRawValue $s.target $s.name)
+      $inBk = $null -ne (Get-PCOptRawValue $s.backupKey $s.name)
+      $b = Get-PCOptRegValue $script:PCOptStartupKey $s.name; $flag = if ($b) { $b[0] } else { 'absent' }
+      $pass = $inBk -and (-not $inRun -or $flag -eq 3)
+      $detail = "run={0} backup={1} flag={2} want=run:absent backup:present" -f $(if ($inRun) { 'present' } else { 'absent' }), $(if ($inBk) { 'present' } else { 'absent' }), $flag }
     'task'     { $now = Get-PCOptTaskEnabled $s.target; $pass = ($now -eq $false); $detail = "enabled=$now want=False" }
     default    { $pass = $false; $detail = "unknown kind $($s.kind)" }
   }

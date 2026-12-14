@@ -2,6 +2,8 @@
 # Dot-source only. English comments only (Japanese breaks under Shift-JIS on PowerShell 5.1).
 # State model: every change Apply makes is appended to <BackupDir>\applied.json as
 #   { id, kind, target, name, before, after, ok, note, needsAdmin }
+# kind = refresh | regdword | startup | runmove | task. runmove also has backupKey (where the Run value went);
+# its "before" is the StartupApproved flag before Apply (base64 or null), like kind = startup.
 # Verify re-reads the live value and compares with "after"; Rollback writes "before" back.
 
 Set-StrictMode -Off
@@ -88,6 +90,60 @@ $script:PCOptStartupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explo
 function Get-PCOptRegValue([string]$Path, [string]$Name) {
   $p = Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue
   if ($null -eq $p) { $null } else { $p.$Name }
+}
+
+# Run-value move (kind = runmove). Seen 2026-12-14: Webex (CiscoSpark), Edge, Acrobat Synchronizer and Chrome
+# rewrite their own HKCU Run value at every start and erase the StartupApproved flag with it, so flag 3 does not
+# hold. Moving the Run value out to HKCU\Software\ClaudePCOpt\RunDisabled-<yyyyMMdd> does hold (30+ min, survives
+# app start). The value is copied with its registry type (REG_EXPAND_SZ is kept unexpanded) and only then removed.
+$script:PCOptRunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$script:PCOptMoveRoot = 'HKCU:\Software\ClaudePCOpt'
+function Get-PCOptMoveKey { Join-Path $script:PCOptMoveRoot ('RunDisabled-' + (Get-Date -Format 'yyyyMMdd')) }
+
+# Raw value + type of one registry value, or $null when the key or value is missing.
+function Get-PCOptRawValue([string]$Path, [string]$Name) {
+  $k = Get-Item -Path $Path -ErrorAction SilentlyContinue
+  if ($null -eq $k -or $k.GetValueNames() -notcontains $Name) { return $null }
+  [pscustomobject]@{ value = $k.GetValue($Name, $null, 'DoNotExpandEnvironmentNames'); type = [string]$k.GetValueKind($Name) }
+}
+
+function Set-PCOptRawValue([string]$Path, [string]$Name, $Entry) {
+  New-Item -Path $Path -Force -ErrorAction SilentlyContinue | Out-Null
+  New-ItemProperty -Path $Path -Name $Name -Value $Entry.value -PropertyType $Entry.type -Force -ErrorAction Stop | Out-Null
+}
+
+# Newest RunDisabled-* key that holds $Name (also finds a move done by hand before this was scripted).
+function Find-PCOptRunBackup([string]$Name) {
+  foreach ($c in @(Get-ChildItem -Path $script:PCOptMoveRoot -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like 'RunDisabled-*' } | Sort-Object PSChildName -Descending)) {
+    $key = Join-Path $script:PCOptMoveRoot $c.PSChildName
+    $e = Get-PCOptRawValue $key $Name
+    if ($e) { return [pscustomobject]@{ key = $key; value = $e.value; type = $e.type } }
+  }
+  $null
+}
+
+# Copy Run\$Name to $BackupKey, check the copy, then delete it from Run. Returns $true when Run no longer has it
+# and the backup holds it. Nothing is deleted unless the copy reads back identical.
+function Move-PCOptRunValue([string]$Name, [string]$BackupKey) {
+  $e = Get-PCOptRawValue $script:PCOptRunKey $Name
+  if ($null -eq $e) { return $null -ne (Get-PCOptRawValue $BackupKey $Name) }
+  Set-PCOptRawValue $BackupKey $Name $e
+  $copy = Get-PCOptRawValue $BackupKey $Name
+  if ($null -eq $copy -or "$($copy.value)" -ne "$($e.value)") { return $false }
+  Remove-ItemProperty -Path $script:PCOptRunKey -Name $Name -ErrorAction SilentlyContinue
+  $null -eq (Get-PCOptRawValue $script:PCOptRunKey $Name)
+}
+
+# Put a moved value back into Run (unless the app already wrote a fresh one) and drop it from the backup key.
+function Restore-PCOptRunValue([string]$Name, [string]$BackupKey) {
+  $e = Get-PCOptRawValue $BackupKey $Name
+  if ($null -eq (Get-PCOptRawValue $script:PCOptRunKey $Name)) {
+    if ($null -eq $e) { throw "no value $Name in $BackupKey and none in Run" }
+    Set-PCOptRawValue $script:PCOptRunKey $Name $e
+  }
+  if ($e) { Remove-ItemProperty -Path $BackupKey -Name $Name -ErrorAction SilentlyContinue }
+  $k = Get-Item -Path $BackupKey -ErrorAction SilentlyContinue
+  if ($k -and $k.ValueCount -eq 0 -and $k.SubKeyCount -eq 0) { Remove-Item -Path $BackupKey -ErrorAction SilentlyContinue }
 }
 
 function Get-PCOptTaskEnabled([string]$Full) {

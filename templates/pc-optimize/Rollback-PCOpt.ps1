@@ -21,6 +21,11 @@ foreach ($s in $state) {
       'startup' {
         if ($null -eq $s.before) { Remove-ItemProperty -Path $s.target -Name $s.name -ErrorAction Stop }
         else { New-ItemProperty -Path $s.target -Name $s.name -Value ([Convert]::FromBase64String($s.before)) -PropertyType Binary -Force | Out-Null } }
+      'runmove' {
+        # Run value back from the backup key, then the StartupApproved flag as it was before Apply.
+        Restore-PCOptRunValue $s.name $s.backupKey
+        if ($null -eq $s.before) { Remove-ItemProperty -Path $script:PCOptStartupKey -Name $s.name -ErrorAction SilentlyContinue }
+        else { New-ItemProperty -Path $script:PCOptStartupKey -Name $s.name -Value ([Convert]::FromBase64String($s.before)) -PropertyType Binary -Force | Out-Null } }
       'task' { Set-PCOptTaskEnabled $s.target $true }
     }
     Write-Host ("RESTORED {0} -> {1}" -f $s.id, $s.before)
