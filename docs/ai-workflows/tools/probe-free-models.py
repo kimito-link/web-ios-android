@@ -6,18 +6,28 @@
   そこで「一覧はネットから・良し悪しは実地の小テストで」決め、結果を FREE_RANK_FILE に書く。
   dispatch の --brain free はこのファイルの上位から順に使う（無ければ dispatch.FREE_FALLBACK_POOL）。
 
-使い方（会社PC。鍵 OPENCODE_API_KEY・OPENROUTER_API_KEY は opencode が読む）:
+2026-12-14: 3つ目の入口に Kilo Gateway（鍵なし・匿名・IP あたり 200回/時）を足した。値段が入出力とも 0 のものを
+  kilofree/<id> として試す。鍵を渡さないので有料のモデルは断られる（課金されない）。鍵が無いクラウドでも probe できる。
+
+使い方（会社PC。鍵 OPENCODE_API_KEY・OPENROUTER_API_KEY は opencode が読む。Kilo は鍵なし）:
   python docs/ai-workflows/tools/probe-free-models.py            # 全部試して書く（1本最大120秒）
   python docs/ai-workflows/tools/probe-free-models.py --list     # 一覧だけ（試さない）
+  python docs/ai-workflows/tools/probe-free-models.py --only kilofree/   # 一部だけ試す（試していないモデルの前回の結果は残す）
 
 課金しない: Zen は id が -free で終わるもの、OpenRouter は :free で終わるものだけを試す。
 """
-import argparse, json, os, re, subprocess, sys, tempfile, time, urllib.request
+import argparse, importlib.util, json, os, re, subprocess, sys, tempfile, time, urllib.request
+
+# Kilo の接続先の書き方は dispatch.py が正本（同じ設定で probe と本番を動かす）
+_spec = importlib.util.spec_from_file_location("dispatch", os.path.join(os.path.dirname(os.path.abspath(__file__)), "dispatch.py"))
+dispatch = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(dispatch)
 
 FREE_RANK_FILE = os.path.join(os.path.expanduser("~"), ".ai-runs", "free-models.json")
 ZEN_URL = "https://opencode.ai/zen/v1/models"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/models"
-SKIP = re.compile(r"lyria|omni|nano|1\.7b|toolcall|^openrouter/openrouter/free$", re.I)  # 音楽・画像向け・小さすぎる・ルーター
+KILO_URL = dispatch.KILO_FREE_BASE_URL + "/models"
+SKIP = re.compile(r"lyria|omni|nano|1\.7b|toolcall|openrouter/free$", re.I)  # 音楽・画像向け・小さすぎる・ルーター
 
 TASK = ("Write a Python function `merge_intervals(xs)` that takes a list of [start, end] integer pairs and returns the "
         "merged, sorted list of non-overlapping intervals (touching intervals like [1,2],[2,3] merge). "
@@ -48,7 +58,26 @@ def free_models():
         out += ["openrouter/" + m["id"] for m in _get(OPENROUTER_URL).get("data", []) if m.get("id", "").endswith(":free")]
     except Exception as e:
         print(f"[probe] OpenRouter の一覧が取れない: {e}", file=sys.stderr)
+    try:
+        out += [dispatch.KILO_FREE_PREFIX + m["id"] for m in _get(KILO_URL).get("data", []) if kilo_is_zero_price(m)]
+    except Exception as e:
+        print(f"[probe] Kilo の一覧が取れない: {e}", file=sys.stderr)
     return [m for m in out if not SKIP.search(m)]
+
+
+def kilo_is_zero_price(m):
+    p = m.get("pricing") or {}
+    try:
+        return float(p.get("prompt", 1)) == 0 and float(p.get("completion", 1)) == 0
+    except (TypeError, ValueError):
+        return False
+
+
+def opencode_env(model):
+    env = dict(os.environ)
+    if model.startswith(dispatch.KILO_FREE_PREFIX):
+        env["OPENCODE_CONFIG_CONTENT"] = json.dumps(dispatch.kilo_free_opencode_config(model[len(dispatch.KILO_FREE_PREFIX):]))
+    return env
 
 
 def extract_code(text):
@@ -61,7 +90,8 @@ def probe(model, timeout=120):
     with tempfile.TemporaryDirectory() as d:
         try:
             p = subprocess.run(["opencode", "run", "-m", model, TASK], cwd=d, capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=timeout, shell=(os.name == "nt"))
+                               encoding="utf-8", errors="replace", timeout=timeout, shell=(os.name == "nt"),
+                               env=opencode_env(model))
             out = (p.stdout or "") + (p.stderr or "")
         except subprocess.TimeoutExpired:
             return {"model": model, "ok": False, "secs": timeout, "why": "timeout"}
@@ -81,12 +111,19 @@ def rank(results):
     return sorted(results, key=lambda x: (not x["ok"], x["secs"]))
 
 
+def merge(old, new):
+    """--only で一部だけ試したとき、試していないモデルの前回の結果を残す（順位ファイルを一部の結果で潰さない）。"""
+    tried = {r["model"] for r in new}
+    return rank([r for r in old if r.get("model") not in tried] + list(new))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--timeout", type=int, default=120)
+    ap.add_argument("--only", default="", help="名前にこの文字列を含むものだけ（例 kilofree/）")
     a = ap.parse_args()
-    models = free_models()
+    models = [m for m in free_models() if a.only in m]
     if a.list:
         print("\n".join(models))
         return 0
@@ -96,7 +133,14 @@ def main():
         print(f"[probe] {'OK ' if r['ok'] else 'NG '} {r['secs']:>4}s {m} {r['why']}", flush=True)
         results.append(r)
     os.makedirs(os.path.dirname(FREE_RANK_FILE), exist_ok=True)
-    data = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "models": rank(results)}
+    ranked = rank(results)
+    if a.only:
+        try:
+            with open(FREE_RANK_FILE, encoding="utf-8") as fh:
+                ranked = merge(json.load(fh).get("models", []), results)
+        except (OSError, ValueError):
+            pass
+    data = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "models": ranked}
     with open(FREE_RANK_FILE, "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, indent=1)
     good = [r["model"] for r in data["models"] if r["ok"]]
