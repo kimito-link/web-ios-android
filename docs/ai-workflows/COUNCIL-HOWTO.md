@@ -24,7 +24,7 @@
 > 会議のモデル名提案は幻覚が混じる（実例: `llama-3.3-70b-instant` は実在しない）。**採用前に必ず `/models` か実呼び出しで実在確認**すること。
 > weight は小さいほど先に選ばれる（1=主力、3=予備、4=最後の砦）。
 
-**クラウド（21体・2026-12-07 時点）**
+**クラウド（21体・2026-12-14 時点）**
 
 > 2026-11-26: NVIDIA の鍵が 11/15〜11/26 に 403 で切れていた（モデルの問題ではない）。同日に鍵を作り直して3体が復帰（tsuioku-no-kirameki.com Issue #724 を閉じた）。鍵切れを見分けるには、NVIDIA の全モデルが同時に 403 になるかを見る。
 
@@ -65,6 +65,8 @@
 **2026-12-05 の点検**（tsuioku-no-kirameki.com PR #854・8f6841f）: 名簿21体を本番条件で試し19体OK。410・402・404 は0件で撤去なし。落ちた2体は gemini-4-hydrogen（503＝混雑なので残す）と sakura/glm-5.3-flash（1回途中切れ、試し直し3/3 OK で残す）。入れ替え gemini-3.1-flash-lite → gemini-3-flash-preview、昇格 nvidia/nemotron-3.5-super（3→2、上の表）。見送り: Kimi K3.1 Pro 1/6（503・120秒切れ）、Mistral Large 4 0/3、GLM 5.3 Flash（NVIDIA）0/6、Step 5 Preview 0/6（一斉試験の1回だけOK）、NVIDIA の新顔 inkling-2-small 0/6、gemini-3.5/3.6/3.7/3.8-flash（OKだが 3-flash-preview より遅い）、gemini-4-argon（404＝新規の利用者には提供終了）・4-carbon・4-neon・3.1-pro-preview（429＝無料枠なし）、Cloudflare の新顔（OKのものもあるが課金されるので席を増やさない）、openrouter 無料（本文空・429・途中切れ）。Qwen 4 は groq・NVIDIA・Cloudflare・さくら・OpenRouter のどこにもまだ無い（ローカルでは採用済み）。groq/gpt-oss-20b と Cloudflare 2席も FAILED ゼロだが、控え役・課金増のため昇格させない。★気づき: 統括の主力 nvidia/nemotron-3-ultra が実会議 11/29・11/30・12/04 で推論だけ返して本文空の FAILED（試験では 1/1 OK）＝長い実会議の入力で推論が上限を使い切っている疑い。linktree の design-council 既定 gemini-3.5-flash-lite は 4.2秒で正常、変更なし。
 **2026-12-07 の点検**（tsuioku-no-kirameki.com PR #973・0f9bdec）: 名簿のうち無料で動く16体を本番条件で試し15体OK（落ちたのは gemini-4-hydrogen の503＝残す）。410・402・404 は0件で名簿の変更なし（21体のまま）。新顔: NVIDIA の pplx-decider は 404、sakura の gemma-4-31B（3/3・5〜7秒）は汎用が足りているので、sakura の gpt-oss-120b（6/6・2〜6秒）は groq と同じモデルなので入れない。見送りの再確認: Kimi K3.1 Pro（503・推論オフで1回だけ81秒）、Mistral Large 4（120秒切れ）、GLM 5.3 Flash・Step 5（本文空）。Qwen 4 はまだどこの無料一覧にも無い。nemotron-3-ultra は推論オフ後も試験1994字・実会議53秒で中身のある答え（浅くなっていない）。昇格なし。
 ★**お題の分類器の1番目を Gemini Decisions API（`gemini-decision-1`・無料枠 200回/分・1万回/日）に**: お題24問で正解 23/24・中央値0.31秒（gemini-3.5-flash-lite は 20/24・うち4問は429・0.66秒）。確信度0.6未満・失敗・鍵なしのときは従来の順（`gemini-3.5-flash-lite → groq/gpt-oss-20b → groq/gpt-oss-120b → local/qwen3.5:9b`）へ落ちる。送るのはお題の文だけ（無料枠は入力を Google の改善に使えるため）。文章を書く席には入れない。実会議（`COUNCIL_SYNTH=1`）1回で分類 design（0.98）・召集4体＋統合・FAILED 0・統合4見出しそろう・61.5秒。★お題に「会議名簿」と書くと国会の会議録と取り違えた→お題は「AI会議のメンバー名簿」のように誤読されない言葉で書く。
+**2026-12-14 の点検**（tsuioku-no-kirameki.com PR #1309・5bef48a、名簿ファイルに点検メモを足しただけで動きは変わらない）: 名簿21体を本番条件で試し20体OK。落ちたのは gemini-3.5-flash-lite の503（混雑）だけで、試し直し3回中2回OK（2.4〜8.2秒）なので主力のまま。410・402・404 は0件で撤去なし。新顔73件も全部試したが追加なし。Web で確かめた 12月の新顔 Qwen4-35B-A3B（12/4）・MiniMax M4（12/3）・GLM 5.4（12/2）は、groq・NVIDIA・Cloudflare・さくら・OpenRouter・Gemini のどの無料一覧にもまだ無い。mistral/codestral は 11/26 の402が解けて4/4（3.9〜4.5秒・971〜1212字）だが、無料に戻ったのか課金が効いたのか確かめられず、実装レビューも3体いるので戻さない。Gemini の新顔 gemini-omni-1.2-flash は無料枠の外（429）。見送りの再確認: Kimi K3.1 Pro（120秒切れ・94秒で不安定）、Mistral Large 4・GLM 5.3 Flash・Step 5（本文空）、Cloudflare の新顔（課金）、OpenRouter 無料（本文空・429）、SambaNova（402）。昇格なし（12/09 の実会議4回に呼ばれたのは主力の4〜5体だけで、予備は一度も出ていない）。★次の点検で見ること: cloudflare/gpt-oss-20b が 12/09 の実会議2回で finish=length の FAILED（記録の reasoning_len=88 と小さすぎるので、上限の設定か数え方の不具合の疑い。単発試験は5.9秒・1952字で正常）。一斉試験のカタログ読み込みで「取得失敗: {}」が1件出て、どの社か表示されない（新顔は6社分出ているので影響は小さい）。
+
 新顔を探すときは `node scripts/council-trial.mjs`（全カタログの新顔を一斉に試す）か `--models プロバイダ:モデル,...`（指定だけ）。Mistral は `--delay 30000` でも429が出やすい。
 
 **ローカル（Ollama・無料無制限・オフライン保険）**: 12GB VRAM に収まる2体だけ置く（2026-10-12 実測で入れ替え）。VRAM からはみ出す大物は遅くなるだけなので置かない。
