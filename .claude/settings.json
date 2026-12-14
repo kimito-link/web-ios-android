@@ -7,6 +7,34 @@
         "hooks": [
           {
             "type": "command",
+            "if": "Write(*.ps1)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-console-window.mjs\"",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Edit(*.ps1)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-console-window.mjs\"",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Write(*.psm1)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-console-window.mjs\"",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Edit(*.psm1)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-console-window.mjs\"",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/require-claude-md-read.mjs\"",
             "timeout": 10,
             "statusMessage": "CLAUDE.md既読チェック中..."
@@ -189,6 +217,34 @@
       {
         "matcher": "Bash|PowerShell",
         "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(*Start-Process*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-console-window.mjs\"",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Start-Process*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-console-window.mjs\"",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*saps *)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-console-window.mjs\"",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*saps *)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-console-window.mjs\"",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
           {
             "type": "command",
             "if": "Bash(*clone*)",
