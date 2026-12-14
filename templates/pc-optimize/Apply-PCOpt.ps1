@@ -76,19 +76,54 @@ if (-not $Admin) {
   }
 
   # 4. Startup entries (HKCU Run) -> disabled flag, exactly like Task Manager. Entry itself is kept.
-  $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+  #    If a later run finds the flag gone (the app erased it at start, seen 2026-12-14 with Webex / Edge /
+  #    Acrobat / Chrome), the Run value is moved to ClaudePCOpt\RunDisabled-<date> instead (kind = runmove).
+  $runKey = $script:PCOptRunKey
   foreach ($n in $StartupToDisable) {
     $id = "startup:$n"
+    $prev = @($state | Where-Object { $_.id -eq $id })[0]
     $live = Get-PCOptRegValue $script:PCOptStartupKey $n
-    if ((Has-Item $id) -and $live -and $live[0] -eq 3) { continue }
-    if ($null -eq (Get-PCOptRegValue $runKey $n)) { Write-Host "[--] $id not present, skipped"; continue }
+    $inRun = $null -ne (Get-PCOptRawValue $runKey $n)
+
+    if ($prev -and $prev.ok -and $prev.kind -eq 'runmove') {
+      if (-not $inRun) { continue }
+      # The app wrote a fresh Run value after the move: move it again (backup gets the newer command).
+      # ok stays true so Verify keeps checking it (and reports FAIL if the move did not take).
+      $ok = Move-PCOptRunValue $n $prev.backupKey
+      $prev.note = 'Run value came back, moved again'
+      Write-Host ("[{0}] {1} Run value came back -> moved again to {2}" -f $(if ($ok) { 'OK' } else { 'NG' }), $id, $prev.backupKey)
+      continue
+    }
+    if ($prev -and $prev.ok -and $live -and $live[0] -eq 3) { continue }
+
+    if (-not $inRun) {
+      # Run value already moved by hand (before this was scripted): adopt it so Verify / Rollback know it.
+      $bk = Find-PCOptRunBackup $n
+      if ($bk) {
+        [void](Pop-Item $id)
+        Add-Item @{ id = $id; kind = 'runmove'; target = $runKey; name = $n; backupKey = $bk.key; before = $(if ($prev) { $prev.before } else { $null }); after = 'moved'; ok = $true; note = 'adopted existing move' }
+        continue
+      }
+      Write-Host "[--] $id not present, skipped"; continue
+    }
+
     $old = Pop-Item $id
     $before = if ($old) { if ($old.before) { [Convert]::FromBase64String($old.before) } else { $null } } else { $live }
     $bytes = [byte[]](@(3, 0, 0, 0) + [BitConverter]::GetBytes([DateTime]::Now.ToFileTime()))
     New-Item -Path $script:PCOptStartupKey -Force | Out-Null
     New-ItemProperty -Path $script:PCOptStartupKey -Name $n -Value $bytes -PropertyType Binary -Force | Out-Null
     $after = Get-PCOptRegValue $script:PCOptStartupKey $n
-    Add-Item @{ id = $id; kind = 'startup'; target = $script:PCOptStartupKey; name = $n; before = $(if ($before) { [Convert]::ToBase64String($before) } else { $null }); after = 3; ok = ($after -and $after[0] -eq 3); note = '' }
+    $beforeB64 = if ($before) { [Convert]::ToBase64String($before) } else { $null }
+
+    if ($old -and $old.ok) {
+      # Flag 3 was written by an earlier run and is gone now: the app erases it. Move the Run value out.
+      # Flag 3 is kept as well (Chrome rewrote its Run value once but left flag 3 alone).
+      $bkKey = Get-PCOptMoveKey
+      $ok = Move-PCOptRunValue $n $bkKey
+      Add-Item @{ id = $id; kind = 'runmove'; target = $runKey; name = $n; backupKey = $bkKey; before = $beforeB64; after = 'moved'; ok = $ok; note = 'flag 3 was erased by the app' }
+      continue
+    }
+    Add-Item @{ id = $id; kind = 'startup'; target = $script:PCOptStartupKey; name = $n; before = $beforeB64; after = 3; ok = ($after -and $after[0] -eq 3); note = '' }
   }
 }
 
