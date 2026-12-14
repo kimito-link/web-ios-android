@@ -40,9 +40,11 @@ class AgyBuild(unittest.TestCase):
         self.assertIn("gemini-4-argon-medium", cmd)
 
     def test_in_auto_chain_after_free_before_the_credit(self):
-        # 2026-12-13: Claude 枠も AI Pro の定額。数日で戻り余りは消えるので、無料の free の次・月のクレジットより前
+        # 2026-12-13: Claude 枠も AI Pro の定額。数日で戻り余りは消えるので、無料の free の後・月のクレジットより前
+        # 2026-12-15: free が先頭に移り、agy は同じ定額の neon の次
         c = dispatch.AUTO_CHAIN
-        self.assertEqual(c.index("agy"), c.index("free") + 1)
+        self.assertGreater(c.index("agy"), c.index("free"))
+        self.assertEqual(c.index("agy"), c.index("neon") + 1)
         self.assertLess(c.index("agy"), c.index("claude-api"))
 
     def test_outward_block_applies(self):

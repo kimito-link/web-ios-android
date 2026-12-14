@@ -55,11 +55,11 @@ class IssueToJob(unittest.TestCase):
         self.assertIn("agy/issue-270", task)  # the brain is told the branch name to create
         self.assertNotIn("verify:", task)
 
-    def test_default_brain_is_neon_and_override_wins(self):
+    def test_default_brain_is_auto_and_override_wins(self):
         _, text = jr.issue_to_job(dict(ISSUE, body="verify: npm test\nbrain: agy\n直して"), "/r")
         self.assertEqual(jr.parse_job(text)[0]["brain"], "agy")
         _, text = jr.issue_to_job(dict(ISSUE, body="verify: npm test\n直して"), "/r")
-        self.assertEqual(jr.parse_job(text)[0]["brain"], "neon")
+        self.assertEqual(jr.parse_job(text)[0]["brain"], "auto")  # 2026-12-15: free models first via auto
 
     def test_issue_without_verify_is_refused_with_a_reason(self):
         name, reason = jr.issue_to_job(dict(ISSUE, body="直して"), "/r")

@@ -8,7 +8,7 @@ Why: Grok Bot (desktop app) can read/write files on this PC but its local shell 
 Job file: <root>/_jobs/inbox/<name>.md   (UTF-8 Markdown; the whole file is the task text)
   Optional first lines (key: value) before a blank line:
     cwd: C:\path\to\work\folder        (default: <root>)
-    brain: grok|qwen|oc|cf|local|auto  (default: grok)
+    brain: auto|free|grok|qwen|oc|cf|local|...  (default: auto when verify: is given, else free; see default_job_brain)
     timeout: 3600                      (seconds, default 3600)
     expect: commit|no-commit           (default: commit when the task text says "commit" / "コミット", else no-commit)
     isolate: yes|no                    (default: yes when cwd is a git repo)
@@ -81,7 +81,12 @@ def job_name(repo_full, number):
     return "gh-%s.md" % safe
 
 
-def issue_to_job(issue, repo_dir, default_brain="neon"):
+# Issues carry a verify: line, so they go to auto: free models first, then the flat fees (2026-12-15, AUTO_CHAIN note
+# in dispatch.py). Before, every Issue went to neon and the free models stayed idle.
+ISSUE_DEFAULT_BRAIN = "auto"
+
+
+def issue_to_job(issue, repo_dir, default_brain=ISSUE_DEFAULT_BRAIN):
     meta, rest = parse_issue_meta(issue.get("body") or "")
     if not meta.get("verify"):
         return None, "no verify: line in issue body (add 'verify: <pass/fail command>')"
@@ -173,6 +178,85 @@ def pr_request(meta, branch, base, summary):
 
 def pause_expired(mtime, now, hours):
     return (now - mtime) > hours * 3600
+
+
+# ---- Keep the free-model ranking fresh (2026-12-15) ----
+# dispatch --brain free (first in auto) reads ~/.ai-runs/free-models.json, written by probe-free-models.py. The probe was
+# never put on a schedule: on 12/15 the file was from a single run on 12/14, and past 7 days dispatch falls back to a fixed
+# list while free models come and go every week. The job runners already run every 10 minutes on the PC, so an idle runner
+# starts the probe (detached, no window) when the ranking is older than a day. A lock file keeps it to one probe at a time.
+FREE_RANK_FILE = os.path.join(os.path.expanduser("~"), ".ai-runs", "free-models.json")
+FREE_RANK_REFRESH_SEC = 24 * 3600
+FREE_PROBE_LOCK_SEC = 3 * 3600  # a probe of ~30 models takes 15-60 min; an older lock is a crashed probe
+PROBE = os.path.join(HERE, "probe-free-models.py")
+
+
+def free_rank_age(path=None, now=None):
+    """Seconds since the ranking was measured (its "at"), or None when there is none / it cannot be read."""
+    try:
+        with open(path or FREE_RANK_FILE, encoding="utf-8") as fh:
+            at = datetime.datetime.fromisoformat(json.load(fh)["at"].replace("Z", "+00:00"))
+        return (now or datetime.datetime.now(datetime.timezone.utc)) - at
+    except Exception:
+        return None
+
+
+def free_rank_needs_refresh(path=None, lock=None, now=None):
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    age = free_rank_age(path, now)
+    if age is not None and age.total_seconds() < FREE_RANK_REFRESH_SEC:
+        return False
+    lock = lock or (path or FREE_RANK_FILE) + ".lock"
+    try:
+        if now.timestamp() - os.path.getmtime(lock) < FREE_PROBE_LOCK_SEC:
+            return False  # a probe is running
+    except OSError:
+        pass
+    return True
+
+
+def start_free_probe(path=None, popen=None):
+    """Start probe-free-models.py in the background when the ranking is stale. Returns True when started."""
+    path = path or FREE_RANK_FILE
+    if not os.path.exists(PROBE) or not free_rank_needs_refresh(path):
+        return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    lock = path + ".lock"
+    with open(lock, "w", encoding="utf-8") as fh:
+        fh.write(time.strftime("%Y-%m-%d %H:%M:%S"))
+    log = open(path[:-5] + "-probe.log", "w", encoding="utf-8")
+    flags = 0x00000008 | 0x08000000 if os.name == "nt" else 0  # DETACHED_PROCESS | CREATE_NO_WINDOW: no black window
+    # the probe removes nothing; the lock simply ages out (FREE_PROBE_LOCK_SEC) or the fresh file makes it irrelevant
+    (popen or subprocess.Popen)([sys.executable, PROBE], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                creationflags=flags, close_fds=True)
+    return True
+
+
+# ---- Keep this runner's own checkout alive (2026-12-15) ----
+# PC 12/15: the agy-issue-runner task (every 30 min) cd's into github\_worktrees\web-ios-android\agy-runner, and that
+# folder was gone, so every run since 12/03 ended before writing a log (result 1) and no Issue was picked up for 12 days.
+# templates/pc-janitor/disk-janitor.ps1 removes worktrees under _worktrees that look idle; a runner's checkout is idle
+# whenever there is no work. The runner now marks its checkout with KEEP_MARKER, which the janitor never removes.
+KEEP_MARKER = ".keep-worktree"
+
+
+def mark_checkout_kept(here=None):
+    top = os.path.abspath(os.path.join(here or HERE, "..", "..", ".."))
+    path = os.path.join(top, KEEP_MARKER)
+    try:
+        if not os.path.exists(path):
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("used by job-runner.py (scheduled task); disk-janitor keeps this folder\n")
+        return True
+    except OSError:
+        return False
+
+
+def default_job_brain(meta):
+    """Brain for a job file that names none. 2026-12-15 PC logs: the old default "grok" sent 72 runs (12/01-12/15) to a
+    Grok Build balance that answered 402, while 21 free models were passing the probe. A job with verify: goes to auto
+    (free first, then the flat fees; auto needs verify), one without goes to free (no money and no rinku share spent)."""
+    return "auto" if meta.get("verify") else "free"
 
 
 def parse_job(text):
@@ -397,7 +481,8 @@ def claim_issue(repo, num, host, now=None):
 
 def runnable_here(brain, allowed):
     """この PC で回せる頭脳か。allowed が空なら全部（会社PC）。レッツノートは鍵の要らない頭脳だけを渡す。"""
-    return not allowed or brain in allowed
+    # auto starts with the keyless free models, so a PC that runs "free" can take auto work too
+    return not allowed or brain in allowed or (brain == "auto" and "free" in allowed)
 
 
 def intake_issues(label, github_root, inbox, host=None, allowed=None, limit=1):
@@ -491,6 +576,7 @@ def main():
     ap.add_argument("--brains", default="", help="comma list of brains this PC runs; Issues for others are left for the other PC (default: all)")
     ap.add_argument("--pause-hours", type=float, default=6, help="auto-expire paused.md after this many hours (default: 6)")
     a = ap.parse_args()
+    mark_checkout_kept()
     jobs = os.path.join(a.root, "_jobs")
     inbox, running, done, failed = (os.path.join(jobs, d) for d in ("inbox", "running", "done", "failed"))
     for d in (inbox, running, done, failed):
@@ -513,6 +599,8 @@ def main():
             intake_issues(a.issues, github_root, inbox, host=a.host, allowed=allowed)
     files = sorted(f for f in os.listdir(inbox) if f.endswith(".md"))
     if not files:
+        if start_free_probe():
+            print("free-model ranking older than a day; started probe-free-models.py in the background")
         print("no jobs")
         return 0
     name = files[0]
@@ -521,7 +609,7 @@ def main():
     meta, task = parse_job(open(run, encoding="utf-8").read())
     orig_task = task
     cwd = meta.get("cwd") or a.root
-    brain = meta.get("brain") or "grok"
+    brain = meta.get("brain") or default_job_brain(meta)
     timeout = int(meta.get("timeout") or 3600)
     needs_commit = expects_commit(meta, task)
     before = branch_heads(cwd)

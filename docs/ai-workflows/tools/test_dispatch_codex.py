@@ -42,8 +42,9 @@ class CodexBuild(unittest.TestCase):
             self.assertTrue(dispatch.codex_fake_git(d))
 
     def test_first_in_auto_chain(self):
-        # 2026-11-12: Claude の週枠を空けるため、定額で別財布の Codex を先頭に置く。
-        self.assertEqual(dispatch.AUTO_CHAIN[0], "codex")
+        # 2026-11-12: Claude の週枠を空けるため、定額で別財布の Codex を先頭に置いた。
+        # 2026-12-15: お金のかからない free を先頭へ。Codex は free が通せなかった仕事を受ける2番目。
+        self.assertEqual(dispatch.AUTO_CHAIN[1], "codex")
         self.assertIn("codex", dispatch.TIMEOUTS)
 
     def test_codex_failures_fall_through(self):

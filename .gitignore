@@ -84,3 +84,5 @@ __pycache__/
 
 # 頭脳（Codex など）がサンドボックスの中で作る npm のキャッシュ。dispatch の代行 commit（git add -A）に入れない（2026-12-05）
 .npm-cache/
+# job-runner.py の目印: 定期タスクが使う checkout を disk-janitor が消さない（2026-12-15）
+.keep-worktree

@@ -84,10 +84,12 @@ class ProbeMerge(unittest.TestCase):
 
 
 class FreeInAuto(unittest.TestCase):
-    def test_free_right_after_the_flat_fee_brains(self):
-        # 定額（codex・neon）が先、その次に無料の free。月のクレジット（claude-api）や弱い頭脳より前
+    def test_free_first(self):
+        # 2026-12-15 りんく「無料のLLM 無料のAPIをフル活用したい」: お金のかからない free が先頭、定額（codex・neon・agy）はその後。
+        # 月のクレジット（claude-api）や弱い頭脳より前
         c = dispatch.AUTO_CHAIN
-        self.assertEqual(c.index("free"), c.index("neon") + 1)
+        self.assertEqual(c[0], "free")
+        self.assertLess(c.index("free"), c.index("codex"))
         self.assertLess(c.index("free"), c.index("claude-api"))
         self.assertLess(c.index("free"), c.index("sakura"))
 

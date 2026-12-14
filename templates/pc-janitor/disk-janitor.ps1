@@ -289,7 +289,10 @@ function Invoke-Candidate([string]$p, [string]$kind) {
   $age = [math]::Round($ageH / 24, 1)
   $isGit = Test-Path -LiteralPath (Join-Path $p '.git')
   $reason = $null
-  if ($ageH -lt $effAgeH) { $reason = "recent ($age d)" }
+  # .keep-worktree: a long-lived checkout a scheduled task runs from (job-runner.py writes it, 2026-12-15). Idle is normal
+  # there: the agy-issue-runner worktree was removed while idle and the task failed silently for 12 days.
+  if (Test-Path -LiteralPath (Join-Path $p '.keep-worktree')) { $reason = 'kept: .keep-worktree (used by a scheduled task)' }
+  elseif ($ageH -lt $effAgeH) { $reason = "recent ($age d)" }
   elseif (-not $isGit) { $reason = 'not a git checkout' }
   else { $reason = Test-GitSafeToDrop $p }
   $gb = [double][math]::Round([double](Get-DirBytes $p) / 1GB, 2)
