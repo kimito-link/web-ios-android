@@ -142,3 +142,32 @@ class Pause(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TwoPcs(unittest.TestCase):
+    """2台（会社PC・レッツノート）で同じ Issue を取り合わない（2026-12-14）。"""
+    NOW = 1_800_000_000
+
+    def c(self, cid, secs_ago, body):
+        import datetime
+        at = datetime.datetime.fromtimestamp(self.NOW - secs_ago, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+        return {"id": cid, "created_at": at, "body": body}
+
+    def test_earliest_claim_in_the_window_wins(self):
+        cs = [self.c(1, 30, "job-runner claim: host=NOTE id=bbb"), self.c(2, 20, "job-runner claim: host=PC id=aaa"),
+              self.c(3, 10, "ふつうのコメント")]
+        self.assertEqual(jr.claim_winner(cs, self.NOW), "bbb")
+
+    def test_old_claims_from_an_earlier_round_do_not_win(self):
+        cs = [self.c(1, 3600, "job-runner claim: host=NOTE id=old"), self.c(2, 5, "job-runner claim: host=PC id=new")]
+        self.assertEqual(jr.claim_winner(cs, self.NOW), "new")
+        self.assertIsNone(jr.claim_winner([self.c(1, 3600, "job-runner claim: host=X id=old")], self.NOW))
+
+    def test_same_second_is_decided_by_comment_id(self):
+        cs = [self.c(9, 5, "job-runner claim: host=PC id=later"), self.c(4, 5, "job-runner claim: host=NOTE id=first")]
+        self.assertEqual(jr.claim_winner(cs, self.NOW), "first")
+
+    def test_a_pc_only_takes_brains_it_can_run(self):
+        self.assertTrue(jr.runnable_here("codex", set()))
+        self.assertTrue(jr.runnable_here("free", {"free", "muse", "local"}))
+        self.assertFalse(jr.runnable_here("codex", {"free", "muse", "local"}))
