@@ -67,7 +67,8 @@ async function devStats() {
 function brainWork() {
   const cfg = readDispatchConfig();
   const runs = readRunLogs({ failMarks: cfg.FAIL_MARKS, perBrain: 500, maxFiles: 2000, sinceMs });
-  const FREE = new Set(['qwen', 'oc', 'cf', 'muse', 'nvidia', 'mistral', 'gemini', 'groq', 'local']);
+  // お金のかからない頭脳（2026-12-15: free・sakura・hydrogen・ollama が抜けていて、無料の実績が少なく見えていた）
+  const FREE = new Set(['free', 'muse', 'sakura', 'hydrogen', 'qwen', 'oc', 'cf', 'nvidia', 'mistral', 'gemini', 'groq', 'local', 'ollama']);
   let done = 0, tried = 0;
   const byBrain = {};
   for (const [brain, list] of Object.entries(runs)) {

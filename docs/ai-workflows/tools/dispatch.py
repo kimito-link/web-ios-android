@@ -1,7 +1,7 @@
 """
 dispatch.py - run one task headlessly on a free/cheap brain, with automatic fallback.
 
-  python dispatch.py "task text"                         # --brain auto: AUTO_CHAIN below (codex -> neon -> claude-api -> sakura -> grok -> ... -> local)
+  python dispatch.py "task text"                         # --brain auto: tries brains in the order of AUTO_CHAIN below
   python dispatch.py --brain codex --cwd <dir> "task"    # OpenAI Codex CLI (ChatGPT plan quota, separate from Claude's weekly limit)
   python dispatch.py --brain grok  --cwd <dir> "task"    # Grok Build headless (--always-approve so file edits do not block)
   python dispatch.py --brain qwen  --cwd <dir> "task"    # Claude Code + Alibaba (model chain, skips exhausted quotas; via local relay)
@@ -9,7 +9,7 @@ dispatch.py - run one task headlessly on a free/cheap brain, with automatic fall
   python dispatch.py --brain cf    --cwd <dir> "task"    # OpenCode + Cloudflare qwen3.8-27b (free daily quota)
   python dispatch.py --brain muse  --cwd <dir> "task"    # Meta Muse Ember 1.1 (free until 2026-12-16 16:59 JST; afterwards skipped unless --model)
   python dispatch.py --brain free  --cwd <dir> "task"    # free-only models: OpenCode Zen -free / OpenRouter :free / Kilo Gateway (no key), ranked by probe-free-models.py
-  python dispatch.py --brain nvidia --cwd <dir> "task"   # OpenCode + NVIDIA NIM DeepSeek V4.1 Flash (free, 80-model catalog)
+  python dispatch.py --brain nvidia --cwd <dir> "task"   # OpenCode + NVIDIA NIM (free trial; model picked from NVIDIA's live catalog)
   python dispatch.py --brain mistral --cwd <dir> "task"  # OpenCode + Mistral Codestral (free monthly, coding-specialised)
   python dispatch.py --brain hydrogen --cwd <dir> "task" # OpenCode + Google AI Studio gemini-4-hydrogen (free pro-class helper; slow)
   python dispatch.py --brain sakura --cwd <dir> "task"   # OpenCode + さくらのAI Engine DeepSeek-V4.1-Flash-1017 (free 3,000 req/month, stops at the cap)
@@ -78,7 +78,13 @@ QWEN_CHAIN = ["kimi-k3", "glm-5.2", "deepseek-v4.1-flash", "qwen3.8-27b", "qwen3
 # the monthly API credit and the weaker brains. Behind free (costs nothing and leaves the pool for heavier jobs). When the
 # pool is spent agy answers 429 "Resets in ...", dispatch records it (agy-quota-claude.json) and auto skips it in seconds.
 # PC-measured 2026-12-13: --brain agy (claude-opus-5-5-medium) SUCCESS + --verify rc=0 in 28s; neon SUCCESS in 32s.
-AUTO_CHAIN = ["codex", "neon", "free", "agy", "claude-api", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
+# free first (2026-12-15 りんく「何とか無料のLLM 無料のAPIをフル活用したい」「ぜったいいいのがあるはず」): the PC's probe
+# (free-models.json, 12/14) passed 21 of 31 free models in 6-83s (muse, flint, nemotron-3.5-lightning, nemotron-3-ultra-550b,
+# deepseek-v4.1-flash, through 3 doors: Zen, OpenRouter, Kilo). Yet in 12/01-12/15 the free brain ran 3 times while grok ran
+# 72 times on a spent balance (402). Same rule as sakura/agy: among brains that pass the same --verify, the one that costs
+# nothing goes first, and codex/neon/agy (flat fees with a share kept for rinku) take what free could not pass. A weak
+# answer cannot ship: --verify decides, and a failed free try moves on to the next brain (at most FREE_TRIES models).
+AUTO_CHAIN = ["free", "codex", "neon", "agy", "claude-api", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
 # Text-only brains (one answer, no tools): used with --text. gemini = Gemini API free tier, groq = Groq free tier.
 TEXT_CHAIN = ["gemini", "groq", "qwen"]
 # One-file jobs with a pass/fail command (--out + --verify): unit tests, type annotations, small pure functions.
@@ -136,6 +142,35 @@ def kilo_free_opencode_config(model_id):
             "provider": {"kilofree": {"npm": "@ai-sdk/openai-compatible", "name": "Kilo Gateway (anonymous, free only)",
                                       "options": {"baseURL": KILO_FREE_BASE_URL},
                                       "models": {model_id: {"name": model_id}}}}}
+
+
+# NVIDIA NIM: 2026-12-15 PC logs: all 3 nvidia runs since 12/01 got "410 Gone" because deepseek-ai/deepseek-v4.1-flash was
+# retired on 2026-11-16 and the name was fixed here. Now the first of these that NVIDIA's public catalog still lists is
+# used (catalog read 12/15: 33 models), so a retired model drops out by itself. Coding strength first.
+NVIDIA_MODELS_URL = "https://integrate.api.nvidia.com/v1/models"
+NVIDIA_PREFERRED = ["moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash", "nvidia/nemotron-3-ultra-550b-a55b",
+                    "minimaxai/minimax-m3.1-flash", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-lightning-30b-a3b"]
+
+
+def nvidia_pick(fetch=None):
+    """First NVIDIA_PREFERRED model the live catalog lists. Catalog unreachable: the first preferred name (the run then
+    fails fast and auto moves on). Catalog lists none of them: its first chat-looking model."""
+    try:
+        raw = (fetch or (lambda u: urllib.request.urlopen(u, timeout=10).read().decode("utf-8")))(NVIDIA_MODELS_URL)
+        ids = [m.get("id", "") for m in json.loads(raw).get("data", [])]
+    except Exception:
+        return NVIDIA_PREFERRED[0]
+    for m in NVIDIA_PREFERRED:
+        if m in ids:
+            return m
+    chat = [i for i in ids if not re.search(r"embed|safety|guard|rerank|ocr|parse|clip|whisper|tts", i)]
+    return chat[0] if chat else NVIDIA_PREFERRED[0]
+
+
+def nvidia_opencode_config(model_id):
+    """Tell OpenCode the model exists on its nvidia provider (models.dev may not list a new catalog entry yet)."""
+    return {"$schema": "https://opencode.ai/config.json",
+            "provider": {"nvidia": {"models": {model_id: {"name": model_id}}}}}
 
 
 def free_pool(now=None, path=None):
@@ -467,6 +502,57 @@ def agy_quota_wait(now=None, path=None, model=None):
     """Seconds left before the shared Antigravity quota resets, or 0. Lets dispatch skip agy in seconds instead of
     spending ~20s per run on a known 429 (and a second 429 on the Gemini retry)."""
     return quota_wait(path or agy_quota_file(model), now)
+
+
+# ---- Any brain: a spent balance keeps it out of auto for a while (2026-12-15) ----
+# PC logs 12/01-12/15: grok answered "402 Grok Build usage balance exhausted" on its last runs and was still started 72
+# times (the most of any brain), because auto had no memory of a 402: each job paid a failed try (up to 15 min) before
+# reaching a brain that works. A balance does not come back by itself (someone has to pay, and paying is rinku's call),
+# so the wait grows 6h, 12h, 24h, 48h, then 72h, and auto tries once more after it in case the balance was topped up.
+# Only the last lines of the run count, so a task that merely mentions 402 (or a file the brain read) does not trip it.
+# codex and agy keep their own records (codex-quota.json, agy-quota-*.json) and are left to those. A named --brain is never
+# skipped: rinku may have just paid. Success clears the record.
+BILLING_MARKS = ["status 402", "Payment Required", "usage balance exhausted", "credit balance is too low",
+                 "Credit balance too low", "insufficient_quota"]
+BILLING_BACKOFF = [6 * 3600, 12 * 3600, 24 * 3600, 48 * 3600, 72 * 3600]
+BILLING_TAIL_LINES = 40
+BILLING_OWN_RECORDS = ("codex", "agy")
+
+
+def billing_file(brain):
+    return os.path.join(RUNS, "brain-cooldown-%s.json" % brain)
+
+
+def billing_hit(brain, out):
+    """The spent-balance text, if the run ended on one (its last BILLING_TAIL_LINES lines), else ""."""
+    if brain in BILLING_OWN_RECORDS or not out:
+        return ""
+    for line in reversed(out.strip().splitlines()[-BILLING_TAIL_LINES:]):
+        if any(m in line for m in BILLING_MARKS):
+            return line.strip()[:200]
+    return ""
+
+
+def billing_remember(brain, reason, now=None, path=None):
+    now = now or time.time()
+    path = path or billing_file(brain)
+    prev = quota_record_read(path) or {}
+    recent = float(prev.get("until", 0) or 0) > now - 7 * 86400
+    strikes = (int(prev.get("strikes", 0) or 0) if recent else 0) + 1
+    until = now + BILLING_BACKOFF[min(strikes, len(BILLING_BACKOFF)) - 1]
+    quota_record_write(path, {"until": until, "strikes": strikes, "reason": reason, "at": now})
+    return until
+
+
+def billing_wait(brain, now=None, path=None):
+    return quota_wait(path or billing_file(brain), now)
+
+
+def billing_clear(brain, path=None):
+    try:
+        os.remove(path or billing_file(brain))
+    except OSError:
+        pass
 
 
 # ---- Codex: usage limit record and the share left for rinku's own Codex app (2026-12-05) ----
@@ -1098,10 +1184,10 @@ def build(brain, task, allowed, model=None, cwd=None):
             env["OPENCODE_CONFIG_CONTENT"] = json.dumps(kilo_free_opencode_config(model[len(KILO_FREE_PREFIX):]))
         cmd = ["opencode", "run", "-m", model, task]
     elif brain == "nvidia":
-        # OpenCode + NVIDIA NIM (free, 80-model catalog, ~40 rpm eval tier). DeepSeek V4.1 Flash is a
-        # strong free coding model with 128K context. Key: user env NVIDIA_API_KEY. In AUTO_CHAIN after
-        # the other free brains (grok/qwen/oc/cf), before the paid glm. Commercial use needs an NVIDIA license.
-        model = model or "nvidia/deepseek-ai/deepseek-v4.1-flash"
+        # OpenCode + NVIDIA NIM (free trial endpoints, ~40 rpm). Key: user env NVIDIA_API_KEY. Commercial use needs an
+        # NVIDIA license. The model comes from NVIDIA's live catalog (nvidia_pick): a fixed name died (see NVIDIA_PREFERRED).
+        model = model or ("nvidia/" + nvidia_pick())
+        env["OPENCODE_CONFIG_CONTENT"] = json.dumps(nvidia_opencode_config(model[len("nvidia/"):]))
         cmd = ["opencode", "run", "-m", model, task]
     elif brain == "mistral":
         # OpenCode + Mistral Codestral (free monthly allowance; coding-specialised). Key: user env MISTRAL_API_KEY.
@@ -2081,6 +2167,11 @@ def main():
                 say(f"[dispatch] {brain}: skipped ({gone})")
                 continue
         real, fixed_model = BRAIN_ALIASES.get(brain, (brain, None))
+        if a.brain == "auto" and len(chain) > 1:
+            wait = billing_wait(real)
+            if wait:
+                say(f"[dispatch] {brain}: skipped (balance spent, retry in {wait // 3600}h{wait % 3600 // 60:02d}m)")
+                continue
         ok, info, out, model = run_one(real, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[real], fixed_model or a.model)
         if brain == "agy" and ok is False and agy_pool_exhausted(out, model):
             say(f"[dispatch] agy {model}: quota exhausted ({info}); retrying on the Gemini pool with {AGY_FALLBACK_MODEL}")
@@ -2102,6 +2193,12 @@ def main():
             say(f"[dispatch] {brain}: skipped ({info})")
             continue
         handoff_violation = handoff_violation_from_output(out)
+        spent = "" if ok else billing_hit(real, out)
+        if spent:
+            until = billing_remember(real, spent)
+            say(f"[dispatch] {brain}: balance spent; auto skips it until %s" % time.strftime("%Y-%m-%d %H:%M", time.localtime(until)))
+        elif ok:
+            billing_clear(real)
         if ok:
             say(f"[dispatch] DONE brain={brain} model={model} {info}")
             if handoff_violation:
