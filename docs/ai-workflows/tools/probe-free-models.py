@@ -89,7 +89,9 @@ def probe(model, timeout=120):
     t0 = time.time()
     with tempfile.TemporaryDirectory() as d:
         try:
+            # stdin を閉じる: opencode run は標準入力がパイプだと読み切るまで待つ（12/14 クラウドの裏で11本とも120秒切れ）
             p = subprocess.run(["opencode", "run", "-m", model, TASK], cwd=d, capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL,
                                encoding="utf-8", errors="replace", timeout=timeout, shell=(os.name == "nt"),
                                env=opencode_env(model))
             out = (p.stdout or "") + (p.stderr or "")
