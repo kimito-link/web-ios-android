@@ -15,7 +15,7 @@
 - `CLAUDE.md` へのリンクや Claude 専用の `@import` を自動読込済みの証拠にしない。下の開始手順で実ファイルを開く。
 - 最初の進捗で正本の役割と今回の制約・検証を短く示す。未読なら既読と言わない。出力が省略されたら範囲を分けて読み直す。
 - 編集前に `git status --short --branch` と `.agent/coord.md` を確認し、担当ファイルを宣言する。既存変更を残し、作業ブランチで今回のファイルだけを commit する。
-- Codex 用スキルの入口は `.agents/skills/`。該当する入口から `.claude/skills/` の正本を開き、必要な参照だけ読む。スキルの本文・参照の相対パスは正本のディレクトリを基準に解決する。
+- Codex 用スキルの入口は `.agents/skills/`。該当する入口から `.claude/skills/` の正本を開き、必要な参照だけ読む。相対パスは正本のディレクトリ基準。
 - Claude 専用 hook・ツール・エージェントは、Codex でも動いていると仮定しない。使えない検査・検品役は代替の実行証拠または未確認として記録し、未実施を合格扱いにしない。
 - 完了報告は「変更」「実行コマンドと結果」「未確認」を区別する。読み込みや形式検査の合格だけで改善を断定しない（比較は同じ課題・条件の前後で）。
 
@@ -193,7 +193,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `opus-default-fable-plan`: 既定のモデルは claude-opus-5-5。深い設計のときだけ同じ会話で Fable に切り…（check-default-model）
 - `codex-balanced-use`: 自動（dispatch の auto）は Codex の枠切れを記録して戻るまで起動せず、使用率…（CI verify）
 - `pr-sweep`: 開いた PR は pr-sweep で5つに分けてから進める。「状態: 確認待ち」は「確認が要る…（CI verify）
-- `no-console-window-tasks`: Windows の定期タスクは窓を出さない。pwsh・powershell・cmd・node・p…（check-hidden-scheduled-tasks）
+- `no-console-window-tasks`: Windows の定期タスクは窓を出さない。pwsh・powershell・cmd・node・p…（check-hidden-scheduled-tasks・hook guard-console-window）
 - `github-root-layout`: github 直下に置けるのはリポと決まった置き場だけ。AI の出力は _outputs/<種類…（hook guard-github-root・check-github-root）
 - `keys-via-mcp-not-human`: 鍵・トークンの値・置き場所・コピーを人に頼まない。先に MCP・コネクタで鍵の要らない道（Git…（hook check-human-handoff）
 - `growth-funnel-registry`: 全サービスの「来る→使い始める→払う→続ける→勧める」を成長の段の台帳(growth-funne…（CI verify）
