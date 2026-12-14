@@ -211,6 +211,13 @@ if ($freeGB -lt $JanitorFreeGB) {
 $hp = Join-Path $PSScriptRoot 'heavy-priority.ps1'
 if (Test-Path -LiteralPath $hp) { & $hp -DryRun:$DryRun | Out-Null }
 
+# No console windows from scheduled tasks (2026-12-14: tasks registered as "pwsh -WindowStyle Hidden" or a bare
+# .cmd popped a window every 15 minutes). Any AI on this PC may register such a task again, so rewrap them here.
+$ht = Join-Path $PSScriptRoot 'hidden-task.ps1'
+if ((Test-Path -LiteralPath $ht) -and -not $DryRun) {
+  foreach ($line in @(& $ht -Fix -Quiet)) { if ("$line" -match '^(FIXED|FAILED) ') { Write-Log "HIDE-TASK $line" | Out-Null } }
+}
+
 foreach ($w in $warned) { Write-Log "WARN $w" | Out-Null }
 "stopped: $($stopped.Count)  warned: $($warned.Count)  commit: ${commitPct}%  dryRun=$([bool]$DryRun)"
 $stopped; $warned

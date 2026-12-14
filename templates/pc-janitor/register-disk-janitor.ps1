@@ -11,8 +11,11 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'disk-janitor.ps1') -Destination
 
 $pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
 if (-not $pwsh) { $pwsh = (Get-Command powershell).Source }
-$taskArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dest\disk-janitor.ps1`" -Apply"
-$action = New-ScheduledTaskAction -Execute $pwsh -Argument $taskArgs
+# Never run pwsh/powershell directly from a task: even with -WindowStyle Hidden the console flashes
+# (2026-12-14: ClaudeRunawayGuard popped a window every 15 minutes). hidden-task.ps1 wraps it in wscript.
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'hidden-task.ps1') -Destination (Join-Path $dest 'hidden-task.ps1') -Force
+. (Join-Path $dest 'hidden-task.ps1')
+$action = New-HiddenTaskAction -Name $TaskName -Command "`"$pwsh`" -NoProfile -ExecutionPolicy Bypass -File `"$dest\disk-janitor.ps1`" -Apply"
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopOnIdleEnd -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description 'Remove clean+pushed AI worktrees/clones, old temp, warn when C is low' -Force | Out-Null
@@ -23,10 +26,12 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'runaway-guard.ps1') -Destinatio
 # (HKLM, so it only takes effect when this script runs as admin; otherwise the 15-minute layer still works).
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'heavy-priority.ps1') -Destination (Join-Path $dest 'heavy-priority.ps1') -Force
 & (Join-Path $dest 'heavy-priority.ps1') -Install
-$rgArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$dest\runaway-guard.ps1`""
-$rgAction = New-ScheduledTaskAction -Execute $pwsh -Argument $rgArgs
+$rgAction = New-HiddenTaskAction -Name 'ClaudeRunawayGuard' -Command "`"$pwsh`" -NoProfile -ExecutionPolicy Bypass -File `"$dest\runaway-guard.ps1`""
 $rgTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
 $rgSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 Register-ScheduledTask -TaskName 'ClaudeRunawayGuard' -Action $rgAction -Trigger $rgTrigger -Settings $rgSettings -Description 'Stop hung non-interactive AI CLI runs; warn on high memory / commit' -Force | Out-Null
+
+# Rewrap any other task of this user that would still open a console (runaway-guard repeats this every 15 minutes).
+& (Join-Path $dest 'hidden-task.ps1') -Fix -Quiet
 
 Get-ScheduledTask -TaskName $TaskName, 'ClaudeRunawayGuard' | Select-Object TaskName, State

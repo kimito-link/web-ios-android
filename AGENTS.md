@@ -71,7 +71,7 @@ dot はクラウドで動き、司令塔に commit を渡せないので、`dot/
 
 ## 置き場所（2026-11-16・12-05）
 
-`github` 直下に置けるのはリポと決まった置き場だけ（`check-github-root` が赤）。worktree は `github\_worktrees\<リポ>\<作業>`、出力は `_outputs\`、一時ファイルは `_scratch\`、退避は `_archive\`。
+`github` 直下に置けるのはリポと決まった置き場だけ（`check-github-root` が赤）。worktree は `github\_worktrees\<リポ>\<作業>`、出力は `_outputs\`、一時は `_scratch\`、退避は `_archive\`。
 `C:	mp`・`/tmp` に clone しない。中間ファイル・キャッシュ名の決まりは `CLAUDE.md`「置き場所」。
 
 ## コミットの名前とメール（2026-11-05）
@@ -86,16 +86,16 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - **メールを自分で作らない**（`noreply@kimito-link.local` など）。アカウントに結びつかないメールだと Vercel がデプロイを止める（2026-11-05 PR #213）。
 - AI の名前はコミット文の末尾に `Co-authored-by:` や `担当AI: Grok Bot` で残す。
 
-## 作業別の決まり（入る前に正本を読む。本文は下の台帳と地図から）
+## 作業別の決まり（入る前に正本を読む。本文は台帳と地図）
 
 - 画面・LP・文言: `21_NO_AI_SLOP.md` からデザインスキルへ。方向は自分で決めて報告（ブランド規定が勝つ）。
-- ストア・商標・Play・EU・導線・Vercel: 地図の 10・14・18・19・15・16。J-PlatPat はロボットアクセス禁止なので検索スクリプトを作らない。
-- 他の AI ツールの設定（`GEMINI.md`・`opencode.json`）: [`templates/agents-config/`](templates/agents-config/README.md) で置く。手で書き換えない。
-- PC のアプリを見る・触る: 人にスクショを頼まず `agent-desktop` で自分で見て押して確かめる（[`AGENT-DESKTOP-HOWTO.md`](docs/ai-workflows/AGENT-DESKTOP-HOWTO.md)）。
+- ストア・商標・Play・EU・導線・Vercel: 地図の 10・14・18・19・15・16。J-PlatPat は検索スクリプトを作らない（ロボット禁止）。
+- 他の AI ツールの設定（`GEMINI.md`・`opencode.json`）: `templates/agents-config/` で置く。手で書き換えない。
+- PC のアプリを見る・触る: 人にスクショを頼まず `agent-desktop` で自分で見て押して確かめる（地図の AGENT-DESKTOP-HOWTO）。
 
 ## 終わったら
 
-`handoff.md`（無ければ [`templates/handoff/handoff.md.example`](templates/handoff/handoff.md.example) から作る）の
+`handoff.md`（無ければ `templates/handoff/handoff.md.example` から作る）の
 `STATUS`・`FILES_CHANGED`・`TESTS_RUN`・`TEST_RESULT`・`REMAINING_RISKS`・`NEXT_ACTION`・`WORKED_BY`
 （例: `antigravity / Claude Opus 5.5`）を埋める。「動くはず」ではなく、実行したコマンドとその結果を書く。
 
@@ -193,6 +193,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `opus-default-fable-plan`: 既定のモデルは claude-opus-5-5。深い設計のときだけ同じ会話で Fable に切り…（check-default-model）
 - `codex-balanced-use`: 自動（dispatch の auto）は Codex の枠切れを記録して戻るまで起動せず、使用率…（CI verify）
 - `pr-sweep`: 開いた PR は pr-sweep で5つに分けてから進める。「状態: 確認待ち」は「確認が要る…（CI verify）
+- `no-console-window-tasks`: Windows の定期タスクは窓を出さない。pwsh・powershell・cmd・node・p…（check-hidden-scheduled-tasks）
 - `github-root-layout`: github 直下に置けるのはリポと決まった置き場だけ。AI の出力は _outputs/<種類…（hook guard-github-root・check-github-root）
 - `keys-via-mcp-not-human`: 鍵・トークンの値・置き場所・コピーを人に頼まない。先に MCP・コネクタで鍵の要らない道（Git…（hook check-human-handoff）
 - `growth-funnel-registry`: 全サービスの「来る→使い始める→払う→続ける→勧める」を成長の段の台帳(growth-funne…（CI verify）

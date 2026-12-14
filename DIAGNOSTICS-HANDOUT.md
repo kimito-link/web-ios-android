@@ -70,6 +70,7 @@ node "C:/Users/info/OneDrive/デスクトップ/Resilio/github/web-ios-android/t
 | `check-agents-md-map` | ★**Claude 以外の AI が読む `AGENTS.md` の「キットの地図」が古い**もの（決まり・進め方・金型の見出しから作った地図と比べる。24,000バイト超も赤。decisions.json の決定の一覧もずれたら赤。題の分かりやすさは見ない） |
 | `check-docs-no-human-steps` | ★**ルール・手順書に「本人が貼る」等の人がやる手順が理由なしで書かれている**もの（手順の主語は AI。本当に人しかできない行は `人の手: <理由>` で外す） |
 | `check-vercel-build-skip` | ★**Vercel にビルドさせているのに要らないビルドを省く `ignoreCommand` が無い**もの（呼ぶスクリプトの実在も見る。`vercel.json` が無いリポは対象外） |
+| `check-hidden-scheduled-tasks` | ★**Windows の定期タスクを、黒い窓が出る形（powershell・pwsh・cmd・node などを直接起動）で登録している**スクリプト（`New-ScheduledTaskAction -Execute` と `schtasks /Create /TR` を見る。`wscript.exe` で包んだものは緑。包む道具は `templates/pc-janitor/hidden-task.ps1`） |
 
 ## いちばん大事な設計：3値で答えます
 

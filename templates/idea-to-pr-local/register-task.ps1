@@ -36,6 +36,12 @@ $node = (Get-Command node -ErrorAction Stop).Source
 $argLine = '"' + (Resolve-Path $WorkerPath).Path + '" --once'
 if ($ConfigPath -ne '') { $argLine += ' --config "' + (Resolve-Path $ConfigPath).Path + '"' }
 $tr = '"' + $node + '" ' + $argLine
+# node.exe started directly by a task opens a console window every run (2026-12-14). Run it through a
+# wscript wrapper instead: wscript has no console and starts node hidden (templates/pc-janitor/hidden-task.ps1).
+$hiddenTask = Join-Path $PSScriptRoot '..\pc-janitor\hidden-task.ps1'
+if (-not (Test-Path $hiddenTask)) { throw "hidden-task.ps1 not found: $hiddenTask" }
+. $hiddenTask
+$nodeCommand = $tr
 
 Write-Host "Task name : $taskName"
 Write-Host "Interval  : every $EveryMinutes minutes"
@@ -52,5 +58,7 @@ if (-not $Apply) {
 $userKey = [Environment]::GetEnvironmentVariable('ANTHROPIC_API_KEY', 'User')
 if ($userKey) { Write-Warning 'ANTHROPIC_API_KEY is set at user level. worker.mjs removes it for the child process, but remove it unless you need it elsewhere.' }
 
+$vbs = New-HiddenTaskWrapper -Name $taskName -Command $nodeCommand
+$tr = 'wscript.exe //B //Nologo "' + $vbs + '"'
 schtasks /Create /SC MINUTE /MO $EveryMinutes /TN $taskName /TR $tr /F
 exit $LASTEXITCODE

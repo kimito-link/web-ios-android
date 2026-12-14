@@ -145,6 +145,10 @@ export const TASKS = Object.freeze([
     cmd: ['node', 'templates/diagnostics/check-brain-chain-doc.mjs', '.']
   },
   {
+    kind: 'gate', label: 'Windows の定期タスクを窓が出る形（pwsh・cmd・node を直接）で登録していないか（2026-12-14）',
+    cmd: ['node', 'templates/diagnostics/check-hidden-scheduled-tasks.mjs', '.']
+  },
+  {
     kind: 'gate', label: '成長の段の台帳に全サービスの「来る→使う→払う→続ける→勧める」が書いてあるか（07 §7）',
     cmd: ['node', 'templates/scripts/check-growth-funnel.mjs']
   },

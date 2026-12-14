@@ -405,6 +405,11 @@
           <td><code>check-github-root</code></td>
           <td>★<b>リポジトリが並ぶフォルダに、リポでも決まった置き場でもないものが増えた状態</b>を見つけます。AI の書き出し・作業用のコピー・ログなどは決まった置き場へ入れる決まりで、それ以外の名前が直下にあれば赤。そのフォルダが無い環境は対象外です。置かれた物が要るかどうかは見ません。</td>
         </tr>
+        <!-- 出典: templates/diagnostics/check-hidden-scheduled-tasks.mjs（2026-12-14追加・りんく「コマンドラインが定期手にたちあがるのとめて」。15分ごとの見張り役などが黒い窓を出していた実損から） -->
+        <tr>
+          <td><code>check-hidden-scheduled-tasks</code></td>
+          <td>★<b>Windows の定期タスクを、黒い窓が出る形で登録するスクリプト</b>を見つけます。PowerShell・cmd・node などを直接起動する登録は、窓を隠す指定をしても一瞬窓が出ます。窓の出ない <code>wscript.exe</code> で包んでいなければ赤。タスクが要るかどうかは見ません。</td>
+        </tr>
         <!-- 出典: templates/diagnostics/check-agents-md-map.mjs（2026-11-27 りんく「ほかのAIもちゃんとキットの仕組みが理解できるようにしておいてほしい」） -->
         <tr>
           <td><code>check-agents-md-map</code></td>
