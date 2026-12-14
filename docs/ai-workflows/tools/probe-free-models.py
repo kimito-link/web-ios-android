@@ -146,7 +146,9 @@ def main():
     with open(FREE_RANK_FILE, "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, indent=1)
     good = [r["model"] for r in data["models"] if r["ok"]]
-    print(f"[probe] 通った {len(good)}/{len(results)} → {FREE_RANK_FILE}")
+    now_ok = sum(1 for r in results if r["ok"])
+    # 今回試した分と、--only で前回の結果を残したファイル全体とは数える範囲が違うので分けて出す（12/14 PC で「21/11」と出た）
+    print(f"[probe] 今回 {now_ok}/{len(results)} 通った（順位ファイル全体 {len(good)}/{len(data['models'])}） → {FREE_RANK_FILE}")
     return 0 if good else 1
 
 
