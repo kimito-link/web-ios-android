@@ -33,7 +33,7 @@ codex(ChatGPT定額) / grok / qwen(Alibaba) / oc / cf(Cloudflare) / local(Ollama
 
 <!-- auto-chain:begin -->
 **`--brain auto` の順番**（正本は `dispatch.py` の `AUTO_CHAIN`。ここはその書き写しの唯一の場所で、ずれると `templates/diagnostics/check-brain-chain-doc.mjs` が赤）: codex→neon→free→agy→claude-api→sakura→grok→hydrogen→qwen→oc→cf→nvidia→mistral→glm→local。
- `free` は今タダのモデル（OpenCode Zen の -free・OpenRouter の :free）を `probe-free-models.py` が会社PCで小テストした順位から使う（2026-12-10）。`agy` は Antigravity の Claude 枠（Opus 5.5・neon と同じ AI Pro 定額。数日で戻る）で、枠切れは記録して飛ばす（2026-12-13）。
+ `free` は今タダのモデル（OpenCode Zen の -free・OpenRouter の :free・2026-12-14 から Kilo Gateway の 0円モデル）を `probe-free-models.py` が会社PCで小テストした順位から使う（2026-12-10）。Kilo は鍵を渡さない接続先 `kilofree/` で呼ぶので有料モデルは断られ、課金されない（IP あたり 200回/時・Zen/OpenRouter と別枠）。同日の調査で見送ったもの: GitHub Models（7/30 終了）・Gemini CLI の無料ログイン（6/18 終了）・Cerebras（常設の無料枠なし）・Copilot Free（月50回ほど・従量課金へ移行）。`agy` は Antigravity の Claude 枠（Opus 5.5・neon と同じ AI Pro 定額。数日で戻る）で、枠切れは記録して飛ばす（2026-12-13）。
 月の API クレジットの付与日の4日前からは `claude-api` を先頭に出す（`dispatch.py` の `auto_chain()`・§1k）。`--verify "<合否を決めるコマンド>"` が無いと auto は動かない（§1h）。
 <!-- auto-chain:end -->
 

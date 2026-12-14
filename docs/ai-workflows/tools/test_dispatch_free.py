@@ -41,6 +41,48 @@ class FreePool(unittest.TestCase):
         self.assertEqual(cmd[:4], ["opencode", "run", "-m", "opencode/a-free"])
 
 
+class KiloFree(unittest.TestCase):
+    """Kilo Gateway は鍵を渡さない＝有料モデルは断られる、が前提。鍵が設定に混ざったら課金の道が開くので止める。"""
+    def test_kilofree_names_count_as_free(self):
+        self.assertTrue(dispatch.is_free_model("kilofree/kilo-auto/free"))
+        self.assertTrue(dispatch.is_free_model("kilofree/reflection/beam-contributor"))
+        self.assertFalse(dispatch.is_free_model("kilo/reflection/beam-contributor"))
+
+    def test_config_never_carries_a_key(self):
+        conf = dispatch.kilo_free_opencode_config("kilo-auto/free")
+        prov = conf["provider"]["kilofree"]
+        self.assertNotIn("apiKey", prov["options"])
+        self.assertNotIn("KEY", json.dumps(conf).upper().replace("KILO-AUTO", ""))
+        self.assertEqual(prov["options"]["baseURL"], dispatch.KILO_FREE_BASE_URL)
+        self.assertIn("kilo-auto/free", prov["models"])
+
+    def test_build_adds_the_provider_only_for_kilofree(self):
+        _, env, _ = dispatch.build("free", "do x", "", "kilofree/kilo-auto/free")
+        conf = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+        self.assertIn("kilo-auto/free", conf["provider"]["kilofree"]["models"])
+        os.environ.pop("OPENCODE_CONFIG_CONTENT", None)
+        _, env2, _ = dispatch.build("free", "do x", "", "opencode/a-free")
+        self.assertNotIn("kilofree", env2.get("OPENCODE_CONFIG_CONTENT", ""))
+
+    def test_guard_keeps_the_provider(self):
+        env = {"OPENCODE_CONFIG_CONTENT": json.dumps(dispatch.kilo_free_opencode_config("kilo-auto/free"))}
+        dispatch.opencode_guard(env)
+        conf = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+        self.assertIn("kilofree", conf["provider"])
+        self.assertIn("bash", conf["permission"])
+
+
+class ProbeMerge(unittest.TestCase):
+    def test_only_run_keeps_untried_models(self):
+        spec2 = importlib.util.spec_from_file_location("probe", os.path.join(os.path.dirname(__file__), "probe-free-models.py"))
+        probe = importlib.util.module_from_spec(spec2)
+        spec2.loader.exec_module(probe)
+        old = [{"model": "opencode/a-free", "ok": True, "secs": 9}, {"model": "kilofree/x", "ok": True, "secs": 1}]
+        new = [{"model": "kilofree/x", "ok": False, "secs": 5}, {"model": "kilofree/y", "ok": True, "secs": 3}]
+        got = probe.merge(old, new)
+        self.assertEqual([r["model"] for r in got], ["kilofree/y", "opencode/a-free", "kilofree/x"])
+
+
 class FreeInAuto(unittest.TestCase):
     def test_free_right_after_the_flat_fee_brains(self):
         # 定額（codex・neon）が先、その次に無料の free。月のクレジット（claude-api）や弱い頭脳より前

@@ -8,6 +8,7 @@ dispatch.py - run one task headlessly on a free/cheap brain, with automatic fall
   python dispatch.py --brain oc    --cwd <dir> "task"    # OpenCode + Alibaba qwen3.8-27b (direct)
   python dispatch.py --brain cf    --cwd <dir> "task"    # OpenCode + Cloudflare qwen3.8-27b (free daily quota)
   python dispatch.py --brain muse  --cwd <dir> "task"    # Meta Muse Ember 1.1 (free until 2026-12-16 16:59 JST; afterwards skipped unless --model)
+  python dispatch.py --brain free  --cwd <dir> "task"    # free-only models: OpenCode Zen -free / OpenRouter :free / Kilo Gateway (no key), ranked by probe-free-models.py
   python dispatch.py --brain nvidia --cwd <dir> "task"   # OpenCode + NVIDIA NIM DeepSeek V4.1 Flash (free, 80-model catalog)
   python dispatch.py --brain mistral --cwd <dir> "task"  # OpenCode + Mistral Codestral (free monthly, coding-specialised)
   python dispatch.py --brain hydrogen --cwd <dir> "task" # OpenCode + Google AI Studio gemini-4-hydrogen (free pro-class helper; slow)
@@ -116,8 +117,25 @@ MUSE_STALE_LIST_MARKS = ["Unexpected server error", "ProviderModelNotFoundError"
 FREE_RANK_FILE = os.path.join(os.path.expanduser("~"), ".ai-runs", "free-models.json")
 FREE_RANK_MAX_AGE_DAYS = 7
 FREE_TRIES = 3  # 1回の dispatch で試す無料モデルの数（枠切れ・混雑なら次へ）
-FREE_FALLBACK_POOL = ["opencode/deepseek-v4.1-flash-free", "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
-                      "opencode/mimo-v2.6-flash-free"]
+# 2026-12-14 りんく「また無料でコーディングできるLLMなども調査してコーディング役にして」: 3つ目の入口に Kilo Gateway を足した。
+# 鍵なし（匿名）で 0円のモデルを呼べ、IP あたり 200回/時（Zen・OpenRouter とは別の枠）。鍵を一切渡さないので、有料のモデルを
+# 名指ししても PAID_MODEL_AUTH_REQUIRED で断られ、課金されようがない（12/14 実測）。models.dev の kilo は KILO_API_KEY 前提なので
+# 使わず、sakura と同じく OPENCODE_CONFIG_CONTENT で鍵なしの接続先 kilofree を足す。12/14 クラウド実測（opencode 1.19.6）:
+# kilofree/kilo-auto/free が slug.py とテストを書いて実行まで146秒、素の API で関数呼び出しも返った（中身は muse・nemotron 等へ振り分け）。
+# 同じ日の調査で見送り: GitHub Models（2026-07-30 終了）・Gemini CLI の無料ログイン（6/18 終了）・Cerebras（常設の無料枠なし）・
+# Copilot Free（月50回ほどで 6/1 から従量課金へ移行＝課金の恐れ）。
+KILO_FREE_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
+KILO_FREE_PREFIX = "kilofree/"
+FREE_FALLBACK_POOL = ["opencode/deepseek-v4.1-flash-free", "kilofree/kilo-auto/free",
+                      "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "opencode/mimo-v2.6-flash-free"]
+
+
+def kilo_free_opencode_config(model_id):
+    """鍵なしの Kilo Gateway を OpenCode の接続先 kilofree として足す設定。apiKey を書かない＝有料モデルは断られる。"""
+    return {"$schema": "https://opencode.ai/config.json",
+            "provider": {"kilofree": {"npm": "@ai-sdk/openai-compatible", "name": "Kilo Gateway (anonymous, free only)",
+                                      "options": {"baseURL": KILO_FREE_BASE_URL},
+                                      "models": {model_id: {"name": model_id}}}}}
 
 
 def free_pool(now=None, path=None):
@@ -137,7 +155,8 @@ def free_pool(now=None, path=None):
 
 
 def is_free_model(model):
-    return bool(model) and (model.endswith("-free") or model.endswith(":free"))
+    # kilofree/ は鍵を渡さない接続先なので、名前に関係なく無料のモデルしか答えない
+    return bool(model) and (model.endswith("-free") or model.endswith(":free") or model.startswith(KILO_FREE_PREFIX))
 
 
 def opencode_refresh_models():
@@ -1075,6 +1094,8 @@ def build(brain, task, allowed, model=None, cwd=None):
         cmd = ["opencode", "run", "-m", model, task]
     elif brain == "free":
         model = model or free_pool()[0]
+        if model.startswith(KILO_FREE_PREFIX):
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps(kilo_free_opencode_config(model[len(KILO_FREE_PREFIX):]))
         cmd = ["opencode", "run", "-m", model, task]
     elif brain == "nvidia":
         # OpenCode + NVIDIA NIM (free, 80-model catalog, ~40 rpm eval tier). DeepSeek V4.1 Flash is a
@@ -1277,7 +1298,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         if reason:
             return None, reason, "", None
     if brain == "free" and model and not is_free_model(model):
-        return None, f"free: {model} is not a free model name (-free / :free); refusing so nothing is billed", "", None
+        return None, f"free: {model} is not a free model name (-free / :free / kilofree/); refusing so nothing is billed", "", None
     if brain == "claude-api":
         reason = claude_credit_unavailable()
         if reason:
