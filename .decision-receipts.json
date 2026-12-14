@@ -805,6 +805,16 @@
         "templates/diagnostics/no-regression-all.mjs",
         "scripts/probes/no-regression-plan.mjs"
       ]
+    },
+    {
+      "at": "2026-12-14T00:11:41.928Z",
+      "responsibility": "scheduled-task-no-console-window",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/pc-janitor/hidden-task.ps1",
+      "scopePaths": [
+        "templates/pc-janitor/hidden-task.ps1",
+        "templates/diagnostics/check-hidden-scheduled-tasks.mjs"
+      ]
     }
   ]
 }

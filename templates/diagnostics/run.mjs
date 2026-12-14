@@ -245,6 +245,8 @@ const CHECKS = [
   //   実損: AI の作業出力・直下の worktree・hook の台帳で直下が 93 項目に散らかった。hook(guard-github-root)は書く瞬間しか見えないので、
   //   スクリプトやほかのツールが作ったものはここで拾う。github 直下が無い環境（クラウド）は skip。★kitRoot: キットの位置から github 直下を探す。
   { name: 'check-github-root', path: join(__dirname, 'check-github-root.mjs'), kitRoot: true },
+  // ★Windows の定期タスクを窓が出る形（pwsh・cmd・node を直接）で登録するコードを赤にする（2026-12-14、15分おきに窓が出た件）。
+  { name: 'check-hidden-scheduled-tasks', path: join(__dirname, 'check-hidden-scheduled-tasks.mjs') },
 ];
 
 console.log(`[diagnostics] 対象: ${TARGET_DIR}`);

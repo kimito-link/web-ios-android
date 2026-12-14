@@ -241,6 +241,16 @@
       "$comment": "verify.yml の vitest が templates/scripts/lib/pr-sweep-core.test.mjs（分け方・理由なしの「状態: 確認待ち」を赤にする・30日超が増えたら赤）を走らせる。週1の見回り templates/pr-sweep/pr-sweep-watch.yml は workflows 権限のあるセッションが .github/workflows/ へ移すまで置いてあるだけ（Actions のトークンは workflow ファイルを書けない）。移したら enforcedBy をそちらに替える。分けた後に実際にマージ・閉じたかは見ない"
     },
     {
+      "id": "no-console-window-tasks",
+      "date": "2026-12-14",
+      "quote": "コマンドラインが定期手にたちあがるのとめて",
+      "rule": "Windows の定期タスクは窓を出さない。pwsh・powershell・cmd・node・python・.cmd を直接起動せず templates/pc-janitor/hidden-task.ps1 で wscript に包む（-WindowStyle Hidden では一瞬出る）。リポのコードは検査が赤にし、PC に登録済みのものは runaway-guard が15分ごとに包み直す",
+      "source": "templates/pc-janitor/hidden-task.ps1",
+      "enforcedBy": [
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-hidden-scheduled-tasks.mjs", "mode": "gate" }
+      ]
+    },
+    {
       "id": "github-root-layout",
       "date": "2026-12-05",
       "quote": "まとめる／今後ばらばらにならないように",

@@ -150,3 +150,10 @@ chrome・node・python はりんくのブラウザや Claude 本体と名前が�
 
 いまは知らせを `%USERPROFILE%\claude-ops\alerts.log` に1行ずつ書くだけにしている。読むのは AI の側で、15分ごとの見張り役 `claude-health-check.ps1` が最後の行を表示する。
 自動で直せるもの（掃除・固まった処理の停止）はすでに自動で動く。人に頼むのは、AI が残した理由（書きかけ・未送信）を見て判断するときだけにする。
+
+## 定期タスクで黒い窓を出さない（hidden-task、2026-12-14）
+
+タスクが `pwsh`・`powershell`・`cmd`・`node`・`.cmd` を直接起動すると、`-WindowStyle Hidden` を付けても窓が一瞬出て、作業中の画面に割り込む（2026-12-14、`ClaudeRunawayGuard` が15分ごとに窓を出していた）。
+`hidden-task.ps1` の `New-HiddenTaskAction` は、タスクを `wscript.exe`（窓を持たない）で小さな `.vbs` を動かす形にし、その中で本来のコマンドを窓なし・終わるまで待つ形で起動する（結果コードはそのまま残る）。包みは `%USERPROFILE%\claude-ops\hidden-tasks\<タスク名>.vbs` に置く。
+`register-disk-janitor.ps1` はこれで登録し、`runaway-guard.ps1` は15分ごとに `hidden-task.ps1 -Fix -Quiet` を呼んで、ほかの AI が窓の出る形で登録したタスクも包み直す（記録は `runaway-guard.log` の `HIDE-TASK` 行）。触らないもの: Microsoft のタスク・SYSTEM で動くタスク・無効のタスク・もう動かない1回きりのタスク。
+`-Audit` で窓が出るタスクの一覧（あれば exit 1）、`-SelfTest` で判定と包みの見本を試せる。リポのコードは `templates/diagnostics/check-hidden-scheduled-tasks.mjs` が赤にする。
