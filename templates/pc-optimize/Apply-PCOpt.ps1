@@ -44,11 +44,13 @@ function Has-Item($id) { @($state | Where-Object { $_.id -eq $id -and $_.ok }).C
 function Pop-Item($id) { $old = @($state | Where-Object { $_.id -eq $id })[0]; $script:state = [System.Collections.ArrayList]@($state | Where-Object { $_.id -ne $id }); $old }
 
 if (-not $Admin) {
-  # 1. Refresh rate: raise each display to the highest rate the driver lists for its current resolution.
+  # 1. Refresh rate: raise a high-refresh panel on a real GPU to its top rate (rule: Test-PCOptRefreshRaisable).
   if (-not $SkipRefresh) {
     foreach ($d in Get-PCOptDisplays) {
       $id = "refresh:$($d.Device)"
-      if ($d.Max -le $d.Current -or (Has-Item $id)) { continue }
+      if (Has-Item $id) { continue }
+      $why = Test-PCOptRefreshRaisable $d
+      if ($why) { Write-Host ("[SKIP] {0} {1} Hz: {2}" -f $id, $d.Current, $why); continue }
       $t = [PcOptDispSet]::SetFreq($d.Device, $d.Max, $true)
       if ($t -ne 0) { Add-Item @{ id = $id; kind = 'refresh'; target = $d.Device; before = $d.Current; after = $d.Max; ok = $false; note = "driver test refused ($t)" }; continue }
       $r = [PcOptDispSet]::SetFreq($d.Device, $d.Max, $false)

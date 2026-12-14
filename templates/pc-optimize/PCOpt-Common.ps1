@@ -32,11 +32,40 @@ public class PcOptDispSet {
 '@
 }
 
+if (-not ('PcOptDispDev' -as [type])) {
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class PcOptDispDev {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Ansi)] public struct DD { public int cb;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Str; public int Flags;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Id; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Key; }
+  [DllImport("user32.dll", CharSet=CharSet.Ansi)] static extern bool EnumDisplayDevices(string dev, int i, ref DD dd, int f);
+  // Adapter name of a display (e.g. "NVIDIA GeForce RTX 4070 Ti", "Trigger 6 External Graphics", "Miracast display port driver V3").
+  public static string Adapter(string dev) { for (int i = 0; i < 32; i++) { var d = new DD(); d.cb = Marshal.SizeOf(d); if (!EnumDisplayDevices(null, i, ref d, 0)) break; if (d.Name == dev) return d.Str; } return ""; }
+  // Monitor hardware id, e.g. MONITOR\DELF049\{...}\0001.
+  public static string Monitor(string dev) { var d = new DD(); d.cb = Marshal.SizeOf(d); return EnumDisplayDevices(dev, 0, ref d, 0) ? d.Id : ""; } }
+'@
+}
+
 function Get-PCOptDisplays {
   Add-Type -AssemblyName System.Windows.Forms
   [System.Windows.Forms.Screen]::AllScreens | ForEach-Object {
     [pscustomobject]@{ Device = $_.DeviceName; Primary = $_.Primary
-      Current = [PcOptDispSet]::Current($_.DeviceName); Max = [PcOptDispSet]::MaxAtCurrentRes($_.DeviceName) } }
+      Current = [PcOptDispSet]::Current($_.DeviceName); Max = [PcOptDispSet]::MaxAtCurrentRes($_.DeviceName)
+      Adapter = [PcOptDispDev]::Adapter($_.DeviceName); Monitor = [PcOptDispDev]::Monitor($_.DeviceName) } }
+}
+
+# Which displays Apply may raise. Seen 2026-12-14: taking "the highest rate the driver lists" had set two
+# 60 Hz office panels (Dell P1914S) to 75 Hz and a Dell on a USB display adapter (Trigger 6) to 100 Hz,
+# and the Dell screens flickered. The driver's list includes range-limit modes a panel accepts but does
+# not show cleanly, and a USB / wireless adapter compresses frames over a link that cannot keep up.
+# So only a display on a real GPU whose top mode is a true high-refresh mode (100 Hz or more) is raised.
+$script:PCOptMinHighRefreshHz = 100
+function Test-PCOptRefreshRaisable($d) {
+  if ($d.Max -le $d.Current) { return 'already at max' }
+  if ($d.Adapter -notmatch 'NVIDIA|AMD|Radeon|Intel\(R\) (UHD|Iris|Arc|HD)') { return "adapter is not a GPU ($($d.Adapter))" }
+  if ($d.Max -lt $script:PCOptMinHighRefreshHz) { return "top mode $($d.Max) Hz is a range-limit mode, not a high-refresh panel" }
+  return ''
 }
 
 function Test-PCOptAdmin {
