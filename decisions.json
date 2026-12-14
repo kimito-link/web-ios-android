@@ -244,10 +244,11 @@
       "id": "no-console-window-tasks",
       "date": "2026-12-14",
       "quote": "コマンドラインが定期手にたちあがるのとめて",
-      "rule": "Windows の定期タスクは窓を出さない。pwsh・powershell・cmd・node・python・.cmd を直接起動せず templates/pc-janitor/hidden-task.ps1 で wscript に包む（-WindowStyle Hidden では一瞬出る）。リポのコードは検査が赤にし、PC に登録済みのものは runaway-guard が15分ごとに包み直す",
+      "rule": "Windows の定期タスクは窓を出さない。pwsh・powershell・cmd・node・python・.cmd を直接起動せず templates/pc-janitor/hidden-task.ps1 で wscript に包む（-WindowStyle Hidden では一瞬出る）。リポのコードは検査が赤にし、PC に登録済みのもの（定期タスク・スタートアップ）は runaway-guard が15分ごとに包み直す。AI が Start-Process でコンソールのプログラムを起動するのも hook が止める（2026-12-14「またくろいCLIがはしる」）",
       "source": "templates/pc-janitor/hidden-task.ps1",
       "enforcedBy": [
-        { "kind": "diagnostic", "path": "templates/diagnostics/check-hidden-scheduled-tasks.mjs", "mode": "gate" }
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-hidden-scheduled-tasks.mjs", "mode": "gate" },
+        { "kind": "hook", "path": ".claude/hooks/guard-console-window.mjs", "mode": "deny" }
       ]
     },
     {
