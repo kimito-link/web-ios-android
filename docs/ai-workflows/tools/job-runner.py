@@ -33,7 +33,7 @@ The worktree is removed afterwards if the brain left nothing in it; otherwise it
 
 Usage: python job-runner.py --root "C:\...\ouenmovie"
 """
-import argparse, json, os, re, shutil, subprocess, sys, time, urllib.parse
+import argparse, datetime, json, os, re, shutil, socket, subprocess, sys, time, urllib.parse, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DISPATCH = os.path.join(HERE, "dispatch.py")
@@ -346,7 +346,64 @@ def find_repo_dir(github_root, repo_name):
     return None
 
 
-def intake_issues(label, github_root, inbox):
+# 2台（会社PC・レッツノート）で同じ Issue を取り合わないための札（2026-12-10 りんく「レッツノートの環境資源も有効活用」）。
+# ラベルの付け替えは早い者勝ちにならない（2台が同時に読むと両方が取る）。そこで Issue にコメントで札を出し、
+# 直近 CLAIM_WINDOW_SEC 秒のうち一番早い札の PC だけが取る（GitHub がコメントに付ける順番と時刻は1つに決まる）。
+# 窓を切るのは、失敗して付け直された Issue の古い札が永遠に勝たないようにするため。
+CLAIM_PREFIX = "job-runner claim:"
+CLAIM_WINDOW_SEC = 600
+
+
+def claim_winner(comments, now, window=CLAIM_WINDOW_SEC):
+    """札のコメント一覧（API の形）から、窓の中で一番早い札の id 文字列を返す。無ければ None。"""
+    best = None
+    for c in comments or []:
+        body = (c.get("body") or "").strip()
+        if not body.startswith(CLAIM_PREFIX):
+            continue
+        try:
+            at = datetime.datetime.fromisoformat((c.get("created_at") or "").replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            continue
+        if now - at > window:
+            continue
+        m = re.search(r"id=(\S+)", body)
+        key = (at, int(c.get("id") or 0))
+        if m and (best is None or key < best[0]):
+            best = (key, m.group(1))
+    return best[1] if best else None
+
+
+def claim_issue(repo, num, host, now=None):
+    """札を出して読み直し、自分が一番早ければ True。負けたら自分の札は消す（Issue を散らかさない）。"""
+    me = uuid.uuid4().hex[:12]
+    rc, out, _ = gh_comment(repo, num, "%s host=%s id=%s" % (CLAIM_PREFIX, host, me))
+    if rc != 0:
+        return False
+    try:
+        mine = json.loads(out).get("id")
+    except ValueError:
+        mine = None
+    rc, out, _ = gh_api("-X", "GET", "repos/%s/issues/%s/comments" % (repo, num), "-f", "per_page=100")
+    try:
+        comments = json.loads(out) if rc == 0 else []
+    except ValueError:
+        comments = []
+    won = claim_winner(comments, now or time.time()) == me
+    if not won and mine:
+        gh_api("-X", "DELETE", "repos/%s/issues/comments/%s" % (repo, mine))
+    return won
+
+
+def runnable_here(brain, allowed):
+    """この PC で回せる頭脳か。allowed が空なら全部（会社PC）。レッツノートは鍵の要らない頭脳だけを渡す。"""
+    return not allowed or brain in allowed
+
+
+def intake_issues(label, github_root, inbox, host=None, allowed=None, limit=1):
+    """Issue を取り込む。2台で分けるため、1回に取るのは limit 件（既定1）で、札を出して勝ったものだけ。
+    この PC に無いリポ・この PC で回せない頭脳の Issue は、失敗にせず残す（もう1台が取る）。"""
+    host = host or socket.gethostname()
     rc, out, err = gh_api(
         "-X", "GET", "search/issues",
         "-f", "q=org:kimito-link label:%s is:issue is:open" % label,
@@ -371,15 +428,23 @@ def intake_issues(label, github_root, inbox):
             # verify: 行はこの PC でそのまま実行される。本文を書き換えられるのが本人・メンバーだけの Issue に限る。
             print("skip %s#%s: author_association=%s" % (repo_full, num, issue.get("author_association")))
             continue
+        if queued >= limit:
+            break
         repo_dir = find_repo_dir(github_root, repo_name)
         if not repo_dir:
-            gh_comment(repo_full, num, "job-runner: local repo folder not found under %s for %s" % (github_root, repo_full))
-            gh_swap_label(repo_full, num, label, "%s-failed" % label)
+            print("leave %s#%s for the other PC: no local folder under %s" % (repo_full, num, github_root))
             continue
         name, text = issue_to_job(issue, repo_dir)
         if name is None:
             gh_comment(repo_full, num, "job-runner: cannot queue this issue: %s" % text)
             gh_swap_label(repo_full, num, label, "%s-failed" % label)
+            continue
+        brain = (re.search(r"^brain: (\S+)$", text, re.M) or [None, ""])[1]
+        if not runnable_here(brain, allowed):
+            print("leave %s#%s for the other PC: brain %s is not run on %s" % (repo_full, num, brain, host))
+            continue
+        if not claim_issue(repo_full, num, host):
+            print("skip %s#%s: the other PC claimed it first" % (repo_full, num))
             continue
         with open(os.path.join(inbox, name), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
@@ -422,6 +487,8 @@ def main():
     ap.add_argument("--root", required=True)
     ap.add_argument("--issues", default=None, help="GitHub issue label to intake (e.g. agy)")
     ap.add_argument("--github-root", default=None, help="folder with cloned repos (default: parent of --root)")
+    ap.add_argument("--host", default=None, help="name written on the claim comment (default: this PC's hostname)")
+    ap.add_argument("--brains", default="", help="comma list of brains this PC runs; Issues for others are left for the other PC (default: all)")
     ap.add_argument("--pause-hours", type=float, default=6, help="auto-expire paused.md after this many hours (default: 6)")
     a = ap.parse_args()
     jobs = os.path.join(a.root, "_jobs")
@@ -441,7 +508,9 @@ def main():
         return 0
     if a.issues:
         github_root = a.github_root or os.path.dirname(os.path.abspath(a.root))
-        intake_issues(a.issues, github_root, inbox)
+        if not any(f.endswith(".md") for f in os.listdir(inbox)):  # 手元に仕事がある間は取らない（空いた PC が次を取る）
+            allowed = {b.strip() for b in a.brains.split(",") if b.strip()}
+            intake_issues(a.issues, github_root, inbox, host=a.host, allowed=allowed)
     files = sorted(f for f in os.listdir(inbox) if f.endswith(".md"))
     if not files:
         print("no jobs")
