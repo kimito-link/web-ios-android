@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { parseArgs, isDirty, needInstall, onlyBuildOutputs } from './sync.mjs';
+import { parseArgs, isDirty, needInstall, onlyBuildOutputs, localFilesToCreate } from './sync.mjs';
 
 describe('parseArgs', () => {
   it('既定は install・build あり', () => {
@@ -47,6 +47,14 @@ describe('needInstall', () => {
   });
 });
 
+
+describe('localFilesToCreate', () => {
+  const lf = [{ from: 'a.example.js', to: 'a.js' }];
+  it('無ければ作る', () => expect(localFilesToCreate(lf, (p) => p === 'a.example.js')).toEqual([{ ...lf[0], missingFrom: false }]));
+  it('あれば触らない(手元の鍵を上書きしない)', () => expect(localFilesToCreate(lf, () => true)).toEqual([]));
+  it('雛形も無ければ印をつける', () => expect(localFilesToCreate(lf, () => false)[0].missingFrom).toBe(true));
+  it('localFiles が無いリポは何もしない', () => expect(localFilesToCreate(undefined, () => false)).toEqual([]));
+});
 
 describe('repos.json', () => {
   it('各リポに name と extensionDir がある', () => {
