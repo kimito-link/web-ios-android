@@ -16,6 +16,17 @@ import { homedir } from 'node:os';
 import { EDIT_TOOLS as EDIT, classifyBash } from '../../../.claude/hooks/lib/delegation-signals.mjs';
 
 const args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('-h')) {
+  console.log([
+    '使い方: node delegation-audit.mjs [--since YYYY-MM-DD] [--job-root <dir> ...] [--runs <dir>] [--projects <dir>] > audit.json',
+    '  --since     集計を始める日付（既定: 14日前）',
+    '  --job-root  job-runner の作業ルート（<root>\\_jobs\\done|failed の結果を数える。複数指定可）',
+    '  --runs      dispatch の実行ログのフォルダ（既定: %LOCALAPPDATA%\\llm-proxy\\runs）',
+    '  --projects  Claude の会話記録のフォルダ（既定: ~/.claude/projects）',
+    '  -h, --help  この説明を出して終わる',
+  ].join('\n'));
+  process.exit(0);
+}
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const since = opt('--since', new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10));
 const sinceMs = Date.parse(since);
