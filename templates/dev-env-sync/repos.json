@@ -1,0 +1,10 @@
+{
+  "$comment": "dev-env-sync が揃えるリポの一覧。extensionDir は chrome://extensions の「パッケージ化されていない拡張機能を読み込む」で選ぶフォルダ(リポ直下からの相対)。build はその前に走らせるコマンド(無ければ null)。buildOutputs は build が書き換える追跡ファイル: 差分がこれだけなら次回の同期前に git restore で戻す(build で作り直せるため)。読み込み先は各リポの extension-verify.json の extensionDir と同じにする。",
+  "owner": "kimito-link",
+  "repos": [
+    { "name": "tsuioku-no-kirameki.com", "extensionDir": "extension", "build": "npm run build",
+      "buildOutputs": [".dist-fingerprint.json", "app/dist/", "extension/dist/", "extension/background.js", "extension/yt-sidepanel.html", "scripts/vercel-site-inputs.json"] },
+    { "name": "web-health-check-app", "extensionDir": "extension", "build": null },
+    { "name": "kimito-link-reply-suggest", "extensionDir": ".", "build": null }
+  ]
+}
