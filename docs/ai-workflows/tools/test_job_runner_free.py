@@ -66,5 +66,26 @@ class KeepMarker(unittest.TestCase):
         self.assertIn("'%s'" % jr.KEEP_MARKER, ps)
 
 
+class SpentProbe(unittest.TestCase):
+    """2026-12-16: an idle runner starts dispatch --probe-spent when a spent brain is due for a try."""
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.lock = os.path.join(self.d, "spent-probe.lock")
+        self.started = []
+
+    def popen(self, cmd, **kw):
+        self.started.append(cmd)
+
+    def test_due_starts_once(self):
+        self.assertEqual(jr.start_spent_probe(popen=self.popen, due=["grok"], lock=self.lock), ["grok"])
+        self.assertEqual(self.started[0][-1], "--probe-spent")
+        self.assertEqual(jr.start_spent_probe(popen=self.popen, due=["grok"], lock=self.lock), [])  # lock held
+        self.assertEqual(len(self.started), 1)
+
+    def test_nothing_due_starts_nothing(self):
+        self.assertEqual(jr.start_spent_probe(popen=self.popen, due=[], lock=self.lock), [])
+        self.assertEqual(self.started, [])
+
+
 if __name__ == "__main__":
     unittest.main()

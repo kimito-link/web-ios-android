@@ -54,6 +54,5 @@ class SakuraChain(unittest.TestCase):
         c = dispatch.AUTO_CHAIN
         # 2026-12-05: claude-api (monthly API credit that expires unused) sits between neon and sakura.
         self.assertEqual(c.index("sakura"), c.index("claude-api") + 1)
-        self.assertLess(c.index("sakura"), c.index("grok"))
         self.assertLess(c.index("sakura"), c.index("cf"))
         self.assertLess(c.index("sakura"), c.index("glm"))

@@ -88,7 +88,8 @@ class FreeInAuto(unittest.TestCase):
         # 2026-12-15 りんく「無料のLLM 無料のAPIをフル活用したい」: お金のかからない free が先頭、定額（codex・neon・agy）はその後。
         # 月のクレジット（claude-api）や弱い頭脳より前
         c = dispatch.AUTO_CHAIN
-        self.assertEqual(c[0], "free")
+        # 2026-12-16: 期限で戻り使わないと消える Grok Build の枠だけは free より前（test_dispatch_billing.py）
+        self.assertEqual(c[:2], ["grok", "free"])
         self.assertLess(c.index("free"), c.index("codex"))
         self.assertLess(c.index("free"), c.index("claude-api"))
         self.assertLess(c.index("free"), c.index("sakura"))

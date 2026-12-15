@@ -42,6 +42,49 @@ class BillingCooldown(unittest.TestCase):
         self.assertEqual(until - now, dispatch.BILLING_BACKOFF[-1])
 
 
+class SpentBalanceComesBack(unittest.TestCase):
+    """2026-12-16: Grok Build's quota came back by itself after 402s; nothing tried it, so it stayed unused."""
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.path = os.path.join(self.d, "brain-cooldown-grok.json")
+        self.now = 1_800_000_000
+        dispatch.billing_remember("grok", "402", now=self.now, path=self.path)
+
+    def probe(self, ok, out="", at=None):
+        calls = []
+        def runner(brain, d):
+            calls.append(brain)
+            return ok, "", out
+        res = dispatch.billing_probe(now=at or self.now + dispatch.BILLING_PROBE_EVERY, runs=self.d, runner=runner, workdir=self.d)
+        return calls, res
+
+    def test_not_due_right_after_the_402(self):
+        calls, res = self.probe(True, at=self.now + 60)
+        self.assertEqual(calls, [])
+        self.assertTrue(os.path.exists(self.path))
+
+    def test_pass_clears_so_auto_uses_it_again(self):
+        calls, res = self.probe(True)
+        self.assertEqual(res, [("grok", "back")])
+        self.assertFalse(os.path.exists(self.path))
+        self.assertEqual(dispatch.billing_wait("grok", path=self.path), 0)
+
+    def test_402_again_keeps_the_record_without_a_new_strike(self):
+        before = dispatch.quota_record_read(self.path)
+        calls, res = self.probe(False, out=GROK_402)
+        self.assertEqual(res, [("grok", "spent")])
+        after = dispatch.quota_record_read(self.path)
+        self.assertEqual(after["strikes"], before["strikes"])
+        self.assertEqual(after["until"], before["until"])
+        # the next probe waits another BILLING_PROBE_EVERY from this one
+        self.assertFalse(dispatch.billing_probe_due(after, self.now + dispatch.BILLING_PROBE_EVERY + 60))
+
+    def test_grok_goes_first_in_auto(self):
+        # an expiring plan quota goes before the free models, which never expire
+        self.assertEqual(dispatch.AUTO_CHAIN[0], "grok")
+        self.assertLess(dispatch.AUTO_CHAIN.index("grok"), dispatch.AUTO_CHAIN.index("free"))
+
+
 class NvidiaPick(unittest.TestCase):
     def cat(self, ids):
         return lambda url: json.dumps({"data": [{"id": i} for i in ids]})

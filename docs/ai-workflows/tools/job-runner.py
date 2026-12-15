@@ -232,6 +232,48 @@ def start_free_probe(path=None, popen=None):
     return True
 
 
+# ---- See a spent balance come back (2026-12-16) ----
+# りんく 12/16「grokbotみると１％しかつかわれてないですよ」: Grok Build's quota had come back after the 402s of 12/09, but nothing
+# tried grok again, so auto and the status page kept treating it as spent. An idle runner starts `dispatch.py --probe-spent`
+# (detached) when a brain-cooldown-*.json is due for a try; dispatch runs one tiny job per due brain and clears the record
+# on a pass. Same shape as the free-model probe: one at a time (lock), no new scheduled task.
+DISPATCH = os.path.join(HERE, "dispatch.py")
+SPENT_PROBE_LOCK_SEC = 3600
+
+
+def spent_probe_due(dispatch_mod=None, now=None):
+    if dispatch_mod is None:
+        sys.path.insert(0, HERE)
+        import dispatch as dispatch_mod  # noqa: E402
+    now = now or time.time()
+    return [b for b, rec in dispatch_mod.billing_records().items() if dispatch_mod.billing_probe_due(rec, now)]
+
+
+def start_spent_probe(popen=None, due=None, lock=None, now=None):
+    """Start dispatch.py --probe-spent in the background when a spent brain is due for a try. Returns the brains."""
+    now = now or time.time()
+    try:
+        due = spent_probe_due() if due is None else due
+    except Exception:
+        return []
+    if not due or not os.path.exists(DISPATCH):
+        return []
+    lock = lock or os.path.join(os.path.dirname(FREE_RANK_FILE), "spent-probe.lock")
+    try:
+        if now - os.path.getmtime(lock) < SPENT_PROBE_LOCK_SEC:
+            return []
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(lock), exist_ok=True)
+    with open(lock, "w", encoding="utf-8") as fh:
+        fh.write(time.strftime("%Y-%m-%d %H:%M:%S"))
+    log = open(lock[:-5] + ".log", "w", encoding="utf-8")
+    flags = 0x00000008 | 0x08000000 if os.name == "nt" else 0  # DETACHED_PROCESS | CREATE_NO_WINDOW
+    (popen or subprocess.Popen)([sys.executable, DISPATCH, "--probe-spent"], stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
+    return due
+
+
 # ---- Keep this runner's own checkout alive (2026-12-15) ----
 # PC 12/15: the agy-issue-runner task (every 30 min) cd's into github\_worktrees\web-ios-android\agy-runner, and that
 # folder was gone, so every run since 12/03 ended before writing a log (result 1) and no Issue was picked up for 12 days.
@@ -601,6 +643,9 @@ def main():
     if not files:
         if start_free_probe():
             print("free-model ranking older than a day; started probe-free-models.py in the background")
+        probed = start_spent_probe()
+        if probed:
+            print("spent balance due for a try (%s); started dispatch.py --probe-spent in the background" % ", ".join(probed))
         print("no jobs")
         return 0
     name = files[0]
