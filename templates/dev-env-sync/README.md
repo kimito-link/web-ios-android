@@ -1,4 +1,4 @@
-# dev-env-sync — 別のPCに同じ開発環境を揃える
+# dev-env-sync — 別のPCに同じ開発環境を1コマンドで揃える
 
 メインPC(デスクトップ)で開発しているリポを、ノートなど別のPCでも同じ状態で開発・拡張読み込みできるようにする。
 
@@ -11,6 +11,7 @@ node C:\Users\info\ai-repos\web-ios-android\templates\dev-env-sync\sync.mjs --op
   **Resilio などの同期フォルダには置かない**(`.git` と `node_modules` が別PCとぶつかる)。
 - 正本は GitHub。メインPCの作業は push / マージ済みのものだけが届く。未push の作業は届かない(各リポの `unpushed` に手元の未push が出る)。
 - 未コミット変更は消さない。build の生成物(`buildOutputs`)だけの差分は戻してから pull し、build で作り直す。
+- gitignore されていて clone に来ないが拡張が import する手元ファイル(`localFiles`。例: 返信サジェストの `sw/constants.local.js`)は、無ければリポの雛形(鍵は空)からコピーする。あれば上書きしない。これが無いと service worker が読み込めず「Service Worker (無効)」になる。
 - 2回目以降は lock が変わったリポだけ `npm ci` する。
 - 結果: `<root>/dev-env-state.json`(道具の版・各リポのブランチ/最終コミット/警告)、`<root>/ext-paths.txt`(読み込み先。1つ目はクリップボードにも入る)。
 
