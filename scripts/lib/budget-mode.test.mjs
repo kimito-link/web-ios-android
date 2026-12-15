@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetMode, budgetNotice, brainsLine } from "../../site/hub/usage/budget-mode.mjs";
+import { budgetMode, budgetNotice, paceLine, brainsLine } from "../../site/hub/usage/budget-mode.mjs";
 
 const NOW = Date.parse("2026-11-26T00:00:00.000Z");
 const RESET = "2026-11-29T06:59:59.744Z"; // 11/25 の実際の戻り時刻
@@ -115,5 +115,29 @@ describe("budgetNotice", () => {
     const t = budgetNotice(budgetMode(usage(null, null), NOW));
     expect(t).toContain("record-claude-usage");
     expect(t).toContain("dispatch.py");
+  });
+});
+
+describe('日割りと、りんくへ先に伝える1行（2026-12-15）', () => {
+  // 12/15 10:27 JST の実画面: 週49%・7日中2日目・「木曜午前に尽きる見込み」
+  const usage = {
+    updatedAt: '2026-12-15T01:20:00.000Z',
+    current: { windows: { weekly: { percentUsed: 49, resetsAt: '2026-12-20T06:59:59.000Z' } } },
+  };
+  const now = Date.parse('2026-12-15T01:27:00.000Z');
+  it('尽きる見込みの時刻と、1日あたりの目安を出す', () => {
+    const m = budgetMode(usage, now);
+    expect(m.hitAt).toBeTruthy();
+    expect(new Date(m.hitAt).getUTCDay()).toBe(3); // 水曜(UTC)=木曜の朝(JST)
+    expect(m.perDay).toBe(9); // 残り51% ÷ 約5.2日
+    expect(paceLine(m)).toContain('1日あたり9%');
+  });
+  it('段階が上がったときは、りんくへの返事に添える1行を Claude に渡す', () => {
+    const text = budgetNotice(budgetMode(usage, now));
+    expect(text).toContain('りんくへの次の返事の最後に');
+  });
+  it('尽きない見込みなら何も言わない', () => {
+    const calm = { ...usage, current: { windows: { weekly: { percentUsed: 20, resetsAt: '2026-12-20T06:59:59.000Z' } } } };
+    expect(paceLine(budgetMode(calm, now))).toBe('');
   });
 });
