@@ -67,3 +67,13 @@ describe('hook として起動', () => {
     expect(r.stdout).toBe('');
   });
 });
+
+describe('verifyHint（会社PCの本物の会話に当てて見つけた形）', async () => {
+  const { verifyHint } = await import('./lib/delegation-signals.mjs');
+  it('つないだコマンドから検査の1本だけを取り、grep・ls・パイプの後ろは入れない', () => {
+    const c = `grep -n '"zip"\\|"check:fast"' package.json && npm run zip 2>&1 | tail -8 && ls -la store-assets/x 2>&1; npm run check:fast 2>&1 | tail -20`;
+    expect(verifyHint(c)).toBe('npm run check:fast');
+    expect(classifyBash(`grep -n check:fast package.json`)).toBe('other');
+    expect(verifyHint('cd /r && npx vitest run a.test.mjs 2>&1 | tail -5')).toBe('npx vitest run a.test.mjs');
+  });
+});
