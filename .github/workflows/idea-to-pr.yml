@@ -1,59 +1,10 @@
-# 【金型テンプレート】思いつき・不具合報告をそのままIssue→実装→PRまで自動化する
-#
-# 出典: 公式 anthropics/claude-code-action（https://github.com/anthropics/claude-code-action）
-# 設計: web-ios-androidキット新規実装（2026-09-07）
-#
-# 背景:
-#   スマホでGrok等のAIチャットアプリに思いつき・不具合報告・機能改善要望を投げ、
-#   GrokのGitHubコネクター（2026-05のxAI Connectors。OAuth接続でGitHubを直接読み書き）
-#   経由でこのリポジトリにIssueを起票すると、このワークフローが自動で起動し、
-#   Claude CodeがIssue本文を読んで実装し、PRを作成する。
-#   人が「実装して」と依頼する手間・PCを開く手間を無くすのが目的
-#   （CLAUDE.md「確認と不具合対応の共通ルール」と同じ思想＝ユーザーに作業をさせない）。
-#
-# ── このテンプレの使い方 ──────────────────────────────────────────
-# 1. このファイルをアプリリポの `.github/workflows/idea-to-pr.yml` にコピー。
-# 2. Claude GitHub App（https://github.com/apps/claude）をこのリポジトリにインストールする
-#    （Contents/Issues/Pull requests の読み書き権限を付与。1回だけ）。
-# 3. ローカルで `claude setup-token` を実行し、発行されたトークンを
-#    リポジトリのGitHub Secretsに `CLAUDE_CODE_OAUTH_TOKEN` として登録する
-#    （Claude Pro/Max/Team/Enterpriseのサブスク利用枠を使う方式。既定はこちら）。
-# 4. Grok（またはChatGPT/Gemini等）にGitHubコネクターを接続し、対象リポジトリへの
-#    Issue作成権限を許可する（Grokアプリの設定 → Connectors → GitHub）。
-# 5. GrokにIssueを起票させたら、このワークフローが自動で実装しPRを作る。
-#    完了はIssue/PRへのコメントで分かる（GrokがGitHubの通知を見て報告することも、
-#    ユーザーが直接Issue/PRを見ることもできる）。
-#
-# ── 対象を絞る（推奨） ─────────────────────────────────────────
-#   誰でもIssueを開くと実行されてしまうため、既定では特定ラベルが付いたIssueだけ
-#   対象にする（下記 `if:` 参照）。Grok側でIssue作成時に `ai-task` ラベルを
-#   付けるよう指示するか、Issueテンプレートで既定ラベルにする。
-#
-# ── 認証方式（どちらか一方） ───────────────────────────────────
-#   ★既定は CLAUDE_CODE_OAUTH_TOKEN（サブスク認証）。追加の従量課金が発生しない
-#   （契約プランの使用量枠を消費する方式）。
-#   - CLAUDE_CODE_OAUTH_TOKEN … Claude Pro/Max/Team/Enterpriseのサブスク認証
-#                                （ローカルで `claude setup-token` を実行して取得）
-#   - ANTHROPIC_API_KEY       … Claude APIキー（Claude Console発行・従量課金）。
-#                                サブスク契約が無い場合はこちらを使う。使う場合は
-#                                下のステップの `claude_code_oauth_token:` の行を
-#                                `anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}`
-#                                に書き換える。
-#
-# ── 安全上の注意 ──────────────────────────────────────────────
-#   ★誰でもIssueを作れるリポジトリでは、書き込み権限を持たないユーザーが作った
-#     Issueでは実行されない（claude-code-action標準の安全チェック）。
-#   ★実装は自動でPRになるが、mainへの自動マージはしない。必ず人がPRを確認する。
-#   ★秘密情報・課金・外部送信を伴う変更は、CLAUDE.mdの既存境界規則に従い
-#     Issue本文で明示的に許可されない限り実行しない（プロンプト側で制約する）。
-
+# Issue(ai-task) → 実装 → PR。本体は kimito-link/web-ios-android の再利用 workflow（正本）にある。
+# このファイルは呼び出しだけ。直しは正本側で行う（#465）。verify: 行つきの ai-task は Claude を通さず job-runner（agy）へ回る。
 name: idea-to-pr
 
 on:
   issues:
-    # ★labeled だけで起動する（2026-11-24）。ラベル付きで Issue を作ると opened と labeled（ラベルの数だけ）が
-    #   同時に飛び、opened も拾うと同じ Issue で Claude が2〜3回走っていた（#188 で3回起動を実測）。
-    #   ラベル付きで作っても、あとからラベルを付けても labeled は必ず飛ぶので、opened は要らない。
+    # ★labeled だけ（opened も拾うと同じ Issue で2〜3回走る）。
     types: [labeled]
 
 concurrency:
@@ -61,80 +12,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # ★機械で合否が出る仕事は Claude を起動せず、会社PCの job-runner へ回す（2026-12-16）。
-  #   12/01〜16 の ai-task Issue 86件はすべてこの workflow で Claude（サブスク枠）が実装していた。job-runner が拾うのは
-  #   ラベル agy の Issue だけで、本文に verify: 行があっても Claude 行きだった。本文に `verify: <合否を決めるコマンド>` の行があり、
-  #   作者がメンバー（job-runner の trusted_issue と同じ条件）なら、ai-task を外して agy を付ける。job-runner が grok → 無料の頭脳…
-  #   （dispatch の AUTO_CHAIN）で下書きPRにし、Claude はマージ前の検品だけする。行の読み方は job-runner.py の parse_issue_meta と同じ。
-  route:
-    if: github.event.label.name == 'ai-task' && !contains(github.event.issue.labels.*.name, 'dot')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    outputs:
-      to_job: ${{ steps.r.outputs.to_job }}
-    steps:
-      - id: r
-        env:
-          BODY: ${{ github.event.issue.body }}
-          ASSOC: ${{ github.event.issue.author_association }}
-          GH_TOKEN: ${{ github.token }}
-          NUM: ${{ github.event.issue.number }}
-        run: |
-          to_job=false
-          if printf '%s\n' "$BODY" | grep -qiE '^[[:space:]]*verify:[[:space:]]*[^[:space:]]' && [[ "$ASSOC" =~ ^(OWNER|MEMBER|COLLABORATOR)$ ]]; then
-            to_job=true
-            gh label create agy --repo "$GITHUB_REPOSITORY" --color 1d76db --description "会社PCの job-runner が verify: 行つきで回す仕事" --force >/dev/null || true
-            gh issue edit "$NUM" --repo "$GITHUB_REPOSITORY" --remove-label ai-task --add-label agy
-            gh issue comment "$NUM" --repo "$GITHUB_REPOSITORY" --body "verify: 行があるので、Claude ではなく会社PCの job-runner（grok・無料の頭脳の順）に回しました（ラベル ai-task → agy）。下書きPRができたら Claude が検品してマージします。"
-          fi
-          echo "to_job=$to_job" >> "$GITHUB_OUTPUT"
-  implement:
-    needs: route
-    # 既定: "ai-task" ラベルが付いたIssueだけ対象にする（誰でもIssueを開けるリポジトリでの暴発防止）。
-    # ラベル運用をしない場合は `if:` の行を削除する。
-    # ★付いたラベルが ai-task のときだけ（他のラベルの labeled では走らない）。
-    # ★`dot` ラベルの Issue は ChatGPT の dot に渡した仕事なので走らせない（2026-11-24。ここで Claude が先に
-    #   拾うと Claude の枠と Actions の分を使い、dot に回して節約する意味が無くなる。正本 MULTI-BRAIN-HOWTO §1f）。
-    if: needs.route.outputs.to_job != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  idea-to-pr:
     permissions:
       contents: write
       pull-requests: write
       issues: write
       id-token: write
       actions: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - uses: anthropics/claude-code-action@v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          prompt: |
-            以下のGitHub Issueを読んで実装してください。
-
-            タイトル: ${{ github.event.issue.title }}
-            本文:
-            ${{ github.event.issue.body }}
-
-            手順:
-            1. まずリポジトリ直下のCLAUDE.md（存在すれば）を読み、プロジェクトの運用ルールに従う。
-            2. Issue内容を実装するために必要な変更を行う。
-            3. 変更後、対象のテスト・Gate（存在すれば）を実行して確認する。
-            4. 新しいブランチを切り、変更をコミットし、このIssueを参照するPRを作成する
-               （PR本文に "Closes #${{ github.event.issue.number }}" を含める）。
-               git・gh コマンドは既にこのワークフロー内で認証済みなので、そのまま使ってよい。
-            5. 秘密情報・外部への課金・破壊的操作が必要だと分かった場合は、実装を進めず
-               Issueにコメントでその旨を報告して終了する。
-          # ★automation mode（promptを渡す方式）はツールを明示しないと一切使えない
-          # （公式ドキュメント: "Claude has no shell or GitHub API access until you grant
-          # the tools the prompt needs"）。--allowedTools を書き忘れると、実装はできても
-          # git commit・PR作成の段階で全滅する（2026-09-07、このキット自身の実地検証で発見。
-          # 40ターン実行してsuccess終了したのにPRが1件も作られなかった＝permission_denials_count:14）。
-          claude_args: |
-            --max-turns 40
-            --allowedTools "Bash,Read,Write,Edit,Glob,Grep"
+    uses: ./.github/workflows/idea-to-pr-reusable.yml
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
