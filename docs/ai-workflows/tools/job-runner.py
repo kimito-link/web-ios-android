@@ -579,7 +579,29 @@ def runnable_here(brain, allowed):
     return not allowed or brain in allowed or (brain == "auto" and "free" in allowed)
 
 
-def intake_issues(label, github_root, inbox, host=None, allowed=None, limit=1):
+# ---- A PC that runs only some brains hands a failed Issue back (2026-12-16) ----
+# #464: the notebook (--brains free,muse, polls every 10 min) claimed the Issue before the office PC (every 30 min, all
+# brains), ran auto there (grok/codex/... are not set up on it) and marked it agy-failed: one restricted PC turned the
+# whole Issue path into "free only, then failed". A restricted PC now runs the brains it has, and when they fail it puts
+# the label back and remembers it tried, so the PC with every brain takes it next.
+def run_brain_here(brain, allowed):
+    """The brain this PC actually runs for a job. auto on a PC limited to free(,muse) runs free."""
+    if allowed and brain == "auto" and "auto" not in allowed and "free" in allowed:
+        return "free"
+    return brain
+
+
+def tried_key(repo_full, num):
+    return re.sub(r"[^A-Za-z0-9._-]", "-", "%s-%s" % (repo_full, num))
+
+
+def dispatch_summary(out, limit=15):
+    """The [dispatch] lines (which brain, why it was skipped or failed) for the Issue comment."""
+    lines = [ln.strip() for ln in (out or "").splitlines() if ln.strip().startswith("[dispatch]")]
+    return "\n".join(lines[-limit:])
+
+
+def intake_issues(label, github_root, inbox, host=None, allowed=None, limit=1, tried_dir=None):
     """Issue を取り込む。2台で分けるため、1回に取るのは limit 件（既定1）で、札を出して勝ったものだけ。
     この PC に無いリポ・この PC で回せない頭脳の Issue は、失敗にせず残す（もう1台が取る）。"""
     host = host or socket.gethostname()
@@ -609,6 +631,9 @@ def intake_issues(label, github_root, inbox, host=None, allowed=None, limit=1):
             continue
         if queued >= limit:
             break
+        if allowed and tried_dir and os.path.exists(os.path.join(tried_dir, tried_key(repo_full, num))):
+            print("leave %s#%s for the other PC: the brains here already failed on it" % (repo_full, num))
+            continue
         repo_dir = find_repo_dir(github_root, repo_name)
         if not repo_dir:
             print("leave %s#%s for the other PC: no local folder under %s" % (repo_full, num, github_root))
@@ -690,7 +715,7 @@ def main():
         github_root = a.github_root or os.path.dirname(os.path.abspath(a.root))
         if not any(f.endswith(".md") for f in os.listdir(inbox)):  # 手元に仕事がある間は取らない（空いた PC が次を取る）
             allowed = {b.strip() for b in a.brains.split(",") if b.strip()}
-            intake_issues(a.issues, github_root, inbox, host=a.host, allowed=allowed)
+            intake_issues(a.issues, github_root, inbox, host=a.host, allowed=allowed, tried_dir=os.path.join(jobs, "tried"))
     files = sorted(f for f in os.listdir(inbox) if f.endswith(".md"))
     if not files:
         if start_free_probe():
@@ -707,7 +732,8 @@ def main():
     meta, task = parse_job(open(run, encoding="utf-8").read())
     orig_task = task
     cwd = meta.get("cwd") or a.root
-    brain = meta.get("brain") or default_job_brain(meta)
+    allowed_here = {b.strip() for b in (a.brains or "").split(",") if b.strip()}
+    brain = run_brain_here(meta.get("brain") or default_job_brain(meta), allowed_here)
     timeout = int(meta.get("timeout") or 3600)
     needs_commit = expects_commit(meta, task)
     before = branch_heads(cwd)
@@ -765,8 +791,18 @@ def main():
                 gh_comment(repo_full, issue_num, "- status: failed (%s)" % reason)
                 gh_swap_label(repo_full, issue_num, "%s-queued" % label_prefix, "%s-failed" % label_prefix)
         else:
-            gh_comment(repo_full, issue_num, "- status: failed (%s)" % reason)
-            gh_swap_label(repo_full, issue_num, "%s-queued" % label_prefix, "%s-failed" % label_prefix)
+            summary = dispatch_summary(out)
+            detail = "\n\n```\n%s\n```" % summary if summary else ""
+            if allowed_here:
+                tried = os.path.join(jobs, "tried")
+                os.makedirs(tried, exist_ok=True)
+                open(os.path.join(tried, tried_key(repo_full, issue_num)), "w", encoding="utf-8").write(time.strftime("%Y-%m-%d %H:%M"))
+                gh_comment(repo_full, issue_num, "- status: この PC（%s・頭脳 %s）では通らなかったので、すべての頭脳がある PC に回します (%s)%s"
+                           % (a.host or socket.gethostname(), ",".join(sorted(allowed_here)), reason, detail))
+                gh_swap_label(repo_full, issue_num, "%s-queued" % label_prefix, label_prefix)
+            else:
+                gh_comment(repo_full, issue_num, "- status: failed (%s)%s" % (reason, detail))
+                gh_swap_label(repo_full, issue_num, "%s-queued" % label_prefix, "%s-failed" % label_prefix)
     if workdir and workdir != cwd:
         wt_note = "removed (nothing left in it)" if drop_worktree_if_empty(cwd, workdir, base_sha) else "kept: %s" % workdir
     log_path = ""
@@ -788,7 +824,7 @@ def main():
     dest = done if ok else failed
     shutil.move(run, os.path.join(dest, name))
     open(os.path.join(dest, name[:-3] + ".result.md"), "w", encoding="utf-8").write("\n".join(result) + "\n")
-    if ALL_FAILED in out:
+    if ALL_FAILED in out and not (allowed_here and meta.get("issue")):
         open(paused, "w", encoding="utf-8").write(
             "# paused %s\n\nEvery brain failed on %s (see failed/%s.result.md).\n"
             "Fix the quota/billing/auth, move the job back to inbox/, then delete this file.\n"
