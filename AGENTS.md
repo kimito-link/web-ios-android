@@ -138,6 +138,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - [`docs/ai-workflows/DESIGN-NAMING-PROMPT.md`](docs/ai-workflows/DESIGN-NAMING-PROMPT.md) — デザイン名前の翻訳プロンプト
 - [`docs/ai-workflows/EMULATOR-VERIFY-HOWTO.md`](docs/ai-workflows/EMULATOR-VERIFY-HOWTO.md) — エミュレータ/シミュレータでAIが動作確認する（実機なし・ズレゼロ）— 正本
 - [`docs/ai-workflows/FABLE-3STEP-HOWTO.md`](docs/ai-workflows/FABLE-3STEP-HOWTO.md) — Fable 3段構え運用
+- [`docs/ai-workflows/GROK-COMMANDER.md`](docs/ai-workflows/GROK-COMMANDER.md) — Grok Bot を司令塔にする（正面の入口）— Grok Bot が毎回最初に読む決まり
 - [`docs/ai-workflows/JEV-DUPLICATE-SCREENING-HOWTO.md`](docs/ai-workflows/JEV-DUPLICATE-SCREENING-HOWTO.md) — Jev（TypeSafe AI）による重複クラスタ一次スクリーニング
 - [`docs/ai-workflows/MULTI-BRAIN-HOWTO.md`](docs/ai-workflows/MULTI-BRAIN-HOWTO.md) — 頭脳を増やす運用（マルチ頭脳）— 正本
 - [`docs/ai-workflows/WAYFINDER-TO-SPEC-HOWTO.md`](docs/ai-workflows/WAYFINDER-TO-SPEC-HOWTO.md) — wayfinder→to-spec
