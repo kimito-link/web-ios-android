@@ -13,6 +13,7 @@
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
+import { EDIT_TOOLS as EDIT, classifyBash } from '../../../.claude/hooks/lib/delegation-signals.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -60,14 +61,6 @@ export function jobResults(roots, fromMs) {
 }
 
 // 3. Claude の会話
-const EDIT = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const CHECK_RE = /\b(vitest|pytest|npm (run )?test|node --test|npx (vitest|playwright)|check-[\w-]+\.mjs|lint|tsc\b|unittest)/;
-export function classifyBash(cmd) {
-  if (/dispatch\.py/.test(cmd)) return 'dispatch';
-  if (/job-runner\.py|_jobs[\\/]inbox/.test(cmd)) return 'job';
-  if (CHECK_RE.test(cmd)) return 'check';
-  return 'other';
-}
 export function sessionStats(lines, fromMs) {
   const s = { turns: 0, edits: 0, bash: 0, dispatch: 0, job: 0, checks: 0, agents: 0, rc: 0, first: null, entry: '' };
   const seen = new Set();

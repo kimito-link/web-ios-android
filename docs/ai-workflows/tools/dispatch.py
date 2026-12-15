@@ -1496,6 +1496,8 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     # opencode は subprocess の cwd より環境変数 PWD を作業場所に使う（2026-10-18 実測）。Git Bash から呼ぶと
     # 呼び出し元の PWD が残り、--cwd と別のリポで branch を切って commit した。PWD を cwd に揃えて固定する。
     env["PWD"] = os.path.abspath(cwd)
+    # A Claude started by dispatch (claude-api) is the delegate itself: the hook nudge-delegate-verifiable stays quiet.
+    env["DISPATCH_CHILD"] = "1"
     usage_before = codex_usage() if brain == "codex" else None  # for the per-job use record (codex_run_use_record)
     if brain == "codex":
         codex_open_acl_inheritance(cwd)

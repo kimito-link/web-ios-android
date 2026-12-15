@@ -180,6 +180,58 @@ def pause_expired(mtime, now, hours):
     return (now - mtime) > hours * 3600
 
 
+# ---- Stale "running" markers (2026-12-16) ----
+# line-bot's runner did nothing from 11/16 to 12/16: running/ held a folder "_probe" (3 source files, synced in by Resilio
+# on 11/16) and the old check "running/ is not empty -> another job is running" skipped every 10 minutes (4,623 times),
+# leaving 17 jobs in inbox. Only a <name>.md the runner itself moved there counts, and only while it can still be alive:
+# subprocess.run is killed at timeout+120s, so a marker older than timeout+RUNNING_GRACE has no live job behind it.
+RUNNING_GRACE = 900
+
+
+def running_state(entries, now):
+    """entries: [(name, mtime, text)]. -> (active_names, stale_names, ignored_names). Pure."""
+    active, stale, ignored = [], [], []
+    for name, mtime, text in entries:
+        if not name.endswith(".md"):
+            ignored.append(name)
+            continue
+        meta, _ = parse_job(text or "")
+        try:
+            limit = int(meta.get("timeout") or 3600) + 120 + RUNNING_GRACE
+        except ValueError:
+            limit = 3600 + 120 + RUNNING_GRACE
+        (stale if now - mtime > limit else active).append(name)
+    return active, stale, ignored
+
+
+def scan_running(running, failed, now=None):
+    """Move stale markers to failed/ with a result note; return the names of jobs really running."""
+    now = time.time() if now is None else now
+    entries = []
+    for n in os.listdir(running):
+        p = os.path.join(running, n)
+        text = ""
+        if n.endswith(".md") and os.path.isfile(p):
+            try:
+                text = open(p, encoding="utf-8", errors="replace").read()
+            except OSError:
+                pass
+        try:
+            entries.append((n, os.path.getmtime(p), text))
+        except OSError:
+            continue
+    active, stale, ignored = running_state(entries, now)
+    for n in stale:
+        shutil.move(os.path.join(running, n), os.path.join(failed, n))
+        open(os.path.join(failed, n[:-3] + ".result.md"), "w", encoding="utf-8").write(
+            "# result: %s\n\n- status: failed (stale running marker: no job can still be alive after its timeout; "
+            "moved by the next runner on %s)\n" % (n, time.strftime("%Y-%m-%d %H:%M")))
+        print("stale running marker moved to failed/: %s" % n)
+    if ignored:
+        print("ignoring non-job entries in running/: %s" % ", ".join(sorted(ignored)))
+    return active
+
+
 # ---- Keep the free-model ranking fresh (2026-12-15) ----
 # dispatch --brain free (first in auto) reads ~/.ai-runs/free-models.json, written by probe-free-models.py. The probe was
 # never put on a schedule: on 12/15 the file was from a single run on 12/14, and past 7 days dispatch falls back to a fixed
@@ -631,7 +683,7 @@ def main():
         else:
             print("paused (%s exists); skip" % paused)
             return 0
-    if os.listdir(running):
+    if scan_running(running, failed):
         print("another job is running; skip")
         return 0
     if a.issues:
@@ -651,6 +703,7 @@ def main():
     name = files[0]
     src = os.path.join(inbox, name); run = os.path.join(running, name)
     shutil.move(src, run)
+    os.utime(run, None)  # a rename keeps the inbox file's old mtime; the stale check counts from the start of the run
     meta, task = parse_job(open(run, encoding="utf-8").read())
     orig_task = task
     cwd = meta.get("cwd") or a.root

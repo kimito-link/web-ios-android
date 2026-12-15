@@ -446,6 +446,15 @@ python docs/ai-workflows/tools/dispatch.py --cwd <dir> --out scripts/lib/x.test.
 - job-runner のジョブは `verify: <コマンド>` の行で渡す（`brain: auto` のときは必須。明示の頭脳は無くても動くが、dispatch が「確かめていない」と書く）
 - 振り分けの知らせ（§1g の hook）にも同じ書き方を入れた
 
+**★自動で流れる道（2026-12-16 りんく「claudeが司令塔でgrokやほかのAIに割り振りがうまく自動化されてないきがする」）**
+会社PCの実測（`node docs/ai-workflows/tools/delegation-audit.mjs --since 2026-12-01 --job-root <_jobs のあるフォルダ>`、12/01〜16）: Claude の会話 519本・編集 1,019回に対し dispatch は 230回（12/05 の102回を除くと日に0〜28回）。
+検査を走らせながら自分で3回以上編集し委譲0回の会話が33本・編集281回。ai-task の Issue 86件は全部 `idea-to-pr.yml` で Claude が実装（job-runner が拾う agy は4件）。line-bot の job-runner は `_jobs/running/` に同期で入ったフォルダ1つのせいで 11/16 から1件も回さず inbox 17件が止まっていた。
+委譲が Claude の「思い出す」頼みで、Issue の既定の道は Claude 行き、裏の受け皿は止まっても誰も気づかない作りだった。だから3か所を仕組みにした:
+1. **Issue**: `idea-to-pr.yml` は本文に `verify: <コマンド>` の行がある（作者がメンバー）ai-task Issue を Claude に渡さず、ラベルを agy に替えて会社PCの job-runner（AUTO_CHAIN の順＝grok が先頭）へ回す。Claude もほかの AI も「手を動かす仕事は verify: 行を書いて ai-task」だけ覚えればよい。クラウドのスレッドもこの道で渡せる
+2. **会話の途中**: hook `nudge-delegate-verifiable`（PostToolUse/PreToolUse）が、検査を走らせたうえで委譲0回のまま自分で3回編集したら回し方（PC は dispatch の1行・クラウドは Issue の書き方）を1回足し、10回目の編集の前で1回だけ止める。判断の仕事なら同じ編集を出し直せば通る。dispatch から起動された Claude（`DISPATCH_CHILD=1`）は対象外
+3. **受け皿**: job-runner は `running/` にある `.md` のうち、そのジョブの timeout＋15分を過ぎたものを死んだ印として failed/ へ移し、`.md` 以外（フォルダ等）は数えない（`test_job_runner_running.py`）
+効いたかは同じ `delegation-audit.mjs` で測り直す（物差しは hook と同じ `.claude/hooks/lib/delegation-signals.mjs`）。
+
 ### 1i. Gemini 4 Neon を auto の2番目に入れる（2026-11-27）
 
 **なぜ**: 2026-11-27 りんく「無制限なら有効活用したい」（X の「11/26 から Gemini アプリで Neon が無制限」という投稿を見て）。
