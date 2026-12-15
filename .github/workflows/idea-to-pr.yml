@@ -61,13 +61,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # ★機械で合否が出る仕事は Claude を起動せず、会社PCの job-runner へ回す（2026-12-16）。
+  #   12/01〜16 の ai-task Issue 86件はすべてこの workflow で Claude（サブスク枠）が実装していた。job-runner が拾うのは
+  #   ラベル agy の Issue だけで、本文に verify: 行があっても Claude 行きだった。本文に `verify: <合否を決めるコマンド>` の行があり、
+  #   作者がメンバー（job-runner の trusted_issue と同じ条件）なら、ai-task を外して agy を付ける。job-runner が grok → 無料の頭脳…
+  #   （dispatch の AUTO_CHAIN）で下書きPRにし、Claude はマージ前の検品だけする。行の読み方は job-runner.py の parse_issue_meta と同じ。
+  route:
+    if: github.event.label.name == 'ai-task' && !contains(github.event.issue.labels.*.name, 'dot')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    outputs:
+      to_job: ${{ steps.r.outputs.to_job }}
+    steps:
+      - id: r
+        env:
+          BODY: ${{ github.event.issue.body }}
+          ASSOC: ${{ github.event.issue.author_association }}
+          GH_TOKEN: ${{ github.token }}
+          NUM: ${{ github.event.issue.number }}
+        run: |
+          to_job=false
+          if printf '%s\n' "$BODY" | grep -qiE '^[[:space:]]*verify:[[:space:]]*[^[:space:]]' && [[ "$ASSOC" =~ ^(OWNER|MEMBER|COLLABORATOR)$ ]]; then
+            to_job=true
+            gh label create agy --repo "$GITHUB_REPOSITORY" --color 1d76db --description "会社PCの job-runner が verify: 行つきで回す仕事" --force >/dev/null || true
+            gh issue edit "$NUM" --repo "$GITHUB_REPOSITORY" --remove-label ai-task --add-label agy
+            gh issue comment "$NUM" --repo "$GITHUB_REPOSITORY" --body "verify: 行があるので、Claude ではなく会社PCの job-runner（grok・無料の頭脳の順）に回しました（ラベル ai-task → agy）。下書きPRができたら Claude が検品してマージします。"
+          fi
+          echo "to_job=$to_job" >> "$GITHUB_OUTPUT"
   implement:
+    needs: route
     # 既定: "ai-task" ラベルが付いたIssueだけ対象にする（誰でもIssueを開けるリポジトリでの暴発防止）。
     # ラベル運用をしない場合は `if:` の行を削除する。
     # ★付いたラベルが ai-task のときだけ（他のラベルの labeled では走らない）。
     # ★`dot` ラベルの Issue は ChatGPT の dot に渡した仕事なので走らせない（2026-11-24。ここで Claude が先に
     #   拾うと Claude の枠と Actions の分を使い、dot に回して節約する意味が無くなる。正本 MULTI-BRAIN-HOWTO §1f）。
-    if: github.event.label.name == 'ai-task' && !contains(github.event.issue.labels.*.name, 'dot')
+    if: needs.route.outputs.to_job != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

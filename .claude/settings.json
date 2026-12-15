@@ -440,6 +440,17 @@
             "statusMessage": "Chrome の窓が画面に合っているか確認中..."
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/nudge-delegate-verifiable.mjs\"",
+            "timeout": 5,
+            "statusMessage": "ほかの頭脳へ回せる手作業か確認中..."
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -504,6 +515,17 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-fit-window.mjs\"",
             "timeout": 5,
             "statusMessage": "開いたアプリの窓を画面に合わせる案内..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/nudge-delegate-verifiable.mjs\"",
+            "timeout": 5,
+            "statusMessage": "ほかの頭脳へ回せる手作業か確認中..."
           }
         ]
       }
