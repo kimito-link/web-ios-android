@@ -9,7 +9,9 @@
 //   2. 既定ブランチ(または --branch で指定)へ。作業ツリーに未コミット変更があれば触らずに報告だけ。
 //      fast-forward できるときだけ進める(reset --hard はしない)。
 //   3. upstream に無い自分のコミット(未push)を一覧にする(push はしない)。
-//   4. package-lock.json があれば npm ci(lock のハッシュが前回と同じなら飛ばす)。build があれば実行。
+//   4. package-lock.json があれば npm ci(lock のハッシュが前回と同じなら飛ばす)。
+//      localFiles(gitignore されていて clone に来ない手元ファイル)が無ければ雛形からコピー(あれば触らない)。
+//      build があれば実行。
 //   5. 拡張の読み込み先の絶対パスを <root>/ext-paths.txt に1行ずつ書き、最初の1つをクリップボードへ。
 //   6. 拡張の読み込みは人が chrome://extensions で行う(AI は人の普段の Chrome に繋がない)。
 //   結果は <root>/dev-env-state.json。Enter 待ちはしない。
@@ -19,7 +21,7 @@
 //   参照するので、web-ios-android と同じ親に並べるのが前提。
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +66,11 @@ export function needInstall(lockText, lastHash, hasNodeModules) {
   if (lockText == null) return { need: false, hash: null };
   const hash = createHash('sha256').update(lockText).digest('hex').slice(0, 16);
   return { need: !hasNodeModules || hash !== lastHash, hash };
+}
+
+/** localFiles のうち、作る(雛形からコピーする)べきもの。to が既にあれば触らない。純関数(テスト対象)。 */
+export function localFilesToCreate(localFiles = [], exists) {
+  return localFiles.filter((f) => !exists(f.to)).map((f) => ({ ...f, missingFrom: !exists(f.from) }));
 }
 
 function run(cmd, args, cwd, { dryRun = false, shell = false } = {}) {
@@ -122,6 +129,12 @@ function syncRepo(owner, spec, opt, prevState) {
     out.steps.push(`npm ci:${r.status}`);
     if (r.status !== 0) { out.lockHash = null; out.warnings.push(`npm ci 失敗: ${r.stderr.split('\n').slice(-3).join(' / ')}`); }
   } else out.steps.push(inst.hash ? 'npm ci:skip(lock 変化なし)' : 'npm ci:skip(lock なし)');
+
+  for (const f of localFilesToCreate(spec.localFiles, (p) => existsSync(join(dir, p)))) {
+    if (f.missingFrom) { out.warnings.push(`雛形が無い: ${f.from}(${f.to} を作れない)`); continue; }
+    if (!opt.dryRun) copyFileSync(join(dir, f.from), join(dir, f.to));
+    out.steps.push(`local ${f.to}:copied`);
+  }
 
   if (opt.build && spec.build) {
     const r = run(spec.build, [], dir, { ...opt, shell: true });
