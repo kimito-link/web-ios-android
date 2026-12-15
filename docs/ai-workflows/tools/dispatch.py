@@ -84,7 +84,12 @@ QWEN_CHAIN = ["kimi-k3", "glm-5.2", "deepseek-v4.1-flash", "qwen3.8-27b", "qwen3
 # 72 times on a spent balance (402). Same rule as sakura/agy: among brains that pass the same --verify, the one that costs
 # nothing goes first, and codex/neon/agy (flat fees with a share kept for rinku) take what free could not pass. A weak
 # answer cannot ship: --verify decides, and a failed free try moves on to the next brain (at most FREE_TRIES models).
-AUTO_CHAIN = ["free", "codex", "neon", "agy", "claude-api", "sakura", "grok", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
+# grok first (2026-12-16 りんく「grokbotみると１％しかつかわれてないですよ」): the Grok Build balance is a SuperGrok plan quota
+# that comes back on its own (402 on 12/09, a PC run passed again on 12/16 with nobody paying) and is lost when unused,
+# yet grok sat 7th behind six brains and was reached almost never (Grok Bot showed 1% used). Same rule as sakura/agy: a
+# quota that expires goes before one that does not, and the free models never expire. While the balance is spent (402)
+# auto skips grok (brain-cooldown-grok.json) and the idle job-runner probes it (billing_probe) to see it come back.
+AUTO_CHAIN = ["grok", "free", "codex", "neon", "agy", "claude-api", "sakura", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
 # Text-only brains (one answer, no tools): used with --text. gemini = Gemini API free tier, groq = Groq free tier.
 TEXT_CHAIN = ["gemini", "groq", "qwen"]
 # One-file jobs with a pass/fail command (--out + --verify): unit tests, type annotations, small pure functions.
@@ -507,8 +512,10 @@ def agy_quota_wait(now=None, path=None, model=None):
 # ---- Any brain: a spent balance keeps it out of auto for a while (2026-12-15) ----
 # PC logs 12/01-12/15: grok answered "402 Grok Build usage balance exhausted" on its last runs and was still started 72
 # times (the most of any brain), because auto had no memory of a 402: each job paid a failed try (up to 15 min) before
-# reaching a brain that works. A balance does not come back by itself (someone has to pay, and paying is rinku's call),
-# so the wait grows 6h, 12h, 24h, 48h, then 72h, and auto tries once more after it in case the balance was topped up.
+# reaching a brain that works. The wait grows 6h, 12h, 24h, 48h, then 72h, and auto tries once more after it.
+# 2026-12-16: a balance can come back by itself (Grok Build's plan quota did, 12/09 -> 12/16), and waiting out 72h, or
+# leaving nothing to try a brain at all, wasted it. So billing_probe (run by an idle job-runner) tries each spent brain
+# with one tiny job every BILLING_PROBE_EVERY: a pass clears the record at once, a 402 keeps it without a new strike.
 # Only the last lines of the run count, so a task that merely mentions 402 (or a file the brain read) does not trip it.
 # codex and agy keep their own records (codex-quota.json, agy-quota-*.json) and are left to those. A named --brain is never
 # skipped: rinku may have just paid. Success clears the record.
@@ -553,6 +560,66 @@ def billing_clear(brain, path=None):
         os.remove(path or billing_file(brain))
     except OSError:
         pass
+
+
+BILLING_PROBE_EVERY = 6 * 3600
+BILLING_PROBE_TASK = "Create hello.py containing exactly: print(\"hello\")  Then git add hello.py and git commit -m probe."
+BILLING_PROBE_VERIFY = "python hello.py"
+
+
+def billing_records(runs=None):
+    """{brain: record} for every brain-cooldown-<brain>.json in RUNS."""
+    runs = runs or RUNS
+    out = {}
+    try:
+        names = os.listdir(runs)
+    except OSError:
+        return out
+    for n in names:
+        if n.startswith("brain-cooldown-") and n.endswith(".json"):
+            rec = quota_record_read(os.path.join(runs, n))
+            if rec is not None:
+                out[n[len("brain-cooldown-"):-len(".json")]] = rec
+    return out
+
+
+def billing_probe_due(rec, now=None):
+    """True when a spent brain has not been tried (by a job or a probe) for BILLING_PROBE_EVERY."""
+    now = now or time.time()
+    last = max(float(rec.get("at", 0) or 0), float(rec.get("probed", 0) or 0))
+    return now - last >= BILLING_PROBE_EVERY
+
+
+def billing_probe(now=None, runs=None, runner=None, workdir=None):
+    """Try each spent brain whose probe is due with one tiny job. Returns [(brain, "back" | "spent" | "failed")].
+    A pass clears the record (auto uses the brain again at once); a 402 or other failure only stamps "probed"."""
+    global VERIFY_CMD
+    import tempfile
+    now = now or time.time()
+    runs = runs or RUNS
+    results = []
+    for brain, rec in sorted(billing_records(runs).items()):
+        if not billing_probe_due(rec, now):
+            continue
+        path = os.path.join(runs, "brain-cooldown-%s.json" % brain)
+        d = workdir or tempfile.mkdtemp(prefix="billing-probe-%s-" % brain)
+        if runner is None:
+            subprocess.run(["git", "init", "-q", d], capture_output=True)
+            saved, VERIFY_CMD = VERIFY_CMD, BILLING_PROBE_VERIFY
+            try:
+                ok, info, out, _ = run_one(brain, BILLING_PROBE_TASK, d, "Read,Write,Edit,Bash", TIMEOUTS.get(brain, 900))
+            finally:
+                VERIFY_CMD = saved
+        else:
+            ok, info, out = runner(brain, d)
+        if ok:
+            billing_clear(brain, path=path)
+            results.append((brain, "back"))
+            continue
+        rec = dict(rec, probed=now)
+        quota_record_write(path, rec)
+        results.append((brain, "spent" if billing_hit(brain, out) else "failed"))
+    return results
 
 
 # ---- Codex: usage limit record and the share left for rinku's own Codex app (2026-12-05) ----
@@ -2110,6 +2177,10 @@ def main():
         sys.exit(groq_chat(sys.argv[2], unspool(" ".join(sys.argv[3:]))))
     if len(sys.argv) == 2 and sys.argv[1] == "--print-opencode-permission":
         print(json.dumps(opencode_project_config(), ensure_ascii=False, indent=2))
+        return 0
+    if len(sys.argv) == 2 and sys.argv[1] == "--probe-spent":  # job-runner starts this when idle (2026-12-16)
+        for brain, result in billing_probe():
+            say(f"[dispatch] probe {brain}: {result}")
         return 0
     if len(sys.argv) == 2 and sys.argv[1] == "--quota":
         say("\n".join(quota_report()))

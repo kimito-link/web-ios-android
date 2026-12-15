@@ -119,7 +119,7 @@ class NeonInAutoChain(unittest.TestCase):
     def test_right_after_codex(self):
         c = dispatch.AUTO_CHAIN
         self.assertEqual(c.index("neon"), c.index("codex") + 1)
-        self.assertLess(c.index("neon"), c.index("grok"))
+        self.assertLess(c.index("neon"), c.index("claude-api"))
 
     def test_alias_is_agy_on_the_gemini_pool(self):
         real, model = dispatch.BRAIN_ALIASES["neon"]

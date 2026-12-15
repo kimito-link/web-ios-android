@@ -87,7 +87,7 @@ class Build(unittest.TestCase):
     def test_in_auto_chain_after_flat_fee_brains(self):
         chain = dispatch.AUTO_CHAIN
         self.assertLess(chain.index("neon"), chain.index("claude-api"))
-        self.assertLess(chain.index("claude-api"), chain.index("grok"))
+        self.assertLess(chain.index("claude-api"), chain.index("sakura"))
 
     def test_credit_first_only_in_last_days(self):
         path = tempfile.mktemp(suffix=".jsonl")
