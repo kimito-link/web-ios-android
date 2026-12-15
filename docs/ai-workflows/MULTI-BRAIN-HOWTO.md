@@ -13,6 +13,8 @@
 
 ## 0. 全体像（2026-09-16 常駐運用の実像）
 
+★2026-12-16 から**正面の入口は Grok Bot**（りんく「grokがしれいとうがいいとおもいますやはり」）。Grok Bot が毎回読む決まりは [`GROK-COMMANDER.md`](GROK-COMMANDER.md)。手を動かす仕事は `verify:` 行つき ai-task Issue → job-runner、判断だけ Claude へ。
+
 「本物のClaudeは考える・判断する・検品するだけ。手は無料の頭脳が動かす」を、**人が張り付かずに回す**ための3層。
 
 ```
