@@ -21,11 +21,11 @@
 //   失敗も「失敗した」と10分キャッシュし、cwd ごとのリポ名（git remote get-url）も同じキャッシュに入れる。
 //   キャッシュが新しい間は git も gh も呼ばない（node の起動だけ）。
 
+import { firstTime } from './lib/notice-once.mjs';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, renameSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 export const ISSUE = { repo: 'kimito-link/ai-hub', number: 4 };
@@ -203,10 +203,13 @@ function runWith(input, now, cache) {
   }
   if (!got.ok) return '';
   const all = parseFindings([got.ok.issue?.body, ...(got.ok.comments || []).map((c) => c.body)]);
-  const mine = all.filter((f) => repos.some((r) => matchesRepo(f, r)));
+  let mine = all.filter((f) => repos.some((r) => matchesRepo(f, r)));
   if (!mine.length) return '';
-  const sig = createHash('sha1').update(JSON.stringify(mine)).digest('hex');
-  if (!once(input?.session_id, sig)) return '';
+  // 2026-12-15: 前は「一覧全体」が少しでも変わると全件を出し直していた（会社PCで416回・1回約3,000字）。
+  // このセッションでまだ出していない指摘だけを出す（lib/notice-once.mjs）。
+  const fresh_ = mine.filter((f) => firstTime('dot-findings', input?.session_id, `${f.title}\n${f.body}`));
+  if (!fresh_.length) return '';
+  mine = fresh_;
   let body = mine.map((f) => `### ${f.title}\n${f.body}`).join('\n\n');
   if (body.length > MAX_CHARS) body = `${body.slice(0, MAX_CHARS)}\n…（続きは ${url}）`;
   return [

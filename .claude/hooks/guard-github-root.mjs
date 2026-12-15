@@ -17,6 +17,7 @@ import { existsSync } from 'node:fs';
 import { resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readStdin } from './lib/transcript-reads.mjs';
+import { firstTime } from './lib/notice-once.mjs';
 import {
   findGithubRoot,
   isAllowedTop,
@@ -124,7 +125,8 @@ function main() {
   try {
     if (input && input.hook_event_name === 'UserPromptSubmit') {
       const text = notice(input.cwd);
-      if (text) {
+      // 同じ中身は同じセッションで1回だけ（毎ターン足すと週の枠を食う。lib/notice-once.mjs）
+      if (text && firstTime('github-root', input.session_id, text)) {
         process.stdout.write(
           JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } })
         );

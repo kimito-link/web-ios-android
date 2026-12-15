@@ -68,7 +68,18 @@ export function budgetMode(usage, nowMs) {
 
   const f = fableWin && Date.parse(fableWin.resetsAt) > nowMs ? fableWin.percentUsed : 0;
   const fable = f >= FABLE_STEPS.off ? "off" : f >= FABLE_STEPS.limit ? "limit" : "ok";
-  return { ...base, level: LEVELS[i], fable, pace };
+  const { projectedHitAt } = paceOf(weeklyWin, WINDOW_MS.weekly, nowMs);
+  const daysLeft = Math.max(0, (Date.parse(weeklyWin.resetsAt) - nowMs) / 86400000);
+  // 日割り（2026-12-15 りんく「途中でまったくつかえないのはつらい」）: 残りを戻るまでの日数で割った、1日に使ってよい%。
+  const perDay = daysLeft >= 0.5 ? Math.max(0, Math.floor((100 - pct) / daysLeft)) : null;
+  return { ...base, level: LEVELS[i], fable, pace, hitAt: projectedHitAt, perDay };
+}
+
+/** りんくに伝える1行（週の途中で急に止まらないよう、尽きる見込みと1日の目安を先に知らせる）。言うことが無ければ "" */
+export function paceLine(m) {
+  if (m.stale || !m.hitAt || m.perDay === null) return "";
+  const at = new Date(m.hitAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", weekday: "short", month: "numeric", day: "numeric", hour: "numeric" });
+  return `Claude の週の枠は${m.weekly}%で、このペースだと${at}ごろに尽きます。戻るまで1日あたり${m.perDay}%に抑えると最後まで使えます。重い作業は無料のAIに回します。`;
 }
 
 /** 段階ごとの振り分け（セッションに渡す文）。上の段階は下の段階の決まりも含む。 */
@@ -139,6 +150,9 @@ export function budgetNotice(m, { cloud = false, brains = null, now = Date.now()
   for (const s of steps.slice(0, upto + 1)) out.push(...LEVEL_LINES[s].map((t) => `- ${t}`));
   if (SPAWN_LINES[level]) out.push(`- ${SPAWN_LINES[level]}`);
   if (cloud) out.push(...CLOUD_LINES.map((t) => `- ${t}`));
+  // 2026-12-15: 知らせが Claude にだけ届き、りんくは使用量の画面で「木曜に尽きる」と初めて知った。会話の相手に先に伝える。
+  const told = paceLine(m);
+  if (told && level !== "normal") out.push(`- りんくへの次の返事の最後に、この1行をそのまま添える（この段階のあいだ1回だけ）: 「${told}」`);
   if (m.fable !== "ok") out.push(`- ${FABLE_LINES[m.fable]}`);
   const live = brainsLine(brains, now);
   if (live) out.push(`- ${live}`);
