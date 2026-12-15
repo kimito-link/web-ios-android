@@ -77,3 +77,29 @@ describe('verifyHint（会社PCの本物の会話に当てて見つけた形）'
     expect(verifyHint('cd /r && npx vitest run a.test.mjs 2>&1 | tail -5')).toBe('npx vitest run a.test.mjs');
   });
 });
+
+describe('枠が苦しいとき（2026-12-16 りんく「いちいち外部に振ってと伝えて指示してます」）', async () => {
+  const { isTight, TIGHT_NOTE_AT, TIGHT_STOP_AT } = await import('./nudge-delegate-verifiable.mjs');
+  const now = Date.now();
+  it('節約以上・新しい段階だけを苦しいとみなす', () => {
+    expect(isTight({ level: 'save', at: now }, now)).toBe(true);
+    expect(isTight({ level: 'normal', at: now }, now)).toBe(false);
+    expect(isTight({ level: 'strict', at: now, stale: true }, now)).toBe(false);
+    expect(isTight({ level: 'empty', at: now - 7 * 3600e3 }, now)).toBe(false);
+    expect(isTight(null, now)).toBe(false);
+  });
+  it(`最初の編集で案内し、${TIGHT_STOP_AT}回目の前で止める`, () => {
+    let st = {}; const outs = [];
+    for (const i of [bash('npm test'), ...edits(TIGHT_STOP_AT + 1)]) { const r = judge(i, st, {}, true); st = r.state; outs.push(r.out); }
+    const firstNote = outs.findIndex((o) => o?.hookSpecificOutput?.additionalContext);
+    expect(firstNote).toBe(1 + 2 * TIGHT_NOTE_AT - 1); // 1回目の編集の PostToolUse
+    expect(outs.filter((o) => o?.hookSpecificOutput?.permissionDecision === 'deny')).toHaveLength(1);
+    expect(outs[firstNote].hookSpecificOutput.additionalContext).toMatch(/枠が苦しい/);
+  });
+  it('検査が無くても案内は出すが、止めはしない', () => {
+    let st = {}; const outs = [];
+    for (const i of edits(TIGHT_STOP_AT + 2)) { const r = judge(i, st, {}, true); st = r.state; outs.push(r.out); }
+    expect(outs.filter((o) => o?.hookSpecificOutput?.additionalContext)).toHaveLength(1);
+    expect(outs.some((o) => o?.hookSpecificOutput?.permissionDecision === 'deny')).toBe(false);
+  });
+});

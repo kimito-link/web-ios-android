@@ -73,6 +73,11 @@ export async function run(input, now = Date.now()) {
   const sid = String(input?.session_id || 'unknown').replace(/[^\w.-]/g, '_');
   const stateFile = join(DIR, `session-${sid}.txt`);
   const sig = signatureOf(mode);
+  // 今の段階をほかの hook へ渡す（nudge-delegate-verifiable が、枠が苦しいときは早めに外へ回させる。2026-12-16）
+  try {
+    mkdirSync(DIR, { recursive: true });
+    writeFileSync(join(DIR, 'level.json'), JSON.stringify({ level: mode.level, stale: !!mode.stale, at: now }));
+  } catch {}
   let last = null;
   try {
     last = existsSync(stateFile) ? readFileSync(stateFile, 'utf8') : null;
