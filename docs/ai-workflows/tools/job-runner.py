@@ -154,10 +154,20 @@ def expected_branch(meta):
     return "agy/issue-%s" % num if num else None
 
 
-def pr_request(meta, branch, base, summary):
+def done_brain(out):
+    """The brain dispatch reports as DONE ("[dispatch] DONE brain=grok model=..."), or ''."""
+    m = re.search(r"\[dispatch\] DONE brain=(\S+)(?: model=(\S+))?", out or "")
+    return ("%s/%s" % (m.group(1), m.group(2)) if m.group(2) and m.group(2) != "None" else m.group(1)) if m else ""
+
+
+def pr_request(meta, branch, base, summary, did_brain="", host="", files=None):
     repo, _, num = (meta.get("issue") or "").partition("#")
+    # 2026-12-16 #468: the body said "Antigravity" whoever did the work, and had no 実地: line, so every draft from this
+    # path was red on check-real-verification until Claude rewrote it. The runner did run the verify command on a real
+    # PC after the brain finished: say that, with the files it changed. Claude still inspects the diff before merging.
+    files = list(files or [])
     body_lines = [
-        "担当AI: Antigravity（%s）" % (meta.get("brain") or "neon"),
+        "担当AI: %s（job-runner の %s）" % (did_brain or meta.get("brain") or "auto", "dispatch" if did_brain else "auto"),
         "目的: %s" % summary,
         "状態: 確認待ち（合否のコマンドは通過）",
         "次にすること: Claude が差分を検品してマージ",
@@ -166,9 +176,13 @@ def pr_request(meta, branch, base, summary):
         "合否のコマンド: `%s`" % (meta.get("verify") or ""),
         "job-runner.py が自動で作った下書きです。",
     ]
+    if meta.get("verify") and files:
+        body_lines.append("")
+        body_lines.append("実地: %s の PC で job-runner が頭脳の作業後に `%s` を走らせた → 終了コード0で通過（変えたファイル: %s）"
+                          % (host or socket.gethostname(), meta["verify"], "・".join(files[:6]) + (" ほか" if len(files) > 6 else "")))
     return {
         "repo": repo,
-        "title": "[Antigravity] " + summary,
+        "title": "[%s] %s" % ((did_brain or "job-runner").split("/")[0], summary),
         "head": branch,
         "base": base,
         "body": "\n".join(body_lines),
@@ -657,7 +671,7 @@ def intake_issues(label, github_root, inbox, host=None, allowed=None, limit=1, t
     return queued
 
 
-def publish_draft_pr(meta, cwd, workdir, new_branches, summary):
+def publish_draft_pr(meta, cwd, workdir, new_branches, summary, did_brain="", host=""):
     branch = branch_to_publish(new_branches, expected_branch(meta))
     if not branch:
         return None, "no single agy/* branch to publish (new: %s)" % (", ".join(new_branches) or "none")
@@ -666,7 +680,9 @@ def publish_draft_pr(meta, cwd, workdir, new_branches, summary):
         return None, "git push failed: %s" % out.strip()[-300:]
     rc_sym, sym = git(cwd, "symbolic-ref", "refs/remotes/origin/HEAD")
     base = base_branch_name(sym) if rc_sym == 0 else base_branch_name(meta.get("base") or "origin/main")
-    req = pr_request(meta, branch, base, summary)
+    rc_f, names = git(workdir or cwd, "diff", "--name-only", "origin/%s...%s" % (base, branch))
+    files = [n.strip() for n in names.splitlines() if n.strip()] if rc_f == 0 else []
+    req = pr_request(meta, branch, base, summary, did_brain=did_brain, host=host, files=files)
     rc_pr, pr_out, pr_err = gh_api(
         "-X", "POST", "repos/%s/pulls" % req["repo"],
         "-f", "title=%s" % req["title"],
@@ -780,7 +796,7 @@ def main():
         if ok:
             new_branches, _ = branch_changes(before, after)
             summary = orig_task.splitlines()[0].lstrip("#").strip() if orig_task.strip() else name
-            url, pub_err = publish_draft_pr(meta, cwd, workdir, new_branches, summary)
+            url, pub_err = publish_draft_pr(meta, cwd, workdir, new_branches, summary, did_brain=done_brain(out), host=a.host or socket.gethostname())
             if url:
                 pr_url = url
                 gh_comment(repo_full, issue_num, "下書きPRを作成しました: %s" % url)

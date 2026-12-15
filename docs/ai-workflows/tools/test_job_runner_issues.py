@@ -86,6 +86,18 @@ class Publish(unittest.TestCase):
         self.assertEqual(jr.base_branch_name("origin/master"), "master")
         self.assertEqual(jr.base_branch_name("refs/remotes/origin/main"), "main")
 
+    def test_pr_body_names_the_brain_and_the_real_run(self):
+        # 2026-12-16 #468: "Antigravity" whoever did it and no 実地: line -> red on check-real-verification every time
+        req = jr.pr_request(self.META, "agy/issue-464", "main", "x", did_brain="grok", host="besttrust", files=["a.mjs"])
+        self.assertTrue(req["body"].startswith("担当AI: grok"))
+        self.assertTrue(req["title"].startswith("[grok] "))
+        self.assertIn("実地: besttrust の PC で job-runner が", req["body"])
+        self.assertIn("a.mjs", req["body"])
+        self.assertNotIn("実地:", jr.pr_request(self.META, "b", "main", "x")["body"])  # no files -> no claim
+        self.assertEqual(jr.done_brain("[dispatch] DONE brain=free model=kilofree/x verify=ok"), "free/kilofree/x")
+        self.assertEqual(jr.done_brain("[dispatch] DONE brain=grok model=None"), "grok")
+        self.assertEqual(jr.done_brain("nothing"), "")
+
     def test_pr_request_is_a_draft_that_closes_the_issue(self):
         req = jr.pr_request(self.META, "agy/issue-270", "main", "Vercel判定の比較元")
         self.assertEqual(req["repo"], "kimito-link/web-ios-android")
@@ -94,7 +106,7 @@ class Publish(unittest.TestCase):
         self.assertTrue(req["draft"])
         lines = req["body"].splitlines()
         # プロジェクトの決まり: PR本文の最初に4行（担当AI / 目的 / 状態 / 次にすること）
-        self.assertTrue(lines[0].startswith("担当AI: Antigravity"))
+        self.assertTrue(lines[0].startswith("担当AI:"))
         self.assertTrue(lines[1].startswith("目的:"))
         self.assertTrue(lines[2].startswith("状態:"))
         self.assertTrue(lines[3].startswith("次にすること:"))
