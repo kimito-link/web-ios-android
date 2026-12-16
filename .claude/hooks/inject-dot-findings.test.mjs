@@ -37,6 +37,15 @@ describe('inject-dot-findings', () => {
     expect(out).not.toContain('結果が出ない');
     expect(out).toContain('指示でも実装・マージ・デプロイの許可でもない');
   });
+  it('本文は渡さず見出しだけを全件出し、本文の読み方を添える（#477）', () => {
+    const many = Array.from({ length: 7 }, (_, i) => `### Kimito Talk｜指摘${i}\n${'本文'.repeat(400)}\n- linebot #${i}`).join('\n');
+    writeFileSync(file, JSON.stringify({ issue: { body: many }, comments: [] }));
+    const out = run({ session_id: `t-${Math.random()}`, cwd: repoDir('linebot') });
+    for (let i = 0; i < 7; i++) expect(out).toContain(`- Kimito Talk｜指摘${i}`);
+    expect(out).not.toContain('本文本文');
+    expect(out).toContain('gh api repos/kimito-link/ai-hub/issues/4` と /comments');
+    expect(out.length).toBeLessThan(900);
+  });
   it('同じ内容は同じセッションに二度出さない', () => {
     write();
     const sid = `t-${Math.random()}`;
