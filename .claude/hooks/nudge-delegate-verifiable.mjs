@@ -37,11 +37,10 @@ export function isTight(levelInfo, now = Date.now()) {
 export function routeText({ cloud, cwd, verify }) {
   const v = verify || '<合否を決めるコマンド>';
   const issue =
-    `待たずに次へ進む道: Issue の本文に \`verify: ${v}\` の行を書き、ラベル ai-task を付ける。` +
-    `verify: 行がある Issue は Claude ではなく会社PCの job-runner が拾い、grok → 無料の頭脳…の順（dispatch の AUTO_CHAIN）で下書きPRにする。`;
+    `Issue の本文に \`verify: ${v}\` を書き、ラベル ai-task。job-runner が grok → 無料の頭脳…（AUTO_CHAIN）で下書きPRにする。`;
   if (cloud) return issue;
   return (
-    `PC の道: python docs/ai-workflows/tools/dispatch.py --brain auto --cwd "${cwd || '.'}" --verify "${v}" "<やること>"（結果はログの要点だけ読んで検品）。\n` +
+    `python docs/ai-workflows/tools/dispatch.py --brain auto --cwd "${cwd || '.'}" --verify "${v}" "<やること>"（ログの要点だけ検品）。\n` +
     issue
   );
 }
@@ -72,9 +71,9 @@ export function judge(input, state = {}, env = {}, tight = false) {
     return {
       state: st,
       out: { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason:
-        `[手を動かす仕事はほかの頭脳へ] 検査（${st.lastCheck}）で合否が出る作業を、委譲0回のまま自分で${stopAt}回目の編集に入ろうとしています。` +
-        `残りが機械判定できる直し・テスト足し・置き換えなら、ここで渡してください。\n${route}\n` +
-        `判断・設計・見た目・文言の仕事で自分で続けるべきなら、同じ編集をもう一度出してください（このセッションでは2度と止めません）。` } },
+        `[手を動かす仕事はほかの頭脳へ] 検査（${st.lastCheck}）で合否が出る作業を、委譲0回のまま${stopAt}回目の編集に入ろうとしています。` +
+        `機械判定できる直し・テスト足し・置き換えなら渡してください。\n${route}\n` +
+        `判断・設計・見た目・文言で続けるなら、同じ編集をもう一度出してください（このセッションでは止めません）。` } },
     };
   }
   st.edits++;
@@ -83,8 +82,8 @@ export function judge(input, state = {}, env = {}, tight = false) {
   return {
     state: st,
     out: { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext:
-      `[手を動かす仕事はほかの頭脳へ] ${st.checks ? `検査（${st.lastCheck}）を走らせながら` : ''}自分で${st.edits}回編集しました。${tight ? 'いま Claude の週の枠が苦しい段階です。' : ''}合否が検査で決まる仕事は Claude の枠を使わずに回せます。\n${route}\n` +
-      `判断・設計・見た目の仕事ならこのまま続けてよい（正本: docs/ai-workflows/MULTI-BRAIN-HOWTO.md §1h）。` } },
+      `[手を動かす仕事はほかの頭脳へ] ${st.checks ? `検査（${st.lastCheck}）を走らせながら` : ''}自分で${st.edits}回編集した。${tight ? 'いま Claude の週の枠が苦しい。' : ''}\n${route}\n` +
+      `判断・設計・見た目ならこのまま続けてよい。` } },
   };
 }
 

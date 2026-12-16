@@ -82,6 +82,18 @@ describe('inject-dot-findings のキャッシュ（2026-12-05 速さ）', () => 
     const count = join(bin, 'count');
     writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho x >> "${count}"\necho "not enabled for this session" >&2\nexit 1\n`);
     chmodSync(join(bin, 'gh'), 0o755);
+    // Windows の execFileSync は拡張子なしの sh を実行せず gh.exe を探す。同じ失敗を出す exe を置く。
+    if (process.platform === 'win32') {
+      const cs = join(bin, 'fake.cs');
+      writeFileSync(
+        cs,
+        'using System;\nusing System.IO;\nclass FakeGh {\n  static int Main() {\n' +
+          `    File.AppendAllText(${JSON.stringify(count)}, "x\\n");\n` +
+          '    Console.Error.WriteLine("not enabled for this session");\n    return 1;\n  }\n}\n',
+      );
+      const csc = join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+      execFileSync(csc, ['/nologo', `/out:${join(bin, 'gh.exe')}`, cs], { stdio: 'pipe' });
+    }
     const oldPath = process.env.PATH;
     process.env.PATH = bin + delimiter + oldPath;
     try {

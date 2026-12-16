@@ -88,9 +88,8 @@ export function normalizePath(p) {
 }
 
 export const HOW_TO_PLACE =
-  'github 直下に置けるのは、リポと決まった置き場だけです（2026-12-05 りんく「まとめる」「今後ばらばらにならないように」）:\n' +
-  '  残す成果物・会議の記録・動画や音声の書き出し → github\\_outputs\\<種類>\\<日付-題>\\（例: _outputs\\council\\2026-12-05-xxx）\n' +
+  'github 直下に置けるのはリポと決まった置き場だけ:\n' +
+  '  残す成果物・会議の記録・動画や音声 → github\\_outputs\\<種類>\\<日付-題>\\\n' +
   '  一時ファイル・ログ・zip・調査用 → github\\_scratch\\<作業名>\\\n' +
   '  退避コピー → github\\_archive\\   worktree → github\\_worktrees\\<リポ名>\\<作業名>\n' +
-  '  git の無い新しいプロジェクトのフォルダなら、web-ios-android/.claude/hooks/lib/github-root-layout.mjs の ALLOWED に1行足す PR を出す。\n' +
-  '決まりの正本: web-ios-android/CLAUDE.md「置き場所」';
+  '  git の無い新しいフォルダは web-ios-android/.claude/hooks/lib/github-root-layout.mjs の ALLOWED に1行足す PR を出す。';

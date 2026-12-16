@@ -110,7 +110,7 @@ export function notice(cwd) {
   if (!strays.length) return null;
   return (
     `github 直下に決まりに無いものが ${strays.length} 件あります: ${strays.slice(0, 12).join(', ')}${strays.length > 12 ? ' …' : ''}\n` +
-    'このセッションが作ったものなら、決まった置き場へ移してください（移すのは戻せる操作なので確認は要りません。参照しているパスも一緒に直す）。\n' +
+    'このセッションが作ったものは決まった置き場へ移す（確認は要らない。参照しているパスも直す）。\n' +
     HOW_TO_PLACE
   );
 }
