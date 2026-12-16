@@ -85,18 +85,17 @@ export function paceLine(m) {
 /** 段階ごとの振り分け（セッションに渡す文）。上の段階は下の段階の決まりも含む。 */
 const LEVEL_LINES = {
   save: [
-    "実装・テスト追加・定型修正は自分で書かず `python docs/ai-workflows/tools/dispatch.py --cwd <dir> --verify \"<合否を決めるコマンド>\" \"<やること>\"`（auto の順番は dispatch.py の `auto_chain()` が決め、無料期間の頭脳を先に・枠切れの頭脳は自動で飛ばす。いま使える頭脳は下の「頭脳の今」の行）へ。自分で直すのは1〜2ファイル・10分ほどのものだけ。",
-    "1ファイルで済む単体テスト・型付けは `dispatch.py --out <ファイル> --context <元のファイル> --verify \"<そのテスト>\"`（無料の Groq → Ollama → Gemini。通るまで dispatch が確かめる。外に出せないコードは `--brain ollama`）へ。",
-    "合否をコマンドで決められない仕事（設計・見た目・審査・法令）は渡さない（dispatch も断る）。自分でやる。",
-    "文章だけの仕事（要約・翻訳・下書き）は `dispatch.py --text`（Gemini・Groq の無料枠）へ。",
+    "実装・テスト追加・定型修正は `python docs/ai-workflows/tools/dispatch.py --cwd <dir> --verify \"<合否のコマンド>\" \"<やること>\"` へ（順番は dispatch が決める）。自分で直すのは1〜2ファイル・10分ほどまで。",
+    "1ファイルの単体テスト・型付けは `dispatch.py --out <ファイル> --context <元> --verify \"<そのテスト>\"`（外に出せないコードは `--brain ollama`）。",
+    "合否をコマンドで決められない仕事（設計・見た目・審査・法令）は自分でやる。文章だけの仕事は `dispatch.py --text` へ。",
   ],
   strict: [
-    "調べ物もサブエージェントを立てない（Claude の枠を使う）。ファイルの読み回しも `dispatch.py`（auto。下の「頭脳の今」で使えるものへ）、PC が要らない調べ物・見張りは dot（Issue にラベル `dot` だけ）、文章は `--text` へ。",
-    "Claude（自分）は、判断・差分の検品・マージ・報告だけにする。読むときは grep・jq で要る行だけ。",
+    "調べ物もサブエージェントを立てず、`dispatch.py`（auto）か dot（Issue にラベル `dot`）へ。",
+    "Claude は判断・検品・マージ・報告だけ。読むのは grep・jq で要る行だけ。",
   ],
   empty: [
-    "週の枠が尽きても手を動かす仕事は止めない: `dispatch.py --brain claude-api --cwd <dir> --verify \"…\" \"…\"`（月$200のAPIクレジット＝週の枠と別の財布。Agent SDK＋Opus 5.5・1回$5まで）へ。★Claude Code に API キーを入れて続けるのは禁止（クレジットの対象外で、購入残高を使ってから止まる）。",
-    "API クレジットも尽きたら（dispatch が「上限に達した」と飛ばす）、新しい作業は始めない。手を動かす仕事は dot の Issue か夜の一括（job-runner・`brain: local`）に積み、検品は枠が戻ってから。",
+    "手を動かす仕事は `dispatch.py --brain claude-api --cwd <dir> --verify \"…\" \"…\"`（APIクレジット＝週の枠と別。1回$5まで）へ。★Claude Code に API キーを入れて続けるのは禁止（購入残高を使ってしまう）。",
+    "API クレジットも尽きたら新しい作業は始めず、dot の Issue か夜の一括（`brain: local`）に積む。",
   ],
 };
 /**
@@ -104,20 +103,20 @@ const LEVEL_LINES = {
  * （Opus の丸が赤なのに、司令塔は残りを見ずにスレッドを立て、スレッドも Claude の枠で手を動かしていた）。
  */
 const SPAWN_LINES = {
-  save: "スレッド・サブエージェントを新しく立てる前に、既にあるスレッドへ回せないか見る。立てるなら、指示に「節約中: 手を動かす仕事は dispatch・dot へ」と書く。",
-  strict: "スレッド・サブエージェント・ワークフロー・deep research を新しく立てない（どれも Claude の枠を使う）。司令塔は既にあるスレッドへ回すか、dot・dispatch に積む。",
-  empty: "司令塔は新しいスレッドを立てない。依頼は dot の Issue か夜の一括に積み、りんくには「枠が戻る日時に再開する」と1行で伝える。動いているスレッドも、区切りでPRにして止める。",
+  save: "スレッド・サブエージェントを立てる前に、既にあるスレッドへ回せないか見る。",
+  strict: "スレッド・サブエージェント・ワークフロー・deep research を新しく立てない。既にあるスレッドか dot・dispatch へ。",
+  empty: "司令塔は新しいスレッドを立てない。依頼は dot か夜の一括に積み、動いているスレッドも区切りでPRにして止める。",
 };
 /**
  * クラウドのスレッド・司令塔には dispatch の頭脳（Codex・Antigravity・Ollama）が無い。
  * そのままでは「dispatch へ」と言われても Claude が自分で手を動かしてしまうので、行き先を言い換える。
  */
 const CLOUD_LINES = [
-  "ここはクラウド（dispatch の頭脳が無い）。手を動かす仕事は会社PCへ: `start_remote_control` の指示を「`dispatch.py --verify …` を1回走らせて結果のPRを報告するだけ」にする（PC 側で Codex・Neon・Groq・Ollama が書く）。PC が要らない調べ物・見張りは dot の Issue（ラベル `dot` だけ）。",
+  "クラウドには dispatch が無い。手を動かす仕事は `start_remote_control` で会社PCに「`dispatch.py --verify …` を走らせてPRを報告」させる。PC が要らない調べ物は dot へ。",
 ];
 const FABLE_LINES = {
-  limit: "Fable が上限の7割を超えた: プランモード（Fable）は「方針が割れていて、間違えると戻すのが大変な設計」だけ。それ以外は Opus のまま計画する。",
-  off: "Fable がほぼ上限: プランモードに入らない（入ると Fable を使う）。計画も Opus で立てる。",
+  limit: "Fable 7割超: プランモードは戻すのが大変な設計だけ。ほかは Opus で計画する。",
+  off: "Fable ほぼ上限: プランモードに入らない。計画も Opus で。",
 };
 
 const LABEL = { normal: "ふつう", save: "節約", strict: "強い節約", empty: "ほぼ空" };
@@ -132,7 +131,7 @@ export function budgetNotice(m, { cloud = false, brains = null, now = Date.now()
   if (m.stale) {
     out.push(
       `[AIの枠] 使用量の記録が${m.ageHours === null ? "読めない" : `${m.ageHours}時間前で止まっている`}（または週の数字が空）。` +
-        "会社PCの定期タスク record-claude-usage が動いているか確かめる。数字が無い間は「節約」として振る舞う。",
+        "会社PCの定期タスク record-claude-usage を確かめる。それまでは「節約」で動く。",
     );
   }
   const level = m.stale && m.level === "normal" ? "save" : m.level;
@@ -144,7 +143,7 @@ export function budgetNotice(m, { cloud = false, brains = null, now = Date.now()
   }
   // 「ふつう」でも振り分けの基本（save の行）は出す。プロジェクト指示10（2026-11-24 りんく「コスパ考えてうごいて」）は
   // 枠が減ったときだけでなく常の決まり。2026-12-03 までは「ふつう」で何も言わず、枠に余裕がある週は Claude が手を動かしていた。
-  if (level === "normal") out.push("- 枠に余裕があっても、同じ結果なら安い手段が先（プロジェクト指示10）。");
+  if (level === "normal") out.push("- 同じ結果なら安い手段が先。");
   const steps = ["save", "strict", "empty"];
   const upto = level === "normal" ? 0 : steps.indexOf(level);
   for (const s of steps.slice(0, upto + 1)) out.push(...LEVEL_LINES[s].map((t) => `- ${t}`));
@@ -152,7 +151,7 @@ export function budgetNotice(m, { cloud = false, brains = null, now = Date.now()
   if (cloud) out.push(...CLOUD_LINES.map((t) => `- ${t}`));
   // 2026-12-15: 知らせが Claude にだけ届き、りんくは使用量の画面で「木曜に尽きる」と初めて知った。会話の相手に先に伝える。
   const told = paceLine(m);
-  if (told && level !== "normal") out.push(`- りんくへの次の返事の最後に、この1行をそのまま添える（この段階のあいだ1回だけ）: 「${told}」`);
+  if (told && level !== "normal") out.push(`- りんくへの次の返事の最後に1回だけ添える: 「${told}」`);
   if (m.fable !== "ok") out.push(`- ${FABLE_LINES[m.fable]}`);
   const live = brainsLine(brains, now);
   if (live) out.push(`- ${live}`);
@@ -178,8 +177,8 @@ export function brainsLine(brains, now = Date.now()) {
   const agentOk = pick("agent", true), textOk = pick("text", true), down = list.filter((b) => b.status !== "ok").map((b) => b.id);
   const when = new Date(at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
   return (
-    `頭脳の今（${when} の実測）: 手を動かす=${agentOk.join("・") || "なし"}／文章=${textOk.join("・") || "なし"}` +
+    `頭脳（${when}）: 手を動かす=${agentOk.join("・") || "なし"}／文章=${textOk.join("・") || "なし"}` +
     `${down.length ? `／止まっている=${down.join("・")}` : ""}。` +
-    "ここに無い頭脳（codex・neon・agy・claude-api）は dispatch が PC の枠記録で判断して飛ばす。名指し（--brain）は使える頭脳だけにする。"
+    "--brain の名指しは使えるものだけ。"
   );
 }
