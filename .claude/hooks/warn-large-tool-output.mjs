@@ -9,7 +9,7 @@
 //
 // 検出できること: 直前の道具の出力が LIMIT 文字を超えたという事実だけ。
 // 検出できないこと: その全文が本当に必要だったか（意味判断）。だから止めず、気づきを1行足すだけ。
-// 1セッションあたり MAX_WARN 回までにして、注意そのものが文脈を食わないようにする。
+// 大きな出力の注意は1セッションに1回（MAX_WARN）。くり返しの注意は MAX_REPEAT_WARN 回まで。
 //
 // ★2026-12-03 追加「同じ手順の繰り返し」: 12/3 の実測（docs/ai-workflows/tools/claude-repeat-finder.mjs）で、
 // 週の使用の上位セッションは「画像を書き出す→Read で目視→直す」を同じ画像で最大56回、同じ形の Bash を数十回
@@ -28,7 +28,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const LIMIT = 20000; // 文字。日本語・コード混じりでおよそ 5千〜7千トークン
-export const MAX_WARN = 3;
+export const MAX_WARN = 1;
 export const IMG_REPEAT = 3;
 export const CMD_REPEAT = 5;
 export const MAX_REPEAT_WARN = 3;
@@ -57,17 +57,17 @@ export function judgeRepeat(input, state = {}) {
     const n = (st.images[k] = (st.images[k] || 0) + 1);
     if (n === IMG_REPEAT)
       msg =
-        `[決まった処理はプログラムへ] 同じ画像（${k.split(/[\\/]/).pop()}）を${n}回目に見ています。画像は1枚で数千トークン、文脈に残って毎ターン送り直されます。` +
-        `はみ出し・黒画面・文字切れ・長さ・解像度・音量のような決まった確認は検査スクリプト（ffprobe・PIL など、合否を終了コードで返す）に任せ、` +
-        `AI は最後にまとめ画像を1回だけ見てください。既に検査スクリプトが無いか先に探し（スキル一覧・リポの scripts・templates/）、無ければ作って残す。`;
+        `[決まった処理はプログラムへ] 同じ画像（${k.split(/[\\/]/).pop()}）を${n}回目。` +
+        `はみ出し・黒画面・文字切れ・長さ・解像度・音量は検査スクリプト（ffprobe・PIL、合否は終了コード）へ。` +
+        `AI はまとめ画像を1回だけ見る。先にスキル一覧・scripts・templates/ を探し、無ければ作って残す。`;
   } else if (/^(Bash|PowerShell)$/.test(tool) && ti.command) {
     const k = commandShape(ti.command);
     const n = (st.cmds[k] = (st.cmds[k] || 0) + 1);
     if (n === CMD_REPEAT)
       msg =
-        `[決まった処理はプログラムへ] 同じ形のコマンドを${n}回目に走らせています（${k.slice(0, 60)}…）。` +
-        `繰り返す手順・待つ確認は1本のスクリプト（ループ・until・Monitor）にまとめ、AI は結果の1行だけ読んでください。` +
-        `まず既存の道具が無いか探し（スキル一覧・リポの scripts・templates/・ai-hub find）、無ければリポの scripts/ に「動詞-対象.mjs＋隣にテスト」で作って PR で残すと、次回から AI を呼ばずに済みます（使い捨ての python -c にしない）。`;
+        `[決まった処理はプログラムへ] 同じ形のコマンドを${n}回目（${k.slice(0, 60)}…）。` +
+        `繰り返す手順・待つ確認は1本のスクリプト（ループ・until・Monitor）にまとめ、結果の1行だけ読む。` +
+        `先にスキル一覧・scripts・templates/・ai-hub find を探し、無ければ scripts/ に「動詞-対象.mjs＋隣にテスト」で残す（使い捨ての python -c にしない）。`;
   }
   if (msg && st.repeatWarned >= MAX_REPEAT_WARN) msg = null;
   if (msg) st.repeatWarned++;
@@ -100,10 +100,8 @@ export function judge(input, warnedSoFar = 0) {
   const size = outputSize(input.tool_response);
   if (size <= LIMIT) return null;
   return (
-    `[コードで絞ってから読む] 直前の ${tool} の出力が約${size.toLocaleString('en-US')}文字ありました。` +
-    `この分は以後のターンでも毎回送り直されます。次からは grep / jq / head・tail / 小さなスクリプトで` +
-    `要る行・要る項目だけ取り出してから読み、待つ・繰り返す確認はコード（until ループ・Monitor）で回してください。` +
-    `（正本: docs/ai-workflows/MULTI-BRAIN-HOWTO.md §1b「コードで絞ってから読む」）`
+    `[コードで絞ってから読む] 直前の ${tool} の出力が約${size.toLocaleString('en-US')}文字。` +
+    `次は grep / jq / head・tail / 小さなスクリプトで要る行だけ取り、待つ・繰り返す確認はコード（until ループ・Monitor）で回す。`
   );
 }
 

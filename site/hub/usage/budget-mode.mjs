@@ -155,7 +155,6 @@ export function budgetNotice(m, { cloud = false, brains = null, now = Date.now()
   if (m.fable !== "ok") out.push(`- ${FABLE_LINES[m.fable]}`);
   const live = brainsLine(brains, now);
   if (live) out.push(`- ${live}`);
-  out.push("- 正本: docs/ai-workflows/MULTI-BRAIN-HOWTO.md §1g");
   return out.join("\n");
 }
 
