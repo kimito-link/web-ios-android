@@ -137,10 +137,9 @@ async function main() {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow',
-      systemMessage:
-        '★規範的な文章（「〜すること」等）を新規追加していますが、' +
-        '対応するcheck-*.mjsへの言及や「なぜ機械化できないか」の明示が見当たりません。' +
-        'CLAUDE.md「新しいルールを書いたら、その場で機械検査化を検討する」節の3項目を確認しましたか。',
+      additionalContext:
+        '★新しい決まり（「〜すること」等）に、止める check-*.mjs も「機械化できない理由」も書かれていません。' +
+        'どちらかを書く（docs/claude-md/02-cognitive-biases.md「機械検査化を検討する」）。',
     },
   };
   process.stdout.write(JSON.stringify(output));

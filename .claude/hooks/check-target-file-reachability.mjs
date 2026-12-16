@@ -20,7 +20,7 @@
 // ルーティング定義を持たない静的サイト・Next.js等のファイルベース
 // ルーティングでは検出しようがない対象にも警告が出うる)。
 // この限界ゆえブロックしない — permissionDecisionは常にallowで、
-// systemMessageで気づきを促すだけに留める。
+// additionalContextで気づきを促すだけに留める。
 //
 // 標準入力(JSON): session_id, transcript_path, tool_name, tool_input, cwd
 // transcript の走査は lib/transcript-reads.mjs の collectRecentToolUses（共通部品・2026-12-05 に複製を解消）。
@@ -101,15 +101,11 @@ async function main() {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow',
-      systemMessage:
-        '★HTMLファイルを大きく書き換えようとしていますが、直近' +
+      additionalContext:
+        '★HTMLを大きく書き換える前の直近' +
         LOOKBACK_TOOL_USES +
-        '回のツール呼び出しに、ルーティング定義の検索(Grepでapp.get等)や' +
-        '本番/ローカルへの実アクセス(WebFetch/curl)が見当たりません。' +
-        'このファイルは実際にサーバーのルーティングから配信されていますか' +
-        '（設計書の記述を鵜呑みにせず、server.js等のエントリポイント定義を確認しましたか）。' +
-        '実損: kimito-Link-Voiceでindex.htmlを全面実装したが、実際は' +
-        'lp/index.htmlが配信されており未使用ファイルだった(2026-09-29)。',
+        '回に、ルーティング定義の検索（app.get 等）も実アクセス（curl/WebFetch）もありません。' +
+        'このファイルが本当に配信されているか、server.js 等で確かめる（CLAUDE.md 非交渉ルール5番）。',
     },
   };
   process.stdout.write(JSON.stringify(output));
