@@ -254,7 +254,7 @@ export async function main({ relayDir = dirname(fileURLToPath(import.meta.url)) 
     await import(pathToFileURL(found.file).href);
     return; // 終了コード・出力は hook 自身が出す
   }
-  const r = spawnSync(process.execPath, [found.file, ...rest], { input: stdin, stdio: ['pipe', 'inherit', 'inherit'] });
+  const r = spawnSync(process.execPath, [found.file, ...rest], { input: stdin, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
   if (r.error) {
     note(`${hookName} を起動できませんでした: ${r.error.message}`);
     process.exit(0);
