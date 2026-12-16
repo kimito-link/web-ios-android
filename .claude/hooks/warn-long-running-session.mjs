@@ -150,7 +150,7 @@ function readCanonicalLastUpdatedMsUncached(repoRoot) {
     const iso = execFileSync(
       'git',
       ['log', '-1', '--format=%cI', '--', '.claude/hooks/', 'CLAUDE.md'],
-      { cwd: repoRoot, encoding: 'utf8', timeout: 5000 }
+      { cwd: repoRoot, encoding: 'utf8', timeout: 5000, windowsHide: true }
     ).trim();
     if (!iso) return null;
     const ms = Date.parse(iso);
