@@ -40,7 +40,7 @@ export const ALIASES = {
 };
 
 function sh(cmd, args, cwd) {
-  return execFileSync(cmd, args, { cwd, encoding: 'utf8', timeout: 6000, stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync(cmd, args, { cwd, encoding: 'utf8', timeout: 6000, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 }
 
 /** cwd のリポ名。cwd がリポでなければ直下の git リポ（クラウドは /home/user から始まる）。 */

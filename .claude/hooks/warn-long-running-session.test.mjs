@@ -36,10 +36,11 @@ function makeTranscript(dir) {
 
 function runHook(transcriptPath, sessionId, tmp) {
   const input = JSON.stringify({ session_id: sessionId, transcript_path: transcriptPath, cwd: tmp });
+  // Windows の os.tmpdir() は TMPDIR を見ない(TEMP/TMP を見る)ため、3つまとめて差し替えて隔離する。
   return spawnSync(process.execPath, [HOOK], {
     input,
     encoding: 'utf8',
-    env: { ...process.env, TMPDIR: tmp },
+    env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp },
   });
 }
 
