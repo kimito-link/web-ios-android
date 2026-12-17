@@ -17,6 +17,8 @@
 課金しない: Zen は id が -free で終わるもの、OpenRouter は :free で終わるものだけを試す。
 """
 import argparse, importlib.util, json, os, re, subprocess, sys, tempfile, time, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import win_subprocess  # child processes without a black console window (Issue #482)  # noqa: E402
 
 # Kilo の接続先の書き方は dispatch.py が正本（同じ設定で probe と本番を動かす）
 _spec = importlib.util.spec_from_file_location("dispatch", os.path.join(os.path.dirname(os.path.abspath(__file__)), "dispatch.py"))
@@ -90,7 +92,7 @@ def probe(model, timeout=120):
     with tempfile.TemporaryDirectory() as d:
         try:
             # stdin を閉じる: opencode run は標準入力がパイプだと読み切るまで待つ（12/14 クラウドの裏で11本とも120秒切れ）
-            p = subprocess.run(["opencode", "run", "-m", model, TASK], cwd=d, capture_output=True, text=True,
+            p = win_subprocess.run(["opencode", "run", "-m", model, TASK], cwd=d, capture_output=True, text=True,
                                stdin=subprocess.DEVNULL,
                                encoding="utf-8", errors="replace", timeout=timeout, shell=(os.name == "nt"),
                                env=opencode_env(model))
@@ -103,7 +105,7 @@ def probe(model, timeout=120):
         f = os.path.join(d, "t.py")
         with open(f, "w", encoding="utf-8") as fh:
             fh.write(code + "\n" + TESTS)
-        r = subprocess.run([sys.executable, "-I", f], capture_output=True, text=True, timeout=20)
+        r = win_subprocess.run([sys.executable, "-I", f], capture_output=True, text=True, timeout=20)
         ok = "PASS" in r.stdout
         return {"model": model, "ok": ok, "secs": round(time.time() - t0), "why": "" if ok else (r.stderr.strip().splitlines() or ["wrong"])[-1][:160]}
 

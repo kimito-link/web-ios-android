@@ -34,6 +34,8 @@ The worktree is removed afterwards if the brain left nothing in it; otherwise it
 Usage: python job-runner.py --root "C:\...\ouenmovie"
 """
 import argparse, datetime, json, os, re, shutil, socket, subprocess, sys, time, urllib.parse, uuid
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import win_subprocess  # child processes without a black console window (Issue #482)  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DISPATCH = os.path.join(HERE, "dispatch.py")
@@ -388,7 +390,7 @@ def expects_commit(meta, task):
 
 def git(cwd, *args, timeout=120):
     try:
-        r = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, encoding="utf-8",
+        r = win_subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, str(e)
@@ -489,7 +491,7 @@ def drop_worktree_if_empty(cwd, path, base_sha):
 
 def gh_api(*args, timeout=60):
     try:
-        r = subprocess.run(["gh", "api", *args], capture_output=True, text=True, encoding="utf-8",
+        r = win_subprocess.run(["gh", "api", *args], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, "", str(e)
@@ -780,7 +782,7 @@ def main():
         cmd.append(task)
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout + 120)
+            p = win_subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout + 120)
             rc, out = p.returncode, (p.stdout or "") + (p.stderr or "")
         except subprocess.TimeoutExpired as e:
             rc, out = -1, "runner timeout after %ss\n%s" % (timeout + 120, e.stdout if isinstance(e.stdout, str) else "")

@@ -21,6 +21,8 @@ AI が Remote Control で会社PCに走らせる道具（人に頼まない）�
   unelevated = 自分のトークンを制限して動かす方式（elevated で書けない報告への回避として挙がっている）
 """
 import argparse, json, os, shutil, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import win_subprocess  # child processes without a black console window (Issue #482)  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TARGETS = [("root", "codex-probe-root.txt"),
@@ -41,7 +43,7 @@ def load_dispatch():
 
 def run(cmd, cwd=None, timeout=120, shell=False):
     try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        r = win_subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=timeout, shell=shell, stdin=subprocess.DEVNULL)
         return r.returncode, (r.stdout or "") + (r.stderr or "")
     except (OSError, subprocess.TimeoutExpired) as e:
