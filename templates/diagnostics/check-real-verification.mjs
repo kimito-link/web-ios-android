@@ -75,7 +75,7 @@ export const UI_FILE_RE = /\.(html?|css|scss|sass|less|jsx|tsx|vue|svelte|astro|
 // ★2026-12-17: 拡張の画面を JS で組み立てるリポでは、画面の文言が .js の文字列で足される。
 //   JS の差分から「画面に出る文字列」だけを取り出して、引用できる文言に数える（R4）。
 export const JS_UI_FILE_RE = /\.m?js$/i;
-export const JS_UI_SKIP_RE = /\.(test|spec)\.m?js$|(^|\/)(tests?|__tests__|e2e|scripts|tools|node_modules|dist)\//i;
+export const JS_UI_SKIP_RE = /\.(test|spec)\.m?js$|(^|\/)(tests?|__tests__|e2e|scripts|tools|templates|node_modules|dist)\//i;
 // 自動で作る地図（docs/layer-map.html）は画面ではないので、画面の文言に数えない
 export const GENERATED_DOC_UI_RE = /(^|\/)layer-map\.html$/i;
 
