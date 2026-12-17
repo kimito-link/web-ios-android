@@ -26,6 +26,8 @@ CLI (for scripts outside dispatch.py, e.g. a video render or a Playwright run):
 Exit code is the command's own.
 """
 import argparse, contextlib, json, os, subprocess, sys, tempfile, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import win_subprocess  # child processes without a black console window (Issue #482)  # noqa: E402
 
 STALE_SECONDS = 6 * 3600
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
@@ -140,7 +142,10 @@ def run(cmd, name="job", n=None, wait_timeout=7200, log=None, timeout=None, **kw
         if log is not None:
             with contextlib.suppress(Exception):
                 log.flush()
-        p = subprocess.Popen(cmd, **{**low_priority_kwargs(), **kw})
+        merged = {**low_priority_kwargs(), **kw}
+        if "creationflags" in kw and "creationflags" in low_priority_kwargs():  # keep the priority as well as the caller's flags
+            merged["creationflags"] = kw["creationflags"] | low_priority_kwargs()["creationflags"]
+        p = win_subprocess.Popen(cmd, **merged)  # CREATE_NO_WINDOW is OR-ed in on top (priority kept)
         note_child(path, p.pid)
         try:
             p.wait(timeout=timeout)

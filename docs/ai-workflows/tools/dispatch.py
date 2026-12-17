@@ -33,6 +33,7 @@ Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_
 """
 import argparse, datetime, json, os, re, subprocess, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import win_subprocess  # child processes without a black console window (Issue #482)
 import heavy_slot  # machine-wide slots + below-normal priority (2026-12-05: many sessions at once must not freeze the PC)
 
 RUNS = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "llm-proxy", "runs")
@@ -202,7 +203,7 @@ def is_free_model(model):
 def opencode_refresh_models():
     """Refresh opencode's cached model list (models.dev). A model added after the cache was written fails until then."""
     try:
-        subprocess.run(["opencode", "models", "--refresh"], capture_output=True, timeout=120)
+        win_subprocess.run(["opencode", "models", "--refresh"], capture_output=True, timeout=120)
         return True
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -273,7 +274,7 @@ def ensure_relay():
         return True
     except Exception:
         pass
-    subprocess.run(["schtasks", "/Run", "/TN", "QwenProxy"], capture_output=True)
+    win_subprocess.run(["schtasks", "/Run", "/TN", "QwenProxy"], capture_output=True)
     for _ in range(10):
         time.sleep(1)
         try:
@@ -399,7 +400,7 @@ def codex_open_acl_inheritance(cwd):
     if os.name != "nt":
         return False
     try:
-        r = subprocess.run(["icacls", os.path.abspath(cwd), "/inheritance:e", "/T", "/C", "/Q"],
+        r = win_subprocess.run(["icacls", os.path.abspath(cwd), "/inheritance:e", "/T", "/C", "/Q"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=300)
         return r.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -604,7 +605,7 @@ def billing_probe(now=None, runs=None, runner=None, workdir=None):
         path = os.path.join(runs, "brain-cooldown-%s.json" % brain)
         d = workdir or tempfile.mkdtemp(prefix="billing-probe-%s-" % brain)
         if runner is None:
-            subprocess.run(["git", "init", "-q", d], capture_output=True)
+            win_subprocess.run(["git", "init", "-q", d], capture_output=True)
             saved, VERIFY_CMD = VERIFY_CMD, BILLING_PROBE_VERIFY
             try:
                 ok, info, out, _ = run_one(brain, BILLING_PROBE_TASK, d, "Read,Write,Edit,Bash", TIMEOUTS.get(brain, 900))
@@ -784,7 +785,7 @@ def check_handoff_violation(text, run=None):
     if not text:
         return None
     try:
-        r = (run or subprocess.run)(["node", HANDOFF_HOOK, "--check-text"], input=text, capture_output=True,
+        r = (run or win_subprocess.run)(["node", HANDOFF_HOOK, "--check-text"], input=text, capture_output=True,
                                     text=True, encoding="utf-8", errors="replace", timeout=10)
         if r.returncode != 0 or not r.stdout.strip():
             return None
@@ -1704,7 +1705,7 @@ def opencode_guard(env):
 def remote_heads(cwd):
     """origin のブランチの先頭 {ref: sha}。読めなければ None（ネットが無い等で作業を止めない）。"""
     try:
-        r = subprocess.run(["git", "ls-remote", "--heads", "origin"], cwd=cwd, capture_output=True, text=True, timeout=60)
+        r = win_subprocess.run(["git", "ls-remote", "--heads", "origin"], cwd=cwd, capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
             return None
         return dict((ln.split("\t")[1], ln.split("\t")[0]) for ln in r.stdout.splitlines() if "\t" in ln)
@@ -1720,7 +1721,7 @@ def pushed_from_here(before, after, cwd):
     moved = [ref for ref, sha in after.items() if before.get(ref) != sha]
     hits = []
     for ref in moved:
-        if subprocess.run(["git", "cat-file", "-e", after[ref] + "^{commit}"], cwd=cwd, capture_output=True).returncode == 0:
+        if win_subprocess.run(["git", "cat-file", "-e", after[ref] + "^{commit}"], cwd=cwd, capture_output=True).returncode == 0:
             hits.append(ref)
     return hits
 
@@ -1831,7 +1832,7 @@ PROTECTED_BRANCHES = ("main", "master")
 
 def _git(cwd, *args, stdin=None):
     try:
-        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+        r = win_subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=120, input=stdin)
         return r.returncode, r.stdout, r.stderr
     except Exception as e:
@@ -1852,7 +1853,7 @@ def secret_like(paths):
     js = ("import {looksLikeSecretFile} from %s; let s='';process.stdin.on('data',d=>s+=d).on('end',()=>"
           "console.log(JSON.stringify(JSON.parse(s).filter(looksLikeSecretFile))))" % json.dumps(url))
     try:
-        r = subprocess.run(["node", "--input-type=module", "-e", js], input=json.dumps(paths), capture_output=True,
+        r = win_subprocess.run(["node", "--input-type=module", "-e", js], input=json.dumps(paths), capture_output=True,
                            text=True, encoding="utf-8", timeout=60)
         return json.loads(r.stdout) if r.returncode == 0 else None
     except Exception:
@@ -1895,7 +1896,7 @@ def commit_on_behalf(cwd, base_sha, brain, task):
 
 def head_sha(cwd):
     try:
-        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cwd, capture_output=True, text=True, timeout=30)
+        r = win_subprocess.run(["git", "rev-parse", "HEAD"], cwd=cwd, capture_output=True, text=True, timeout=30)
         return r.stdout.strip() if r.returncode == 0 else None
     except Exception:
         return None
@@ -1916,7 +1917,7 @@ def weakened_checks(cwd, base):
     test file, or the checking machinery itself (CI, hooks, test/type config) edited. --allow-check-edits lets it through."""
     import re
     def git(*a):
-        r = subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        r = win_subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         return r.stdout if r.returncode == 0 else ""
     found = []
     for ln in git("diff", "--name-status", "-M", base).splitlines():
@@ -1962,7 +1963,7 @@ def run_verify(cmd, cwd, timeout=None):
     # judged by the old one (2026-11-27: the repair round failed on "3 != 4" with the corrected test on disk).
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     try:
-        r = subprocess.run(cmd, cwd=cwd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        r = win_subprocess.run(cmd, cwd=cwd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=timeout or VERIFY_TIMEOUT, stdin=subprocess.DEVNULL, env=env)
         return r.returncode, (r.stdout or "") + (r.stderr or "")
     except subprocess.TimeoutExpired:

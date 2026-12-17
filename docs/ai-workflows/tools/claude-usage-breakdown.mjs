@@ -46,10 +46,10 @@ out.byDayHourJST = Object.fromEntries(Object.entries(out.byDayHourJST).sort().ma
 out.bySession = Object.entries(out.bySession).sort((a,b)=>b[1].v-a[1].v).slice(0,40).map(([k,s])=>({k, kTok:Math.round(s.v/1e3), model:round(s.model), first:s.first, ep:s.entrypoint}));
 // GitHub Actions で Claude を起動するワークフロー(サブスク枠を使う)の今週の実行
 try {
-  const repos = JSON.parse(execSync('gh api "users/kimito-link/repos?per_page=100&type=owner" --jq "[.[].name]"',{encoding:'utf8'}));
+  const repos = JSON.parse(execSync('gh api "users/kimito-link/repos?per_page=100&type=owner" --jq "[.[].name]"',{encoding:'utf8',windowsHide:true}));
   for (const r of repos) for (const wf of ['idea-to-pr.yml','claude.yml']) {
     try {
-      const res = JSON.parse(execSync(`gh api "repos/kimito-link/${r}/actions/workflows/${wf}/runs?per_page=100&created=>=${since}" --jq "[.workflow_runs[]|select(.conclusion!=\\"skipped\\")|{t:.created_at,c:.conclusion,s:((.updated_at|fromdate)-(.run_started_at|fromdate)),title:.display_title}]"`,{encoding:'utf8',stdio:['ignore','pipe','ignore']}));
+      const res = JSON.parse(execSync(`gh api "repos/kimito-link/${r}/actions/workflows/${wf}/runs?per_page=100&created=>=${since}" --jq "[.workflow_runs[]|select(.conclusion!=\\"skipped\\")|{t:.created_at,c:.conclusion,s:((.updated_at|fromdate)-(.run_started_at|fromdate)),title:.display_title}]"`,{encoding:'utf8',stdio:['ignore','pipe','ignore'],windowsHide:true}));
       if (res.length) out.gh[r+'/'+wf] = { runs:res.length, minutes:Math.round(res.reduce((a,b)=>a+b.s,0)/60), titles:res.slice(0,5).map(x=>x.t.slice(5,16)+' '+x.title.slice(0,50)) };
     } catch {}
   }

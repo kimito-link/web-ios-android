@@ -26,6 +26,8 @@
     この期間は dispatch の auto も claude-api を先頭にする（dispatch.py の auto_chain）
 """
 import argparse, datetime, json, os, re, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import win_subprocess  # child processes without a black console window (Issue #482)  # noqa: E402
 
 KEY_ENV = "ANTHROPIC_CREDIT_API_KEY"
 DEFAULT_MODEL = "claude-opus-5-5"      # $4/$20 per MTok・キャッシュ読み $0.20（2026-12-05 料金表）。消える前提のお金なので質を取る
@@ -174,7 +176,7 @@ def cmd_status(_a):
 
 def read_clipboard():
     try:
-        return subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"], capture_output=True,
+        return win_subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"], capture_output=True,
                               text=True, timeout=15).stdout.strip()
     except Exception:
         return ""
