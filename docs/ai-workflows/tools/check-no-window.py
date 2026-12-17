@@ -164,6 +164,9 @@ def main():
         import win_subprocess
         p = win_subprocess.run([sys.executable, "-m", "unittest", "-q", t[:-3]], cwd=TOOLS, capture_output=True,
                                text=True, encoding="utf-8", errors="replace", timeout=600)
+        if p.returncode == 5:  # Python 3.12+: no unittest.TestCase in a pytest-style file — call its test_* functions
+            p = win_subprocess.run([sys.executable, "-c", PLAIN_TESTS, t[:-3]], cwd=TOOLS, capture_output=True,
+                                   text=True, encoding="utf-8", errors="replace", timeout=600)
         if p.returncode != 0:
             fails.append(f"{t} failed:\n{(p.stdout + p.stderr)[-3000:]}")
 
@@ -176,6 +179,9 @@ def main():
     return 0
 
 
+PLAIN_TESTS = ("import importlib, sys; m = importlib.import_module(sys.argv[1]); "
+               "fs = [f for n, f in vars(m).items() if n.startswith('test_') and callable(f)]; "
+               "[f() for f in fs]; sys.exit(0 if fs else 5)")
 TOOLS = None
 if __name__ == "__main__":
     sys.exit(main())
