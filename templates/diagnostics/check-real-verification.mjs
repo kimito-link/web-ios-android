@@ -72,6 +72,40 @@ export const PENDING_LABEL = 'verify-pending';
 // 画面のファイル
 export const UI_FILE_RE = /\.(html?|css|scss|sass|less|jsx|tsx|vue|svelte|astro|swift|kt|dart)$|(^|\/)res\/layout\/.*\.xml$/i;
 
+// ★2026-12-17: 拡張の画面を JS で組み立てるリポでは、画面の文言が .js の文字列で足される。
+//   JS の差分から「画面に出る文字列」だけを取り出して、引用できる文言に数える（R4）。
+export const JS_UI_FILE_RE = /\.m?js$/i;
+export const JS_UI_SKIP_RE = /\.(test|spec)\.m?js$|(^|\/)(tests?|__tests__|e2e|scripts|tools|node_modules|dist)\//i;
+// 自動で作る地図（docs/layer-map.html）は画面ではないので、画面の文言に数えない
+export const GENERATED_DOC_UI_RE = /(^|\/)layer-map\.html$/i;
+
+const JS_VISIBLE_RES = [
+  // el.textContent = '…' / grip.title = '…' / x.innerText = `…` / ariaLabel・placeholder・label・alt
+  /\b(?:textContent|innerText|innerHTML|title|ariaLabel|placeholder|label|alt)\s*=\s*(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g,
+  // setAttribute('title' | 'aria-label' | 'placeholder' | 'alt', '…')
+  /setAttribute\(\s*(['"`])(?:title|aria-label|aria-description|placeholder|alt|aria-valuetext)\1\s*,\s*(['"`])((?:(?!\2)[^\\]|\\.)*)\2/g,
+  // { title: '…', label: '…' } などの部品の文言
+  /(?:^|[,{(]\s*)(?:title|label|ariaLabel|placeholder|text|caption|heading|tooltip)\s*:\s*(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g,
+];
+
+/** JS の足した行から、画面に出る文字列（引用・テンプレート文字列）を取り出す。コメント行は見ない。 */
+export function jsVisibleStrings(lines = []) {
+  const out = [];
+  for (const raw of lines) {
+    const l = String(raw);
+    if (/^\s*(\/\/|\*|\/\*)/.test(l)) continue;
+    for (const re of JS_VISIBLE_RES) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(l))) {
+        const v = (m[3] ?? m[2] ?? '').trim();
+        if (v) out.push(v);
+      }
+    }
+  }
+  return out;
+}
+
 // 実際の場所・実際に動かす道具（これが1つも無い「実地:」は認めない）
 export const REAL_PLACE_RE = /(本番|実機|会社\s*PC|レッツノート|besttrust|\bPC\s*(で|の|上)|画面|ブラウザ|Chrome|Claude_Browser|内蔵ブラウザ|Playwright|Appium|エミュレータ|シミュレータ|curl|wget|https?:\/\/|\bAPI\b|Remote Control|RC\s*で|computer[ _-]?use|スクショ|スクリーンショット|プレビュー|TestFlight|実データ|実物|D1|DB|LINEシミュレーション|毒入り)/i;
 // テスト・静的検査・CI（これだけを指す「実地:」は認めない）
@@ -152,11 +186,12 @@ export function isStalePending(i, now = Date.now()) {
   return !Number.isFinite(t) || now - t > STALE_PENDING_MS;
 }
 
-export function judge({ files, text, uiAdded = [], openPending = null, now = Date.now() }) {
+export function judge({ files, text, uiAdded = [], openPending = null, now = Date.now(), jsUiWithText = [] }) {
   const problems = [];
   const behavior = files.filter((f) => !DOC_ONLY_RE.test(f) || BEHAVIOR_DOC_RE.test(f));
   if (behavior.length === 0) return { exit: EXIT.PASS, problems, note: `文書だけの変更（${files.length}ファイル）なので実地の確認は求めない` };
-  const ui = behavior.filter((f) => UI_FILE_RE.test(f));
+  const ui = behavior.filter((f) => UI_FILE_RE.test(f) && !GENERATED_DOC_UI_RE.test(f));
+  for (const f of jsUiWithText) if (behavior.includes(f) && !ui.includes(f)) ui.push(f);
   const names = [...new Set(behavior.map(nameOf).filter((n) => n.length >= 3))];
   const toolingNames = behavior.every((f) => TOOLING_RE.test(f) || DOC_ONLY_RE.test(f)) ? names : [];
 
@@ -247,12 +282,16 @@ export async function run(o) {
   let files;
   let text = '';
   let uiAdded = [];
+  let jsUiWithText = [];
   try {
     const base = resolveBase(root, o.base);
     files = git(root, ['diff', '--name-only', '-M', `${base}...HEAD`]).split('\n').map((s) => s.trim()).filter(Boolean);
     text += git(root, ['log', '--format=%B', `${base}..HEAD`]);
-    uiAdded = parseUnifiedDiff(git(root, ['diff', '-M', '--unified=0', '--no-color', `${base}...HEAD`]))
-      .filter((f) => UI_FILE_RE.test(f.path)).flatMap((f) => f.added || []);
+    const diffFiles = parseUnifiedDiff(git(root, ['diff', '-M', '--unified=0', '--no-color', `${base}...HEAD`]));
+    uiAdded = diffFiles.filter((f) => UI_FILE_RE.test(f.path) && !GENERATED_DOC_UI_RE.test(f.path)).flatMap((f) => f.added || []);
+    uiAdded = uiAdded.concat(diffFiles.filter((f) => JS_UI_FILE_RE.test(f.path) && !JS_UI_SKIP_RE.test(f.path))
+      .flatMap((f) => jsVisibleStrings(f.added || [])));
+    jsUiWithText = diffFiles.filter((f) => JS_UI_FILE_RE.test(f.path) && !JS_UI_SKIP_RE.test(f.path) && jsVisibleStrings(f.added || []).length > 0).map((f) => f.path);
   } catch (e) {
     return { exit: EXIT.INCONCLUSIVE, text: `[check-real-verification] 🟡 測れませんでした（git の差分が取れない: ${String(e.message).split('\n')[0]}）` };
   }
@@ -260,7 +299,7 @@ export async function run(o) {
   if (o.bodyFile) text += '\n' + readFileSync(o.bodyFile, 'utf8');
   const openPending = PENDING_LINE_RE.test(text) ? await fetchOpenPending() : null;
   PENDING_LINE_RE.lastIndex = 0;
-  const r = judge({ files, text, uiAdded, openPending });
+  const r = judge({ files, text, uiAdded, openPending, jsUiWithText });
   return { exit: r.exit, text: formatReport(r), result: r };
 }
 
@@ -298,6 +337,15 @@ export function runSelftest() {
     ['R4 文言を足したのに引用が無いのは赤（コメントの外の日本語）', () => ids(J(['components/Badge.tsx'], '実地: 会社PCの Chrome で本番の画面を撮った → 見えた\n分かりやすさ: 文言は足していない', { uiAdded: ['  <p>今すぐ登録</p> // 説明'] })).includes('R4')],
     ['R4 英語の文言・alt を足したのに引用が無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見えた\n分かりやすさ: 文言は足していない', { uiAdded: ['<img alt="Get it on Google Play">'] })).includes('R4')],
     ['分かりやすさの行そのものは、文言なしの変更でも要る', () => ids(J(['components/Badge.tsx'], '実地: 会社PCの Chrome で本番の画面を撮った → 前と同じ', { uiAdded: ['width={124}'] })).includes('R4')],
+    ['JS の title に足した文言を引けば緑（拡張の持ち手）', () => J(['src/extension/venueMoveDrag.js', 'docs/layer-map.html'], '実地: headless の Chrome で会場の持ち手を引いた → 動いた（venueMoveDrag）\n分かりやすさ: 持ち手に「つかんで動かす（ダブルクリックで元の位置）」と出る', { uiAdded: jsVisibleStrings(["  grip.title = 'つかんで動かす（ダブルクリックで元の位置）';"]) }).exit === EXIT.PASS],
+    ['R4 JS の aria-label の文言を引かないのは赤', () => ids(J(['src/extension/venueGrip.js', 'site/index.html'], '実地: headless の Chrome で画面を撮った → 見えた\n分かりやすさ: 分かりやすい', { uiAdded: jsVisibleStrings(["  grip.setAttribute('aria-label', '会場を動かす');"]) })).includes('R4')],
+    ['JS の aria-label の文言を引けば緑', () => J(['src/extension/venueGrip.js', 'site/index.html'], '実地: headless の Chrome で venueGrip.js の画面を撮った → 見えた\n分かりやすさ: 「会場を動かす」持ち手で動かせる', { uiAdded: jsVisibleStrings(["  grip.setAttribute('aria-label', '会場を動かす');"]) }).exit === EXIT.PASS],
+    ['R4 JS の部品の label: の文言を引かないのは赤', () => ids(J(['src/extension/venueGrip.js', 'site/index.html'], '実地: Playwright で画面を撮った → 見えた\n分かりやすさ: 分かりやすい', { uiAdded: jsVisibleStrings(["  { label: 'ゆっくり上へ', id: 1 },"]) })).includes('R4')],
+    ['JS のコメントだけの日本語は画面の文言に数えない', () => jsVisibleStrings(["  // grip.title = 'コメントの文言'", "  /* el.textContent = '説明' */"]).length === 0],
+    ['JS の画面と関係ない文字列（保存の鍵など）は画面の文言に数えない', () => jsVisibleStrings(["  const KEY = 'nls_venue_move_pos';", "  console.log('debug');"]).length === 0],
+    ['JS だけで画面の文言を足したら画面の変更として扱い、引用が無ければ R4 で赤', () => ids(J(['src/extension/venueGrip.js'], '実地: headless の Chrome で venueGrip.js の画面を撮った → 見えた\n分かりやすさ: 分かりやすい', { uiAdded: ['会場を動かす'], jsUiWithText: ['src/extension/venueGrip.js'] })).includes('R4')],
+    ['JS だけで画面の文言を足し、その文言を引けば緑', () => J(['src/extension/venueGrip.js'], '実地: headless の Chrome で venueGrip.js の画面を撮った → 見えた\n分かりやすさ: 「会場を動かす」持ち手で動かせる', { uiAdded: ['会場を動かす'], jsUiWithText: ['src/extension/venueGrip.js'] }).exit === EXIT.PASS],
+    ['自動で作る layer-map.html だけでは画面が変わった扱いにしない', () => !ids(J(['src/extension/venueGrip.js', 'docs/layer-map.html'], '実地: headless の Chrome で画面を撮った → 見えた')).includes('R4')],
     ['R5 状態が実行中のままは赤（#392 の形）', () => ids(J(['tools/runaway-guard.ps1'], '状態: 確認待ち（会社PCで SelfTest と DryRun を実行中）\n実地: 会社PCで runaway-guard -SelfTest → 22 件合格')).includes('R5')],
     ['状態: 確認待ち（チェック緑ならマージ）は赤にしない', () => !ids(J(['src/app.mjs'], '状態: 確認待ち（チェック緑ならマージ）\n実地: 会社PCで app を走らせた → 出た')).includes('R5')],
     ['箇条書きの記号つきでも読む', () => J(['src/api.mjs'], '- 実地: 本番の api を叩いた → 200 と 3 件').exit === EXIT.PASS],
