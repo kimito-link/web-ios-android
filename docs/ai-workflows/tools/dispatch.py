@@ -1373,6 +1373,11 @@ def cf_over_budget(now=None, fetch=None):
 
 
 ALLOW_CF = False
+# glm is the only brain in AUTO_CHAIN that bills per token (OpenRouter credit, not a free tier or a flat fee).
+# 2026-12-20 (free-resources, りんく「無料で使えるAPIや無料LLMなどフル活用」+ project rule: never move to paid when a free
+# quota runs out): auto skips it, so every free brain failing ends with "ALL FAILED", not a charge. Name it to pay on purpose.
+ALLOW_METERED = False
+METERED_BRAINS = ("glm",)
 
 # 自動の順番(auto)で、ダッシュボードの記録が「枠切れ(quota)」「つながらない(down)」と言っている頭脳は、起動せずに飛ばす。
 # なぜ: 枠切れの頭脳も1つずつ起動して失敗を待つと、1件あたり数十秒〜数分を空費する(2026-10-19 は Grok・Alibaba・OpenRouter が
@@ -1457,6 +1462,8 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         reason = claude_credit_unavailable()
         if reason:
             return None, reason, "", None
+    if brain in METERED_BRAINS and not ALLOW_METERED:
+        return None, f"{brain}: pay-per-token; auto never moves to paid when free quotas run out. Pass --brain {brain} to pay on purpose", "", None
     if brain == "cf" and not ALLOW_CF:
         reason = cf_over_budget()
         if reason:
@@ -2205,7 +2212,7 @@ def main():
     ap.add_argument("--delegate-anyway", default=None, metavar="REASON", help="run a job dispatch would keep for Claude; the reason goes to the log")
     ap.add_argument("task")
     a = ap.parse_args()
-    global ALLOW_OUTWARD, ALLOW_CF, VERIFY_CMD, ALLOW_CHECK_EDITS, CODEX_NAMED
+    global ALLOW_OUTWARD, ALLOW_CF, ALLOW_METERED, VERIFY_CMD, ALLOW_CHECK_EDITS, CODEX_NAMED
     ALLOW_OUTWARD = a.allow_outward
     CODEX_NAMED = a.brain == "codex"
     VERIFY_CMD = a.verify
@@ -2229,6 +2236,7 @@ def main():
         say("[dispatch] ALL FILE BRAINS FAILED (%s) - do it with --verify on the agent chain, or yourself" % info)
         return 1
     ALLOW_CF = a.brain == "cf"  # 明示された cf は止めない(警告だけ)
+    ALLOW_METERED = a.brain in METERED_BRAINS  # 名指しのときだけ従量課金の頭脳を使う
     if ALLOW_CF:
         warn = cf_over_budget()
         if warn:

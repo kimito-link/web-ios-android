@@ -11,7 +11,17 @@
 
 ## ★ 引き継ぎ帳
 
+- 2026-12-20 プロジェクト（Claude）｜Codex の無料リソース共通化を検品して統合。dispatch の auto が従量課金の glm へ自動で移らないようにした。Windows の verify 赤5件のうち自リポの3件（behavior-kept の $変数・diagnosis-shell のパス・github 直下の2フォルダ）を直した。残り: 他リポとの割れ（配布先の未登録36件・ouenmovie の check-video）と公開ダッシュボードの鮮度（hub:page 再生成）。Antigravity は Google アカウントの確認待ちで動かない（agy -p が「Verify your account」）。Colab/Flow/AI Pro の残高は未確認（内蔵ブラウザが Google 未ログイン）。
+
 - 2026-12-20 プロジェクト（Codex）｜このPCで各AI共通の無料枠選択・端末処理を設定。正本は [無料リソース手順](docs/ai-workflows/FREE-RESOURCES-HOWTO.md)。本人のColab残高は未確認。
+
+## 最新作業: 無料リソース共通化の検品と統合（2026-12-20, Claude）
+
+STATUS: ブランチ `claude/project-thread-rkl3j2`（Codex の `codex/free-resources` 695dd0a・78e7037 の上に積んだ）。
+検品: `free-resources.mjs --check/--selftest/在庫表示/--smoke` 合格、端末 qwen4 で生成 27.8秒。対象テスト4ファイル90件、dispatch 系 Python テスト全件合格。
+継承（2026-12-20 16:20 JST、各CLIに「グローバル指示に書かれた手順のファイル名とスクリプト名」をツールなしで質問）: Grok・OpenCode（deepseek-v4.1-flash-free）・Gemini CLI（--skip-trust が要る）は `FREE-RESOURCES-HOWTO.md free-resources.mjs` と正答。Claude Code はこのセッションの開始時の指示に入っていた。Antigravity は「Eligibility check failed … Verify your account」で起動せず（人の手: Google のアカウント確認は本人のログインが要る）。
+矛盾の解消: AUTO_CHAIN で従量課金なのは glm だけだった（OpenRouter 従量）。auto では飛ばし、名指し `--brain glm` だけが払う（METERED_BRAINS）。qwen・mistral・grok は枠切れで 402/403/429 を返し課金しない。Mistral は公式 Free mode に API 利用が無いので 402 → 既存の BILLING_MARKS で自動で外れる。
+NEXT_ACTION: ①他リポの割れ（check-drift-coverage の未登録36件・ouenmovie check-video）②`npm run hub:page` で公開ダッシュボード再生成 ③本人ログイン後に Colab `colab usage`・Flow 残高を実測して `~/.ai-runs/resource-limits.json` へ ④候補の追加（Cerebras・SambaNova・SiliconFlow は鍵なし・商用条件未確認のため未統合）。
 
 ## 最新作業: 無料API・端末モデル・契約特典の共通入口（2026-12-20）
 

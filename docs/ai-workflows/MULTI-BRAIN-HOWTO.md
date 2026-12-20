@@ -203,7 +203,7 @@ python docs/ai-workflows/tools/dispatch.py --brain <grok|qwen|oc|cf|glm|local> -
 ```
 
 **`--brain auto`（既定）は `AUTO_CHAIN` の順に試し、失敗したら次へ自動で移る**（2026-09-16 追加。今の順番は §0 の図の下の1行。下の文は 2026-10-08 時点の経緯）。
-glm は無料枠（grok/qwen/oc/cf）を尽くした後・遅い local の前に入れている（格安だが従量課金なので無料の後、Opus 級なので遅い local より先）。
+glm は順番の表には残すが、**auto では飛ばす**（2026-12-20。従量課金なので、無料枠が尽きても自動で有料へ移らない。払ってでも使うときだけ `--brain glm` と名指しする）。
 失敗の判定は「終了コード≠0／タイムアウト／出力に `insufficient_quota`・`data_inspection_failed`・`API Error` 等」。
 `qwen` は Alibaba のモデルを kimi-k3 → glm-5.2 → deepseek-v4.1-flash → qwen3.8-27b → max → flash の順に**1トークンの探りを打って枠が残っているものだけ**使う。
 背景: 2026-09-16 に別セッションが `--brain grok`（権限待ちでタイムアウト）と `--brain qwen`（max の枠切れで403）に連続で失敗し、
@@ -216,7 +216,7 @@ Grok Build の headless はファイル編集で権限プロンプトが出て�
 | `qwen` | Claude Code + Qwen3.8-Max（Alibaba、ローカル中継経由） | Alibaba 無料枠（Max 分） | CLAUDE.md・スキル・メモリを効かせたい仕事、文章・調査 |
 | `oc` | OpenCode + Qwen3.8-27B（Alibaba 直） | Alibaba 無料枠（27B 分） | 身軽なコード作業 |
 | `cf` | OpenCode + Cloudflare Qwen3.8-27B | Cloudflare の1日無料枠 | Alibaba の枠を温存したいとき |
-| `glm` | OpenCode + OpenRouter GLM-5.3-Flash（320B MoE・約18B アクティブ・MIT） | 従量だが激安（2026-10-08 実測で $0.15/$0.50 per 1M in/out）。`OPENROUTER_API_KEY` | **Opus-4.8 級のコーディングを無料枠が尽きた後に使う**。auto では cf の次・local の前。2026-10-08 追加・実呼び出し確認済み |
+| `glm` | OpenCode + OpenRouter GLM-5.3-Flash（320B MoE・約18B アクティブ・MIT） | 従量だが激安（2026-10-08 実測で $0.15/$0.50 per 1M in/out）。`OPENROUTER_API_KEY` | **Opus-4.8 級のコーディングを、払うと決めたときだけ名指しで使う**。auto では飛ばす（2026-12-20〜）。2026-10-08 追加・実呼び出し確認済み |
 | `local` | Claude Code + Ollama（Qwen3.6-35B-A3B） | 無料・無制限 | 急がない量産・退路 |
 | `hydrogen` | OpenCode + Google AI Studio `gemini-4-hydrogen`（`GEMINI_API_KEY`。★OpenCode の google は `GOOGLE_GENERATIVE_AI_API_KEY` しか読まないので dispatch がその名前でも渡す＝11/18 PC 実測） | 無料枠で呼べる pro 級。同じキーの `gemini-4-argon` は 429（有料専用）なので使わない。無料枠の入力は Google が学習に使うことがある＝秘密・外に出せないコードは送らない | 2026-11-17 追加。**無料の手伝い役**（codex・grok の代わりにはしない）。考える段階を切れず（low が最低）1回57〜89秒・混雑の 503 が10回に2〜3回（11/15 会議の実測）なので、待ち時間は30分、503 は `FAIL_MARKS` で次の頭脳へ回す。**11/18 PC 実走でファイル作成→実行→commit が250秒で通った**ので、auto では grok の次（qwen・cf より前）に入れた |
 | `sakura` | OpenCode + さくらのAI Engine（OpenAI互換 `https://api.ai.sakura.ad.jp/v1`。鍵はユーザー環境変数 `SAKURA_AI_ENGINE_TOKEN`＝`<UUID>:<シークレット>`・会社PCと tsuioku の `.env` に保管済み。OpenCode の一覧に無いので dispatch が `OPENCODE_CONFIG_CONTENT` で接続先を足す） | 基盤モデル無償プラン＝チャット月3,000回まで無料、**超えると課金でなく 429 で止まる**（公式マニュアル 02-howto）。この3,000回は会議の席と共有。RAG は無償プランでも課金なので使わない。`preview/` のモデルは予告なく変わる | 2026-11-18 追加。既定 `preview/DeepSeek-V4.1-Flash-1017`、`--model sakura/preview/GLM-5.3-Flash`・`sakura/preview/Kimi-K2.7-Code` も可。**PC 実走で hello.py 作成→実行→commit が22秒**、素のAPIは max_tokens1600 で4〜10秒・本文が空にならない（推論は `message.reasoning` に分かれる）・関数呼び出しは3モデルとも通った。2026-11-28 auto で neon の次・grok の前へ（30日で grok 58回・さくら9回。毎月消える無料枠を、使い切りのある Grok の残高より先に使う。合否は `--verify` が決めるので、弱くても失敗1回で次へ回るだけ）。ダッシュボードの「頭脳の状況」にも行を足した |

@@ -163,7 +163,7 @@ function build(runs, P) {
   brains.push({ id: 'cf', label: 'Cloudflare Workers AI', kind: 'free', role: 'agent', ...S(cfSt), gauges: cfGauges, note: nz ? `今日(UTC)の合計 ${Math.round(nz.totalNeurons).toLocaleString()} ニューロン(最大のモデル: ${nz.topModel || '?'})。無料枠は1日 10,000 で、契約は Workers Paid(2026-10-19 に請求画面で確認。次回更新 10/24)なので、超えた分は従量課金です。` : '1日 10,000 ニューロンの無料枠。今日の使用量はまだ取得できていません(予約タスクが Cloudflare の MCP で取得します)。使えるかどうかだけ確認しています。', lastRun: lastRunOf('cf') });
 
   // Muse / NVIDIA / Mistral
-  for (const [id, label, p, note] of [['muse', 'Meta Muse Ember 1.1(OpenCode Zen・OpenRouter の無料版)', P.muse, '無料は 12/16 16:59(日本時間)まで。過ぎると dispatch の auto から自動で外れる(以後は入力 $0.07・出力 $0.35 / 100万トークン)。無料版は送った内容が学習に使われうるので、秘密や外に出せないコードは送らない。残量は取得できません。'], ['nvidia', 'NVIDIA NIM', P.nvidia, '無料の評価枠(毎分40回ほど)。残量は取得できません。'], ['mistral', 'Mistral Codestral', P.mistral, '毎月の無料枠。残量は取得できません。']]) {
+  for (const [id, label, p, note] of [['muse', 'Meta Muse Ember 1.1(OpenCode Zen・OpenRouter の無料版)', P.muse, '無料は 12/16 16:59(日本時間)まで。過ぎると dispatch の auto から自動で外れる(以後は入力 $0.07・出力 $0.35 / 100万トークン)。無料版は送った内容が学習に使われうるので、秘密や外に出せないコードは送らない。残量は取得できません。'], ['nvidia', 'NVIDIA NIM', P.nvidia, '無料の評価枠(毎分40回ほど)。残量は取得できません。'], ['mistral', 'Mistral Codestral', P.mistral, '公式の Free mode は API 利用を含まない（docs.mistral.ai の usage-limits、2026-12-20 確認）。402 が返れば dispatch の auto が自動で飛ばし、有料へは移らない。残量は取得できません。']]) {
     brains.push({ id, label, kind: 'free', role: 'agent', ...S(!p.hasKey ? statusOfBrain({ hasKey: false }) : statusOfBrain({ hasKey: true, probe: p.state })), gauges: [], note, lastRun: lastRunOf(id) });
   }
 

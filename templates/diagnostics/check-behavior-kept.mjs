@@ -151,8 +151,15 @@ function git(root, args) {
   return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
+// features.json の run は POSIX 流に "$BEHAVIOR_ROOT" と書く。Windows の shell:true は cmd.exe で $ を展開しないので、
+// 渡す変数だけ cmd.exe の %NAME% に書き換える（値は環境変数のまま渡し、コマンド文字列へは埋め込まない）。
+export function shellCommand(cmd, env, platform = process.platform) {
+  if (platform !== 'win32') return cmd;
+  return Object.keys(env).reduce((c, k) => c.replace(new RegExp('\\$(?:\\{' + k + '\\}|' + k + '(?![A-Za-z0-9_]))', 'g'), '%' + k + '%'), cmd);
+}
+
 function sh(cmd, cwd, env, timeoutSec) {
-  const r = spawnSync(cmd, { cwd, env: { ...process.env, ...env }, shell: true, encoding: 'utf8', timeout: timeoutSec * 1000, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(shellCommand(cmd, env), { cwd, env: { ...process.env, ...env }, shell: true, encoding: 'utf8', timeout: timeoutSec * 1000, maxBuffer: 64 * 1024 * 1024 });
   const code = r.status == null ? 124 : r.status;
   return { code, out: String(r.stdout || ''), err: String(r.stderr || '') + (r.error ? String(r.error.message) : '') };
 }
