@@ -52,5 +52,20 @@
     ],
     "outcome": "一般向けLP、AI向け手順、診断ページ、配布スクリプト、iOS/Android CIが同じ起動画面検査を参照し、外部サービスの確認画面を製品の減点として誤報しない状態になった",
     "supersedes": []
+  },
+  {
+    "id": "20261220015629-1a4dd6f4",
+    "recordedAt": "2026-12-20T01:56:29.997Z",
+    "version": "0.1.2",
+    "scope": "free-resources",
+    "status": "confirmed",
+    "problem": "自動判定用の環境変数がないと、起動中の端末モデルが無料枠の候補に出なかった",
+    "decision": "追加料金なしの振り分けでは端末の実体と機能を調べ、許可済み公開文だけ外部の単価0経路を使う",
+    "evidence": [
+      "file:scripts/free-resources.test.mjs:1",
+      "file:docs/ai-workflows/FREE-RESOURCES-HOWTO.md:1"
+    ],
+    "outcome": "このPCで同じ作業名の従来判定はcodex、--free-onlyはfree-local。固定の算数で端末・匿名API・無料指定APIが正答。音声と画像も合成入力で端末内確認",
+    "supersedes": []
   }
 ]

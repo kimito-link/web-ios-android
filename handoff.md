@@ -9,6 +9,38 @@
 
 # Handoff — web-ios-android（AI開発総合ルール正本＋ストア申請自動化キット）
 
+## ★ 引き継ぎ帳
+
+- 2026-12-20 プロジェクト（Claude）｜Codex の無料リソース共通化を検品して統合。dispatch の auto が従量課金の glm へ自動で移らないようにした。Windows の verify 赤5件のうち自リポの3件（behavior-kept の $変数・diagnosis-shell のパス・github 直下の2フォルダ）を直した。残り: 他リポとの割れ（配布先の未登録36件・ouenmovie の check-video）と公開ダッシュボードの鮮度（hub:page 再生成）。Antigravity は Google アカウントの確認待ちで動かない（agy -p が「Verify your account」）。Colab/Flow/AI Pro の残高は未確認（内蔵ブラウザが Google 未ログイン）。
+
+- 2026-12-20 プロジェクト（Codex）｜このPCで各AI共通の無料枠選択・端末処理を設定。正本は [無料リソース手順](docs/ai-workflows/FREE-RESOURCES-HOWTO.md)。本人のColab残高は未確認。
+
+## 最新作業: 無料リソース共通化の検品と統合（2026-12-20, Claude）
+
+STATUS: ブランチ `claude/project-thread-rkl3j2`（Codex の `codex/free-resources` 695dd0a・78e7037 の上に積んだ）。
+検品: `free-resources.mjs --check/--selftest/在庫表示/--smoke` 合格、端末 qwen4 で生成 27.8秒。対象テスト4ファイル90件、dispatch 系 Python テスト全件合格。
+継承（2026-12-20 16:20 JST、各CLIに「グローバル指示に書かれた手順のファイル名とスクリプト名」をツールなしで質問）: Grok・OpenCode（deepseek-v4.1-flash-free）・Gemini CLI（--skip-trust が要る）は `FREE-RESOURCES-HOWTO.md free-resources.mjs` と正答。Claude Code はこのセッションの開始時の指示に入っていた。Antigravity は「Eligibility check failed … Verify your account」で起動せず（人の手: Google のアカウント確認は本人のログインが要る）。
+矛盾の解消: AUTO_CHAIN で従量課金なのは glm だけだった（OpenRouter 従量）。auto では飛ばし、名指し `--brain glm` だけが払う（METERED_BRAINS）。qwen・mistral・grok は枠切れで 402/403/429 を返し課金しない。Mistral は公式 Free mode に API 利用が無いので 402 → 既存の BILLING_MARKS で自動で外れる。
+NEXT_ACTION: ①他リポの割れ（check-drift-coverage の未登録36件・ouenmovie check-video）②`npm run hub:page` で公開ダッシュボード再生成 ③本人ログイン後に Colab `colab usage`・Flow 残高を実測して `~/.ai-runs/resource-limits.json` へ ④候補の追加（Cerebras・SambaNova・SiliconFlow は鍵なし・商用条件未確認のため未統合）。
+
+## 最新作業: 無料API・端末モデル・契約特典の共通入口（2026-12-20）
+
+STATUS: 作業ブランチ `codex/free-resources`、実装 `695dd0a`。このPCの共通指示を適用。全体検査に対象外の失敗が残るため統合保留。公開・push・有料経路の利用なし。
+WORKED_BY: Codex / GPT-6（独立検証は Codex の reality_checker）
+ROOT_CAUSE: 既存の作業振り分けは専用環境変数が空だと稼働中の Ollama を候補に含めず、通常の dispatch auto は従量経路を含む。別のAIにサービスごとの料金や公開可否の前提も渡らなかった。
+FILES_CHANGED: AGENTS.md、CLAUDE.md、decisions.json、features.json、.decision-receipts.json、package.json、scripts/{free-resources.mjs,free-resources.test.mjs,free-transcribe.py,lib/free-inventory.mjs,lib/free-models.mjs,probes/free-resources.mjs,registry.json,route-task.mjs,verify-all.mjs,context-evolution.json}、docs/ai-workflows/{COLAB,FREE-RESOURCES}-HOWTO.md、templates/agents-config/{install.mjs,README.md}、handoff.md。リポ外はユーザー指示の専用ブロックと端末の直近応答記録。
+TESTS_RUN:
+- `npm test -- scripts/free-resources.test.mjs scripts/lib/choice-cascade.test.mjs scripts/lib/jeff-judge.test.mjs templates/agents-config/install.test.mjs` → Windowsで4ファイル90件成功。価格変更、未許可送信、429持越し、異常な一覧、4番目の対応モデル、GPU計測、設定再配布を含む。
+- Ubuntu（WSL）の追跡ファイルだけの検証用コピーで `vitest run --testTimeout=60000` → 92ファイル1,196件成功。Node 22.22.0、Vitest 5.1.2、Vite 8.4.1。Vite 6.4.6 では既存の shebang の変換に失敗したため Windows と同じ Vite に合わせた。テストの除外や変更はなし。
+- `node scripts/free-resources.mjs --check`、`--selftest`、`node scripts/probes/free-resources.mjs`、登録表、地図、台帳、ファイルヘッダー、配線2種、追跡import、機能14件、未要求削除、`git diff --cached --check` → 成功。Ubuntu の `node templates/diagnostics/check-behavior-kept.mjs --all` は2件とも成功。
+- `node <kit>/scripts/free-resources.mjs --refresh --json` → Kilo 17件、OpenRouter 14件の単価0候補（延べ）。公開指定のダミーメール入力は試行0件。端末で翻訳、画像内の英数字と空白、`python -I -X utf8 scripts/free-transcribe.py` で合成音声2文を確認。Crossref の公開題名検索で想定の DOI を確認。
+- `node templates/agents-config/install.mjs --resources-global` → Codex・Gemini/Antigravity・Claude・Grok の4ファイルの案内を固定先へ更新。各案内以外の本文は変更前と一致。再度 `--dry-run` で keep 4件、OpenCode は via-claude。Codex では固定先への指示の再読込を実際に観測。
+- Windows の `npm run verify` は 72件中5件失敗、1件測定不能。別枠の報告1件も失敗。追加前の70件で失敗・測定不能だった項目と同名。今回追加の2件は合格。`check-behavior-kept.mjs . --base origin/main` は新規機能の変更後のみ測定でき、変更前との比較は不能。
+実地: 2026-12-20 15:31 JST にこのPCの別フォルダから固定版の free-resources.mjs --smoke --public を実行 → 固定問題 19+23 に端末の qwen4、Kilo の Solar、OpenRouter の Nemotron が各1回で42と正答。順に580、598、3621ミリ秒。端末のRTX 4070 Tiの空き容量も確認できた。
+TEST_RESULT: 同一の「LLM 無料枠を活用」で通常の route-task は codex、`--free-only` は free-local。既存モードは維持。独立検証で初回4点を修正して再判定成功、追加の料金一覧更新時の待機漏れも回帰試験を追加して修正。Colab は公式3行の合成入力を一時ホームで取り込み、壊れた入力を拒否して別プロセスで読み直した。実残高の保存はなし。
+REMAINING_RISKS: Windows の全体検査は環境変数展開、診断シェルのパス、他リポとの同期状況、公開データの古さ、親フォルダの既存2件で赤。実行記録の鮮度は測定不能。Windows の npm test は管理外の別リポと古い worktree まで拾い、Windows 固有の hook・Bash テストも失敗。本人のColab適用資格・残高・GPU、他AIの新規会話の遵守、他PCの配布は未確認。通常の dispatch.py は変更なし。外部に出すのは許可済みの公開文だけ。
+NEXT_ACTION: Claude Code が差分と全体検査の残件を検品。共通の参照先は `github/_worktrees/web-ios-android/free-resources-runtime`（695dd0a、削除防止のため git worktree lock 済み）。通常のブランチ切替は可能。実装更新時は新しい検証済み版から案内を再配布して確認する。Colab は既に認証済みの対応環境で必要なときだけ `colab usage` を実測する。月200 CCU を現在の残高に転記しない。
+
 ## 最新作業: dispatch の結果文 handoff 違反検査（2026-12-05）
 
 STATUS: PR検品の3指摘を修正し、依頼の複合ゲートを含む対象検証は完了。

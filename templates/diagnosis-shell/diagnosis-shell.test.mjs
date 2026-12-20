@@ -3,6 +3,7 @@
 // 共有リンクが共有者の LINE だけで取次店コードを含まないこと、再確認が端末内だけで終わること、文字と背景が 4.5:1 以上であること。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { dirname, posix } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
@@ -306,7 +307,8 @@ test('拡張の読み込み経路に、Web 向けの案内文ファイルが無�
     const source = readFileSync(`${HERE}${file}`, 'utf8');
     const imports = source.matchAll(/from\s+['"](\.[^'"]+)['"]/g);
     for (const found of imports) {
-      const next = new URL(found[1], `file://${HERE}${file}`).pathname.replace(HERE, '');
+      // HERE からの相対のまま解決する（Windows では file:// URL の pathname が C:\ と日本語の %XX を含み HERE と一致しない）
+      const next = posix.normalize(posix.join(dirname(file).replace(/\\/g, '/'), found[1]));
       walk(next.endsWith('.mjs') || next.endsWith('.js') ? next : `${next}.mjs`);
     }
   };

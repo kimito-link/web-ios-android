@@ -36,6 +36,14 @@ class FreePool(unittest.TestCase):
         self.assertIsNone(ok)
         self.assertIn("not a free model", info)
 
+    def test_auto_never_moves_to_pay_per_token_glm(self):
+        # 2026-12-20: 無料の頭脳が全部落ちても、従量課金の glm へは自動で移らない（名指しのときだけ）
+        self.assertIn("glm", dispatch.AUTO_CHAIN)
+        dispatch.ALLOW_METERED = False
+        ok, info, _, _ = dispatch.run_one("glm", "x", ".", "", 10)
+        self.assertIsNone(ok)
+        self.assertIn("pay-per-token", info)
+
     def test_build_uses_opencode(self):
         cmd, _, model = dispatch.build("free", "do x", "", "opencode/a-free")
         self.assertEqual(cmd[:4], ["opencode", "run", "-m", "opencode/a-free"])

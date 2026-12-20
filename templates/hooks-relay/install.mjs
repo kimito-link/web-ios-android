@@ -15,6 +15,7 @@
 //   4. このリポの .claude/skills/<名前>/ を <~/.claude>/skills/<名前>/ へ丸ごと写す（2026-11-23）
 //      - Personal スキルとして全プロジェクトで効かせるため。正本はリポ側（check-drift の PAIRS と同じ向き）なので上書きする
 //      - リポに無い名前のスキル（その PC だけの個人スキル）には触らない。写す前にリポに無いファイルは消さない
+//   5. 各AI（Claude・Codex・Gemini/Antigravity・Grok）の共通指示へ、無料リソースの手順の場所を配る（2026-12-20。agents-config --resources-global と同じ処理）
 // 使い方:
 //   node templates/hooks-relay/install.mjs            # 入れる
 //   node templates/hooks-relay/install.mjs --dry-run  # 何を足す・置き換えるかだけ表示（何も書かない）
@@ -25,6 +26,7 @@ import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { applyRules, loadRules } from '../auto-mode/install.mjs';
+import { installResources } from '../agents-config/install.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '..', '..');
@@ -253,7 +255,7 @@ function parseArgs(argv) {
 }
 
 /** 実際に入れる（テストからも呼ぶ）。戻り値は結果の要約。 */
-export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log = console.log, processEnv = process.env } = {}) {
+export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log = console.log, processEnv = process.env, resources = !claudeDir && !process.env.CLAUDE_CONFIG_DIR } = {}) {
   const dir = resolve(claudeDir || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'));
   const hooksDir = join(dir, 'hooks');
   const relayPath = join(hooksDir, RELAY_FILE);
@@ -290,6 +292,8 @@ export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log =
   }
   const changed = JSON.stringify(settings) !== JSON.stringify(userSettings);
   const skills = syncSkills({ repoRoot, claudeDir: dir, dryRun, log });
+  // 新しい PC でもこの1本で、どの AI にも無料リソースの入口が届くようにする（別の場所を指す --claude-dir のテストでは本物のホームに触らない）
+  if (resources) installResources({ kit: resolve(repoRoot), dryRun, log, env: processEnv });
   const summary = { target, relayPath, added, skipped, replaced, envAdded, modelAdded: modeled.added, autoModeChanged, skills };
   if (dryRun) {
     log(`[hooks-relay] --dry-run: 何も書いていません（足す ${added.length} 件・古い行を消す ${replaced.length} 件・既にある ${skipped.length} 件・settings.json は${changed ? '変わる' : '変わらない'}・relay の置き場所 ${relayPath}）`);

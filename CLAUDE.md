@@ -159,6 +159,7 @@ github/配下に散らばっていたルール文書・ノウハウ・手順を�
    （`ai-hub/CLAUDE.md`「harvestの掟」節）。**「良い場所に書いてある」だけでは次のAIは読みに来ない**。
    書き戻すところまでが作業の完了。
 5. **本物のClaudeは「考える・判断する・検品する」が本分。量のある手作業は他の頭脳へ投げる**（2026-09-15 本人指示、2026-11-16 目安を追加）。細目・財布は正本 [`MULTI-BRAIN-HOWTO.md`](docs/ai-workflows/MULTI-BRAIN-HOWTO.md)。
+   - API・LLM・GPU を選ぶ前に全AI共通の [無料枠と契約特典](docs/ai-workflows/FREE-RESOURCES-HOWTO.md) を読む。キットの `node scripts/free-resources.mjs` と `route-task.mjs --free-only` で端末内から探す。外部送信は許可済み公開文だけ。dispatch の auto は従量課金の頭脳を飛ばす（名指しのときだけ払う）。
    - **投げ方**: 機械で合否を判定できる仕事は `python docs/ai-workflows/tools/dispatch.py --brain auto --cwd <dir> --verify "<検査コマンド>" "<やること>"` で投げ、ログの要点だけ読んで検品する。
      順番の正本は `dispatch.py` の `AUTO_CHAIN`（HOWTO に同じ表）。核には順番を写さない（`check-brain-chain-doc` が赤にする）。dispatch の先が無い環境（クラウド）では Opus のサブエージェントに回す。
    - **目安**（Opus が司令塔のとき）: 1〜2ファイル・10分ほどの直しは自分でやる。投げるのは量の多い定型作業・3ファイル以上にまたがる実装・長い調査。投げる費用（起動・説明・検品）が直しより高いものは投げない。
