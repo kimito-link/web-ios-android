@@ -22,6 +22,17 @@ python docs/ai-workflows/tools/dispatch.py --print-opencode-permission > templat
 配布する方には `"*": "allow"` を入れない（決めていない形は OpenCode の既定のまま。全部通すのは dispatch の中だけ）。
 ★`"*git config*"` も拒否するので、OpenCode からは `git config user.email` を打てない。作者の設定は Claude Code が先に済ませる。
 
+## 全プロジェクトの無料リソース案内（明示指定時のみ）
+
+AI がキットの安定した配置先から `node templates/agents-config/install.mjs --resources-global --dry-run` で対象を確認し、
+`node templates/agents-config/install.mjs --resources-global` で [共通入口](../../docs/ai-workflows/FREE-RESOURCES-HOWTO.md) への案内を配る。
+対象は Codex、Claude Code、Gemini CLI と Antigravity 共用、OpenCode、Grok CLI のユーザー指示 Markdown。
+[OpenCode](https://opencode.ai/docs/instructions) は専用指示がなく Claude 連携が有効なら `via-claude` と表示し、既存の継承を保つ。
+既存の本文を保ち、区切りで囲んだ案内だけ更新する。キット移動後は同じコマンドで参照先を更新する。
+ブランチ変更で入口が消える環境では `github/_worktrees/web-ios-android/free-resources-runtime` 等に検証済みコミットの専用 worktree を置き、そこから配布する。
+AI は更新時に検証済みの新しい版から再配布し、別の作業場所で在庫表示と `--check` を確認する。参照中の作業ツリーは片付けの対象にしない。
+通常のリポ単位の install では変更しない。設定 JSON、権限、鍵、モデル、課金設定は触らない。
+
 ## 作らないもの（理由）
 
 - **Codex・Antigravity**: `AGENTS.md` を自分で読む。足す設定ファイルは無い。

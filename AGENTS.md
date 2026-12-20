@@ -1,14 +1,8 @@
 <!--
-  役割: Antigravity（Google）など AGENTS.md を読むエージェントへの「橋渡し」。
-  なぜ要るか: Antigravity は AGENTS.md / GEMINI.md / .agents/rules/ しか読まず、CLAUDE.md を読まない
-  （https://antigravity.google/docs/rules/ 2026-10-21確認）。ルールの正本は CLAUDE.md のまま。
-  ここに本文をコピーしない（Antigravity は1ファイル24,000バイト上限。コピーはずれて事故る）。
-  使い方・役割分担の正本: docs/ai-workflows/ANTIGRAVITY-HOWTO.md
+  Antigravity 用に24,000バイト以内。本文は写さない。docs/ai-workflows/ANTIGRAVITY-HOWTO.md
 -->
 
-# AGENTS.md — このリポで作業する AI へ（橋渡しだけ）
-
-ルールの正本は [`CLAUDE.md`](CLAUDE.md) です。このファイルは入口にすぎません。
+# AGENTS.md — 正本 [CLAUDE.md](CLAUDE.md) への入口
 
 ## Codex での読み方と完了条件
 
@@ -21,14 +15,13 @@
 
 ## 作業を始める前に
 
-1. `CLAUDE.md` を**先頭から `core:end` の行まで**読む（ここが必ず守る核）。下の「キットの地図」と「決めたこと台帳」で、仕事に関係する決まり・金型を探して開く。
+1. `CLAUDE.md` を**先頭から `core:end` まで**読み、下の地図と台帳から該当する決まり・金型を開く。
 2. リポ直下に `handoff.md` があれば読む。書かれた事実・確定済みの判断は調べ直さない。
-3. 依頼された引き継ぎ書（ハンドオフmd）を読む。そこに「原因はたぶんここ」と書いてあっても、
-   **見立ては誤っている可能性がある。先に問題そのものを実コード・再現で確かめてから進める**
-   （[`docs/ai-workflows/FABLE-3STEP-HOWTO.md`](docs/ai-workflows/FABLE-3STEP-HOWTO.md)「ハンドオフ契約」）。
+3. 指定の引き継ぎ書を読む。推測は実コード・再現で先に確かめる（[ハンドオフ契約](docs/ai-workflows/FABLE-3STEP-HOWTO.md)）。
 
 ## このキットの仕組み（一言ずつ）
 
+- API・LLM・GPU は[共通手順](docs/ai-workflows/FREE-RESOURCES-HOWTO.md) と `node scripts/free-resources.mjs` で端末内から探す。無許可の送信・課金は禁止。
 - **何か**: AI 開発の総合ルール（`CLAUDE.md`＝正本）と、ストア申請・Web・拡張の自動化の金型（`templates/`）を束ねた横断基盤。
 - **仕事の受け方**: Claude が `docs/ai-workflows/tools/dispatch.py` であなたに渡す。前置き `[dispatch brief]` の
   「Done means …」のコマンドが合否で、終わった後に dispatch が実際に走らせる（テストを消す・skip を足す・CI を書き換えると失敗扱い）。
@@ -138,6 +131,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - [`docs/ai-workflows/DESIGN-NAMING-PROMPT.md`](docs/ai-workflows/DESIGN-NAMING-PROMPT.md) — デザイン名前の翻訳プロンプト
 - [`docs/ai-workflows/EMULATOR-VERIFY-HOWTO.md`](docs/ai-workflows/EMULATOR-VERIFY-HOWTO.md) — エミュレータ/シミュレータでAIが動作確認する（実機なし・ズレゼロ）— 正本
 - [`docs/ai-workflows/FABLE-3STEP-HOWTO.md`](docs/ai-workflows/FABLE-3STEP-HOWTO.md) — Fable 3段構え運用
+- [`docs/ai-workflows/FREE-RESOURCES-HOWTO.md`](docs/ai-workflows/FREE-RESOURCES-HOWTO.md) — 全AIで追加料金なしの処理を選び、別のAIへ引き継ぐ
 - [`docs/ai-workflows/GROK-COMMANDER.md`](docs/ai-workflows/GROK-COMMANDER.md) — Grok Bot 司令塔
 - [`docs/ai-workflows/JEV-DUPLICATE-SCREENING-HOWTO.md`](docs/ai-workflows/JEV-DUPLICATE-SCREENING-HOWTO.md) — Jev（TypeSafe AI）による重複クラスタ一次スクリーニング
 - [`docs/ai-workflows/MULTI-BRAIN-HOWTO.md`](docs/ai-workflows/MULTI-BRAIN-HOWTO.md) — 頭脳を増やす運用（マルチ頭脳）— 正本
@@ -201,6 +195,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `no-ai-slop`: AIスロップ（紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・「〜を、〜。」・同じ文の繰り返し…（CI check-ai-slop）
 - `fit-window-before-screen-ops`: AI が画面を操作する前に、操作する窓を画面いっぱいに合わせる（Chrome は resize_…（hook guard-fit-window）
 - `verify-before-done`: 完了・マージと言う前に、実際の場所（本番・PC・画面）で動かし、人が使って分かりやすいかまで確か…（hook guard-done-claim・CI check-real-verification）
+- `free-resources`: 各AIが共通の入口で無料API・ローカルLLM・契約内特典を探す。既定は端末内。追加料金や送信許…（free-resources）
 - `behavior-kept`: 触った機能は、決まった入力で動かして見えたもの（features.json の behavior…（CI check-behavior-kept・CI check-features-alive）
 
 <!-- agents-map:end -->

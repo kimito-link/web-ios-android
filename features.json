@@ -92,6 +92,19 @@
       ]
     },
     {
+      "name": "全AI共通の無料リソース選択と端末内処理",
+      "anchors": [
+        { "file": "scripts/free-resources.mjs", "contains": "export async function contract" },
+        { "file": "templates/agents-config/install.mjs", "contains": "export function installResources" },
+        { "file": "docs/ai-workflows/FREE-RESOURCES-HOWTO.md", "contains": "--free-only" }
+      ],
+      "behavior": {
+        "run": "node scripts/probes/free-resources.mjs",
+        "covers": ["scripts/free-resources.mjs", "scripts/lib/free-*.mjs", "scripts/route-task.mjs", "templates/agents-config/install.mjs"],
+        "timeoutSec": 20
+      }
+    },
+    {
       "name": "触った機能の動きを直す前と後で比べる門（no-regression の検査の表）",
       "anchors": [
         { "file": "templates/diagnostics/check-behavior-kept.mjs", "contains": "export function judge(" },

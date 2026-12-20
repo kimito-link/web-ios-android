@@ -19,6 +19,7 @@
  *   node scripts/route-task.mjs "トップの文言をちょっと直して"
  *   node scripts/route-task.mjs --json "決済全体の大きな設計をして"
  *   node scripts/route-task.mjs --selftest
+ *   node scripts/route-task.mjs --free-only "作業"  # 表照合と手元の在庫だけ。外部の判定役にも送らない
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -26,6 +27,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseRegistryText } from './lib/script-registry-core.mjs';
 import { ESCALATION_ORDER, ROUTE, chooseAssignee, routeByRules, routeState } from './lib/task-route-core.mjs';
 import { askChoiceCascade } from './lib/choice-cascade.mjs';
+import { localModels, capabilities } from './lib/free-models.mjs';
 import { OPENAI_TIERS, readOpenAiChoiceConfig } from './lib/openai-choice.mjs';
 
 export const ROUTE_OPTIONS = Object.freeze({
@@ -182,6 +184,30 @@ async function selftest() {
   console.log('[route-task] selftest OK');
 }
 
+export async function freeRoute(registry, task, fetchImpl = fetch) {
+  const rules = routeByRules(registry, task);
+  const order = [ROUTE.EXISTING, ROUTE.FREE_LOCAL];
+  if (rules.route === ROUTE.EXISTING) {
+    const payload = toPayload({ ...rules, decidedBy: 'keyword' });
+    const name = rules.lookup.matches.length === 1 ? rules.lookup.matches[0].name : null;
+    const next = name === 'free-resources'
+      ? 'まず端末で在庫を確認。画像は --ocr FILE、論文は外部送信許可済みの検索語だけ --papers --public。'
+      : name === 'free-transcribe' ? '端末内の音声・動画ファイルを引数に指定。重みの新規取得はしない。'
+      : '候補の入力、送信先、費用、承認条件を確認。追加料金なしで許可された処理だけ実行する。';
+    return { ...payload, reason: '既存の候補 ' + rules.lookup.matches.map(m => m.name).join(' / '),
+      next, escalation_order: order };
+  }
+  const { models } = await localModels(fetchImpl);
+  for (const { id } of models) {
+    if ((await capabilities(id, fetchImpl)).includes('completion')) {
+      return { route: ROUTE.FREE_LOCAL, decided_by: 'inventory', model: id, escalation_order: order,
+        next: '文章・コード案は node scripts/free-resources.mjs --run の標準入力へ。結果は検証する。' };
+    }
+  }
+  return { route: 'unavailable', decided_by: 'inventory', escalation_order: order,
+    next: '端末のモデルを確認できません。公開許可済みの文章だけは free-resources.mjs --refresh で無料APIを調べられます。' };
+}
+
 async function main(argv = process.argv.slice(2)) {
   if (argv.includes('--selftest')) return selftest();
   const jsonMode = argv.includes('--json');
@@ -200,6 +226,17 @@ async function main(argv = process.argv.slice(2)) {
   if (!task) {
     console.error('使い方: node scripts/route-task.mjs "<作業の一言>" [--json]');
     process.exit(1);
+  }
+  if (argv.includes('--free-only')) {
+    const result = await freeRoute(loaded.registry, task);
+    if (jsonMode) console.log(JSON.stringify(result, null, 2));
+    else {
+      console.log('route:', result.route, result.model || '');
+      for (const m of result.registry_lookup?.matches || []) console.log(m.command, m.requiresApproval ? '[承認が必要]' : '');
+      console.log(result.next);
+    }
+    if (result.route === 'unavailable') process.exitCode = 2;
+    return;
   }
   const d = await decideRoute(loaded.registry, task);
   printResult(d, jsonMode);

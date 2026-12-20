@@ -314,6 +314,16 @@
       ]
     },
     {
+      "id": "free-resources",
+      "date": "2026-12-20",
+      "quote": "こういうの含めて全体設定でいろんな無料で使えるAPIや無料LLMなどフル活用できるようにして 他のAIをつかうことになっても自然とひきつがれるようにして",
+      "rule": "各AIが共通の入口で無料API・ローカルLLM・契約内特典を探す。既定は端末内。追加料金や送信許可が不明な経路に自動で切り替えない",
+      "source": "docs/ai-workflows/FREE-RESOURCES-HOWTO.md",
+      "enforcedBy": [
+        { "kind": "diagnostic", "path": "scripts/free-resources.mjs", "mode": "gate" }
+      ]
+    },
+    {
       "id": "behavior-kept",
       "date": "2026-12-07",
       "quote": "元から動いていたものを壊すというるーるもやぶっている",

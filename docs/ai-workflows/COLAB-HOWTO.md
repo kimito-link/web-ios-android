@@ -3,6 +3,24 @@
 **状態: 2026-11-08 採用（りんく「採用して」）。文書とノートのひな型まで。Colab 上での初回実走は未了。**
 Colab を使うときはこの1枚を読む。コピーは作らない。
 
+## Google AI Pro の契約特典（2026-12-20 確認）
+
+[Google One 日本の比較表](https://one.google.com/intl/ja_jp/about/google-ai-plans/) では Pro に月200コンピューティング単位（CCU）。
+[利用条件](https://support.google.com/googleone/answer/14534406?hl=ja) には年齢、ファミリー管理者、無料トライアル対象外の条件がある。
+会員資格、実残高、失効日、GPU の種類を推測しない。Google Flow の生成クレジットや Gemini API とも別に管理する。
+
+AI は [共通手順](FREE-RESOURCES-HOWTO.md) に従い、まず端末で足りるか確認する。
+大きなモデルの一時試験は、既に認証済みの [公式 Colab CLI](https://github.com/googlecolab/google-colab-cli) が使える
+Linux/macOS 環境で `colab usage` と `colab sessions` を確認できる。Windows ネイティブは公式サポート外。
+残高の確認で VM を作らない。未認証時は「不明」。利用条件・外部送信許可・費用上限を満たす対話実験だけが対象。
+認証済みの環境で AI は `colab usage | node scripts/free-resources.mjs --colab-usage` で
+[公式の3行](https://github.com/googlecolab/google-colab-cli/blob/main/src/colab_cli/consumption.py) を直接取り込む。
+記録先は Node を動かしたユーザーの `~/.ai-runs/colab-usage.json`。残高・消費速度・稼働件数・取得日時のみ。
+古い出力を再入力しない。別のアカウントや別の PC に数値を流用しない。24時間で不明扱いとし、実験直前には再取得する。
+この値はアカウント合計であり、特典だけの残量、個々の失効日や特定GPUの使用可能時間を表さない。
+開始時に実機種と消費速度を確認し、終了時に結果を回収して自分の実験だけ解放し、再度セッション一覧で確認する。
+自動購入、他人のセッション停止、常駐、無人での枠消化は禁止。下記の無料版の制限も守る。
+
 ## 一言で
 
 **Colab 無料版は「新しいモデルを試す実験場」。本番のサーバーにはしない。**

@@ -815,6 +815,20 @@
         "templates/pc-janitor/hidden-task.ps1",
         "templates/diagnostics/check-hidden-scheduled-tasks.mjs"
       ]
+    },
+    {
+      "at": "2026-12-20T01:51:27.329Z",
+      "responsibility": "free-resource-selection",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "scripts/free-resources.mjs",
+      "scopePaths": [
+        "scripts/free-resources.mjs",
+        "scripts/lib/free-inventory.mjs",
+        "scripts/lib/free-models.mjs",
+        "scripts/free-transcribe.py",
+        "scripts/free-resources.test.mjs",
+        "scripts/probes/free-resources.mjs"
+      ]
     }
   ]
 }
