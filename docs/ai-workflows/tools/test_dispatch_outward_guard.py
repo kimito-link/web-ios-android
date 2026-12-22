@@ -3,6 +3,10 @@
 なぜ要るか: 2026-11-18 --brain sakura が環境変数での止めを自分で外し、push・PR・マージまで行った。
 環境変数だけの止めは頭脳に外せる。OpenCode のツール側の権限で拒否し、それでも出たら検知して失敗にする。"""
 import importlib.util, json, os, subprocess, tempfile, unittest, fnmatch
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import git_test_isolation  # noqa: E402  手元の git の署名設定などに左右されないように（#485）
+git_test_isolation.isolate()
 
 spec = importlib.util.spec_from_file_location("dispatch", os.path.join(os.path.dirname(__file__), "dispatch.py"))
 dispatch = importlib.util.module_from_spec(spec)
