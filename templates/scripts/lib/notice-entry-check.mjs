@@ -4,7 +4,7 @@
 /** お知らせの一覧の画面らしいファイル（サーバー・API・DB は除く）。 */
 const LIST_PATH = /(^|\/)(notifications?|notices?|oshirase|news-inbox)(\/(index|page))?\.(tsx|jsx|ts|js|mjs|vue|svelte|html)$/i;
 const NOT_SCREEN = /(^|\/)(server|api|routers?|workers?|db|drizzle|lib|services?|scripts|functions|supabase|android|ios|mobile\/ios|mobile\/android)\//i;
-const LIST_MARKER = /data-notice-list|お知らせ一覧/;
+const LIST_MARKER = /data-notice-list/;
 
 /** 上のバーにベルがある印。templates/notice-bell/ の部品、または読み上げ名が「お知らせ」で始まる押せる部品。 */
 const BELL_MARKERS = [
@@ -13,6 +13,7 @@ const BELL_MARKERS = [
   /data-notice-entry\s*=\s*["'{]?\s*["']?bell/,
   /noticeEntry\s*[:=]\s*["']bell/,
   /(accessibilityLabel|aria-label)\s*=\s*\{?\s*[`"']お知らせ/,
+  /(accessibilityLabel|aria-label)\s*=\s*\{\s*[\w.]*(bell|Bell|notice|Notice)\w*\s*\(/, // 読み上げ名を作る関数（例 bellAccessibilityLabel(n)）
 ];
 
 /** 「通知」を一覧の呼び名に使っている所（決まり5）。設定の説明文の中の「通知」（OS の言葉）は問わない。 */
@@ -28,11 +29,14 @@ const PERMISSION_REQUEST = /(Notifications\.)?requestPermissionsAsync\s*\(|Notif
 const CAP_NOTIFY = /(Local|Push)Notifications/;
 const CAP_REQUEST = /\.requestPermissions\s*\(/;
 const asksPermission = (text) => PERMISSION_REQUEST.test(text) || (CAP_NOTIFY.test(text) && CAP_REQUEST.test(text));
+const NOTICE_CONTEXT = /Notifications\.|PushNotifications|LocalNotifications|Notification\.permission|通知/;
 const SETTINGS_PATH = /\bonNoticeSwitch\b|Linking\.openSettings|openSettings\s*\(|NativeSettings|ACTION_APP_NOTIFICATION_SETTINGS|app-settings:|settingsGuide\s*\(/;
 
-const TEST_MARKER = /\bbellState\b|notice-core|onNoticeSwitch|data-notice-entry/;
+const TEST_MARKER = /\bbellState\b|notice-core|onNoticeSwitch|data-notice-entry|[Nn]otification-?[Bb]ell|[Nn]otice-?[Bb]ell/;
 
-const first = (files, re) => files.find((f) => re.test(f.text)) ?? null;
+/** 註釈を除いた本文（呼び名の検査は画面に出る文字だけを見る）。 */
+const stripComments = (t) => t.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1').replace(/<!--[\s\S]*?-->/g, '');
+const first = (files, re) => files.find((f) => re.test(stripComments(f.text))) ?? null;
 
 /** 検査そのもの・金型の写し・スクリプトは数えない（中に「通知」や印の文字を持っているので、自分で自分を赤にしないため）。 */
 const SELF = /(^|\/)scripts\/|notice-(core|bar|entry-check)(\.test)?\.m?[jt]s$|check-notice-entry\.mjs$/;
@@ -73,9 +77,9 @@ export function checkNoticeEntry({ sources: all = [], tests = [] }) {
   }
 
   if (asks.length) {
-    // 設定へ案内する道は、許可を聞くのと同じファイルにあるか、共通の onNoticeSwitch を使っていること（位置情報用の openSettings では足りない）
+    // 設定へ案内する道は、許可を聞くのと同じファイルにあるか、通知の画面（共通の onNoticeSwitch を含む）にあること（位置情報用の openSettings では足りない）
     const noPath = asks.filter((f) => !SETTINGS_PATH.test(f.text));
-    const shared = sources.some((f) => /\bonNoticeSwitch\b/.test(f.text));
+    const shared = sources.some((f) => /\bonNoticeSwitch\b/.test(f.text) || (NOTICE_CONTEXT.test(f.text) && SETTINGS_PATH.test(f.text) && /denied/.test(f.text)));
     if (noPath.length && !shared) {
       warns.push(`本体の許可を聞くが、前に断られた人を設定画面へ案内する道が無い（${noPath.map((f) => f.path).slice(0, 3).join('・')}。決まり6: onNoticeSwitch を使う）`);
     } else {
