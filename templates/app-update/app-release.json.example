@@ -1,0 +1,12 @@
+{
+  "$comment": "更新の案内に添える一言と、必須にするときの条件(決まりの正本 docs/ai-rules/22_APP_UPDATE_PROMPT.md)。アプリの Web(本番)から no-store で配る。notes は出す版を作るときに書く(lint CHECK 41 が書き忘れを止める)。書いただけでは案内は出ない: 出るのはストアで入手できるようになってから(決まり2)。live は TWA のようにストアに直接きけないアプリだけが使い、公開を確かめた後に AI が書く。minSupported と requiredReason は、古い版では動かない・安全でないときだけ書く(決まり5)。",
+  "notes": {
+    "1.3.0": "検索が2倍速くなりました",
+    "130": "検索が2倍速くなりました"
+  },
+  "live": {
+    "android": "1.2.0"
+  },
+  "minSupported": {},
+  "requiredReason": ""
+}

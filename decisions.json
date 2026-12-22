@@ -191,6 +191,16 @@
       ]
     },
     {
+      "id": "app-update-prompt",
+      "date": "2026-12-22",
+      "quote": "新しい版が出たら更新を促す",
+      "rule": "iOS・Android・Chrome 拡張は、ストアで入手できるようになった新しい版を古い版の人にアプリ内で一言つきで案内する（審査中は出さない・あとで・必須は限る・失敗しても使える）。無いアプリは次の版に入れる",
+      "source": "docs/ai-rules/22_APP_UPDATE_PROMPT.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-app-update.mjs", "mode": "gate" }
+      ]
+    },
+    {
       "id": "delegate-volume-work",
       "date": "2026-09-15",
       "marker": "2026-09-15 本人指示",
