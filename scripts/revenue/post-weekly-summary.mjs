@@ -44,7 +44,9 @@ export function buildWeeklySummary(snap) {
   lines.push(`## ${String(snap.generatedAt ?? '').slice(0, 10)} の成績表（直近${days}日）`);
   lines.push('');
   lines.push(`- サービスの売上: **${yen(serviceGross)}**${paidServices.length ? `（${paidServices.map(([id, v]) => `${id} ${yen(v.gross)}`).join('・')}）` : '（外部の有料のお客さま 0）'}`);
-  lines.push(`- 支払い画面: 開いた ${started} 回 → 払った ${paid} 回（${pct(paid, started)}）`);
+  const overseas = funnel.reduce((s, [, v]) => s + (v.overseas ?? 0), 0);
+  const tests = funnel.reduce((s, [, v]) => s + (v.test ?? 0), 0);
+  lines.push(`- 支払い画面: 開いた ${started} 回 → 払った ${paid} 回（${pct(paid, started)}）。うち海外から ${overseas} 回（人か機械か不明）・ほかに試し ${tests} 回は数えていない`);
   if (dropped.length) lines.push(`  - 払っていない回が多い所: ${dropped.map(([id, drop, v]) => `${id} ${drop}/${v.started}（期限切れ ${v.expired}・開いたまま ${v.open}）`).join('・')}`);
   const unknownCheckout = funnel.filter(([id]) => id.startsWith('unassigned:')).map(([id]) => id.slice('unassigned:'.length));
   if (unknownCheckout.length) lines.push(`- 台帳に無い商品の支払い画面: ${unknownCheckout.join('・')}（growth-funnel.json に足す）`);

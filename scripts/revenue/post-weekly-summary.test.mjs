@@ -7,7 +7,7 @@ const base = {
   window: { days: 30 },
   sources: { stripe: { ok: true }, asc: { ok: false, notConfigured: true }, play: { ok: false, notConfigured: true } },
   stripeByService: {},
-  checkoutFunnel: { tsuioku: { started: 8, paid: 1, expired: 7, open: 0 }, kimitotalk: { started: 12, paid: 0, expired: 12, open: 0 }, 'unassigned:prod_new': { started: 1, paid: 0, expired: 1, open: 0 } },
+  checkoutFunnel: { tsuioku: { started: 8, paid: 1, expired: 7, open: 0, test: 2, overseas: 0 }, kimitotalk: { started: 12, paid: 0, expired: 12, open: 0, test: 0, overseas: 12 }, 'unassigned:prod_new': { started: 1, paid: 0, expired: 1, open: 0 } },
   atRisk: [],
   unassignedStripe: [],
   reconcile: { ok: true, outOfFunnelGross30d: 1000, expectedNet30d: 950, stripeNet30d: 950 },
@@ -17,7 +17,7 @@ describe('buildWeeklySummary', () => {
   it('売上0・支払い画面の CVR・落ちた所・数えていない列を出す', () => {
     const t = buildWeeklySummary(base);
     expect(t).toContain('外部の有料のお客さま 0');
-    expect(t).toContain('開いた 21 回 → 払った 1 回（5%）');
+    expect(t).toContain('開いた 21 回 → 払った 1 回（5%）。うち海外から 12 回（人か機械か不明）・ほかに試し 2 回は数えていない');
     expect(t).toContain('kimitotalk 12/12（期限切れ 12・開いたまま 0）');
     expect(t).toContain('払っていない回が多い所');
     expect(t).toContain('数えられていない列: asc・play');

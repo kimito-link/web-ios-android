@@ -142,6 +142,25 @@ export function splitInvoicePaid(inv) {
  * @param {(stripeProductId: string) => string|null} toService 台帳の id(無ければ null)
  * @param {{ isSelf?: (email: string|undefined) => boolean, outOfFunnel?: Set<string> }} [opts]
  */
+/**
+ * 支払い画面を開いたのが誰らしいかを、Stripe で読める事実だけで分ける。
+ * ★2026-12-22: 「開いた27回・払った0回」の中身を読むと、半分以上が試し(metadata に e2e_test・display check、
+ * 偽の LINE 利用者 U000…)と、海外の通信(Stripe が円以外で値段を見せた=日本の外から開いた。AI や自動の確認はクラウドから開くのでここに入る)だった。
+ * 'test'=試しと書いてある / 'overseas'=日本の外から開いた(人か機械かは不明) / 'domestic'=国内から(本物のお客さまかは不明)。
+ * AI・自動テストが本番の支払い画面を開くときは client_reference_id を ai-… / test-… にする(07_GROWTH_METRICS §7)。
+ * @param {any} s checkout.session
+ * @returns {'test'|'overseas'|'domestic'}
+ */
+export function classifyCheckoutVisitor(s) {
+  const ref = String(s.client_reference_id ?? '');
+  if (/^(ai|test|e2e|check)[-_]/i.test(ref) || /^U0{10,}$/.test(ref)) return 'test';
+  const meta = Object.values(s.metadata ?? {}).map(String);
+  if (meta.some((v) => /(^|[_\-\s])(test|e2e)($|[_\-\s])|not used|display check/i.test(v) || /^U0{10,}$/.test(v))) return 'test';
+  const shown = s.presentment_details?.presentment_currency;
+  if (shown && s.currency && shown.toLowerCase() !== s.currency.toLowerCase()) return 'overseas';
+  return 'domestic';
+}
+
 export function countCheckoutFunnel(sessions, toService, opts = {}) {
   const isSelf = opts.isSelf ?? (() => false);
   const outOfFunnel = opts.outOfFunnel ?? new Set();
@@ -153,7 +172,10 @@ export function countCheckoutFunnel(sessions, toService, opts = {}) {
       .filter(Boolean);
     if (products.length && products.every((id) => outOfFunnel.has(id))) continue;
     const service = products.map((id) => toService(id)).find(Boolean) ?? `unassigned:${products[0] ?? 'unknown'}`;
-    const row = out[service] ?? (out[service] = { started: 0, paid: 0, expired: 0, open: 0 });
+    const row = out[service] ?? (out[service] = { started: 0, paid: 0, expired: 0, open: 0, test: 0, overseas: 0 });
+    const who = classifyCheckoutVisitor(s);
+    if (who === 'test') { row.test += 1; continue; } // 試しは開いた回に数えない(数だけ残す)
+    if (who === 'overseas') row.overseas += 1;
     row.started += 1;
     if (s.status === 'complete' && (s.payment_status === 'paid' || s.payment_status === 'no_payment_required')) row.paid += 1;
     else if (s.status === 'expired') row.expired += 1;

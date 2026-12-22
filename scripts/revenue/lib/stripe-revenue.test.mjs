@@ -3,7 +3,7 @@
 // 「toRegistryId is not defined」で全体が失敗した。collectStripeRevenue は例外を ok:false に包むので、
 // mapStripeProducts だけの試験では気づけない。本体を通しで走らせて ok:true になることを確かめる。
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { collectStripeRevenue, countCheckoutFunnel, splitInvoicePaid, summarizeBalance } from './stripe-revenue.mjs';
+import { classifyCheckoutVisitor, collectStripeRevenue, countCheckoutFunnel, splitInvoicePaid, summarizeBalance } from './stripe-revenue.mjs';
 
 const pages = {
   '/v1/products': [{ id: 'prod_unknown', name: 'まだ台帳に無い商品', metadata: {} }],
@@ -111,8 +111,31 @@ describe('countCheckoutFunnel', () => {
       outOfFunnel: new Set(['prod_consult']),
     });
     expect(out).toEqual({
-      tsuioku: { started: 3, paid: 1, expired: 1, open: 1 },
-      'unassigned:prod_x': { started: 1, paid: 0, expired: 1, open: 0 },
+      tsuioku: { started: 3, paid: 1, expired: 1, open: 1, test: 0, overseas: 0 },
+      'unassigned:prod_x': { started: 1, paid: 0, expired: 1, open: 0, test: 0, overseas: 0 },
     });
+  });
+});
+
+// ★2026-12-22: 「開いた27回・払った0回」の中身は、試しと海外からの通信が大半だった(実物の Stripe の形で)。
+describe('classifyCheckoutVisitor', () => {
+  it('metadata や client_reference_id に試しと書いてある回は test', () => {
+    expect(classifyCheckoutVisitor({ metadata: { app: 'kimitotalk', kind: 'referral_e2e_test' } })).toBe('test');
+    expect(classifyCheckoutVisitor({ metadata: { note: 'PR615 display check, not used' } })).toBe('test');
+    expect(classifyCheckoutVisitor({ client_reference_id: 'U00000000000000000000000000000000', metadata: { kind: 'monthly_patrol' } })).toBe('test');
+    expect(classifyCheckoutVisitor({ client_reference_id: 'ai-pricing-check' })).toBe('test');
+  });
+  it('円以外で値段を見せた回は overseas、ほかは domestic', () => {
+    expect(classifyCheckoutVisitor({ currency: 'jpy', presentment_details: { presentment_currency: 'usd' }, metadata: { app: 'kimitotalk', plan: 'pro' } })).toBe('overseas');
+    expect(classifyCheckoutVisitor({ currency: 'jpy', presentment_details: null, metadata: {} })).toBe('domestic');
+    expect(classifyCheckoutVisitor({ currency: 'jpy', metadata: { kind: 'monthly_patrol', addon: 'email_address' } })).toBe('domestic');
+  });
+  it('試しは開いた回に数えず test に残す', () => {
+    const out = countCheckoutFunnel(
+      [{ status: 'expired', metadata: { kind: 'e2e_test' }, line_items: { data: [{ price: { product: 'p' } }] } },
+       { status: 'expired', currency: 'jpy', presentment_details: { presentment_currency: 'usd' }, line_items: { data: [{ price: { product: 'p' } }] } }],
+      () => 'svc',
+    );
+    expect(out.svc).toEqual({ started: 1, paid: 0, expired: 1, open: 0, test: 1, overseas: 1 });
   });
 });
