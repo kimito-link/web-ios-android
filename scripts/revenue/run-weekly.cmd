@@ -11,6 +11,10 @@ set "MAIN=%GH%\_worktrees\web-ios-android\main-latest"
 set "LOG=%GH%\_scratch\revenue-collect.log"
 if not exist "%GH%\_scratch" mkdir "%GH%\_scratch"
 echo ===== %date% %time% >> "%LOG%"
+rem Create the main-only worktree once if it is missing (same layout as templates/hooks-relay main-latest).
+if not exist "%MAIN%\.git" git -C "%REPO%" fetch -q origin main >> "%LOG%" 2>&1
+if not exist "%MAIN%\.git" git -C "%REPO%" worktree add --detach "%MAIN%" origin/main >> "%LOG%" 2>&1
+if exist "%MAIN%\.git" if not exist "%MAIN%\.keep-worktree" type nul > "%MAIN%\.keep-worktree"
 set "RUN=%REPO%"
 if exist "%MAIN%\.git" set "RUN=%MAIN%"
 if "%RUN%"=="%MAIN%" git -C "%MAIN%" fetch -q origin main >> "%LOG%" 2>&1
