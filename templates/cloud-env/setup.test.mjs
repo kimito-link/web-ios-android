@@ -13,6 +13,10 @@ const ROOT = resolve(HERE, '..', '..');
 const SCRIPT = join(HERE, 'setup.sh');
 const script = readFileSync(SCRIPT, 'utf8');
 const hasBash = spawnSync('bash', ['--version']).status === 0;
+// setup.sh を本物の bash で走らせ、その中で node が install.mjs を起こす（setup.sh の端から端までを見るテストなので、子プロセスは外せない）。
+// Linux では1回 40ms ほどだが、Windows の Git Bash は起動が重く（MSYS の初期化・ウイルス対策の検査）、bash→node を2回起こすと
+// 単独で4秒・全体を並べて走らせた負荷で6.4秒かかり、vitest 既定の5秒を超えた（#494）。全体の既定は延ばさず、bash を起こすテストだけ枠を取る。
+const BASH_RUN_TIMEOUT_MS = 30_000;
 
 let home;
 beforeEach(() => {
@@ -56,7 +60,7 @@ describe('templates/cloud-env/setup.sh', () => {
     expect(r2.status).toBe(0);
     expect(readFileSync(p, 'utf8')).toBe(after1);
     expect(readdirSync(join(home, '.claude')).filter((n) => n.startsWith('settings.json.bak'))).toHaveLength(0);
-  });
+  }, BASH_RUN_TIMEOUT_MS);
   it.skipIf(!hasBash)('古い setup.sh が書いた直書きの行（/root/.claude/hooks/<名前>.mjs）は relay 行に置き換わる', () => {
     mkdirSync(join(home, '.claude'), { recursive: true });
     const old = {
@@ -72,7 +76,7 @@ describe('templates/cloud-env/setup.sh', () => {
     const s = JSON.parse(text);
     const cmds = s.hooks.UserPromptSubmit.flatMap((g) => g.hooks.map((h) => h.command));
     expect(cmds.filter((c) => c.includes('inject-ai-budget-mode.mjs'))).toHaveLength(1);
-  });
+  }, BASH_RUN_TIMEOUT_MS);
   it.skipIf(!hasBash)('入口が無い場所でも起動は止めない（exit 0）', () => {
     const r = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { ...process.env, HOME: home, CLOUD_ENV_CHECKOUT: join(home, 'nowhere') } });
     expect(r.status).toBe(0);

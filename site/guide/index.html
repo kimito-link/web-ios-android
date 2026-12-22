@@ -53,10 +53,10 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
     }
     header img.logo { height: 40px; }
-    @media (min-width: 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; } }
+    @media (width >= 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; } }
     header nav a {
       color: #555;
       text-decoration: none;
@@ -67,8 +67,8 @@
       transition: background 0.15s, color 0.15s;
       white-space: nowrap;
     }
-    header nav a:hover { background: #f0f0ff; color: #667eea; }
-    header nav a.active { background: #667eea; color: white; }
+    header nav a:hover { background: #eaf1f7; color: #1c4b7d; }
+    header nav a.active { background: #1c4b7d; color: white; }
 
     /* ヒーロー */
     .hero {
@@ -78,7 +78,7 @@
       text-align: center;
     }
     .hero-chars { display: flex; justify-content: center; gap: 8px; margin-bottom: 20px; }
-    .hero-chars img { width: 72px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4)); }
+    .hero-chars img { width: 72px; filter: drop-shadow(0 4px 12px rgb(0 0 0 / 0.4)); }
     .hero h1 { font-size: 1.7rem; font-weight: 900; margin-bottom: 10px; }
     .hero h1 span { color: #f6c90e; }
     .hero p { opacity: 0.85; font-size: 0.95rem; max-width: 520px; margin: 0 auto; }
@@ -94,12 +94,12 @@
       background: white;
       border-radius: 16px;
       padding: 20px;
-      box-shadow: 0 2px 16px rgba(0,0,0,0.07);
+      box-shadow: 0 2px 16px rgb(0 0 0 / 0.07);
       margin-bottom: 48px;
     }
     .bubble-intro img { width: 70px; flex-shrink: 0; }
     .bubble-intro p { font-size: 0.95rem; color: #333; }
-    .bubble-intro strong { color: #667eea; }
+    .bubble-intro strong { color: #1c4b7d; }
 
     /* セクション */
     .guide-section { margin-bottom: 56px; }
@@ -130,7 +130,7 @@
       color: #888;
       transition: all 0.15s;
     }
-    .tab.active { border-color: #667eea; background: #667eea; color: white; }
+    .tab.active { border-color: #1c4b7d; background: #1c4b7d; color: white; }
 
     .tab-content { display: none; }
     .tab-content.active { display: block; }
@@ -146,7 +146,7 @@
     .step-icon {
       flex-shrink: 0;
       width: 36px; height: 36px;
-      background: linear-gradient(135deg, #667eea, #764ba2);
+      background: #1c4b7d;
       color: white;
       font-weight: 800;
       font-size: 0.9rem;
@@ -182,7 +182,7 @@
       background: white;
       border-radius: 12px;
       padding: 20px 24px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+      box-shadow: 0 2px 12px rgb(0 0 0 / 0.07);
       margin-bottom: 24px;
       display: flex;
       gap: 24px;
@@ -259,24 +259,24 @@
 
   <!-- まとめ（最初に全体像） -->
   <div class="guide-section">
-    <h2 class="h2-both">📋 まず全体像を確認しよう</h2>
+    <h2 class="h2-both">まず全体像を確認しよう</h2>
     <table class="summary-table">
       <thead>
         <tr><th>登録先</th><th>費用</th><th>個人</th><th>法人</th><th>難しさ</th></tr>
       </thead>
       <tbody>
         <tr>
-          <td>🍎 Apple Developer</td>
+          <td>Apple Developer</td>
           <td>年間 $99（約1.5万円）</td>
-          <td>✅ できる</td>
-          <td>✅ できる（D-U-N-S番号が必要）</td>
+          <td>できる</td>
+          <td>できる（D-U-N-S番号が必要）</td>
           <td>★★☆</td>
         </tr>
         <tr>
-          <td>🤖 Google Play</td>
+          <td>Google Play</td>
           <td>$25（約4,000円・一回のみ）</td>
-          <td>✅ できる</td>
-          <td>✅ できる</td>
+          <td>できる</td>
+          <td>できる</td>
           <td>★☆☆</td>
         </tr>
       </tbody>
@@ -289,7 +289,7 @@
 
   <!-- Apple Developer -->
   <div class="guide-section">
-    <h2 class="h2-apple">🍎 Apple Developer Program への登録</h2>
+    <h2 class="h2-apple">Apple Developer Program への登録</h2>
 
     <div class="cost-box">
       <div class="cost-item">
@@ -311,8 +311,8 @@
 
     <!-- タブ -->
     <div class="tabs">
-      <div class="tab active" onclick="switchTab('apple', 'kojin', this)">👤 個人の場合</div>
-      <div class="tab" onclick="switchTab('apple', 'hojin', this)">🏢 法人の場合</div>
+      <div class="tab active" onclick="switchTab('apple', 'kojin', this)">個人の場合</div>
+      <div class="tab" onclick="switchTab('apple', 'hojin', this)">法人の場合</div>
     </div>
 
     <!-- 個人 -->
@@ -344,7 +344,7 @@
           <div class="step-body">
             <h3>$99 を支払う</h3>
             <p>クレジットカードで支払います。即日有効になります。</p>
-            <span class="tip">✅ 当日から App Store Connect を使えます</span>
+            <span class="tip">当日から App Store Connect を使えます</span>
           </div>
         </li>
       </ul>
@@ -375,7 +375,7 @@
             <h3>法人のApple IDを用意する</h3>
             <p>代表者個人のApple IDではなく、会社用のApple IDを作ることを推奨します。<br>
             （例: developer@会社ドメイン）</p>
-            <span class="note">⚠️ 個人のApple IDで法人登録すると後から変更できません</span>
+            <span class="note">個人のApple IDで法人登録すると後から変更できません</span>
           </div>
         </li>
         <li>
@@ -392,7 +392,7 @@
             <h3>Appleからの確認電話に対応する</h3>
             <p>登録した電話番号にAppleから英語で電話がかかってくることがあります。<br>
             「Yes, I am the account holder」と答えればOKです。</p>
-            <span class="note">📞 英語の電話です。出られない場合は折り返し案内が来ます</span>
+            <span class="note">英語の電話です。出られない場合は折り返し案内が来ます</span>
           </div>
         </li>
         <li>
@@ -400,7 +400,7 @@
           <div class="step-body">
             <h3>$99 を支払って完了</h3>
             <p>審査完了後にメールが届きます。その後支払いページに進みます。</p>
-            <span class="tip">✅ 完了後すぐにApp Store Connectを使えます</span>
+            <span class="tip">完了後すぐにApp Store Connectを使えます</span>
           </div>
         </li>
       </ul>
@@ -409,7 +409,7 @@
 
   <!-- Google Play -->
   <div class="guide-section">
-    <h2 class="h2-google">🤖 Google Play Developer への登録</h2>
+    <h2 class="h2-google">Google Play Developer への登録</h2>
 
     <div class="cost-box">
       <div class="cost-item">
@@ -435,8 +435,8 @@
     </div>
 
     <div class="tabs">
-      <div class="tab active" onclick="switchTab('google', 'kojin', this)">👤 個人の場合</div>
-      <div class="tab" onclick="switchTab('google', 'hojin', this)">🏢 法人の場合</div>
+      <div class="tab active" onclick="switchTab('google', 'kojin', this)">個人の場合</div>
+      <div class="tab" onclick="switchTab('google', 'hojin', this)">法人の場合</div>
     </div>
 
     <!-- 個人 -->
@@ -468,7 +468,7 @@
           <div class="step-body">
             <h3>$25 を支払って完了</h3>
             <p>クレジットカードで支払います。即日有効になります。</p>
-            <span class="tip">✅ 一度払えば更新料なし・何個アプリを出してもOK</span>
+            <span class="tip">一度払えば更新料なし・何個アプリを出してもOK</span>
           </div>
         </li>
       </ul>
@@ -504,7 +504,7 @@
           <div class="step-body">
             <h3>$25 を支払って完了</h3>
             <p>クレジットカードで支払います。法人でも追加手続きは基本的にありません。</p>
-            <span class="tip">✅ Appleと違って審査の電話などはありません</span>
+            <span class="tip">Appleと違って審査の電話などはありません</span>
           </div>
         </li>
         <li>
@@ -513,7 +513,7 @@
             <h3>サービスアカウント（SA）を作成する</h3>
             <p>自動でアプリを提出するために、Google Cloud ConsoleでサービスアカウントのJSONキーを発行します。<br>
             このキーを GitHub Secrets（<code>GOOGLE_PLAY_SA_JSON_BASE64</code>）に登録すると、git push だけで自動提出できるようになります。</p>
-            <span class="note">🔑 このテンプレートを使う場合は必須の作業です。<strong>1つ作れば複数アプリで使い回せます</strong>（各アプリに Play Console で招待するだけ）。</span>
+            <span class="note">このテンプレートを使う場合は必須の作業です。<strong>1つ作れば複数アプリで使い回せます</strong>（各アプリに Play Console で招待するだけ）。</span>
 
             <div class="note" style="margin-top:14px; background:#f0f7ff; border-left:4px solid #1565c0; padding:12px 16px;">
               <strong>① Google Cloud でサービスアカウントを作る</strong>
@@ -558,24 +558,24 @@ gh secret set GOOGLE_PLAY_SA_JSON_BASE64 -b $b64 -R &lt;owner&gt;/&lt;repo&gt;</
 
   <!-- 次のステップ -->
   <div class="guide-section">
-    <h2 class="h2-both">🚀 登録が終わったら</h2>
+    <h2 class="h2-both">登録が終わったら</h2>
     <div class="bubble-intro">
       <img src="../images/tanunee-smile.png" alt="たぬ姉">
       <p>登録が終わったら、テンプレートを使ってアプリを作り始めましょう！<br>
       GitHub Secretsに認証情報を登録するだけで、あとは<strong>git pushするだけで自動提出</strong>されます。</p>
     </div>
-    <div class="note" style="margin-top:16px;">📷 「実際の Play Console 画面ってどんなの？」が気になったら → <a href="../walkthrough/play/" style="color:#1565c0;font-weight:700;">本物の画面でなぞる追体験ページ</a>（アプリ作成〜審査送信まで）</div>
+    <div class="note" style="margin-top:16px;">「実際の Play Console 画面ってどんなの？」が気になったら → <a href="../walkthrough/play/" style="color:#1565c0;font-weight:700;">本物の画面でなぞる追体験ページ</a>（アプリ作成〜審査送信まで）</div>
     <div style="text-align:center; margin-top: 24px;">
       <a href="../download/web-ios-android-template.zip" style="
         display: inline-block;
-        background: linear-gradient(135deg, #667eea, #764ba2);
+        background: #1c4b7d;
         color: white;
         font-weight: 800;
         font-size: 1rem;
         padding: 14px 36px;
         border-radius: 50px;
         text-decoration: none;
-        box-shadow: 0 4px 16px rgba(102,126,234,0.4);
+        box-shadow: 0 4px 16px rgb(102 126 234 / 0.4);
       ">⬇ テンプレートをダウンロード →</a>
     </div>
   </div>

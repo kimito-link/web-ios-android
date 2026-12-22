@@ -43,9 +43,9 @@
     .hero h1 { font-size: 1.55em; line-height: 1.4; color: #15222c; }
     .hero .sub { margin-top: 10px; color: #5a6573; font-size: .95em; }
     .cards { display: grid; gap: 16px; margin: 28px 0; }
-    @media (min-width: 600px) { .cards { grid-template-columns: 1fr 1fr; } }
-    .card { display: block; background: #fff; border: 1px solid #e7eaf0; border-radius: 16px; padding: 22px 20px; text-decoration: none; color: inherit; box-shadow: 0 1px 3px rgba(20,30,50,.06), 0 8px 22px rgba(20,30,50,.04); transition: transform .15s, box-shadow .15s; }
-    .card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(20,30,50,.1); }
+    @media (width >= 600px) { .cards { grid-template-columns: 1fr 1fr; } }
+    .card { display: block; background: #fff; border: 1px solid #e7eaf0; border-radius: 16px; padding: 22px 20px; text-decoration: none; color: inherit; box-shadow: 0 1px 3px rgb(20 30 50 / .06), 0 8px 22px rgb(20 30 50 / .04); transition: transform .15s, box-shadow .15s; }
+    .card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgb(20 30 50 / .1); }
     .card h2 { font-size: 1.15em; color: #15222c; margin-bottom: 6px; }
     .card p { font-size: .88em; color: #5a6573; }
     .card .tag { display: inline-block; margin-top: 10px; font-size: .72em; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #eef5ff; color: #1565c0; }
@@ -56,12 +56,12 @@
     h2.section-title { font-size: 1.05em; color: #15222c; margin: 32px 0 14px; }
     .line-mock { background: #4b5f70; border-radius: 16px; padding: 14px; margin: 12px 0 8px; }
     .line-mock-title { display: flex; align-items: center; gap: 8px; color: #fff; font-size: .82em; font-weight: 700; margin-bottom: 10px; padding: 0 4px; }
-    .line-mock-title .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+    .line-mock-title .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 2px rgb(255 255 255 / .25); }
     .line-thread { display: flex; flex-direction: column; gap: 8px; }
     .line-row { display: flex; gap: 8px; max-width: 88%; }
     .line-row.me { align-self: flex-end; flex-direction: row-reverse; }
     .line-row img.avatar { width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; object-fit: cover; border: 2px solid #fff; }
-    .line-bubble { background: #fff; border-radius: 4px 14px 14px 14px; padding: 9px 13px; font-size: .84em; line-height: 1.55; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .line-bubble { background: #fff; border-radius: 4px 14px 14px 14px; padding: 9px 13px; font-size: .84em; line-height: 1.55; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
     .line-row.me .line-bubble { background: #8fdb52; border-radius: 14px 4px 14px 14px; }
     .line-bubble img.media { display: block; max-width: 100%; border-radius: 10px; margin-bottom: 4px; }
     .line-bubble .media-tag { display: inline-block; background: #f0f0f0; color: #4a4a4a; font-size: .78em; padding: 6px 10px; border-radius: 8px; }
@@ -86,10 +86,10 @@
       <p class="sub">Cloudflare Workers + D1 + Groq/Gemini。あなたのアプリのLINE公式アカウントに、キャラクターの人格で答えるAI社員を追加するキット。</p>
     </div>
     <div class="note">
-      🤖 実体は <code>templates/line-bot/</code>。実証は <code>line-harness-oss</code>（ai-shain.link で実運用中の「りんく」）。
+      実体は <code>templates/line-bot/</code>。実証は <code>line-harness-oss</code>（ai-shain.link で実運用中の「りんく」）。
     </div>
 
-    <h2 class="section-title">💬 実際のトーク画面（イメージ・ダミー内容）</h2>
+    <h2 class="section-title">実際のトーク画面（イメージ・ダミー内容）</h2>
 
     <div class="line-mock">
       <div class="line-mock-title"><span class="dot"></span>ゆっくりサポートAI社員りんく</div>
@@ -97,7 +97,7 @@
         <div class="line-row">
           <img class="avatar" src="../images/link-smile.png" alt="りんく">
           <div class="line-bubble">
-            <span class="media-tag">🎬 動画（15秒・黒猫が道を歩いている）</span>
+            <span class="media-tag">動画（15秒・黒猫が道を歩いている）</span>
           </div>
         </div>
         <div class="line-row">
@@ -114,7 +114,7 @@
         <div class="line-row">
           <img class="avatar" src="../images/link-smile.png" alt="りんく">
           <div class="line-bubble">
-            <span class="media-tag">🍮 画像（パフェの写真）</span>
+            <span class="media-tag">画像（パフェの写真）</span>
           </div>
         </div>
         <div class="line-row">
@@ -148,12 +148,12 @@
 
     <div class="cards">
       <a class="card" href="../line-bot/">
-        <h2>💬 無応答ゼロ化</h2>
+        <h2>無応答ゼロ化</h2>
         <p>Groq→Gemini→Cloudflare Workers AIの3段フォールバックで、1社が落ちても「既読無視」しない仕組み。</p>
         <span class="tag">コスト既定¥0/月</span>
       </a>
       <a class="card media" href="../line-bot-features/">
-        <h2>🖼️ 画像・動画・音声認識</h2>
+        <h2>画像・動画・音声認識</h2>
         <p>写真・動画・声のメモにも中身を見て・聞いて反応。人格の学習・調整の仕方もここで解説。</p>
         <span class="tag">Groq/Gemini対応モデル一覧つき</span>
       </a>

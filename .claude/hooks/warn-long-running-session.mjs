@@ -204,8 +204,9 @@ async function main() {
   // ★1回/セッション(P7): この session_id で既に出していれば黙る(マーカーの存在で判定)。
   //   git log より先に見る(既に出したセッションでは測る必要が無い・2026-12-05)。
   const sessionId = typeof input.session_id === 'string' ? input.session_id : '';
-  // Windows の os.tmpdir() は TMPDIR を見ない。テストは TMPDIR でセッションを分ける。
-  const markerPath = sessionId ? markerPathFor(process.env.TMPDIR || tmpdir(), sessionId) : null;
+  // 印は os.tmpdir() に置く（正本の更新時刻のキャッシュと同じ場所）。テストは TMPDIR・TEMP・TMP を全部差し替えて隔離する
+  // （Windows の os.tmpdir() は TEMP/TMP を見る・#373）。ここで TMPDIR を特別扱いすると、Git Bash 等が TMPDIR=/tmp を渡す Windows で印だけ別の場所に散る。
+  const markerPath = sessionId ? markerPathFor(tmpdir(), sessionId) : null;
   if (markerPath && existsSync(markerPath)) process.exit(0);
 
   // ★2026-09-30追加: 経過時間のしきい値とは独立に、「セッション開始時点より後に

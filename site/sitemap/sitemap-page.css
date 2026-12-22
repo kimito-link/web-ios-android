@@ -7,8 +7,8 @@
   --sitemap-title: #15222c;
   --sitemap-body: #5a6573;
   --sitemap-link: #1a1a1a;
-  --sitemap-link-hover: #667eea;
-  --sitemap-accent: #667eea;
+  --sitemap-link-hover: #1c4b7d;
+  --sitemap-accent: #1c4b7d;
   --sitemap-focus: #f6c90e;
   padding: 0;
   color: var(--sitemap-body);
@@ -106,7 +106,7 @@
   padding: 24px 16px;
 }
 
-@media (min-width: 768px) {
+@media (width >= 768px) {
   .sitemap-page__nav {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -119,7 +119,7 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (width <= 480px) {
   .sitemap-page__section-title { font-size: 1em; }
   .sitemap-page__item a { font-size: .9em; padding-top: 12px; padding-bottom: 12px; }
 }

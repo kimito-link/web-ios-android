@@ -44,15 +44,15 @@
     }
 
     /* ── サイト共通ヘッダー（トップページと同一） ── */
-    header { background: white; border-bottom: 2px solid #eee; padding: 0 24px; display: flex; align-items: center; height: 60px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow: hidden; }
+    header { background: white; border-bottom: 2px solid #eee; padding: 0 24px; display: flex; align-items: center; height: 60px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgb(0 0 0 / 0.06); overflow: hidden; }
     header a.logo-link { display: flex; align-items: center; flex-shrink: 0; }
     header img.logo { height: 40px; }
-    @media (min-width: 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; } }
+    @media (width >= 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; } }
     header nav::-webkit-scrollbar { display: none; }
     header nav a { color: #555; text-decoration: none; font-size: 0.85rem; font-weight: 700; padding: 7px 14px; border-radius: 8px; white-space: nowrap; flex-shrink: 0; transition: background 0.15s, color 0.15s; }
-    header nav a:hover { background: #f0f0ff; color: #667eea; }
-    header nav a.active { background: #667eea; color: white; }
-    @media (min-width: 641px) and (max-width: 768px) { header nav a { font-size: 0.75rem; padding: 5px 8px; } }
+    header nav a:hover { background: #eaf1f7; color: #1c4b7d; }
+    header nav a.active { background: #1c4b7d; color: white; }
+    @media (width >= 641px) and (width <= 768px) { header nav a { font-size: 0.75rem; padding: 5px 8px; } }
 
     .wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 80px; }
     .top-link {
@@ -82,7 +82,7 @@
       transition: border-color .15s, box-shadow .15s;
     }
     .roadmap a:hover, .roadmap a:focus {
-      border-color: #1565c0; box-shadow: 0 4px 12px rgba(21,101,192,.15);
+      border-color: #1565c0; box-shadow: 0 4px 12px rgb(21 101 192 / .15);
       text-decoration: none;
     }
     .roadmap a.prep { border-style: dashed; color: #2e7d32; border-color: #a5d6a7; }
@@ -99,7 +99,7 @@
     .step {
       background: #fff; border: 1px solid #e7eaf0; border-radius: 16px;
       padding: 22px 20px; margin: 28px 0;
-      box-shadow: 0 1px 3px rgba(20,30,50,.06), 0 8px 22px rgba(20,30,50,.04);
+      box-shadow: 0 1px 3px rgb(20 30 50 / .06), 0 8px 22px rgb(20 30 50 / .04);
       scroll-margin-top: 16px;
     }
     .st-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
@@ -201,7 +201,7 @@
     .talk img {
       width: 56px; height: 56px; border-radius: 50%; flex: 0 0 auto;
       object-fit: cover; border: 2px solid #fff;
-      box-shadow: 0 2px 6px rgba(0,0,0,.1); background: #fff;
+      box-shadow: 0 2px 6px rgb(0 0 0 / .1); background: #fff;
     }
     .talk.link { border-left: 5px solid #1976d2; }
     .talk.kon { border-left: 5px solid #e8772e; }
@@ -229,7 +229,7 @@
     }
     .done-banner h2 { font-size: 1.35em; }
     .done-banner p { opacity: .95; margin-top: 10px; font-size: 1em; }
-    @media (max-width: 520px) {
+    @media (width <= 520px) {
       body { font-size: 16px; }
       .hero h1 { font-size: 1.3em; }
       .roadmap { grid-template-columns: 1fr; }
@@ -252,7 +252,7 @@
     </div>
 
     <div class="how-to">
-      <h2>📖 このページの使い方（3つだけ）</h2>
+      <h2>このページの使い方（3つだけ）</h2>
       <ol>
         <li><b>下の地図</b>の ① から順番に進める（初回だけ ① が長い）</li>
         <li>各 Step の<b>「今やること」</b>を読んで、Apple の画面を操作する</li>
@@ -274,7 +274,7 @@
     <div class="talk tanu"><img src="../../images/tanunee-smile.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>アプリ名・Bundle ID は<b>config をコピペ</b>。RH なら <code>app.config.reverse-hack.json</code>、kimito なら <code>app.config.json</code> よ。</p></div></div>
 
     <div class="note">
-      🧭 <b>Bundle ID 例</b><br>
+      <b>Bundle ID 例</b><br>
       RH: <code>com.reversehack.webhealth</code> ／ kimito: <code>com.kimito.link.webhealthcheck</code><br>
       プライバシー URL: RH → <a href="https://partner.reverse-re-birth-hack.com/privacy" target="_blank" rel="noopener">partner…/privacy</a> ／ kimito → <a href="https://web-health-check.link/privacy-policy.html" target="_blank" rel="noopener">privacy-policy.html</a>
     </div>
@@ -343,12 +343,12 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>Apple Developer › 証明書</b>（Distribution を作成）:<br><a href="https://developer.apple.com/account/resources/certificates/list" target="_blank" rel="noopener">https://developer.apple.com/account/resources/certificates/list</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/01-developer-cert.png" alt="Apple Developer で Distribution 証明書" loading="lazy">
-        <div class="cap">📷 種類は Apple Distribution。ファイルは <code>ios_dist.csr.pem</code></div>
+        <div class="cap">種類は Apple Distribution。ファイルは <code>ios_dist.csr.pem</code></div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>App Store Connect API キー</b>（Team Keys）:<br><a href="https://appstoreconnect.apple.com/access/integrations/api" target="_blank" rel="noopener">https://appstoreconnect.apple.com/access/integrations/api</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/02-asc-api-keys.png" alt="App Store Connect API キー" loading="lazy">
-        <div class="cap">📷 権限は <b>App Manager</b>。.p8 は<b>1回しか</b>ダウンロードできない</div>
+        <div class="cap">権限は <b>App Manager</b>。.p8 は<b>1回しか</b>ダウンロードできない</div>
       </div>
       <details class="details-toggle">
         <summary>▶ GitHub Secrets 7個（タップで開く）</summary>
@@ -364,7 +364,7 @@
           <tr><td><code>APPSTORE_CONNECT_API_KEY_P8_BASE64</code></td><td>.p8 を base64</td></tr>
         </table>
       </details>
-      <div class="step-next">✅ Secrets 7個が揃ったら → 次は <a href="#step-2">② 枠を作る</a></div>
+      <div class="step-next">Secrets 7個が揃ったら → 次は <a href="#step-2">② 枠を作る</a></div>
     </div>
 
     <!-- ② -->
@@ -395,7 +395,7 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>App Store Connect › 新規 App</b>:<br><a href="https://appstoreconnect.apple.com/apps" target="_blank" rel="noopener">https://appstoreconnect.apple.com/apps</a> → 右上 ＋</p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/03-apps-new-app.png" alt="新規 App 作成フォーム" loading="lazy">
-        <div class="cap">📷 名前 = <code>displayName</code>、Bundle ID = config と完全一致。SKU は任意</div>
+        <div class="cap">名前 = <code>displayName</code>、Bundle ID = config と完全一致。SKU は任意</div>
       </div>
       <table class="vals">
         <tr><th>項目</th><th>RH 例</th><th>kimito 例</th></tr>
@@ -403,7 +403,7 @@
         <tr><th>Bundle ID</th><td><code>com.reversehack.webhealth</code></td><td><code>com.kimito.link.webhealthcheck</code></td></tr>
         <tr><th>ascAppId</th><td><code>6780161483</code>（実証）</td><td><code>6779860644</code>（済）</td></tr>
       </table>
-      <div class="step-next">✅ 枠ができたら → 次は <a href="#step-3">③ App Privacy</a></div>
+      <div class="step-next">枠ができたら → 次は <a href="#step-3">③ App Privacy</a></div>
     </div>
 
     <!-- ③ -->
@@ -429,10 +429,10 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>App のプライバシー</b>。kimito 実証 URL:<br><a href="https://appstoreconnect.apple.com/apps/6779860644/distribution/privacy" target="_blank" rel="noopener">…/apps/6779860644/distribution/privacy</a><span class="alt">RH: ② で作った ascAppId に置き換え（…/apps/【数字】/distribution/privacy）</span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/04-app-privacy.png" alt="App のプライバシー" loading="lazy">
-        <div class="cap">📷 「いいえ、収集しません」→ <b>公開</b>。未公開だと submit が止まる</div>
+        <div class="cap">「いいえ、収集しません」→ <b>公開</b>。未公開だと submit が止まる</div>
       </div>
-      <div class="warn">⚠️ API の <code>/v1/appDataUsages</code> は 404（2026-06 時点）。<b>人間が Web 画面で1回だけ</b>設定する必要がある。</div>
-      <div class="step-next">✅ 公開できたら → 次は <a href="#step-4">④ push（キット）</a></div>
+      <div class="warn">API の <code>/v1/appDataUsages</code> は 404（2026-06 時点）。<b>人間が Web 画面で1回だけ</b>設定する必要がある。</div>
+      <div class="step-next">公開できたら → 次は <a href="#step-4">④ push（キット）</a></div>
     </div>
 
     <!-- ④ -->
@@ -458,10 +458,10 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ ④ のゴールは<b>審査待ち</b>のこの画面。kimito 実証:<br><a href="https://appstoreconnect.apple.com/apps/6779860644/distribution/ios/version/inflight" target="_blank" rel="noopener">…/apps/6779860644/distribution/ios/version/inflight</a><span class="alt">RH: ascAppId に置き換え</span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/05-waiting-review.png" alt="Waiting for Review" loading="lazy">
-        <div class="cap">📷 build · <b>Waiting for Review</b> ＝ 人間の作業は完了 → あとは Apple を待つ</div>
+        <div class="cap">build · <b>Waiting for Review</b> ＝ 人間の作業は完了 → あとは Apple を待つ</div>
       </div>
-      <div class="ok">✅ ここまで来たら、初回の iOS 人間作業は<b>全部完了</b>。2回目以降は push するだけ。配信地域も CI が自動設定する。</div>
-      <div class="step-next">🎉 審査待ちになったら → 任意で <a href="#step-5">⑤ 配信地域の確認</a></div>
+      <div class="ok">ここまで来たら、初回の iOS 人間作業は<b>全部完了</b>。2回目以降は push するだけ。配信地域も CI が自動設定する。</div>
+      <div class="step-next">審査待ちになったら → 任意で <a href="#step-5">⑤ 配信地域の確認</a></div>
     </div>
 
     <!-- ⑤ -->
@@ -487,7 +487,7 @@
       <div class="talk kon"><img src="../../images/konta-normal.png" alt="こん太"><div><div class="char-name">こん太</div><p>昔は審査通過後に人間が ASC で国を選んでた。今は API で先に全世界を入れられる。審査中でも OK だ。</p></div></div>
       <div class="talk tanu"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>審査通過を待たなくていいの。ただし反映に数時間かかることはあるから、DL できないときは <a href="../../troubleshooting/">つまずいたら</a> も見てね。</p></div></div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ 任意の目視確認は<b>価格と配信可能状況</b>。kimito 実証:<br><a href="https://appstoreconnect.apple.com/apps/6779860644/distribution/pricing" target="_blank" rel="noopener">…/apps/6779860644/distribution/pricing</a><span class="alt">RH 実証: <a href="https://appstoreconnect.apple.com/apps/6780161483/distribution/pricing" target="_blank" rel="noopener">…/apps/6780161483/distribution/pricing</a></span></p></div></div>
-      <div class="ok">✅ CI ログに <code>175/175 territories</code> が出ていれば、手で国を選ぶ作業は<b>不要</b>。</div>
+      <div class="ok">CI ログに <code>175/175 territories</code> が出ていれば、手で国を選ぶ作業は<b>不要</b>。</div>
     </div>
 
     <!-- つまずき -->
@@ -513,7 +513,7 @@
     </div>
 
     <div class="done-banner">
-      <h2>🎉 iOS 人間の仕事、これで全部</h2>
+      <h2>iOS 人間の仕事、これで全部</h2>
       <p>初回: ① 署名 → ② 枠 → ③ Privacy → ④ push（配信地域も自動）<br>2回目以降: push するだけ</p>
     </div>
     <div class="talk link"><img src="../../images/link-smile.png" alt="りんく" style="width:44px;height:44px;border-radius:50%"><div><div class="char-name">りんく</div><p>Android 版は <a href="../play/">Play 追体験</a> だ。RH は Android 審査中だから、iOS も同じ ①〜④ で並行できるよ！</p></div></div>
@@ -521,7 +521,7 @@
     <div class="talk tanu"><img src="../../images/tanunee-smile.png" alt="たぬ姉" style="width:44px;height:44px;border-radius:50%"><div><div class="char-name">たぬ姉</div><p>上から ① → ② → … と進めなさい。それでは、ゆっくりしていってね。</p></div></div>
 
     <div class="note" style="margin-top:22px;">
-      🔗 <b>関連</b>:
+      <b>関連</b>:
       <a href="../" style="font-weight:700;">追体験トップ</a> ／
       <a href="../play/" style="font-weight:700;">Android 追体験</a> ／
       <a href="../chrome/" style="font-weight:700;">Chrome 追体験</a> ／

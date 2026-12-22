@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>無応答ゼロ化 — LINEのAI社員が「既読無視」しない仕組み | Kimito-Link</title>
-  <meta name="description" content="LINE公式アカウントのAI応答が1社の障害で無言化しないよう、Groq→Gemini→Cloudflare Workers AIの3段フォールバックで支え合う設計。実際に起きた障害と直し方を、人にもAIにも分かる形でまとめる。">
+  <meta name="description" content="LINE公式アカウントのAI応答が1社の障害で無言化しないよう、Groq→Gemini→Cloudflare Workers AIの3段フォールバックで支え合う設計。実際に起きた障害と直し方は、人にもAIにも分かる形でまとめています。">
   <link rel="canonical" href="https://kimito-skill.link/line-bot/">
   <meta property="og:type" content="article">
   <meta property="og:title" content="無応答ゼロ化 — LINEのAI社員が「既読無視」しない仕組み | Kimito-Link">
-  <meta property="og:description" content="LINE公式アカウントのAI応答が1社の障害で無言化しないよう、Groq→Gemini→Cloudflare Workers AIの3段フォールバックで支え合う設計。実際に起きた障害と直し方を、人にもAIにも分かる形でまとめる。">
+  <meta property="og:description" content="LINE公式アカウントのAI応答が1社の障害で無言化しないよう、Groq→Gemini→Cloudflare Workers AIの3段フォールバックで支え合う設計。実際に起きた障害と直し方は、人にもAIにも分かる形でまとめています。">
   <meta property="og:url" content="https://kimito-skill.link/line-bot/">
   <meta property="og:image" content="https://kimito-skill.link/images/logo.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -39,15 +39,15 @@
     body { font-family: 'Helvetica Neue', Arial, 'Hiragino Sans', 'Noto Sans JP', sans-serif; background: #f7f7fb; color: #1a1a1a; line-height: 1.85; }
 
     /* ── サイト共通ヘッダー（トップページと同一） ── */
-    header { background: white; border-bottom: 2px solid #eee; padding: 0 24px; display: flex; align-items: center; height: 60px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow: hidden; }
+    header { background: white; border-bottom: 2px solid #eee; padding: 0 24px; display: flex; align-items: center; height: 60px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgb(0 0 0 / 0.06); overflow: hidden; }
     header a.logo-link { display: flex; align-items: center; flex-shrink: 0; }
     header img.logo { height: 40px; }
-    @media (min-width: 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; } }
+    @media (width >= 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; } }
     header nav::-webkit-scrollbar { display: none; }
     header nav a { color: #555; text-decoration: none; font-size: 0.85rem; font-weight: 700; padding: 7px 14px; border-radius: 8px; white-space: nowrap; flex-shrink: 0; transition: background 0.15s, color 0.15s; }
-    header nav a:hover { background: #f0f0ff; color: #667eea; }
-    header nav a.active { background: #667eea; color: white; }
-    @media (min-width: 641px) and (max-width: 768px) { header nav a { font-size: 0.75rem; padding: 5px 8px; } }
+    header nav a:hover { background: #eaf1f7; color: #1c4b7d; }
+    header nav a.active { background: #1c4b7d; color: white; }
+    @media (width >= 641px) and (width <= 768px) { header nav a { font-size: 0.75rem; padding: 5px 8px; } }
 
     .wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 80px; }
     .top-link { display: inline-block; margin-bottom: 18px; color: #1565c0; text-decoration: none; font-weight: 700; font-size: .9em; }
@@ -60,7 +60,7 @@
     li { margin: 5px 0; }
     .card { background: #fff; border: 1px solid #e7eaf0; border-radius: 14px; padding: 18px 20px; margin: 16px 0; }
     code { background: #eef1f6; border-radius: 5px; padding: 1px 6px; font-size: .88em; }
-    .warn { background: #fcf4dd; border-left: 4px solid #f0a500; padding: 12px 14px; margin: 12px 0; font-size: .9em; border-radius: 0 10px 10px 0; }
+    .warn { background: #fcf4dd; padding: 12px 14px; margin: 12px 0; font-size: .9em; border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; font-size: .88em; margin: 12px 0; }
     th, td { border: 1px solid #e7eaf0; padding: 8px 10px; text-align: left; vertical-align: top; }
     th { background: #f3f6fa; }
@@ -70,17 +70,17 @@
     .ill-chat { display: flex; flex-direction: column; gap: 8px; }
     .chat-title { font-size: 0.72rem; color: #888; margin-bottom: 4px; font-weight: 700; }
     .ill-msg { padding: 8px 12px; border-radius: 12px; font-size: 0.85rem; max-width: 88%; }
-    .ill-msg.user { background: #667eea; color: white; margin-left: 16px; align-self: flex-end; }
-    .ill-msg.ai   { background: #fff; color: #333; margin-right: 16px; align-self: flex-start; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .ill-msg.user { background: #1c4b7d; color: white; margin-left: 16px; align-self: flex-end; }
+    .ill-msg.ai   { background: #fff; color: #333; margin-right: 16px; align-self: flex-start; box-shadow: 0 1px 3px rgb(0 0 0 / .08); }
     .char-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-    .char-icon { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+    .char-icon { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .12); }
     .char-name { font-size: 0.85rem; font-weight: 700; color: #444; }
 
     /* フォールバックの流れ図（横並びボックス） */
     .flow { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 14px 0; }
     .fbox { background: #fff; border: 1px solid #e7eaf0; border-radius: 10px; padding: 10px 14px; font-size: .82rem; text-align: center; min-width: 88px; }
     .fbox .fi { display: block; font-size: 1.1rem; margin-bottom: 2px; }
-    .fbox.primary { border-color: #667eea; background: #f0f1ff; }
+    .fbox.primary { border-color: #1c4b7d; background: #f0f1ff; }
     .fbox.reserve { border-color: #43a047; background: #f1f9f1; }
     .fbox.reserve2 { border-color: #999; background: #f5f5f5; }
     .farr { color: #bbb; font-weight: 700; }
@@ -109,7 +109,7 @@
     <p class="sub">実体: <code>templates/line-bot/</code>（このキットのLINE公式アカウントAI社員bot金型）<br>
       実証: <code>line-harness-oss</code>（ai-shain.link で実運用中の「りんく」）</p>
 
-    <h2>💬 まず、りんくに聞いてみる（人向け・やさしい説明）</h2>
+    <h2>まず、りんくに聞いてみる（人向け・やさしい説明）</h2>
     <div class="card">
       <div class="char-row">
         <img class="char-icon" src="../images/link-smile.png" alt="りんく">
@@ -117,7 +117,7 @@
       </div>
       <div class="illust">
         <div class="ill-chat">
-          <div class="chat-title">💬 ある日、こんなことがありました</div>
+          <div class="chat-title">ある日、こんなことがありました</div>
           <div class="ill-msg user">今日は財布なくして何処にもなくて疲れた</div>
           <div class="ill-msg ai">財布なくして大変でしたね。今日はゆっくり休んでくださいね。財布を見つけるのを手伝うことや、他のことをお手伝いできることがあればお知らせください。</div>
         </div>
@@ -136,7 +136,7 @@
       </div>
     </div>
 
-    <h2>🛠️ 仕組み（AI向け・技術的な説明）</h2>
+    <h2>仕組み（AI向け・技術的な説明）</h2>
     <div class="card">
       <h3>3段フォールバックチェーン</h3>
       <p><code>bot.config.json</code> の <code>llm.chain</code> に定義された順に試し、最初に成功した段の応答を採用する。全滅時のみ定型お詫び文言まで落ちる。</p>
@@ -183,7 +183,7 @@
       </ul>
     </div>
 
-    <h2>📚 実例（実際に起きた障害と直し方）</h2>
+    <h2>実例（実際に起きた障害と直し方）</h2>
     <div class="card">
       <h3>事例: URLを含むメッセージの後、AI応答が完全に止まった</h3>
       <p>
@@ -212,7 +212,7 @@
         <code>line-harness-oss</code> 実運用ログ（2026-07-16〜17）。</p>
     </div>
 
-    <h2>🚀 自分のアプリで使う</h2>
+    <h2>自分のアプリで使う</h2>
     <div class="card">
       <ol>
         <li><code>app.config.json</code> の <code>lineBot</code> セクションを埋めて <code>enabled: true</code> に</li>

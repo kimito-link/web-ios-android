@@ -54,37 +54,37 @@
     .ap-section-desc { font-size: 0.85rem; color: #666; margin-bottom: 18px; line-height: 1.7; }
 
     .ap-principles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    @media (max-width: 700px) { .ap-principles { grid-template-columns: 1fr; } }
+    @media (width <= 700px) { .ap-principles { grid-template-columns: 1fr; } }
     .ap-principle {
       background: white;
       border-radius: 14px;
       padding: 16px 18px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+      box-shadow: 0 2px 12px rgb(0 0 0 / 0.06);
     }
     .ap-principle h3 { font-size: 0.9rem; font-weight: 800; margin-bottom: 6px; }
     .ap-principle p { font-size: 0.8rem; color: #666; line-height: 1.6; }
 
     .ap-projects-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    @media (max-width: 700px) { .ap-projects-grid { grid-template-columns: 1fr; } }
+    @media (width <= 700px) { .ap-projects-grid { grid-template-columns: 1fr; } }
     .ap-card {
       background: white;
       border-radius: 16px;
       padding: 18px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+      box-shadow: 0 2px 12px rgb(0 0 0 / 0.07);
     }
     .ap-card h3 { font-size: 0.95rem; font-weight: 800; margin-bottom: 4px; }
     .ap-card p { font-size: 0.82rem; color: #666; margin-bottom: 9px; line-height: 1.6; }
     .ap-apis { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
     .ap-api-chip {
       font-size: 0.7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
-      background: #f0f0ff; color: #4c4cc7;
+      background: #eaf1f7; color: #4c4cc7;
     }
     .ap-links { display: flex; gap: 6px; flex-wrap: wrap; }
     .ap-link {
       font-size: 0.74rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
       text-decoration: none;
     }
-    .ap-link-web { background: #667eea; color: white; }
+    .ap-link-web { background: #1c4b7d; color: white; }
     .ap-link-gh { background: #24292f; color: white; }
     .ap-error { text-align: center; color: #666; grid-column: 1 / -1; }
 
@@ -92,7 +92,7 @@
     .ap-integrations-list li {
       display: flex; justify-content: space-between; align-items: center;
       background: white; border-radius: 10px; padding: 10px 16px; margin-bottom: 8px;
-      box-shadow: 0 1px 6px rgba(0,0,0,0.05);
+      box-shadow: 0 1px 6px rgb(0 0 0 / 0.05);
       font-size: 0.85rem;
     }
     .ap-integration-name { font-weight: 700; }

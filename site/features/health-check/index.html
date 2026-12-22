@@ -47,7 +47,7 @@
       text-align: center;
     }
     .hero-chars { display: flex; justify-content: center; gap: 8px; margin-bottom: 16px; }
-    .hero-chars img { width: 72px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4)); }
+    .hero-chars img { width: 72px; filter: drop-shadow(0 4px 12px rgb(0 0 0 / 0.4)); }
     .hero h1 { font-size: 1.5rem; font-weight: 900; margin-bottom: 10px; line-height: 1.5; }
     .hero h1 span { color: #f6c90e; }
     .hero p { opacity: 0.85; font-size: 0.92rem; }
@@ -60,14 +60,15 @@
       font-size: 0.7rem;
       font-weight: 700;
       color: #333;
-      box-shadow: 0 1px 6px rgba(0,0,0,0.08);
+      box-shadow: 0 1px 6px rgb(0 0 0 / 0.08);
     }
-    .fbox .fi { font-size: 1.2rem; display: block; }
+    .fbox .fi { display: block; width: 1.5rem; height: 1.5rem; margin: 0 auto 4px; border-radius: 50%; background: #1c4b7d; color: #fff; font-size: 0.75rem; line-height: 1.5rem; }
+    .fbox.ok .fi { background: #2e7d32; }
     .fbox.ok { background: #e8f5e9; color: #2e7d32; border: 2px solid #4caf50; }
     .farr { color: #6b8f74; font-size: 0.9rem; font-weight: 700; }
     .illust { border-radius: 12px; padding: 14px 12px; margin: 14px 0; }
     .illust-green { background: #e8f5e9; }
-    .tip { background: #f5f5ff; border-left: 3px solid #667eea; padding: 8px 12px; border-radius: 0 8px 8px 0; margin-top: 14px; font-size: 0.85rem; color: #555; }
+    .tip { background: #eaf1f7; padding: 8px 12px; border-radius: 8px; margin-top: 14px; font-size: 0.85rem; color: #555; }
 
     .section-divider { margin: 36px 0 20px; padding-top: 28px; border-top: 1px dashed #d8dce6; }
     .section-divider h2 { font-size: 1.15rem; color: #1a1a2e; margin-bottom: 6px; }
@@ -75,21 +76,21 @@
 
     .ledger-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.85rem; }
     .ledger-table th, .ledger-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #e7eaf0; vertical-align: top; }
-    .ledger-table th { color: #667eea; font-weight: 800; white-space: nowrap; }
+    .ledger-table th { color: #1c4b7d; font-weight: 800; white-space: nowrap; }
     .ledger-table .ok-cell { color: #2e7d32; font-weight: 700; }
     .ledger-table .bad-cell { color: #c0392b; font-weight: 700; }
 
     .rule-box { background: #fff; border: 1px solid #e7eaf0; border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
-    .rule-box .rule-no { display: inline-block; background: #667eea; color: #fff; font-size: 0.7rem; font-weight: 800; border-radius: 999px; padding: 2px 9px; margin-bottom: 6px; }
+    .rule-box .rule-no { display: inline-block; background: #1c4b7d; color: #fff; font-size: 0.7rem; font-weight: 800; border-radius: 999px; padding: 2px 9px; margin-bottom: 6px; }
     .rule-box p { font-size: 0.86rem; color: #333; line-height: 1.8; margin: 0; }
 
-    .bad-tip { background: #fff5f5; border-left: 3px solid #e74c3c; padding: 8px 12px; border-radius: 0 8px 8px 0; margin-top: 10px; font-size: 0.85rem; color: #555; }
+    .bad-tip { background: #fff5f5; padding: 8px 12px; border-radius: 8px; margin-top: 10px; font-size: 0.85rem; color: #555; }
     /* .ai-box / .ai-copy / .ai-copy-btn は common.css の共通スタイルを使う */
 
     .check-table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 0.88rem; }
     .check-table th, .check-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e7eaf0; vertical-align: top; }
-    .check-table th { color: #667eea; font-weight: 800; white-space: nowrap; }
-    .check-table code { background: #eef0ff; padding: 1px 6px; border-radius: 4px; font-size: 0.85em; }
+    .check-table th { color: #1c4b7d; font-weight: 800; white-space: nowrap; }
+    .check-table code { background: #eaf1f7; padding: 1px 6px; border-radius: 4px; font-size: 0.85em; }
 
     /* 起動画面の生成デモ動画。max-width:100% で親からはみ出さない（スマホ実測対策） */
     .splash-demo { margin: 16px 0; }
@@ -133,12 +134,12 @@
     /* 出荷事故ゲートの表: スマホでは横に潰さず縦積みにする
        (2026-08-22 実測: th の nowrap でセルが215pxまで潰れ、説明が読めなかった) */
     .gate-table code { word-break: break-all; }
-    @media (max-width: 640px) {
+    @media (width <= 640px) {
       .gate-table, .gate-table tbody, .gate-table tr, .gate-table td, .gate-table th { display: block; width: 100%; }
       .gate-table thead { display: none; }
       .gate-table tr { border-bottom: 1px solid #e7eaf0; padding: 10px 0; }
       .gate-table td, .gate-table th { border-bottom: none; padding: 4px 0; white-space: normal; }
-      .gate-table td:first-child { color: #667eea; font-weight: 800; }
+      .gate-table td:first-child { color: #1c4b7d; font-weight: 800; }
     }
 
     /* --- スマホでの表の扱い(2026-08-22 実測で修正) ---
@@ -148,13 +149,13 @@
        check-table … 「名前 + 長い説明」の2列。縦積みにすると自然に読める。
        ledger-table … 3〜4列の比較表。列の対応が意味を持つので縦積みにせず、
                       横スクロール可能にして表の形を保つ。 */
-    @media (max-width: 640px) {
+    @media (width <= 640px) {
       .check-table, .check-table tbody, .check-table tr,
       .check-table td, .check-table th { display: block; width: 100%; }
       .check-table thead { display: none; }
       .check-table tr { border-bottom: 1px solid #e7eaf0; padding: 10px 0; }
       .check-table td, .check-table th { border-bottom: none; padding: 4px 0; white-space: normal; }
-      .check-table td:first-child { color: #667eea; font-weight: 800; }
+      .check-table td:first-child { color: #1c4b7d; font-weight: 800; }
       .check-table code { word-break: break-all; }
 
       .ledger-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 18px 0; }
@@ -180,17 +181,17 @@
 </nav>
 
 <div class="chapter">
-  <div class="chapter-body" style="box-shadow: 0 4px 24px rgba(0,0,0,0.08); border-radius: 20px;">
+  <div class="chapter-body" style="box-shadow: 0 4px 24px rgb(0 0 0 / 0.08); border-radius: 20px;">
 
     <div class="illust illust-green">
       <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-        <div class="fbox"><span class="fi">🤒</span>なんか<br>おかしい</div>
+        <div class="fbox"><span class="fi">1</span>なんか<br>おかしい</div>
         <div class="farr">→</div>
-        <div class="fbox"><span class="fi">📋</span>アプリが<br>自己申告</div>
+        <div class="fbox"><span class="fi">2</span>アプリが<br>自己申告</div>
         <div class="farr">→</div>
-        <div class="fbox"><span class="fi">🤖</span>AIが数字で<br>原因特定</div>
+        <div class="fbox"><span class="fi">3</span>AIが数字で<br>原因特定</div>
         <div class="farr">→</div>
-        <div class="fbox ok"><span class="fi">🔧</span>直る</div>
+        <div class="fbox ok"><span class="fi">4</span>直る</div>
       </div>
       <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">「見てきて」「押してみて」の往復ナシで直ります</div>
     </div>
@@ -204,14 +205,14 @@
 
     <!-- 出典: _docs/instruments/ALWAYS-ON-DIAGNOSTICS.md:19,66 -->
     <div class="tip">
-      💡 実例：ある配信ツールで「診断画面が固まる」不具合を、この体調メモの数字だけで原因特定。
+      実例：ある配信ツールで「診断画面が固まる」不具合も、この体調メモの数字だけで原因を特定。
       読み込みが817秒（約14分）もかかっていた原因を突き止め、0.005秒まで直した実績があります。
       人間がやったのは最後の再読み込みボタン1回だけ。仕組みの正体はキットに入っている説明書
       （AIが読む用）に書いてあります。
     </div>
 
     <div class="section-divider">
-      <h2>🔍 出荷する前に、コードそのものを検査する「診断キット」</h2>
+      <h2>出荷する前に、コードそのものを検査する「診断キット」</h2>
       <div class="lead">
         ここまでは<b>アプリが動いているとき</b>の診断でした。もう1つ、<b>出荷する前</b>のコードそのものを
         機械的に検査する診断キットも同梱されています。「ローカルではちゃんと動いていたのに、
@@ -221,11 +222,11 @@
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">📁</span>好きな<br>プログラム</div>
+          <div class="fbox"><span class="fi">1</span>好きな<br>プログラム</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">🩺</span>コマンド<br>1つで診断</div>
+          <div class="fbox"><span class="fi">2</span>コマンド<br>1つで診断</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">✅</span>出荷事故を<br>未然に防ぐ</div>
+          <div class="fbox ok"><span class="fi">3</span>出荷事故を<br>未然に防ぐ</div>
         </div>
         <p style="text-align:center; margin-top:10px;"><b>このキットで作ったアプリでなくても使えます。</b><br>既にある JS/TS プロジェクトのフォルダを指定するだけで、そのまま走ります（実測: 無関係の3リポジトリに当てて、それぞれ実際の問題を検出しました）。</p>
       </div>
@@ -408,7 +409,7 @@
         <!-- 出典: templates/diagnostics/check-hidden-scheduled-tasks.mjs（2026-12-14追加・りんく「コマンドラインが定期手にたちあがるのとめて」。15分ごとの見張り役などが黒い窓を出していた実損から） -->
         <tr>
           <td><code>check-hidden-scheduled-tasks</code></td>
-          <td>★<b>Windows の定期タスクを、黒い窓が出る形で登録するスクリプト</b>を見つけます。PowerShell・cmd・node などを直接起動する登録は、窓を隠す指定をしても一瞬窓が出ます。窓の出ない <code>wscript.exe</code> で包んでいなければ赤。タスクが要るかどうかは見ません。</td>
+          <td>★<b>Windows の定期タスクを黒い窓が出る形で登録するスクリプト</b>を見つけます。PowerShell・cmd・node などを直接起動する登録は、窓を隠す指定をしても一瞬窓が出ます。窓の出ない <code>wscript.exe</code> で包んでいなければ赤。タスクが要るかどうかは見ません。</td>
         </tr>
         <!-- 出典: templates/diagnostics/check-agents-md-map.mjs（2026-11-27 りんく「ほかのAIもちゃんとキットの仕組みが理解できるようにしておいてほしい」） -->
         <tr>
@@ -433,13 +434,13 @@
       </div>
 
       <div class="tip">
-        💡 このキット専用の仕組みではありません。<code>node</code>が動く環境なら、
+        このキット専用の仕組みではありません。<code>node</code>が動く環境なら、
         このリポジトリの外にある<b>どんなプログラムのフォルダに対しても</b>そのまま実行できます。
         追加インストールも不要（Node標準機能だけで動きます）。
       </div>
 
       <div class="rule-box" id="splash-check">
-        <h3>🌅 起動画面は「自作しない」。世の中の標準どおりに作る</h3>
+        <h3>起動画面は「自作しない」。世の中の標準どおりに作る</h3>
         <p>
           アプリを開いた直後に出る画像を<b>起動画面（スプラッシュ）</b>と呼びます。
           世の中のアプリの起動画面は、たいてい普通にきちんと出ています。
@@ -490,7 +491,7 @@
 
         <p class="note">
           ★<b>2026-08-24に方針を変えました。</b>以前はこのキット自身が起動画面の画像を生成しており、
-          その自作部分が原因の不具合を、さらに自作の検査で見つける状態になっていました。
+          その自作部分が原因の不具合は、さらに自作の検査で見つけていました。
           自作をやめて公式ツールに寄せ、<b>約500行を削除しました</b>。
           残したのは上の3点だけです。
         </p>
@@ -501,7 +502,7 @@
 
         <h4 class="splash-ref-title">実際のアプリの起動画面（2026-08-27 実機で撮影・地色は実測）</h4>
         <p>
-          「きちんと出ている起動画面」がどういうものかを、実機の画面録画から取り出しました。
+          「きちんと出ている起動画面」の見本は、実機の画面録画から取り出しました。
           <b>地色は画像から実際に測った値</b>です（推測ではありません）。
           並べてみると、有名アプリほど<b>やっていることは少ない</b>と分かります。
         </p>
@@ -582,7 +583,7 @@
       <div class="ai-box-slot" data-ai-key="splash-screen" data-ai-data-path="../../assets/data/ai-instructions.json"></div>
 
       <div class="rule-box" id="layout-rule">
-        <h3>📁 使う前に：どこに置くか（これだけ守れば自動で繋がります）</h3>
+        <h3>使う前に：どこに置くか（これだけ守れば自動で繋がります）</h3>
         <p>
           このキットは<b>1つの親フォルダの下に、プロジェクトを横に並べる</b>形を前提にしています。
           この形なら、検査は<b>症状の定義も原因の索引も自分で見つけます</b>（引数を渡す必要がありません）。
@@ -675,7 +676,7 @@
       <div class="ai-box-slot" data-ai-key="diagnostics" data-ai-data-path="../../assets/data/ai-instructions.json"></div>
 
       <div class="rule-box" id="security-score">
-        <h3>🔒 出荷前に「セキュリティ診断で満点」を内部確認＋本体実測する</h3>
+        <h3>出荷前に「セキュリティ診断で満点」を内部確認＋本体実測する</h3>
         <p>
           セキュリティ診断サービス（<code>malwarecheck.site</code>など）に自分のWebサイトを投げると、
           セキュリティヘッダーの設定漏れや <code>.env</code> ファイルの公開放置などで
@@ -684,13 +685,13 @@
         </p>
         <div class="illust illust-green">
           <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-            <div class="fbox"><span class="fi">🌐</span>公開URLに<br>GETするだけ</div>
+            <div class="fbox"><span class="fi">1</span>公開URLに<br>GETするだけ</div>
             <div class="farr">→</div>
-            <div class="fbox"><span class="fi">🔒</span>ヘッダー・<br>露出を確認</div>
+            <div class="fbox"><span class="fi">2</span>ヘッダー・<br>露出を確認</div>
             <div class="farr">→</div>
-            <div class="fbox"><span class="fi">🛡️</span>本体でも<br>実測</div>
+            <div class="fbox"><span class="fi">3</span>本体でも<br>実測</div>
             <div class="farr">→</div>
-            <div class="fbox ok"><span class="fi">💯</span>両方100点を<br>確認</div>
+            <div class="fbox ok"><span class="fi">4</span>両方100点を<br>確認</div>
           </div>
           <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">攻撃・侵入・総当たりは一切しません（外形の確認のみ）</div>
         </div>
@@ -709,7 +710,7 @@
       <div class="ai-box-slot" data-ai-key="security-score" data-ai-data-path="../../assets/data/ai-instructions.json"></div>
 
       <div class="rule-box" id="responsive-check">
-        <h3>📱 レスポンシブ設計を抜け漏れなくチェックする</h3>
+        <h3>レスポンシブ設計を抜け漏れなくチェックする</h3>
         <p>
           スマホ・タブレット・PCなど画面サイズが違うだけで、横スクロールが出たり
           文字が読めないほど小さくなったりすることがあります。<b>崩れやすい書き方を
@@ -718,13 +719,13 @@
         </p>
         <div class="illust illust-blue">
           <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-            <div class="fbox"><span class="fi">📄</span>CSSを<br>静的解析</div>
+            <div class="fbox"><span class="fi">1</span>CSSを<br>静的解析</div>
             <div class="farr">→</div>
-            <div class="fbox"><span class="fi">📱</span>崩れやすい<br>書き方を検出</div>
+            <div class="fbox"><span class="fi">2</span>崩れやすい<br>書き方を検出</div>
             <div class="farr">→</div>
-            <div class="fbox"><span class="fi">🖥️</span>実ブラウザで<br>375〜1440pxを実測</div>
+            <div class="fbox"><span class="fi">3</span>実ブラウザで<br>375〜1440pxを実測</div>
             <div class="farr">→</div>
-            <div class="fbox ok"><span class="fi">✅</span>横スクロール<br>ゼロを確認</div>
+            <div class="fbox ok"><span class="fi">4</span>横スクロール<br>ゼロを確認</div>
           </div>
           <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">見た目の最終判定は、自作の判定エンジンではなく実際のブラウザに任せます</div>
         </div>
@@ -747,7 +748,7 @@
     </div>
 
     <div class="section-divider">
-      <h2>🛡️ ストアに出す直前だけ効く「出荷事故ゲート」</h2>
+      <h2>ストアに出す直前だけ効く「出荷事故ゲート」</h2>
     </div>
 
 
@@ -760,18 +761,18 @@
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">💥</span><br>実際に<br>踏んだ事故</div>
+          <div class="fbox"><span class="fi">1</span>実際に<br>踏んだ事故</div>
           <span class="farr">→</span>
-          <div class="fbox"><span class="fi">🔒</span><br>ゲートに<br>する</div>
+          <div class="fbox"><span class="fi">2</span>ゲートに<br>する</div>
           <span class="farr">→</span>
-          <div class="fbox"><span class="fi">✅</span><br>二度と<br>起きない</div>
+          <div class="fbox"><span class="fi">3</span>二度と<br>起きない</div>
         </div>
         <p style="text-align:center; font-size:0.82rem; color:#666; margin-top:8px;">
           「気をつける」で終わらせず、機械が止めるところまでやる
         </p>
       </div>
 
-      <h3 style="font-size:1rem; color:#667eea; margin:22px 0 8px;">ストア審査で弾かれる前に止める</h3>
+      <h3 style="font-size:1rem; color:#1c4b7d; margin:22px 0 8px;">ストア審査で弾かれる前に止める</h3>
       <table class="check-table gate-table">
         <tr><th>ゲート</th><th>止める事故（出典）</th></tr>
         <tr>
@@ -783,7 +784,7 @@
         </tr>
         <tr>
           <td><code>verify-android-splash-not-default</code></td>
-          <td>上のAndroid版。<code>cap add android</code> が置くプレースホルダ画像がそのまま残る事故を、同じ直接証拠方式で止める。</td>
+          <td>上のAndroid版。<code>cap add android</code> が置くプレースホルダ画像がそのまま残る事故も、同じ直接証拠方式で止める。</td>
         </tr>
         <tr>
           <td><code>check-splash-config</code></td>
@@ -819,7 +820,7 @@
         </tr>
         <tr>
           <td><code>verify-manual-setup-done</code></td>
-          <td><b>自動化できない手作業（ストアのアプリ枠作成など）が本当に終わったかを、APIで実在確認する。</b>
+          <td><b>自動化できない手作業（ストアのアプリ枠作成など）が本当に終わったかを APIで実在確認する。</b>
           「画面に手順を出すだけ」で終わらせず、終わったことを機械が確かめる。</td>
         </tr>
         <tr>
@@ -829,13 +830,13 @@
       </table>
 
       <div class="tip">
-        💡 <b>ゲートは「実際に踏んだ事故」からしか作られていません。</b>
+        <b>ゲートは「実際に踏んだ事故」からしか作られていません。</b>
         たとえば署名のゲートは「未署名AABをPlayに弾かれた」実体験、
         スプラッシュのゲートは「デフォルト画像のまま出荷した」実体験が出典です。
         だから項目が少なく、そのぶん1本ずつが確実に効きます。
       </div>
 
-      <h3 style="font-size:1rem; color:#667eea; margin:26px 0 8px;">「緑なのに何も検査していない」を潰す</h3>
+      <h3 style="font-size:1rem; color:#1c4b7d; margin:26px 0 8px;">「緑なのに何も検査していない」を潰す</h3>
 
       <p style="font-size:0.9rem; line-height:1.9;">
         いちばん怖いのは<b>失敗が赤くなること</b>ではなく、<b>何も見ていないのに緑になること</b>です。
@@ -846,17 +847,17 @@
       <div class="rule-box">
         <span class="rule-no">対策</span>
         <p><code>check-instrument-ran</code> が「<b>その検査が本当に走ったか</b>」を確かめます。
-        件数ゼロの緑・条件が合わず全スキップの緑を、合格として扱わせません。</p>
+        件数ゼロの緑・条件が合わず全スキップの緑は、合格として扱わせません。</p>
       </div>
 
       <div class="bad-tip">
-        ⚠️ 実際にあった例：認証状態の保存ファイルが無いまま検査が走り、
+        実際にあった例：認証状態の保存ファイルが無いまま検査が走り、
         中身のテストが全部スキップされていたのに CI は緑だった。
         「ゲートが緑なのに症状が続くときは、そのゲートが<b>何を見ていないか</b>を読む」——
         これはキットの設計原則として残してあります。
       </div>
 
-      <h3 style="font-size:1rem; color:#667eea; margin:26px 0 8px;">前提が無いときは、赤にせず「対象外」にする</h3>
+      <h3 style="font-size:1rem; color:#1c4b7d; margin:26px 0 8px;">前提が無いときは、赤にせず「対象外」にする</h3>
 
       <p style="font-size:0.9rem; line-height:1.9;">
         gitリポジトリでない、<code>package.json</code> が無い——そういう「そもそも検査対象ではない」ものを
@@ -867,7 +868,7 @@
 
 
     <div class="section-divider">
-      <h2>⏱️ 診断は「押したとき」ではなく、<b>ずっと動いています</b>（壊れて開けないときの備えつき）</h2>
+      <h2>診断は「押したとき」ではなく、<b>ずっと動いています</b>（壊れて開けないときの備えつき）</h2>
       <div class="lead">
         不具合は、こちらが見ている時だけ起きるわけではありません。
         キットで作るアプリは<b>2秒ごとに自分の状態を測り続け</b>、
@@ -878,11 +879,11 @@
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">⏱️</span>2秒ごとに<br>自分を測る</div>
+          <div class="fbox"><span class="fi">1</span>2秒ごとに<br>自分を測る</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">📋</span>コピー<br>1回</div>
+          <div class="fbox"><span class="fi">2</span>コピー<br>1回</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">🔍</span>原因が<br>分かる</div>
+          <div class="fbox ok"><span class="fi">3</span>原因が<br>分かる</div>
         </div>
       </div>
 
@@ -914,15 +915,15 @@
         <b>1本足すたびに「この計器は原因に導いたか」で判定し、導かないものは消す</b>——これが続けるコツです。
       </div>
 
-      <h3 style="font-size:1rem; color:#1a1a2e; margin:22px 0 10px;">🚨 その診断画面が「重すぎて開かない」ときは？</h3>
+      <h3 style="font-size:1rem; color:#1a1a2e; margin:22px 0 10px;">その診断画面が「重すぎて開かない」ときは？</h3>
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">🥵</span>重くて<br>開かない</div>
+          <div class="fbox"><span class="fi">1</span>重くて<br>開かない</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">🖥️</span>別の窓で<br>同じ規模を再現</div>
+          <div class="fbox"><span class="fi">2</span>別の窓で<br>同じ規模を再現</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">📏</span>数字が<br>出る</div>
+          <div class="fbox ok"><span class="fi">3</span>数字が<br>出る</div>
         </div>
       </div>
 
@@ -956,7 +957,7 @@
     </div>
 
     <div class="section-divider">
-      <h2>📈 その診断、バージョンを重ねるたびに「進化」させる</h2>
+      <h2>その診断、バージョンを重ねるたびに「進化」させる</h2>
       <div class="lead">
         直しても直しても、別の場所がこっそり悪くなっていたら意味がありません。
         ここからは「1回直す」だけで終わらせず、<b>版を重ねるほど良くなったと数字で言い切る</b>ための
@@ -965,13 +966,13 @@
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">📏</span>新しい版で<br>数字を測る</div>
+          <div class="fbox"><span class="fi">1</span>新しい版で<br>数字を測る</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">📒</span>台帳に<br>書き足す</div>
+          <div class="fbox"><span class="fi">2</span>台帳に<br>書き足す</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">🔍</span>過去いちばん<br>良い版と比べる</div>
+          <div class="fbox"><span class="fi">3</span>過去いちばん<br>良い版と比べる</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">🟢</span>良くなった<br>ときだけ緑</div>
+          <div class="fbox ok"><span class="fi">4</span>良くなった<br>ときだけ緑</div>
         </div>
         <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">悪くなっていたら、出荷する前に赤で止まります</div>
       </div>
@@ -1009,7 +1010,7 @@
       </div>
 
       <div class="bad-tip">
-        🛑 v3が赤になっても、直すか・悪化してよい理由を書くかのどちらかを選べます。
+        v3が赤になっても、直すか・悪化してよい理由を書くかのどちらかを選べます。
         ただし理由を書いて通しても、<b>次に比べる相手は「1,360 KB」のまま</b>です。
         一度大目に見た値がそのまま新しい基準になってしまう（＝基準がじわじわ緩む）ことを防ぐためです。
       </div>
@@ -1060,7 +1061,7 @@
       </div>
 
       <div class="tip">
-        💡 この台帳は、審査や申請の場面でもそのまま使えます。「軽くしました」「速くなりました」ではなく
+        この台帳は、審査や申請の場面でもそのまま使えます。「軽くしました」「速くなりました」ではなく
         「2,400KBが1,360KBになりました」「817秒かかっていた診断が5秒になりました」と、
         実際に測った数字だけを並べて説明できるからです。
       </div>
@@ -1085,14 +1086,14 @@
       </div>
 
       <div class="tip">
-        💡 <b>「一度も記録が無い」と「測れるのに測っていない」は別々に出します。</b>
+        <b>「一度も記録が無い」と「測れるのに測っていない」は別々に出します。</b>
         前者は「まだ測る手段が無いだけ」かもしれないので、
         同じ扱いにするとどちらから手をつければいいか分からなくなります。
       </div>
     </div>
 
     <div class="section-divider">
-      <h2>🚨 その見張り役が「そもそも動いていない」ときは？</h2>
+      <h2>その見張り役が「そもそも動いていない」ときは？</h2>
       <div class="lead">
         ここまでの仕組みには、最後に1つ穴が残ります。<b>見張り役そのものが動かなくなっていたら、
         何も起きない</b>ということです。赤くなって止まっているのに誰も気づかない状態は、
@@ -1101,11 +1102,11 @@
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">✅</span>通ったときだけ<br>印を残す</div>
+          <div class="fbox"><span class="fi">1</span>通ったときだけ<br>印を残す</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">📌</span>更新が<br>積み重なる</div>
+          <div class="fbox"><span class="fi">2</span>更新が<br>積み重なる</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">🔔</span>離れすぎたら<br>知らせる</div>
+          <div class="fbox ok"><span class="fi">3</span>離れすぎたら<br>知らせる</div>
         </div>
         <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">「悪くなった」ではなく「最近ちゃんと調べていない」を知らせます</div>
       </div>
@@ -1137,13 +1138,13 @@
       </div>
 
       <div class="tip">
-        💡 <b>この仕組みの限界も書いておきます。</b>印は手作業でも付けられるので、
+        <b>この仕組みの限界も書いておきます。</b>印は手作業でも付けられるので、
         本気で回避しようと思えば回避できます。これは<b>「うっかり」を拾うための仕組み</b>であって、
         意図的なごまかしを防ぐものではありません。
       </div>
     </div>
     <div class="section-divider">
-      <h2>🧭 作業前に「全文脈」をつかみ、作業後の学びを次へ戻す</h2>
+      <h2>作業前に「全文脈」をつかみ、作業後の学びを次へ戻す</h2>
       <div class="lead">
         数字を測るだけでは、<b>なぜその直し方を選んだか・前に何を試して失敗したか</b>が残りません。
         完全版の計器は、作業を始める前にリポジトリの過去と現在を出典つきの1枚へまとめ、
@@ -1152,13 +1153,13 @@
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">🗺️</span>全ソース・<br>Git全履歴</div>
+          <div class="fbox"><span class="fi">1</span>全ソース・<br>Git全履歴</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">🧠</span>確定・却下・<br>未確定を分離</div>
+          <div class="fbox"><span class="fi">2</span>確定・却下・<br>未確定を分離</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">🧪</span>診断と実測で<br>確かめる</div>
+          <div class="fbox"><span class="fi">3</span>診断と実測で<br>確かめる</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">📚</span>証拠つきで<br>次回へ戻す</div>
+          <div class="fbox ok"><span class="fi">4</span>証拠つきで<br>次回へ戻す</div>
         </div>
         <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">同じ失敗をもう一度提案せず、前回の続きから始められます</div>
       </div>
@@ -1178,21 +1179,21 @@
       </div>
 
       <div class="bad-tip">
-        🔐 <b>「全部読む」にも安全の境界があります。</b>
+        <b>「全部読む」にも安全の境界があります。</b>
         <code>.env</code>、鍵、証明書、ローカル設定は存在だけを数え、本文もhashも読みません。
         会話だけの判断・外部サービス・実機は自動取得できないため、取得していないものを
         「把握済み」や「正常」に混ぜません。
       </div>
 
       <div class="tip">
-        💡 <code>node scripts/run-instruments.mjs --deep --report .instrument-report.json</code> の1本で、全文脈パケット、汎用診断、
+        <code>node scripts/run-instruments.mjs --deep --report .instrument-report.json</code> の1本で、全文脈パケット、汎用診断、
         数字の進化台帳、計器が走ったか、各selftestを最後まで実行します。
         途中が黄色や赤でも止まらず、最後に<b>赤 ＞ 測れなかった ＞ 緑</b>の順でまとめます。
       </div>
     </div>
 
     <div class="section-divider">
-      <h2>📊 そして、各アプリに「準備が何％まで進んだか」を出す</h2>
+      <h2>そして、各アプリに「準備が何％まで進んだか」を出す</h2>
       <div class="lead">
         確認機能があっても、開発者しか結果を読めなければ進み具合は分かりません。
         新しく作るすべてのアプリに、<b>最新版・準備状況・問題の有無が分かるページ</b>を標準で作ります。
@@ -1200,11 +1201,11 @@
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">🧪</span>動作を<br>確認</div>
+          <div class="fbox"><span class="fi">1</span>動作を<br>確認</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">📄</span>公開用の<br>要約を生成</div>
+          <div class="fbox"><span class="fi">2</span>公開用の<br>要約を生成</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">📊</span>本体で<br>進捗を表示</div>
+          <div class="fbox ok"><span class="fi">3</span>本体で<br>進捗を表示</div>
         </div>
         <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">アプリ名・色・版・実測に合わせて、同じURL規則で自動生成</div>
       </div>
@@ -1219,7 +1220,7 @@
 
       <div class="rule-box">
         <span class="rule-no">今回の導入事例：送信サジェスト</span>
-        <p><a href="https://soushin-suggest.link/" target="_blank" rel="noopener" style="color:#667eea; font-weight:700;">soushin-suggest.link の本体LP</a>を具体例にします。</p>
+        <p><a href="https://soushin-suggest.link/" target="_blank" rel="noopener" style="color:#1c4b7d; font-weight:700;">soushin-suggest.link の本体LP</a>を具体例にします。</p>
         <p>導入後は、利用者が知りたい短い更新情報を本体LPへ、詳しい動作確認を <code>/check-shindan-version/</code> へ、同じ情報から同時に反映します。</p>
       </div>
 
@@ -1231,20 +1232,20 @@
       </div>
 
       <div class="tip">
-        💡 このキット自身にも同じ仕組みを適用しています。
+        このキット自身にも同じ仕組みを適用しています。
         固定の数字を説明文へ写さず、更新のたびに変わる実物を
-        <a href="../../check-shindan-version/" style="color:#667eea; font-weight:700;">更新情報と動作チェック</a>
+        <a href="../../check-shindan-version/" style="color:#1c4b7d; font-weight:700;">更新情報と動作チェック</a>
         で確認できます。Next.jsではApp Router、静的サイトでは <code>index.html</code> を生成します。
       </div>
 
       <div class="bad-tip">
-        🔐 公開するのは状態・件数・短い根拠だけです。
+        公開するのは状態・件数・短い根拠だけです。
         <code>.env</code>、トークン、鍵、絶対パス、診断の生ログは公開レポートへ入れません。
       </div>
     </div>
 
     <div class="section-divider">
-      <h2>💓 そもそも「重いテスト」を回さなくて済む形へ</h2>
+      <h2>そもそも「重いテスト」を回さなくて済む形へ</h2>
       <div class="lead">
         ここまでの診断は、どれも<b>数秒</b>で終わります。いっぽう多くの現場には、
         <b>アプリを実際に起動して外から覗く重いテスト</b>が積み上がっています。
@@ -1268,11 +1269,11 @@
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">🐢</span>外から起動して<br>覗く（22分）</div>
+          <div class="fbox"><span class="fi">1</span>外から起動して<br>覗く（22分）</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">💓</span>アプリが自分で<br>記録する</div>
+          <div class="fbox"><span class="fi">2</span>アプリが自分で<br>記録する</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">⚡</span>数秒の検査＋<br>実際の記録</div>
+          <div class="fbox ok"><span class="fi">3</span>数秒の検査＋<br>実際の記録</div>
         </div>
         <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">「外から覗く」より「中から記録する」ほうが、実際に原因へ届いていました</div>
       </div>
@@ -1296,7 +1297,7 @@
       </div>
 
       <div class="tip">
-        💡 <b>順番を間違えないでください。</b>先に重いテストを捨ててから
+        <b>順番を間違えないでください。</b>先に重いテストを捨ててから
         「実は見えなくなっていた」は取り返せません。
         <b>心拍を入れ、実際に症状を捕まえられることを確かめてから</b>、
         対応する重いテストを1本ずつ外します。
@@ -1310,7 +1311,7 @@
       </div>
     </div>
     <div class="section-divider" id="no-manual-device-check">
-      <h2>📵 「スマホを手で触って確認する」を無くす</h2>
+      <h2>「スマホを手で触って確認する」を無くす</h2>
       <div class="lead">
         不具合を見つける方法が「実機を手で操作して、気づいたらChatworkにスクショと
         メモを残す」だけだと、<b>記録が人によって残ったり残らなかったりします</b>。
@@ -1331,11 +1332,11 @@
 
       <div class="illust illust-blue">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">🖥️</span>PC上の<br>ブラウザで確認</div>
+          <div class="fbox"><span class="fi">1</span>PC上の<br>ブラウザで確認</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">🔌</span>足りない分だけ<br>PC接続の実機</div>
+          <div class="fbox"><span class="fi">2</span>足りない分だけ<br>PC接続の実機</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">📁</span>証拠を<br>リポジトリに保存</div>
+          <div class="fbox ok"><span class="fi">3</span>証拠を<br>リポジトリに保存</div>
         </div>
         <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">Chatworkは共有用。一次情報は必ずリポジトリに残す</div>
       </div>
@@ -1375,7 +1376,7 @@
       </div>
 
       <div class="tip">
-        💡 一次情報の置き場所は固定です:
+        一次情報の置き場所は固定です:
         <code>qa/evidence/YYYY-MM-DD_機能名/{ios,android}_{before,after}.png</code> と
         <code>qa/evidence/&lt;機能名&gt;/notes.md</code>、不具合台帳は<code>qa/bugs.md</code>。
       </div>
@@ -1384,7 +1385,7 @@
     </div>
 
     <div class="section-divider">
-      <h2>🪞 この仕組みは、まず<b>自分自身</b>に使っています</h2>
+      <h2>この仕組みは、まず<b>自分自身</b>に使っています</h2>
       <div class="lead">
         道具をくばる側が自分で使っていない道具は、渡された側もまず使いません。
         ここで説明した仕組みは、<b>このキット自身の中で毎回動いています</b>。
@@ -1392,11 +1393,11 @@
 
       <div class="illust illust-green">
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <div class="fbox"><span class="fi">📦</span>くばる</div>
+          <div class="fbox"><span class="fi">1</span>くばる</div>
           <div class="farr">→</div>
-          <div class="fbox"><span class="fi">🪞</span>自分でも<br>使う</div>
+          <div class="fbox"><span class="fi">2</span>自分でも<br>使う</div>
           <div class="farr">→</div>
-          <div class="fbox ok"><span class="fi">🔧</span>使えないと<br>自分が困る</div>
+          <div class="fbox ok"><span class="fi">3</span>使えないと<br>自分が困る</div>
         </div>
         <div style="text-align:center; font-size:0.75rem; color:#4a6350; margin-top:8px;">だから放置されません</div>
       </div>
@@ -1434,7 +1435,7 @@
       </table>
 
       <div class="tip">
-        💡 この3つは<b>実際にコマンドを走らせて数えた値だけ</b>です。
+        この3つは<b>実際にコマンドを走らせて数えた値だけ</b>です。
         見込みや目標は書きません。測らずに「こちらが良い」と決めてしまうと、
         <b>正しく直した人を「悪くした」と判定して止めてしまう</b>ためです。
       </div>

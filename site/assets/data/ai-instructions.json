@@ -5,7 +5,7 @@
     "order": 1,
     "page": "/features/health-check/",
     "indexLabel": "🔍 汎用診断キットで検査する",
-    "title": "🤖 このページをAIに実装させたい方へ",
+    "title": "このページをAIに実装させたい方へ",
     "text": "web-ios-androidキットの汎用診断キットで、このリポジトリ（またはフォルダ）を検査して。\nhttps://github.com/kimito-link/web-ios-android/tree/main/templates/diagnostics\nの README.md を読んで、node run.mjs <対象ディレクトリ> を実行し、\n出た結果（git add忘れ・lockfile不一致・秘密情報の追跡漏れ・巨大ファイルの誤コミット）を直して。\n依存インストールは不要、Node標準機能だけで動く。web-ios-androidキットで作ったアプリでなくても、\nどんなJS/TSプロジェクトにもそのまま使える。",
     "note": ""
   },
@@ -13,7 +13,7 @@
     "order": 2,
     "page": "/features/health-check/",
     "indexLabel": "🩺 けんこう診断（計器）を入れる",
-    "title": "🤖 このページをAIに実装させたい方へ",
+    "title": "このページをAIに実装させたい方へ",
     "text": "このアプリに、web-ios-androidキットの計器（診断の仕組み）を入れて。\nhttps://github.com/kimito-link/web-ios-android/tree/main/_docs/instruments\nの HANDOFF-new-app.md を読んで、そこに書かれている通りに進めて。\n（web-ios-androidキットを使っていないプロジェクトでも、上のURLから直接取得して同じ手順で使える。\n このキットの中で作業している場合はリポジトリ直下の _docs/instruments/ から読める。）",
     "note": "※このページで説明した仕組みは【すべて実装コードごと配布済み】です。「診断」（3値exit・selftest・SHAPE検査）に加え、「進化台帳」（過去最良との比較）と「検査がそもそも走っていないことの検出」も 2026-08-22 から同梱しています。★指標テーブルだけは空で配ります（どの数字を測るかはアプリごとに違うため。実測してから足すもの）。"
   },
@@ -21,15 +21,15 @@
     "order": 3,
     "page": "/features/health-check/",
     "indexLabel": "⏱️ 常時リアルタイム診断（重すぎて開けないときの対処つき）を入れる",
-    "title": "🤖 「常時リアルタイム診断」をAIに実装させたい方へ",
+    "title": "「常時リアルタイム診断」をAIに実装させたい方へ",
     "text": "このアプリに、常にリアルタイムで自分の状態を測り続け、不具合が起きたとき\nコピペ1回で開発者に伝えられる仕組みを入れて。\nhttps://github.com/kimito-link/web-ios-android/tree/main/_docs/instruments\nの ALWAYS-ON-DIAGNOSTICS.md を読んで、そこに書かれている骨格（①2秒間隔で自己測定・\n画面が隠れたら停止・書き手の更新間隔から読む頻度を決める ②いつの値か／症状の言葉／\n🟢🟡🔴⚪の4値判定／次の一手をコピペ1回で出す）の通りに進めて。\nもし診断画面自体が重すぎて開けない不具合が起きたら、ユーザーに操作を頼まず自分で測って。\n同じ _docs/instruments/ の MEASURE-WHEN-DIAGNOSTICS-WONT-OPEN.md を読んで、\n7手（別インスタンスで実規模を再現→基準値→症状合成→CSS規則の実文確認→\n測れなかったものは測れなかったと書く）の順に進めて。\n（web-ios-androidキットを使っていないプロジェクトでも、上のURLから直接取得して同じ骨格で作れる。\n 移植するのは骨格と鉄則であって、指標そのものではない。）",
-    "note": "※これは「けんこう診断」の本体（常時測定）と、その本体が壊れて開けないときの最後の手段の2つを、1つの指示文にまとめたものです。"
+    "note": "※この1つの指示文に、「けんこう診断」の本体（常時測定）と、その本体が壊れて開けないときの最後の手段の2つが入っています。"
   },
   "improvement-ledger": {
     "order": 4,
     "page": "/features/health-check/",
     "indexLabel": "📈 版を重ねて退化させない台帳を入れる",
-    "title": "🤖 進化台帳をAIに実装させたい方へ",
+    "title": "進化台帳をAIに実装させたい方へ",
     "text": "このアプリに、バージョンを重ねるほど退化させない実測台帳の仕組みを入れて。\nhttps://github.com/kimito-link/web-ios-android/tree/main/_docs/instruments\nの IMPROVEMENT-RULES.md を読んで、そこに書かれている通りに進めて。\n実装（判定・記録の口・門番）は templates/scripts/ に入っているのでコピーして使う:\ncheck-improvement.mjs / record-improvement.mjs / lib/improvement-ledger.mjs /\nimprovement-metrics.mjs / improvement-history.mjs。\n★指標テーブル（improvement-metrics.mjs）は空で始めて、実測してから足すこと。\n実測せずに方向（better）を宣言すると、正しくない向きを機械で固定してしまう。\nあわせて check-instrument-ran.mjs も入れて、門番がそもそも走っていない状態を検出して。\n配線は「検査が緑のときだけ記録が残る」形にする:\n  node scripts/check-improvement.mjs --check && node scripts/check-instrument-ran.mjs --stamp improvement\n（web-ios-androidキットを使っていないプロジェクトでも、上のURLから直接取得して同じ手順で使える。）",
     "note": "※実装コードごと配布済みです（2026-08-22〜）。★指標テーブルだけは空で配ります ── どの数字を測るかはアプリごとに違い、実測せずに方向を宣言すると正しく直した人を「退化させた」と誤判定して止めてしまうためです。"
   },
@@ -37,7 +37,7 @@
     "order": 5,
     "page": "/features/health-check/",
     "indexLabel": "🧭 全文脈を引き継ぎ、証拠つきで進化する計器を入れる",
-    "title": "🤖 「計器の完全版」をAIに実装させたい方へ",
+    "title": "「計器の完全版」をAIに実装させたい方へ",
     "text": "このリポジトリに、web-ios-androidキットの『計器の完全版』を入れて。\nhttps://github.com/kimito-link/web-ios-android/tree/main/_docs/instruments\nの CONTEXT-EVOLUTION.md を読み、templates/scripts/ の次の3ファイルを scripts/ へコピーして使う:\ncontext-engine.mjs / context-evolution.json / run-instruments.mjs。\nまず node scripts/context-engine.mjs --write .instrument-context.md を実行し、\n全追跡ファイル・Gitが表示する未追跡ファイル、Git全履歴、現在の変更、指示書、数字の進化台帳、\n確定した判断・実測で却下した案・未確定の仮説を、出典つきの1枚で確認する。\nその後 node scripts/run-instruments.mjs --deep で全計器を最後まで測る。\n作業後は context-engine.mjs --record で、検証済みの結果を次回へ戻す。\nconfirmed / rejected は evidence 必須、まだ推測なら pending のままにすること。\n★.env・鍵・証明書・ローカル設定の本文やhashは収集しない。\n（web-ios-androidキットを使っていないプロジェクトでも、上のURLから直接取得して使える。）",
     "note": "※『全文脈』はリポジトリから安全に取得できる範囲を全件計上する意味です。会話だけの判断・外部サービス・実機・秘密本文は取得せず、未取得を把握済みに混ぜません。"
   },
@@ -45,7 +45,7 @@
     "order": 6,
     "page": "/features/health-check/",
     "indexLabel": "📊 本体に診断・進化の進捗ページを作る",
-    "title": "🤖 各プログラム本体に進捗ページを作りたい方へ",
+    "title": "各プログラム本体に進捗ページを作りたい方へ",
     "text": "このプログラム本体に /check-shindan-version/ を作って。\nhttps://github.com/kimito-link/web-ios-android/tree/main/_docs/instruments\nの SHINDAN-VERSION-PAGE.md を読み、templates/scripts/generate-shindan-version.mjs を scripts/ へコピーする。\nNext.js App Routerなら templates/next-app/app/check-shindan-version/ と\ntemplates/next-app/scripts/update-shindan-version.mjs も本体へ入れ、package.json の prebuild / shindan / shindan:update を配線する。\n静的サイトなら生成器に公開ルートを判定させ、check-shindan-version/index.html を作る。\n同じ report.json を唯一の公開データ源にし、利用者向けの短いバージョンアップ情報を本体LPへ、開発・確認用の詳しい診断と進化進捗を /check-shindan-version/ へ同時に反映する。\n進捗率は品質点にせず、導入・配線・実測・履歴・公開の確認できた節目だけを数える。\n完了 / 進行中 / 要対応 / 未計測を分け、未計測を完了に混ぜず、根拠と次の一手も表示する。\n公開レポートへ .env・鍵・トークン・絶対パス・診断の生ログを含めない。\n最後に npm run shindan を実行し、本体LPの更新情報と /check-shindan-version/ の両方が開き、同じ生成日時・版を表示することを確認する。",
     "note": "※新規アプリのNext.js金型にはページ本体・LP用コンポーネント・ビルド前更新を同梱済みです。静的サイトにはページとLP埋め込み用 summary.js を同じレポートから生成します。"
   },
@@ -53,7 +53,7 @@
     "order": 7,
     "page": "/features/health-check/",
     "indexLabel": "🔒 セキュリティスコアを出荷前にチェックする",
-    "title": "🤖 セキュリティスコアチェックをAIに実装させたい方へ",
+    "title": "セキュリティスコアチェックをAIに実装させたい方へ",
     "text": "このアプリのWebサイトに、出荷前セキュリティスコアの完全チェックを入れて。\nhttps://github.com/kimito-link/web-ios-android/tree/main/_docs/instruments\nの SECURITY-SCORE.md を読んで、そこに書かれている通りに進めて。\n実装は templates/scripts/verify-security-score.mjs（依存ゼロ・純Node）をコピーして使う:\n  node verify-security-score.mjs\napp.config.json の identity.productionDomain を自動で読み、まずセキュリティヘッダーや .env・.git の露出を内部で先取り確認する。\n続けて malwarecheck.site 本体の公開診断APIへ公開URLだけを送り、本体スコアも実測する。\n内部100点・本体100点の両方がそろったときだけ完了にする。\n★秘密情報やローカルファイルは外部へ送らない。公開URLへの受動チェックだけで、攻撃・侵入・総当たりは一切しない。\n100点は外部から見える簡易診断の満点であり、安全性の保証とは書かない。",
     "note": "※通常実行は内部先取りとmalwarecheck.site本体実測の2段階です。外部サービスを使えない場合の --local-only は、最終的な本体100点確認の代わりにはなりません。"
   },
@@ -61,7 +61,7 @@
     "order": 8,
     "page": "/features/health-check/",
     "indexLabel": "📱 レスポンシブ設計を抜け漏れなくチェックする",
-    "title": "🤖 レスポンシブ設計チェックをAIに実装させたい方へ",
+    "title": "レスポンシブ設計チェックをAIに実装させたい方へ",
     "text": "このアプリのWebサイトに、出荷前レスポンシブ設計の完全チェックを入れて。\nhttps://github.com/kimito-link/web-ios-android/tree/main/_docs/instruments\nの RESPONSIVE-CHECK.md を読んで、そこに書かれている通りに進めて。\n実装は templates/scripts/verify-responsive-design.mjs（依存ゼロ・純Node）をコピーして使う:\n  node verify-responsive-design.mjs\n固定px幅・viewportメタタグ欠如・メディアクエリ不在・overflow-x制御なし・極小フォントを静的解析で先取り検出する。\n★これは軽量な先取りゲート。正式な「実際にどう見えるか」の判定は自前で再実装せず、\n実ブラウザで375/768/1024/1440pxを実際に開いて実測すること（responsive-checkスキル、またはPlaywright）。\n静的解析が緑でも、実ブラウザ実測をせずに完了と報告しないこと。",
     "note": "※静的解析はCSS標準の既知パターンだけを見ます。CSS Gridの2次崩れ・JS動的スタイル・フォント読み込みタイミングによるレイアウトシフトは検出できないため、出荷前は必ず実ブラウザでの実測を併用してください。"
   },
@@ -69,7 +69,7 @@
     "order": 9,
     "page": "/features/health-check/#splash-check",
     "indexLabel": "🎬 起動画面は公式の標準どおりに作る",
-    "title": "🤖 起動画面（スプラッシュ）をAIに任せる方へ",
+    "title": "起動画面（スプラッシュ）をAIに任せる方へ",
     "text": "このアプリの起動画面（スプラッシュ）を用意して。★自作の生成コードは書かないこと。\nhttps://kimito-skill.link/features/health-check/#splash-check を読むこと。\n\n手順:\n1. 元画像を assets/ に置く。splash.png（2732x2732以上）と、必要ならダーク用 splash-dark.png。\n   ファイル名は公式が決めた規定名。元画像が無いなら「無い」と報告して止まること。\n   ★勝手に単色などのプレースホルダを生成して埋めないこと（原版が無い状態を隠すことになる）。\n2. 全サイズへの展開は公式ツール @capacitor/assets に任せる。\n   npx @capacitor/assets generate --android --androidProject android --assetPath assets\n   背景色は app.config.json の brand.splashBackgroundColor から読み、ハードコードしない。\n   ダークモードは splash-dark.png を置けば公式が drawable-night-* を自動生成する（自作不要）。\n3. 公式が面倒を見ない所だけ検査する。キットの scripts/ へ入れるのは次の3種だけ:\n   verify-ios-splash-not-default.mjs / verify-android-splash-not-default.mjs（既定画像のまま出荷していないか）\n   check-splash-config.mjs（androidScaleType 未設定=引き伸ばし、背景色4箇所の不一致=色のちらつき）\n   Expo prebuild 方式なら check-splash-safe-circle.mjs も。\n\n★2026-08-25時点の方針: 以前このキットにあった生成器（generate-capacitor-splash.mjs）、\nダーク版の同一検査、まとめランナーは廃止した。公式ツールで足りる範囲を自作していたため。\nそれらを復活させないこと。\n\n赤は直し、測れなかった項目を合格に丸めないこと。\n全部合格しても実機の見え方は判定できないので、iPhone・Androidで最後に1回ずつ目視し、\n未確認なら未確認と報告すること。\n\n★どんな絵にするか（2026-08-27・実機7本を撮影して実測した基準）\n  実際のアプリ（Threads / ABEMA / Photoroom / My docomo / Voicy / WASHハウス / Ponta / Instagram）の\n  起動画面を実機で録画し、地色を画素から実測した結果:\n  - 地色は #000000 / #111113 / #171B1E / #FEFEFE の4種類だけだった。★凝った色やグラデーションは無い\n  - 置いてあるのは★ロゴ1つ。多くて社名か「読み込み中」の印だけ（★Instagram だけロゴを出さない）\n  - キャッチコピー・説明文・ボタンは★8本とも1つも無い（読ませる画面ではない）\n  - ロゴを出す7本は全て中央、画面いっぱいに広げず余白を取る\n  - 1〜2秒で消える\n  - ★Instagram はロゴを出さず、暗い地に「これから中身が入る場所」を薄い箱で先に見せる（骨組み表示）。\n    ロゴを出すのが唯一の正解ではないが、これはネイティブの起動画面だけでは作れず実装が重い。\n    ★迷ったらロゴ中央方式にすること。\n  ＝ 作るときは「地色1色＋中央にロゴ」。★ここから外れる案を出す前に理由を述べること。\n  見本: https://kimito-skill.link/features/health-check/#splash-check\n\n★PWA（ホーム画面に追加）の起動画面は【別物】。混同しないこと\n  上の手順は App Store/Play に出すネイティブアプリ用。\n  「ホーム画面に追加」した PWA の起動画面は、地色1色を manifest.background_color・起動画像・アプリ本体で\n  そろえる（2026-10-05 判断。以前の「background_color があると iOS が起動画像を無視する」説は\n  一次情報が無く撤回した。Android の OS 起動画面は name+background_color+icons から作られる。\n  iOS で起動画像が出ない原因は未確定。設計記録: _docs/DESIGN-pwa-launch-screen-2026-10-05.md）。\n  検査: node scripts/check-pwa-splash.mjs --url https://example.com --expect-bg '#RRGGBB'（本体の地色を渡す）\n  ★この検査が緑でも、iOS は追加済み PWA の manifest を強くキャッシュするため、\n  手元のアイコンは古いまま白い画面が出ることがある。\n  直すにはアイコンを削除→Safari から再度「ホーム画面に追加」。\n  ＝ ★「サーバーが正しい」と「手元で直る」は別。ユーザーに再追加を案内すること。",
     "note": "※検査が見るのは設定と画像ファイルです。端末ごとの色味や大きさの好みは保証しません。"
   },
@@ -77,7 +77,7 @@
     "order": 10,
     "page": "/line-bot/",
     "indexLabel": "💬 LINEのAI社員bot（無応答ゼロ化）を入れる",
-    "title": "🤖 このページをAIに実装させたい方へ",
+    "title": "このページをAIに実装させたい方へ",
     "text": "このアプリに、web-ios-androidキットのLINE公式アカウントAI社員bot（無応答ゼロ化）を入れて。\nhttps://github.com/kimito-link/web-ios-android/tree/main/templates/line-bot\nの README.md を読んで、そこに書かれている通りに進めて。\napp.config.json の lineBot セクションを埋めて enabled: true にし、\nline-bot/ をアプリの line-bot/ にコピーして {{...}} を置換すること。\n（web-ios-androidキットを使っていないプロジェクトでも、上のURLから直接取得してCloudflare Workers\n上に単体で構築できる。app.config.json が無ければ環境変数で同等の設定を渡す形に読み替える。）",
     "note": ""
   },
@@ -85,7 +85,7 @@
     "order": 11,
     "page": "/line-bot-features/",
     "indexLabel": "🖼️ LINE botに画像・動画・音声認識を追加する",
-    "title": "🤖 このページをAIに実装させたい方へ",
+    "title": "このページをAIに実装させたい方へ",
     "text": "このアプリのLINE公式アカウントAI社員botに、画像・動画・音声認識を追加して。\nhttps://github.com/kimito-link/web-ios-android/tree/main/templates/line-bot\nの README.md の「画像・動画・音声認識」の章を読んで、そこに書かれている通りに進めて。\nR2バケット作成・GEMINI_API_KEY投入・wrangler.tomlのr2_bucketsバインディング確認が必要。\n（web-ios-androidキットを使っていないプロジェクトでも、上のURLから直接取得して同じ手順で使える。）",
     "note": ""
   },
@@ -93,7 +93,7 @@
     "order": 12,
     "page": "/features/health-check/",
     "indexLabel": "📵 「スマホを手で触って確認する」を無くす",
-    "title": "🤖 このルールをAIに徹底させたい方へ",
+    "title": "このルールをAIに徹底させたい方へ",
     "text": "このプロジェクトで確認・不具合対応するとき、実機を手で操作してChatworkにスクショと\nメモを残す流れをやめて、web-ios-androidキットの共通ルールに従って。\nhttps://github.com/kimito-link/web-ios-android/blob/main/CLAUDE.md\nの「確認と不具合対応の共通ルール」を読んで、そこに書かれている通りに進めて。\n要点: ①確認・再現・記録・修正・再確認はすべてAIがPC上で完結させ、ユーザーに確認作業を\n依頼しない ②日常確認はPC上のブラウザを主戦場にする ③実機はブラウザで再現できない\nときだけ、外に持ち出さずPCに繋いだ状態で使う ④不具合の有無は推測でなく実際に動かして\n確認する ⑤一次情報はqa/evidence/とqa/bugs.mdにリポジトリ内で残し、Chatworkは共有用に\n留める。（web-ios-androidキットを使っていないプロジェクトでも、上のURLから直接取得して\n同じルールを適用できる。）",
     "note": "※Mac専用のiOSシミュレータを前提にしない。Windows/Linux PCではPCに繋いだ実機とCI（GitHub Actions）で代替する。"
   }

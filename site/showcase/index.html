@@ -51,7 +51,7 @@
 
     .showcase-wrap { max-width: 900px; margin: 0 auto; padding: 32px 24px 48px; }
     .showcase-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    @media (max-width: 700px) { .showcase-grid { grid-template-columns: 1fr; } }
+    @media (width <= 700px) { .showcase-grid { grid-template-columns: 1fr; } }
     .sc-card {
       background: white;
       border-radius: 16px;
@@ -59,7 +59,7 @@
       display: flex;
       gap: 14px;
       align-items: flex-start;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+      box-shadow: 0 2px 12px rgb(0 0 0 / 0.07);
     }
     .sc-card img { width: 60px; height: 60px; border-radius: 13px; flex-shrink: 0; object-fit: cover; }
     .sc-icon-fallback { width: 60px; height: 60px; border-radius: 13px; flex-shrink: 0; display: grid; place-items: center; background: linear-gradient(145deg, #edf0ff, #d9e8ff); font-size: 1.9rem; }
@@ -67,7 +67,7 @@
     .sc-card p { font-size: 0.82rem; color: #666; margin-bottom: 9px; line-height: 1.6; }
     .sc-links { display: flex; gap: 6px; flex-wrap: wrap; }
     .sc-links a, .sc-links span { font-size: 0.74rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; text-decoration: none; }
-    .lk-web { background: #667eea; color: white; }
+    .lk-web { background: #1c4b7d; color: white; }
     .lk-ios { background: #1a1a2e; color: white; }
     .lk-android { background: #01875f; color: white; }
     .lk-pend { background: #eee; color: #666; }
