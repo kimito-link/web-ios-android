@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nextId, replayLedger, stateOf, validateEntry } from "./loop-ledger-core.mjs";
+import { recordLoopDecision } from "../record-loop-decision.mjs";
 
 const e = (over = {}) => ({
   schema: 1, id: "D0001", proposal: "P0001-comment-lag", decision: "proposed", by: "ai:qwen3-local", at: "2026-10-18T05:30:00Z", ...over,
@@ -93,7 +94,12 @@ describe("CLI（AIシェルでは承認系を拒否・追記専用）", () => {
     delete env.CLAUDE_CODE_SESSION_ID;
     return env;
   };
-  const run = (args, env) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env });
+  // 流れの検査は子プロセスを起こさず同じ関数を呼ぶ（Windows では node の起動1回が数百ミリ秒で、7回起こすと負荷時に5秒を超えた・#494）。
+  // 本物の CLI として動くか（終了コード・出力の口）は、下の1回だけ子プロセスで確かめる。
+  const run = (args, env) => {
+    const r = recordLoopDecision(args, env);
+    return { status: r.code, stdout: r.stdout.join("\n"), stderr: r.stderr.join("\n") };
+  };
   it("追記→人間の承認→AIシェルでの承認は拒否→壊れた台帳には追記しない", () => {
     const dir = mkdtempSync(join(tmpdir(), "ledger-"));
     const ledger = join(dir, "x", "decisions.jsonl");
@@ -124,5 +130,23 @@ describe("CLI（AIシェルでは承認系を拒否・追記専用）", () => {
       rmSync(dir, { recursive: true, force: true });
     }
     expect(existsSync(dir)).toBe(false);
+  });
+  it("node で直接起動しても同じに動く（追記は 0＋標準出力・AIシェルからの承認は環境変数を見て 1＋標準エラー）", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ledger-cli-"));
+    const ledger = join(dir, "decisions.jsonl");
+    try {
+      // 1回の起動で追記まで通す（終了コード・標準出力の配線を見る）
+      const ok = spawnSync(process.execPath, [cli, "--ledger", ledger, "--proposal", "P1", "--decision", "proposed", "--by", "ai:local"], { encoding: "utf8", env: baseEnv() });
+      expect(ok.status).toBe(0);
+      expect(ok.stdout).toContain("追記: D0001 P1 -> proposed");
+      expect(readFileSync(ledger, "utf8").trim().split("\n")).toHaveLength(1);
+      // 既定の env が process.env であること（AI シェルの印を本物の環境変数から読む）
+      const ng = spawnSync(process.execPath, [cli, "--ledger", ledger, "--proposal", "P1", "--decision", "approved", "--by", "human:link", "--reason", "ok"], { encoding: "utf8", env: { ...baseEnv(), CLAUDE_CODE_SESSION_ID: "s" } });
+      expect(ng.status).toBe(1);
+      expect(ng.stderr).toContain("AIが走らせるシェルからは書けない");
+      expect(readFileSync(ledger, "utf8").trim().split("\n")).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
