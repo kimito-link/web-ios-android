@@ -132,7 +132,7 @@
       </ul>
       <div class="shot">
         <img src="../../assets/captures/chrome/01-cws-dashboard.png" alt="Chrome Web Store デベロッパーダッシュボード" loading="lazy">
-        <div class="cap">📷 実画面: デベロッパーダッシュボード。アイテム ID（32文字）を <code>CWS_ITEM_ID</code> に控える</div>
+        <div class="cap">実画面: デベロッパーダッシュボード。アイテム ID（32文字）を <code>CWS_ITEM_ID</code> に控える</div>
       </div>
     </div>
 
@@ -153,11 +153,11 @@
       </div>
       <div class="shot">
         <img src="../../assets/captures/chrome/02-gcp-oauth-client.png" alt="OAuth クライアント デスクトップアプリ" loading="lazy">
-        <div class="cap">📷 実画面: Google Cloud › 認証情報 › OAuth クライアント。種類は「デスクトップ アプリ」</div>
+        <div class="cap">実画面: Google Cloud › 認証情報 › OAuth クライアント。種類は「デスクトップ アプリ」</div>
       </div>
       <div class="shot">
         <img src="../../assets/captures/chrome/03-gcp-consent-test-users.png" alt="OAuth 同意画面 テストユーザー" loading="lazy">
-        <div class="cap">📷 実画面: OAuth 同意画面。User Type「外部」＋テストユーザーに自分のメールを追加</div>
+        <div class="cap">実画面: OAuth 同意画面。User Type「外部」＋テストユーザーに自分のメールを追加</div>
       </div>
     </div>
 
@@ -179,7 +179,7 @@
       <div class="warn">⚠️ <b>罠②</b>: コードは<b>使い捨て＆短命</b>。途中切れや例文コピーで <code>invalid_grant</code> → 取り直せば OK。</div>
       <div class="shot">
         <img src="../../assets/captures/chrome/04-oauth-auth-code.png" alt="Google OAuth 認証コード表示" loading="lazy">
-        <div class="cap">📷 実画面: 認可後に表示される <code>4/0A...</code> コード。全文コピーして数分以内に refresh_token に交換</div>
+        <div class="cap">実画面: 認可後に表示される <code>4/0A...</code> コード。全文コピーして数分以内に refresh_token に交換</div>
       </div>
     </div>
 
@@ -194,7 +194,7 @@
 CWS_CLIENT_SECRET=...
 CWS_REFRESH_TOKEN=1//...
 CWS_ITEM_ID=...</pre>
-      <div class="warn">🔒 <code>.env.cws</code> は <b>.gitignore 必須</b>。絶対にコミットしない。</div>
+      <div class="warn"><code>.env.cws</code> は <b>.gitignore 必須</b>。絶対にコミットしない。</div>
       <table class="vals">
         <tr><th>自動</th><td>zip 作成・アップロード・審査提出</td></tr>
         <tr><th>人間</th><td>初回アイテム作成・OAuth 4値・manifest bump</td></tr>
@@ -202,7 +202,7 @@ CWS_ITEM_ID=...</pre>
       </table>
       <div class="shot">
         <img src="../../assets/captures/chrome/05-publish-success.png" alt="申請スクリプト成功 status=OK（旧PowerShell版の画面）" loading="lazy">
-        <div class="cap">📷 実画面: 成功時の <code>status=OK</code>（旧PowerShell版の画面。今は <code>npm run publish:cws</code> で同じ結果が出ます）</div>
+        <div class="cap">実画面: 成功時の <code>status=OK</code>（旧PowerShell版の画面。今は <code>npm run publish:cws</code> で同じ結果が出ます）</div>
       </div>
     </div>
 
@@ -251,14 +251,14 @@ CWS_ITEM_ID=...</pre>
     </div>
 
     <div class="done-banner">
-      <h2>🎉 Chrome 人間の仕事、これで全部</h2>
+      <h2>Chrome 人間の仕事、これで全部</h2>
       <p>初回: アイテム + OAuth + .env.cws。<br>
         ふだんの更新は <b>2コマンド(API)</b> が速い王道。<br>
         説明文や画像を直す日は <b>画面自動操作</b>(<code>cws-all-in-one</code>) に切り替える。</p>
     </div>
 
     <div class="note" style="margin-top:22px;">
-      🔗 詳細手順: キット内 <code>docs/CHROME-WEBSTORE.md</code> ／
+      詳細手順: キット内 <code>docs/CHROME-WEBSTORE.md</code> ／
       <a href="../" style="color:#1565c0;font-weight:700;">追体験トップ</a> ／
       <a href="../ios/" style="color:#1565c0;font-weight:700;">iOS 追体験</a> ／
       <a href="../play/" style="color:#1565c0;font-weight:700;">Android 追体験</a> ／

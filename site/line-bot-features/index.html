@@ -115,7 +115,7 @@
     <p class="sub">実体: <code>templates/line-bot/</code>（このキットのLINE公式アカウントAI社員bot金型）<br>
       実証: <code>line-harness-oss</code>（ai-shain.link で実運用中の「りんく」）</p>
 
-    <h2>💬 まず、りんくに聞いてみる（人向け・やさしい説明）</h2>
+    <h2>まず、りんくに聞いてみる（人向け・やさしい説明）</h2>
     <div class="card">
       <div class="char-row">
         <img class="char-icon" src="../images/link-smile.png" alt="りんく">
@@ -123,7 +123,7 @@
       </div>
       <div class="illust">
         <div class="ill-chat">
-          <div class="chat-title">💬 猫の動画を送ってみました</div>
+          <div class="chat-title">猫の動画を送ってみました</div>
           <div class="ill-msg user">（動画: 黒猫が道を歩いている15秒の動画）</div>
           <div class="ill-msg ai">すごい！この黒猫、かわいいですね！目がとってもきれい！立ち上がって、車の横を通り過ぎていく様子も、猫の動きが自然で可愛らしいですね！</div>
         </div>
@@ -157,7 +157,7 @@
       </div>
     </div>
 
-    <h2>🛠️ 仕組み・対応モデル一覧（AI向け・技術的な説明）</h2>
+    <h2>仕組み・対応モデル一覧（AI向け・技術的な説明）</h2>
     <div class="card">
       <h3>2段方式: 客観描写 → 人格で反応</h3>
       <p>
@@ -171,19 +171,19 @@
       <table class="model-table">
         <tr><th>種類</th><th>使うモデル</th><th>方式</th><th>フォールバック</th></tr>
         <tr>
-          <td>🖼️ 画像</td>
+          <td>画像</td>
           <td><span class="tag provider1">1番手</span>Groq <code>qwen/qwen3.6-27b</code><br><span class="tag provider2">2番手</span>Gemini <code>gemini-2.5-flash-lite</code></td>
           <td>OpenAI互換 <code>chat/completions</code> の <code>image_url</code></td>
           <td>あり（2段）</td>
         </tr>
         <tr>
-          <td>🎬 動画</td>
+          <td>動画</td>
           <td><span class="tag geminionly">Geminiのみ</span><code>gemini-2.5-flash-lite</code></td>
           <td>ネイティブ <code>generateContent</code> APIの <code>inline_data</code></td>
           <td>なし</td>
         </tr>
         <tr>
-          <td>🎤 音声</td>
+          <td>音声</td>
           <td><span class="tag geminionly">Geminiのみ</span><code>gemini-2.5-flash-lite</code></td>
           <td>OpenAI互換 <code>chat/completions</code> の <code>input_audio</code></td>
           <td>なし</td>
@@ -250,7 +250,7 @@
       </ul>
     </div>
 
-    <h2>🎭 人格は文章で作る（1つ書けば、画像・動画・音声にも反映される）</h2>
+    <h2>人格は文章で作る（1つ書けば、画像・動画・音声にも反映される）</h2>
     <div class="card">
       <p>
         「りんくらしい返事」は、AIに何かをアップロードして学習させているわけではない。
@@ -267,9 +267,9 @@
       </p>
       <div class="illust">
         <div class="ill-chat">
-          <div class="chat-title">💬 例: persona.mdに「一人称は僕、文末は〜だね」と書いた場合（仮のキャラクター「たろう社長」）</div>
+          <div class="chat-title">例: persona.mdに「一人称は僕、文末は〜だね」と書いた場合（仮のキャラクター「たろう社長」）</div>
           <div class="ill-msg user">（猫の写真を送信）</div>
-          <div class="ill-msg ai">お、いい写真だね🐱 このコ、もう登録してある？</div>
+          <div class="ill-msg ai">お、いい写真だね。このコ、もう登録してある？</div>
           <div class="ill-msg user">（声のメモ「使い方が分からない」を送信）</div>
           <div class="ill-msg ai">それは焦るよね、大丈夫、一緒に見てみよう。右上の「？」ボタンから使い方ガイドに飛べるよ。</div>
         </div>
@@ -290,7 +290,7 @@
       </p>
     </div>
 
-    <h2>📚 実例（実際に起きた不具合と直し方）</h2>
+    <h2>実例（実際に起きた不具合と直し方）</h2>
     <div class="card">
       <h3>事例: 音声メッセージにだけ、りんくが一切反応しない</h3>
       <p>
@@ -318,7 +318,7 @@
       </p>
     </div>
 
-    <h2>🚀 自分のアプリで使う</h2>
+    <h2>自分のアプリで使う</h2>
     <div class="card">
       <ol>
         <li><code>app.config.json</code> の <code>lineBot</code> セクションを埋めて <code>enabled: true</code> に</li>

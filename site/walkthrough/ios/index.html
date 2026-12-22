@@ -252,7 +252,7 @@
     </div>
 
     <div class="how-to">
-      <h2>📖 このページの使い方（3つだけ）</h2>
+      <h2>このページの使い方（3つだけ）</h2>
       <ol>
         <li><b>下の地図</b>の ① から順番に進める（初回だけ ① が長い）</li>
         <li>各 Step の<b>「今やること」</b>を読んで、Apple の画面を操作する</li>
@@ -274,7 +274,7 @@
     <div class="talk tanu"><img src="../../images/tanunee-smile.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>アプリ名・Bundle ID は<b>config をコピペ</b>。RH なら <code>app.config.reverse-hack.json</code>、kimito なら <code>app.config.json</code> よ。</p></div></div>
 
     <div class="note">
-      🧭 <b>Bundle ID 例</b><br>
+      <b>Bundle ID 例</b><br>
       RH: <code>com.reversehack.webhealth</code> ／ kimito: <code>com.kimito.link.webhealthcheck</code><br>
       プライバシー URL: RH → <a href="https://partner.reverse-re-birth-hack.com/privacy" target="_blank" rel="noopener">partner…/privacy</a> ／ kimito → <a href="https://web-health-check.link/privacy-policy.html" target="_blank" rel="noopener">privacy-policy.html</a>
     </div>
@@ -343,12 +343,12 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>Apple Developer › 証明書</b>（Distribution を作成）:<br><a href="https://developer.apple.com/account/resources/certificates/list" target="_blank" rel="noopener">https://developer.apple.com/account/resources/certificates/list</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/01-developer-cert.png" alt="Apple Developer で Distribution 証明書" loading="lazy">
-        <div class="cap">📷 種類は Apple Distribution。ファイルは <code>ios_dist.csr.pem</code></div>
+        <div class="cap">種類は Apple Distribution。ファイルは <code>ios_dist.csr.pem</code></div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>App Store Connect API キー</b>（Team Keys）:<br><a href="https://appstoreconnect.apple.com/access/integrations/api" target="_blank" rel="noopener">https://appstoreconnect.apple.com/access/integrations/api</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/02-asc-api-keys.png" alt="App Store Connect API キー" loading="lazy">
-        <div class="cap">📷 権限は <b>App Manager</b>。.p8 は<b>1回しか</b>ダウンロードできない</div>
+        <div class="cap">権限は <b>App Manager</b>。.p8 は<b>1回しか</b>ダウンロードできない</div>
       </div>
       <details class="details-toggle">
         <summary>▶ GitHub Secrets 7個（タップで開く）</summary>
@@ -364,7 +364,7 @@
           <tr><td><code>APPSTORE_CONNECT_API_KEY_P8_BASE64</code></td><td>.p8 を base64</td></tr>
         </table>
       </details>
-      <div class="step-next">✅ Secrets 7個が揃ったら → 次は <a href="#step-2">② 枠を作る</a></div>
+      <div class="step-next">Secrets 7個が揃ったら → 次は <a href="#step-2">② 枠を作る</a></div>
     </div>
 
     <!-- ② -->
@@ -395,7 +395,7 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>App Store Connect › 新規 App</b>:<br><a href="https://appstoreconnect.apple.com/apps" target="_blank" rel="noopener">https://appstoreconnect.apple.com/apps</a> → 右上 ＋</p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/03-apps-new-app.png" alt="新規 App 作成フォーム" loading="lazy">
-        <div class="cap">📷 名前 = <code>displayName</code>、Bundle ID = config と完全一致。SKU は任意</div>
+        <div class="cap">名前 = <code>displayName</code>、Bundle ID = config と完全一致。SKU は任意</div>
       </div>
       <table class="vals">
         <tr><th>項目</th><th>RH 例</th><th>kimito 例</th></tr>
@@ -403,7 +403,7 @@
         <tr><th>Bundle ID</th><td><code>com.reversehack.webhealth</code></td><td><code>com.kimito.link.webhealthcheck</code></td></tr>
         <tr><th>ascAppId</th><td><code>6780161483</code>（実証）</td><td><code>6779860644</code>（済）</td></tr>
       </table>
-      <div class="step-next">✅ 枠ができたら → 次は <a href="#step-3">③ App Privacy</a></div>
+      <div class="step-next">枠ができたら → 次は <a href="#step-3">③ App Privacy</a></div>
     </div>
 
     <!-- ③ -->
@@ -429,10 +429,10 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>App のプライバシー</b>。kimito 実証 URL:<br><a href="https://appstoreconnect.apple.com/apps/6779860644/distribution/privacy" target="_blank" rel="noopener">…/apps/6779860644/distribution/privacy</a><span class="alt">RH: ② で作った ascAppId に置き換え（…/apps/【数字】/distribution/privacy）</span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/04-app-privacy.png" alt="App のプライバシー" loading="lazy">
-        <div class="cap">📷 「いいえ、収集しません」→ <b>公開</b>。未公開だと submit が止まる</div>
+        <div class="cap">「いいえ、収集しません」→ <b>公開</b>。未公開だと submit が止まる</div>
       </div>
-      <div class="warn">⚠️ API の <code>/v1/appDataUsages</code> は 404（2026-06 時点）。<b>人間が Web 画面で1回だけ</b>設定する必要がある。</div>
-      <div class="step-next">✅ 公開できたら → 次は <a href="#step-4">④ push（キット）</a></div>
+      <div class="warn">API の <code>/v1/appDataUsages</code> は 404（2026-06 時点）。<b>人間が Web 画面で1回だけ</b>設定する必要がある。</div>
+      <div class="step-next">公開できたら → 次は <a href="#step-4">④ push（キット）</a></div>
     </div>
 
     <!-- ④ -->
@@ -458,10 +458,10 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ ④ のゴールは<b>審査待ち</b>のこの画面。kimito 実証:<br><a href="https://appstoreconnect.apple.com/apps/6779860644/distribution/ios/version/inflight" target="_blank" rel="noopener">…/apps/6779860644/distribution/ios/version/inflight</a><span class="alt">RH: ascAppId に置き換え</span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/ios/05-waiting-review.png" alt="Waiting for Review" loading="lazy">
-        <div class="cap">📷 build · <b>Waiting for Review</b> ＝ 人間の作業は完了 → あとは Apple を待つ</div>
+        <div class="cap">build · <b>Waiting for Review</b> ＝ 人間の作業は完了 → あとは Apple を待つ</div>
       </div>
-      <div class="ok">✅ ここまで来たら、初回の iOS 人間作業は<b>全部完了</b>。2回目以降は push するだけ。配信地域も CI が自動設定する。</div>
-      <div class="step-next">🎉 審査待ちになったら → 任意で <a href="#step-5">⑤ 配信地域の確認</a></div>
+      <div class="ok">ここまで来たら、初回の iOS 人間作業は<b>全部完了</b>。2回目以降は push するだけ。配信地域も CI が自動設定する。</div>
+      <div class="step-next">審査待ちになったら → 任意で <a href="#step-5">⑤ 配信地域の確認</a></div>
     </div>
 
     <!-- ⑤ -->
@@ -487,7 +487,7 @@
       <div class="talk kon"><img src="../../images/konta-normal.png" alt="こん太"><div><div class="char-name">こん太</div><p>昔は審査通過後に人間が ASC で国を選んでた。今は API で先に全世界を入れられる。審査中でも OK だ。</p></div></div>
       <div class="talk tanu"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>審査通過を待たなくていいの。ただし反映に数時間かかることはあるから、DL できないときは <a href="../../troubleshooting/">つまずいたら</a> も見てね。</p></div></div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ 任意の目視確認は<b>価格と配信可能状況</b>。kimito 実証:<br><a href="https://appstoreconnect.apple.com/apps/6779860644/distribution/pricing" target="_blank" rel="noopener">…/apps/6779860644/distribution/pricing</a><span class="alt">RH 実証: <a href="https://appstoreconnect.apple.com/apps/6780161483/distribution/pricing" target="_blank" rel="noopener">…/apps/6780161483/distribution/pricing</a></span></p></div></div>
-      <div class="ok">✅ CI ログに <code>175/175 territories</code> が出ていれば、手で国を選ぶ作業は<b>不要</b>。</div>
+      <div class="ok">CI ログに <code>175/175 territories</code> が出ていれば、手で国を選ぶ作業は<b>不要</b>。</div>
     </div>
 
     <!-- つまずき -->
@@ -513,7 +513,7 @@
     </div>
 
     <div class="done-banner">
-      <h2>🎉 iOS 人間の仕事、これで全部</h2>
+      <h2>iOS 人間の仕事、これで全部</h2>
       <p>初回: ① 署名 → ② 枠 → ③ Privacy → ④ push（配信地域も自動）<br>2回目以降: push するだけ</p>
     </div>
     <div class="talk link"><img src="../../images/link-smile.png" alt="りんく" style="width:44px;height:44px;border-radius:50%"><div><div class="char-name">りんく</div><p>Android 版は <a href="../play/">Play 追体験</a> だ。RH は Android 審査中だから、iOS も同じ ①〜④ で並行できるよ！</p></div></div>
@@ -521,7 +521,7 @@
     <div class="talk tanu"><img src="../../images/tanunee-smile.png" alt="たぬ姉" style="width:44px;height:44px;border-radius:50%"><div><div class="char-name">たぬ姉</div><p>上から ① → ② → … と進めなさい。それでは、ゆっくりしていってね。</p></div></div>
 
     <div class="note" style="margin-top:22px;">
-      🔗 <b>関連</b>:
+      <b>関連</b>:
       <a href="../" style="font-weight:700;">追体験トップ</a> ／
       <a href="../play/" style="font-weight:700;">Android 追体験</a> ／
       <a href="../chrome/" style="font-weight:700;">Chrome 追体験</a> ／

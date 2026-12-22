@@ -266,7 +266,7 @@
     </div>
 
     <div class="how-to">
-      <h2>📖 このページの使い方（3つだけ）</h2>
+      <h2>このページの使い方（3つだけ）</h2>
       <ol>
         <li><b>下の地図</b>の ① から順番に進める（飛ばさない）</li>
         <li>各 Step の<b>「今やること」</b>を読んで、Play Console を操作する</li>
@@ -290,7 +290,7 @@
     <div class="talk tanu"><img src="../../images/tanunee-smile.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>「準備」はキット（AI）が先にやるの。<b>あなたは ① からでいい</b>わ。各画面の URL は、スクショの<b>すぐ上</b>に書いてあるから、今どこを見てるか迷わないでしょ。</p></div></div>
 
     <div class="note">
-      🧭 アプリ名・パッケージ名は、<code>app.config.json</code> か <code>app.config.reverse-hack.json</code> を見ながら<b>コピペ</b>してね。パッケージ名が違うと、Play 上は<b>別アプリ</b>になるわ。
+      アプリ名・パッケージ名は、<code>app.config.json</code> か <code>app.config.reverse-hack.json</code> を見ながら<b>コピペ</b>してね。パッケージ名が違うと、Play 上は<b>別アプリ</b>になるわ。
     </div>
 
     <!-- 準備 -->
@@ -321,7 +321,7 @@
           <tr><td><code>node scripts/play-set-listing.mjs [brand]</code></td><td>ストア掲載を API 投入</td></tr>
           <tr><td><code>node scripts/play-submit-review.mjs [brand]</code></td><td>製品版へ promote</td></tr>
         </table>
-        <div class="note" style="margin-top:10px;">📄 申告の回答全文:
+        <div class="note" style="margin-top:10px;">申告の回答全文:
           <a href="https://github.com/kimito-link/web-health-check-app/blob/main/docs/PLAY-APP-CONTENT-ANSWERS.md" target="_blank" rel="noopener">kimito 用</a>／
           <a href="https://github.com/kimito-link/web-health-check-app/blob/main/docs/PLAY-APP-CONTENT-ANSWERS-REVERSE-HACK.md" target="_blank" rel="noopener">RH 用</a>。
           ⑤ で<b>コピペ＋保存/送信</b>するだけ。</div>
@@ -355,11 +355,11 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>アプリを作成</b>（スクショ無し）。<br><a href="https://play.google.com/console" target="_blank" rel="noopener">https://play.google.com/console</a> → 右上「アプリを作成」</p></div></div>
       <table class="vals">
         <tr><th>アプリ名</th><td><code>identity.displayName</code><br>例: 君斗りんくのWEBサイト健康診断 / リバースハック WEB健康診断</td></tr>
-        <tr><th>パッケージ名</th><td><code>stores.playPackageName</code><br>例: <code>com.kimito.link.webhealthcheck</code> / <code>com.reversehack.webhealth</code><br>⚠️ あとから変更不可</td></tr>
+        <tr><th>パッケージ名</th><td><code>stores.playPackageName</code><br>例: <code>com.kimito.link.webhealthcheck</code> / <code>com.reversehack.webhealth</code><br>あとから変更不可</td></tr>
         <tr><th>言語</th><td>日本語 – ja-JP</td></tr>
         <tr><th>種別</th><td>アプリ / 無料</td></tr>
       </table>
-      <div class="step-next">✅ 枠ができたら → 次は <a href="#step-2">② ダッシュボード確認</a></div>
+      <div class="step-next">枠ができたら → 次は <a href="#step-2">② ダッシュボード確認</a></div>
     </div>
 
     <!-- ② -->
@@ -385,14 +385,14 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>ダッシュボード</b>。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/app-dashboard" target="_blank" rel="noopener">…/com.reversehack.webhealth/app-dashboard</a><span class="alt">kimito: <a href="https://play.google.com/console/u/0/developers/app/com.kimito.link.webhealthcheck/app-dashboard" target="_blank" rel="noopener">…/com.kimito.link.webhealthcheck/app-dashboard</a></span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/02-dashboard.png" alt="作成直後のダッシュボード" loading="lazy">
-        <div class="cap">📷 作成直後。申告タスクが並ぶが、<b>先に ③ へ進んでOK</b></div>
+        <div class="cap">作成直後。申告タスクが並ぶが、<b>先に ③ へ進んでOK</b></div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ ⑥ まで終わった<b>あと</b>のダッシュボード（審査中の例）。URL は上と同じ:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/app-dashboard" target="_blank" rel="noopener">…/com.reversehack.webhealth/app-dashboard</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/09b-dashboard-closed-test.png" alt="審査中のダッシュボード" loading="lazy">
-        <div class="cap">📷 ⑥ 送信後:「更新ステータス: 審査中」と出れば、人間の作業は完了</div>
+        <div class="cap">⑥ 送信後:「更新ステータス: 審査中」と出れば、人間の作業は完了</div>
       </div>
-      <div class="step-next">✅ 見終わったら → 次は <a href="#step-3">③ 中身（AAB）を載せる</a></div>
+      <div class="step-next">見終わったら → 次は <a href="#step-3">③ 中身（AAB）を載せる</a></div>
     </div>
 
     <!-- ③ -->
@@ -419,20 +419,20 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>内部テスト → AAB 追加</b>。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/tracks/internal-testing" target="_blank" rel="noopener">…/tracks/internal-testing</a><span class="alt">kimito: <a href="https://play.google.com/console/u/0/developers/app/com.kimito.link.webhealthcheck/tracks/internal-testing" target="_blank" rel="noopener">…/tracks/internal-testing</a></span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/03-internal-test-upload.png" alt="ライブラリから App Bundle を追加" loading="lazy">
-        <div class="cap">📷 ライブラリから AAB にチェック →「リリースに追加」</div>
+        <div class="cap">ライブラリから AAB にチェック →「リリースに追加」</div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>リリースの詳細</b>（ノート編集）。同じ URL:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/tracks/internal-testing" target="_blank" rel="noopener">…/tracks/internal-testing</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/03b-release-detail.png" alt="リリースの詳細" loading="lazy">
-        <div class="cap">📷 リリースノートは <code>&lt;ja-JP&gt;…&lt;/ja-JP&gt;</code> の<b>中身だけ</b>書き換え</div>
+        <div class="cap">リリースノートは <code>&lt;ja-JP&gt;…&lt;/ja-JP&gt;</code> の<b>中身だけ</b>書き換え</div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>プレビューして確認</b>。同じ URL:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/tracks/internal-testing" target="_blank" rel="noopener">…/tracks/internal-testing</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/04-release-preview.png" alt="プレビューして確認" loading="lazy">
-        <div class="cap">📷 黄色の警告は<b>無視して保存</b>。赤エラーだけ止まる</div>
+        <div class="cap">黄色の警告は<b>無視して保存</b>。赤エラーだけ止まる</div>
       </div>
-      <div class="warn">⚠️ 内部テストを送っても<b>本番公開にはならない</b>。本番は ⑥。⑦ の 12人×14日 は内部テストでは<b>カウントされない</b>。</div>
-      <div class="step-next">✅ 保存できたら → 次は <a href="#step-4">④ 2つコピペ</a></div>
+      <div class="warn">内部テストを送っても<b>本番公開にはならない</b>。本番は ⑥。⑦ の 12人×14日 は内部テストでは<b>カウントされない</b>。</div>
+      <div class="step-next">保存できたら → 次は <a href="#step-4">④ 2つコピペ</a></div>
     </div>
 
     <!-- ④ -->
@@ -450,19 +450,19 @@
       </div>
       <ol class="mini-steps">
         <li><span class="mini-n">1</span><span>Console の URL から <b>playAppId</b>（数字の部分）をコピー</span></li>
-        <li><span class="mini-n">2</span><span>「アプリの署名」画面で 📋 ボタンから <b>SHA-256 全文</b>をコピー</span></li>
+        <li><span class="mini-n">2</span><span>「アプリの署名」画面のコピーボタンから <b>SHA-256 全文</b>をコピー</span></li>
         <li><span class="mini-n">3</span><span>AI が Web のつなぎ設定（assetlinks）を更新 → ディープリンクで「検証を再試行」</span></li>
       </ol>
-      <div class="talk tanu"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>📋 コピーボタンを使いなさい。<b>スクショだと指紋が切れて</b>、アプリ上部にアドレスバーが出っぱなしになるわ。</p></div></div>
+      <div class="talk tanu"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>コピーボタンを使いなさい。<b>スクショだと指紋が切れて</b>、アプリ上部にアドレスバーが出っぱなしになるわ。</p></div></div>
       <div class="talk kon"><img src="../../images/konta-smile.png" alt="こん太"><div><div class="char-name">こん太</div><p>スクショで指紋渡すな！ 後半が切れて無効になるぞ。</p></div></div>
       <table class="vals">
         <tr><th>① playAppId</th><td>Console URL の <code>/app/【数字】/</code> → <code>stores.playAppId</code></td></tr>
-        <tr><th>② SHA-256</th><td>アプリの署名 → <b>Digital Asset Links JSON</b> の 📋 → assetlinks 更新</td></tr>
+        <tr><th>② SHA-256</th><td>アプリの署名 → <b>Digital Asset Links JSON</b> のコピーボタン → assetlinks 更新</td></tr>
       </table>
-      <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>アプリの署名</b>（📋 で全文コピー）。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/keymanagement" target="_blank" rel="noopener">…/keymanagement</a><span class="alt">kimito: <a href="https://play.google.com/console/u/0/developers/app/com.kimito.link.webhealthcheck/keymanagement" target="_blank" rel="noopener">…/keymanagement</a></span></p></div></div>
-      <div class="note">📷 署名画面は指紋が切れるのでキャプチャ無し。<b>Digital Asset Links JSON</b> の 📋 ボタンを使う。</div>
+      <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>アプリの署名</b>（コピーのアイコンで全文コピー）。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/keymanagement" target="_blank" rel="noopener">…/keymanagement</a><span class="alt">kimito: <a href="https://play.google.com/console/u/0/developers/app/com.kimito.link.webhealthcheck/keymanagement" target="_blank" rel="noopener">…/keymanagement</a></span></p></div></div>
+      <div class="note">署名画面は指紋が切れるのでキャプチャ無し。<b>Digital Asset Links JSON</b> のコピーボタンを使う。</div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ 設定更新後は<b>ディープリンク</b>で再検証。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/deeplinks" target="_blank" rel="noopener">…/deeplinks</a><span class="alt">kimito: <a href="https://play.google.com/console/u/0/developers/app/com.kimito.link.webhealthcheck/deeplinks" target="_blank" rel="noopener">…/deeplinks</a></span></p></div></div>
-      <div class="step-next">✅ コピペが終わったら → 次は <a href="#step-5">⑤ 申告を埋める</a></div>
+      <div class="step-next">コピペが終わったら → 次は <a href="#step-5">⑤ 申告を埋める</a></div>
     </div>
 
     <!-- ⑤ -->
@@ -483,12 +483,12 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ まず<b>ストアの掲載情報</b>。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/store-presence" target="_blank" rel="noopener">…/store-presence</a><span class="alt">kimito: <a href="https://play.google.com/console/u/0/developers/app/com.kimito.link.webhealthcheck/store-presence" target="_blank" rel="noopener">…/store-presence</a></span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/08-store-listing.png" alt="ストアの掲載情報" loading="lazy">
-        <div class="cap">📷 ストア掲載: テキスト・画像は <code>store-assets/</code> から</div>
+        <div class="cap">ストア掲載: テキスト・画像は <code>store-assets/</code> から</div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ 次は<b>アプリのコンテンツ</b>（申告一覧）。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/app-content/overview" target="_blank" rel="noopener">…/app-content/overview</a><span class="alt">kimito: <a href="https://play.google.com/console/u/0/developers/app/com.kimito.link.webhealthcheck/app-content/overview" target="_blank" rel="noopener">…/app-content/overview</a></span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/06-app-content.png" alt="アプリのコンテンツ申告" loading="lazy">
-        <div class="cap">📷 申告一覧。下の 1〜8 を<b>この順番</b>で</div>
+        <div class="cap">申告一覧。下の 1〜8 を<b>この順番</b>で</div>
       </div>
 
       <p style="font-size:1.02em;margin:14px 0 8px;font-weight:800;color:#15222c;">⑤ の中身（1 → 2 → 3 … 順番固定）</p>
@@ -502,19 +502,19 @@
         <li><span class="mini-n">7</span><span><b>ニュース / 政府 / 金融 / ヘルス</b> — すべて該当なし → 保存</span></li>
         <li><span class="mini-n">8</span><span><b>ストアの設定</b> — カテゴリ「ツール」→ 保存</span></li>
       </ol>
-      <div class="note">📄 回答文の全文: <a href="https://github.com/kimito-link/web-health-check-app/blob/main/docs/PLAY-APP-CONTENT-ANSWERS-REVERSE-HACK.md" target="_blank" rel="noopener">RH 用 docs</a> / <a href="https://github.com/kimito-link/web-health-check-app/blob/main/docs/PLAY-APP-CONTENT-ANSWERS.md" target="_blank" rel="noopener">kimito 用 docs</a></div>
+      <div class="note">回答文の全文: <a href="https://github.com/kimito-link/web-health-check-app/blob/main/docs/PLAY-APP-CONTENT-ANSWERS-REVERSE-HACK.md" target="_blank" rel="noopener">RH 用 docs</a> / <a href="https://github.com/kimito-link/web-health-check-app/blob/main/docs/PLAY-APP-CONTENT-ANSWERS.md" target="_blank" rel="noopener">kimito 用 docs</a></div>
 
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>広告 ID の申告</b>。「いいえ」→ 保存。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/app-content/overview" target="_blank" rel="noopener">…/app-content/overview</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/05b-ad-id-declaration.png" alt="広告 ID の申告" loading="lazy">
-        <div class="cap">📷 広告 ID — TWA で広告なし → <b>いいえ</b> → 保存。未申告だと ⑥ が赤エラーで止まる</div>
+        <div class="cap">広告 ID — TWA で広告なし → <b>いいえ</b> → 保存。未申告だと ⑥ が赤エラーで止まる</div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ 未申告だとこういう<b>赤エラー</b>が出る（対処必須）:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/publishing/overview" target="_blank" rel="noopener">…/publishing/overview</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/04a-error-adid.png" alt="広告ID申告不完全エラー" loading="lazy">
-        <div class="cap">📷 「広告 IDの申告が不完全です」＝<b>赤エラー</b>（黄色警告と違う）</div>
+        <div class="cap">「広告 IDの申告が不完全です」＝<b>赤エラー</b>（黄色警告と違う）</div>
       </div>
-      <div class="step-next">✅ ダッシュボードが 5/5 になったら → 次は <a href="#step-6">⑥ 本番を送る</a></div>
+      <div class="step-next">ダッシュボードが 5/5 になったら → 次は <a href="#step-6">⑥ 本番を送る</a></div>
     </div>
 
     <!-- ⑥ -->
@@ -541,29 +541,29 @@
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>製品版</b>（下書き確認）。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/tracks/production" target="_blank" rel="noopener">…/tracks/production</a><span class="alt">kimito: <a href="https://play.google.com/console/u/0/developers/app/com.kimito.link.webhealthcheck/tracks/production" target="_blank" rel="noopener">…/tracks/production</a></span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/09c-production-draft.png" alt="製品版 v7 下書き" loading="lazy">
-        <div class="cap">📷 送信前: 製品版は<b>下書き</b>で正常</div>
+        <div class="cap">送信前: 製品版は<b>下書き</b>で正常</div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ この画面は<b>公開の概要</b>（送信ボタン）。RH:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/publishing/overview" target="_blank" rel="noopener">…/publishing/overview</a><span class="alt">kimito: <a href="https://play.google.com/console/u/0/developers/app/com.kimito.link.webhealthcheck/publishing/overview" target="_blank" rel="noopener">…/publishing/overview</a></span></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/07b-pending-9-changes.png" alt="9件の変更を審査に送信" loading="lazy">
-        <div class="cap">📷 ボタンが青くなった状態（RH 実証: 9件）</div>
+        <div class="cap">ボタンが青くなった状態（RH 実証: 9件）</div>
       </div>
       <div class="shot">
         <img src="../../assets/captures/play/07-submit-review.png" alt="公開の概要 審査送信ボタン" loading="lazy">
-        <div class="cap">📷 送信ボタン（押すまで審査は始まらない）</div>
+        <div class="cap">送信ボタン（押すまで審査は始まらない）</div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ 確認ダイアログ。同じ URL:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/publishing/overview" target="_blank" rel="noopener">…/publishing/overview</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/04b-publish-confirm.png" alt="審査に送信しますか確認" loading="lazy">
-        <div class="cap">📷 確認ダイアログ → 送信</div>
+        <div class="cap">確認ダイアログ → 送信</div>
       </div>
       <div class="talk tanu screen-url"><img src="../../images/tanunee-normal.png" alt="たぬ姉"><div><div class="char-name">たぬ姉</div><p>↓ 送信後は<b>審査中の変更</b>。ここまで来たら人間の作業完了:<br><a href="https://play.google.com/console/u/0/developers/app/com.reversehack.webhealth/publishing/overview" target="_blank" rel="noopener">…/publishing/overview</a></p></div></div>
       <div class="shot">
         <img src="../../assets/captures/play/09-production-under-review.png" alt="審査中の変更" loading="lazy">
-        <div class="cap">📷 「<b>審査中の変更</b>」＝ 人間の作業は完了 → あとは待つ</div>
+        <div class="cap">「<b>審査中の変更</b>」＝ 人間の作業は完了 → あとは待つ</div>
       </div>
-      <div class="ok">✅ RH 実証（2026-06）: 9件送信 → クイックチェック → <b>審査中</b> まで到達済み。</div>
-      <div class="step-next">🎉 ⑥ まで終わったら、人間の Play Console 作業は<b>全部完了</b>。あとは Google の審査を待つだけ。</div>
+      <div class="ok">RH 実証（2026-06）: 9件送信 → クイックチェック → <b>審査中</b> まで到達済み。</div>
+      <div class="step-next">⑥ まで終わったら、人間の Play Console 作業は<b>全部完了</b>。あとは Google の審査を待つだけ。</div>
     </div>
 
     <!-- ⑦ -->
@@ -607,13 +607,13 @@
         <tr><td>送信ボタンがグレー</td><td><a href="#step-5">⑤</a> を順番どおり。ダッシュボード 5/5 まで</td></tr>
         <tr><td>赤エラー「広告 ID」</td><td><a href="#step-5">⑤</a> → 広告 ID「いいえ」→ 保存</td></tr>
         <tr><td>製品版が下書きのまま</td><td><a href="#step-6">⑥</a> → 審査に送信ボタンを押す</td></tr>
-        <tr><td>アドレスバーが消えない</td><td><a href="#step-4">④</a> → 📋 コピーで指紋を渡し直す</td></tr>
+        <tr><td>アドレスバーが消えない</td><td><a href="#step-4">④</a> → コピーボタンで指紋を渡し直す</td></tr>
         <tr><td>12人テストの案内</td><td><a href="#step-7">⑦</a>（個人開発者のみ）</td></tr>
       </table>
     </div>
 
     <div class="done-banner">
-      <h2>🎉 人間の Play Console 作業、これで全部</h2>
+      <h2>人間の Play Console 作業、これで全部</h2>
       <p>① 枠 → ② 確認 → ③ AAB → ④ コピペ → ⑤ 申告 → ⑥ 送信</p>
     </div>
     <div class="talk link"><img src="../../images/link-smile.png" alt="りんく" style="width:44px;height:44px;border-radius:50%"><div><div class="char-name">りんく</div><p>素材づくり・審査見張りはキット / CI がやるから、次のアプリも同じ ①〜⑥ でいけるよ！</p></div></div>
@@ -621,7 +621,7 @@
     <div class="talk tanu"><img src="../../images/tanunee-smile.png" alt="たぬ姉" style="width:44px;height:44px;border-radius:50%"><div><div class="char-name">たぬ姉</div><p>わからなくなったら <a href="../../story/">ものがたり</a> で復習しなさい。上から ① → ② → … と進めれば、誰でも終わるわ。それでは、ゆっくりしていってね。</p></div></div>
 
     <div class="note" style="margin-top:22px;">
-      🔗 <b>関連</b>:
+      <b>関連</b>:
       <a href="../" style="font-weight:700;">追体験トップ</a> ／
       <a href="../ios/" style="font-weight:700;">iOS 追体験</a> ／
       <a href="../chrome/" style="font-weight:700;">Chrome 追体験</a> ／

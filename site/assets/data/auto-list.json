@@ -1,8 +1,8 @@
 {
   "badgeText": {
     "auto": "✅ 自動",
-    "once": "✋ 初回のみ",
-    "wait": "⏳ 待つだけ"
+    "once": "初回のみ",
+    "wait": "待つだけ"
   },
   "items": [
     {

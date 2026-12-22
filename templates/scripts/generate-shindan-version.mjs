@@ -181,7 +181,7 @@ function renderStatic(data) {
     <nav class="jump-links" aria-label="ページ内メニュー"><a href="${escapeHtml(home)}">キットの説明</a><a href="#updates">最新の更新</a><a href="#status">準備の状況</a></nav>
     <section class="overview" id="status"><div class="overview-top"><div><p class="eyebrow">現在の準備状況</p><h2>v${escapeHtml(app.version)} は ${progress.percent}% 確認済み</h2><p class="overview-message">${escapeHtml(progressMessage)}</p></div><div class="ring" role="img" aria-label="確認の進み具合 ${progress.percent}%"><div><strong>${progress.percent}%</strong><span>${progress.completed} / ${progress.total} 確認済み</span></div></div></div><div class="stats" aria-label="確認結果"><div class="stat"><b>${counts.pass}</b><span>確認できた項目</span></div><div class="stat"><b>${counts.warning}</b><span>確認中</span></div><div class="stat"><b>${counts.unmeasured}</b><span>まだ未確認</span></div><div class="stat"><b>${counts.fail}</b><span>見つかった問題</span></div></div></section>
     <section class="explain" id="updates" aria-labelledby="user-version-updates"><p class="audience">最新版</p><h2 id="user-version-updates">今回の更新内容</h2><ul class="latest">${latest}</ul><p class="note">この内容はキットの説明ページにも同じ情報が表示されます。</p></section>
-    <details class="technical"><summary>詳しい確認内容を見る（開発者向け）</summary><div class="technical-body"><div class="section-title"><p class="audience">開発・確認用</p><h2>項目ごとの結果と、次にすること</h2></div><section class="grid">${stageHtml}</section><p class="note">この割合は出来の良し悪しを採点したものではなく、確認が終わった項目の割合です。未確認の項目を、問題なしとして数えることはありません。</p><div class="meta">version ${escapeHtml(app.version)} / commit ${escapeHtml(data.commit || '未取得')} / 更新 ${escapeHtml(data.generatedAtLabel)}</div></div></details>
+    <details class="technical"><summary>詳しい確認内容を見る（開発者向け）</summary><div class="technical-body"><div class="section-title"><p class="audience">開発・確認用</p><h2>項目ごとの結果と、次にすること</h2></div><section class="grid">${stageHtml}</section><p class="note">この割合は出来の良し悪しを採点したものではなく、確認が終わった項目の割合です。未確認の項目は、問題なしとして数えません。</p><div class="meta">version ${escapeHtml(app.version)} / commit ${escapeHtml(data.commit || '未取得')} / 更新 ${escapeHtml(data.generatedAtLabel)}</div></div></details>
   </main></body></html>`;
 }
 
@@ -323,7 +323,7 @@ async function collect(root, webRoot, outputDir) {
     makeCheck('自動更新の配線', hasPageScript ? 'pass' : 'unmeasured', hasPageScript ? 'package.json scripts' : '未配線', 'prebuild と shindan スクリプトを追加する')
   ]);
 
-  const security = stage('security', '公開前の安全確認', '診断ページを含む公開サイトを、安全側の基準で点検できるか。', [
+  const security = stage('security', '公開前の安全確認', '診断ページを含む公開サイトを安全側の基準で点検できるか。', [
     fileCheck(root, 'セキュリティ計器', ['scripts/verify-security-score.mjs', 'templates/scripts/verify-security-score.mjs'], 'verify-security-score.mjs をコピーする'),
     fromResult('セキュリティ計器 selftest', '自己検査の実行記録なし', 'npm run shindan で自己検査を実行する'),
     fromResult('公開サイトのセキュリティ満点チェック', '本番URLの実測記録なし', '本番URLを公開して npm run shindan を再実行する')

@@ -7,22 +7,22 @@
       "slug": "start",
       "links": [
         {
-          "label": "🏠 トップ",
+          "label": "トップ",
           "href": "../",
           "srcPath": "index.html"
         },
         {
-          "label": "📋 準備ガイド",
+          "label": "準備ガイド",
           "href": "../guide/",
           "srcPath": "guide/index.html"
         },
         {
-          "label": "📖 完成ものがたり",
+          "label": "完成ものがたり",
           "href": "../story/",
           "srcPath": "story/index.html"
         },
         {
-          "label": "🤖 AI向け実行ガイド — 読む順番・入力・手順・完了条件",
+          "label": "AI向け実行ガイド — 読む順番・入力・手順・完了条件",
           "href": "../ai-guide/",
           "srcPath": "ai-guide/index.html"
         }
@@ -69,17 +69,17 @@
           "srcPath": "walkthrough/index.html"
         },
         {
-          "label": "🍎 App Store Connect — iOS申請の実画面つき追体験",
+          "label": "App Store Connect — iOS申請の実画面つき追体験",
           "href": "../walkthrough/ios/",
           "srcPath": "walkthrough/ios/index.html"
         },
         {
-          "label": "🤖 Google Play Console — Android申請の実画面つき追体験",
+          "label": "Google Play Console — Android申請の実画面つき追体験",
           "href": "../walkthrough/play/",
           "srcPath": "walkthrough/play/index.html"
         },
         {
-          "label": "🧩 Chrome Web Store — Chrome拡張申請の実画面つき追体験",
+          "label": "Chrome Web Store — Chrome拡張申請の実画面つき追体験",
           "href": "../walkthrough/chrome/",
           "srcPath": "walkthrough/chrome/index.html"
         }

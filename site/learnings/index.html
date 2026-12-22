@@ -8,7 +8,7 @@
   <link rel="canonical" href="https://kimito-skill.link/learnings/">
   <meta property="og:type" content="article">
   <meta property="og:title" content="AI開発の総合ルール 実証知見まとめ | Kimito-Link">
-  <meta property="og:description" content="AIにプログラム開発を任せるときの総合ルールを、実アプリで踏んだ地雷とセットでまとめたキット運用の教科書。">
+  <meta property="og:description" content="AIにプログラム開発を任せるときの総合ルールと、実アプリで踏んだ地雷をセットでまとめたキット運用の教科書。">
   <meta property="og:url" content="https://kimito-skill.link/learnings/">
   <meta property="og:image" content="https://kimito-skill.link/images/logo.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -108,13 +108,13 @@
     <p class="sub">プログラムを作る総合ルールと、作業効率化のひな型を実アプリで検証した記録。<br>
     実証アプリ: <b>君斗りんくのWEBサイト健康診断</b>（2026-06）ほか<br>
     キット: web-ios-android テンプレ / リポ: web-health-check-app</p>
-    <p class="sub">関連: <a href="../line-bot/">💬 LINE botの無応答ゼロ化の仕組み</a>（同じ「1回で通す・止めない」思想をLINE bot側に適用した知見）</p>
+    <p class="sub">関連: <a href="../line-bot/">LINE botの無応答ゼロ化の仕組み</a>（同じ「1回で通す・止めない」思想をLINE bot側に適用した知見）</p>
 
     <!-- 最近の更新：新着を時間軸で追うための人手管理リスト。
          カード追記時に必ず1行足す（運用手順はこのファイル末尾コメント参照）。
          最大10行・古い行から削除（全量の索引は下の地図が正本）。 -->
     <section class="recent-updates" id="recent-updates" aria-label="最近の更新">
-      <div class="page-map-title">📅 最近の更新</div>
+      <div class="page-map-title">最近の更新</div>
       <ul>
         <li><time datetime="2026-10-19">2026-10-19</time> <a href="#stale-showcase-name">公開ページの名前が、改名前のままだった話</a> を追加</li>
         <li><time datetime="2026-10-19">2026-10-19</time> <a href="#free-llm-paid-plan">「無料」のはずの頭脳が、有料契約では課金されると分かった話</a> を追加</li>
@@ -131,12 +131,12 @@
          非JS読者(AIクローラー)にはこれが唯一の全体構造情報。静的HTMLのまま維持すること。
          h2を足したら必ずここに1行足す（verify-learnings-map.mjsが漏れを検知する）。 -->
     <nav class="page-map" id="page-map" aria-label="このページの地図">
-      <div class="page-map-title">🗺 このページの地図</div>
+      <div class="page-map-title">このページの地図</div>
       <ul>
         <li><a href="#north-star">北極星（ブレない原則）</a><span>全プラットフォーム共通の設計原則</span></li>
-        <li><a href="#ios-appstore">🍎 iOS（App Store）</a><span>人間が1回だけやること／CIで自動化される範囲</span></li>
+        <li><a href="#ios-appstore">iOS（App Store）</a><span>人間が1回だけやること／CIで自動化される範囲</span></li>
         <li><a href="#android-play">▶ Android（Google Play）</a><span>人間が触る画面／CI・スクリプトで自動化される範囲</span></li>
-        <li><a href="#chrome-webstore">🧩 Chrome（Web Store）</a><span>審査提出の自動化と手動項目</span></li>
+        <li><a href="#chrome-webstore">Chrome（Web Store）</a><span>審査提出の自動化と手動項目</span></li>
         <li><a href="#cant-submit-3times">AIに「提出できません」と3回言われた話</a><span>自動化の境界がストアごとに逆になる罠</span></li>
         <li><a href="#multi-session">別プロジェクトのAIとこの心臓部を正し合った話</a><span>越境してきた知見を裏取りしてから通した実例</span></li>
         <li><a href="#parallel-work">並行作業で起きたこと（Codex × Cursor）</a><span>複数エージェント同時作業の衝突と対処</span></li>
@@ -169,7 +169,7 @@
       </ul>
     </div>
 
-    <h2 id="ios-appstore">🍎 iOS（App Store）</h2>
+    <h2 id="ios-appstore">iOS（App Store）</h2>
     <div class="card">
       <h3>人間が1回だけ必要</h3>
       <ul>
@@ -194,7 +194,7 @@
     </div>
 
     <div class="card">
-      <h3>🔐 認証つきアプリの §4.8（Sign in with Apple）— 第三者ログインの種類で対応が変わる</h3>
+      <h3>認証つきアプリの §4.8（Sign in with Apple）— 第三者ログインの種類で対応が変わる</h3>
       <p>
         <b>§4.8</b>: 第三者/ソーシャルログイン（Google・X(Twitter)・Facebook 等）で主アカウントを作る/認証するアプリは、
         <b>同等の選択肢として Sign in with Apple(SIWA) を併設</b>しなければならない。<code>server.url</code> 連動型でも
@@ -246,7 +246,7 @@
         <li>再提出時は <code>playVersionCode</code> を必ず increment（例: 6→7）</li>
         <li>複数ブランド: <code>app.config.reverse-hack.json</code> + パッケージ別 assetlinks fingerprint</li>
       </ul>
-      <p>📷 画面付き手順 → <a href="../walkthrough/ios/">iOS 追体験</a> ／ <a href="../walkthrough/play/">Play 追体験</a></p>
+      <p>画面付き手順 → <a href="../walkthrough/ios/">iOS 追体験</a> ／ <a href="../walkthrough/play/">Play 追体験</a></p>
       <div class="warn">
         <b>製品版だけの罠（2026-07 実証）</b>: 内部テストには無いが、<b>製品版（一般公開）を出すときは
         「配信国/地域」の選択が必須</b>。未選択だと赤字で「国または地域が選択されていません」と出て
@@ -260,7 +260,7 @@
       </div>
     </div>
 
-    <h2 id="chrome-webstore">🧩 Chrome（Web Store）</h2>
+    <h2 id="chrome-webstore">Chrome（Web Store）</h2>
     <div class="card">
       <ul>
         <li>初回: デベロッパーダッシュボードでアイテム作成 + OAuth（<b>デスクトップアプリ</b>型）</li>
@@ -268,10 +268,10 @@
           <b>審査に送るところまでコマンドで完了します</b>（ダッシュボードを開く必要なし）</li>
         <li>拡張は dns-osint リポ側で別管理（<code>chrome.enabled: false</code> パターン）</li>
       </ul>
-      <p>📷 手順 → <a href="../walkthrough/chrome/">Chrome 追体験</a></p>
+      <p>手順 → <a href="../walkthrough/chrome/">Chrome 追体験</a></p>
     </div>
 
-    <h2 id="cant-submit-3times">🤖 AIに「提出できません」と3回言われた話</h2>
+    <h2 id="cant-submit-3times">AIに「提出できません」と3回言われた話</h2>
     <div class="card">
       <p>
         Chrome 拡張の申請をAIに頼んだら、「ダッシュボードへのログインと提出ボタンは代行できません」
@@ -312,7 +312,7 @@
       </ul>
     </div>
 
-    <h2 id="multi-session">🤝 別プロジェクトのAIが、この心臓部（CLAUDE.md）を実測で正し合った話</h2>
+    <h2 id="multi-session">別プロジェクトのAIが、この心臓部（CLAUDE.md）を実測で正し合った話</h2>
     <div class="card">
       <p>
         このキットの <code>CLAUDE.md</code> は「全プロジェクトが従う設計の心臓部」を掲げています。
@@ -351,7 +351,7 @@
       </ul>
     </div>
 
-    <h2 id="parallel-work">⚠️ 並行作業で起きたこと（Codex × Cursor）</h2>
+    <h2 id="parallel-work">並行作業で起きたこと（Codex × Cursor）</h2>
     <div class="card">
       <ul>
         <li>両方が同時に ASC へスクショ再アップロード → <code>SCREENSHOT_UPLOADS_IN_PROGRESS</code></li>
@@ -360,7 +360,7 @@
       </ul>
     </div>
 
-    <h2 id="ai-maze">🌀 「AIと一緒に迷路を歩いている感」という指摘は、たぶん正しい</h2>
+    <h2 id="ai-maze">「AIと一緒に迷路を歩いている感」という指摘は、たぶん正しい</h2>
     <div class="card">
       <p>
         SNSで見かけた投稿（<a href="https://x.com/fre2dm" target="_blank" rel="noopener">@fre2dm</a> さんの発信）の要旨は、
@@ -386,7 +386,7 @@
       </ul>
     </div>
 
-    <h2 id="preflight-proof">🧭 「文章のルール」を、証拠が無ければ完了扱いにできない仕組みに変えた話</h2>
+    <h2 id="preflight-proof">「文章のルール」を、証拠が無ければ完了扱いにできない仕組みに変えた話</h2>
     <div class="card">
       <p>
         上のカード（迷路化の話）の教訓②で「同じ調査をもう一度AIにやらせない」と書きましたが、
@@ -435,7 +435,7 @@
       </p>
     </div>
 
-    <h2 id="didnt-change">🔍 「直したのに変わらない」を3回やった話</h2>
+    <h2 id="didnt-change">「直したのに変わらない」を3回やった話</h2>
     <div class="card">
       <p>
         AIに調査させると、コードを読んで「たぶんここが原因」と推論します。
@@ -465,7 +465,7 @@
       </p>
     </div>
 
-    <h2 id="shared-identity">🧩 「サムネイル・ID・アイコン・名前」を、プロジェクトごとに別の形で作っていた話</h2>
+    <h2 id="shared-identity">「サムネイル・ID・アイコン・名前」を、プロジェクトごとに別の形で作っていた話</h2>
     <div class="card">
       <p>
         姉妹プロジェクトから「AIが実装前に、既にある機能を知らずに新規実装しようとする型の失敗が
@@ -506,7 +506,7 @@
       </p>
     </div>
 
-    <h2 id="header-footer">🧱 「このキット自身」に実装があるだけでは、他のプロジェクトからは見えなかった話</h2>
+    <h2 id="header-footer">「このキット自身」に実装があるだけでは、他のプロジェクトからは見えなかった話</h2>
     <div class="card">
       <p>
         上のカードのすぐ後、実際のスクリーンショットを見せられました。別プロジェクトの
@@ -541,7 +541,7 @@
       </ul>
     </div>
 
-    <h2 id="near-duplicates">🧵 「これ、前にも同じような画面を作った気がする」を機械で見つける話</h2>
+    <h2 id="near-duplicates">「これ、前にも同じような画面を作った気がする」を機械で見つける話</h2>
     <div class="card">
       <p>
         姉妹プロジェクト（クリエイター向けダッシュボード）で、複数の外部プラットフォーム
@@ -604,14 +604,14 @@
       <tr><td>Chrome</td><td><code>.env.cws</code>（リポジトリ外・gitignore）</td></tr>
     </table>
 
-    <h2 id="three-agents">🤖 AIの中に、係の人を3人おきました</h2>
+    <h2 id="three-agents">AIの中に、係の人を3人おきました</h2>
     <div class="card">
       <p>
         <img src="../images/link-smile.png" alt="りんく" class="char-icon"><b>りんく（案内役）:</b> AIにぜんぶを1人でやらせると、「できたつもり」で間違えることがあるんだ。
         だから、係を<b>3人</b>に分けたよ。
       </p>
       <ul>
-        <li><span class="tag all">けんさ係</span>できあがったものを、<b>作った本人じゃない目</b>でチェックする。
+        <li><span class="tag all">けんさ係</span>できあがったものを<b>作った本人じゃない目</b>でチェックする。
           テストの点数じゃなく「ほんとうに動いた<b>証拠</b>」を見る係。（<code>reality-checker</code>）</li>
         <li><span class="tag ios">しんさの先生</span>お店（App Store / Google Play）に出す前に、
           「前にこの理由で落ちた」ノートと見くらべてくれる係。（<code>store-guard</code>）</li>
@@ -637,7 +637,7 @@
       </p>
     </div>
 
-    <h2 id="human-work-reduced">🙌 人がやることが、かなり減った話</h2>
+    <h2 id="human-work-reduced">人がやることが、かなり減った話</h2>
     <div class="card">
       <p>
         <img src="../images/link-smile.png" alt="りんく" class="char-icon"><b>りんく（案内役）:</b> 「君斗りんくのAI返信秘書」をお店に出したとき、Play Console の
@@ -660,7 +660,7 @@
       </div>
     </div>
 
-    <h2 id="no-need-to-check">📟 「見てきて」と頼まなくて済むようにした話</h2>
+    <h2 id="no-need-to-check">「見てきて」と頼まなくて済むようにした話</h2>
     <div class="card">
       <p>
         不具合を直すとき、いちばん時間を食うのは修正そのものではありません。
@@ -693,12 +693,12 @@
       </p>
     </div>
 
-    <h2 id="multi-pc-shared-folder">🖥️ 「フォルダ名にOneDriveと付いている」だけで同期方式を決めつけた話</h2>
+    <h2 id="multi-pc-shared-folder">「フォルダ名にOneDriveと付いている」だけで同期方式を決めつけた話</h2>
     <div class="card">
       <p>
         デスクトップPCとノートPCの間で開発を引き継ぐ仕組み（<code>handoff.md</code>と、
         正本 <code>CLAUDE.md</code> への自動到達経路）を設計した際、その土台となる
-        「共有フォルダの実体は何か」を、<b>2回続けて検証せずに決めつけました。</b>
+        「共有フォルダの実体は何か」について、<b>2回続けて検証せずに決めつけました。</b>
       </p>
       <ul>
         <li><b>1回目の決めつけ</b>: 作業フォルダのパスに <code>OneDrive</code> という
@@ -745,7 +745,7 @@
       </p>
     </div>
 
-    <h2 id="stale-carryover">🧾 提出の直前、旧い名前とキーワードが審査に出る寸前だった話</h2>
+    <h2 id="stale-carryover">提出の直前、旧い名前とキーワードが審査に出る寸前だった話</h2>
     <div class="card">
       <!-- 出典: 2026-10-18 malwarecheck の改名提出（App Store Connect を読み取りで確認）。修正は kimito-link/web-ios-android の #83・#84・#85・#90 -->
       <p>
@@ -765,7 +765,7 @@
       </ul>
     </div>
 
-    <h2 id="read-order-hook">📖 1300行の指示書を「全部読んだか」で止める門番が、読む順番で結果を変えた話</h2>
+    <h2 id="read-order-hook">1300行の指示書を「全部読んだか」で止める門番が、読む順番で結果を変えた話</h2>
     <div class="card">
       <!-- 出典: 2026-10-18 の作業ログ（guard-external-actions が同じ CLAUDE.md の読み直しを繰り返し要求）。修正は #86（行ごとの判定）・#89（核の切り出し。核 431 行／全体 1337 行） -->
       <p>
@@ -780,7 +780,7 @@
       </ul>
     </div>
 
-    <h2 id="free-llm-paid-plan">💸 「無料」のはずの頭脳が、有料契約では課金されると分かった話</h2>
+    <h2 id="free-llm-paid-plan">「無料」のはずの頭脳が、有料契約では課金されると分かった話</h2>
     <div class="card">
       <!-- 出典: 2026-10-19 Cloudflare 公式 MCP の GraphQL（aiInferenceAdaptiveGroups）と、請求画面のサブスクリプション（Workers Paid・次回更新 10/24）を本人が確認 -->
       <p>
@@ -797,7 +797,7 @@
       </ul>
     </div>
 
-    <h2 id="stale-showcase-name">🏷️ 公開ページの名前が、改名前のままだった話</h2>
+    <h2 id="stale-showcase-name">公開ページの名前が、改名前のままだった話</h2>
     <div class="card">
       <!-- 出典: 2026-10-19 site/assets/data/showcase.json（修正は #97）。公開中アプリの稼働は record-site-stats（iTunes 公開 API とサイトへの実アクセス） -->
       <p>
