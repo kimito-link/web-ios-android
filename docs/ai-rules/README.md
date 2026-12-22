@@ -61,6 +61,8 @@ project-root/
    「状態: 確認待ち」は「確認が要る理由:」があるときだけ。依存の更新 PR は `templates/dependabot/` でリポごとに1本へ。週1の `pr-sweep-watch.yml`（`templates/pr-sweep/`・`.github/workflows/` へ移す）が30日超の本数を記録し、増えたら赤
 20. ★**画面・LP・SEO ページ・ストア文言・SNS 文は** `21_NO_AI_SLOP.md`。紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・「〜を、〜。」・同じ文の繰り返し・古い CSS/HTML/JS を足さない。
    PR の足した行は `check-ai-slop.mjs`（no-regression）が赤にし、まだファイルでない文は `--stdin` で出す前に通す
+21. ★**iOS・Android・Chrome 拡張のアプリは** `22_APP_UPDATE_PROMPT.md`。新しい版がストアで入手できるようになったら、古い版の人にアプリ内で「何が良くなったか」の一言つきで更新を案内する（審査中は出さない・「あとで」で閉じられる・必須は動かない／安全でないときだけ・失敗しても使える）。
+   金型は `templates/app-update/`、点検は `check-app-update.mjs`（lint CHECK 41）。まだ無いアプリは次に出す版に入れる
 
 ## 固定のWebルール
 

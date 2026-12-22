@@ -45,6 +45,7 @@ import { appLinkReport } from './check-app-link.mjs';
 import { screenshotStyleReport } from './check-screenshot-style.mjs';
 import { playTraderReport } from './check-play-trader.mjs';
 import { euPldReport } from './check-eu-pld.mjs';
+import { appUpdateReport } from './check-app-update.mjs';
 import { SURFACE_PATHS, checkNoFormerNames, pathsForSurfaces } from './lib/former-names-check.mjs';
 import {
   findCreativeAssetIssues,
@@ -1336,6 +1337,21 @@ function hasDistinctionObject(d) {
 // ----------------------------------------------------------------------------
 {
   const r = euPldReport(ROOT);
+  if (r.status === 'ok') ok(r.name, r.detail);
+  else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
+  else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);
+  else skip(r.name, r.detail);
+}
+
+// ----------------------------------------------------------------------------
+// CHECK 41 — 新しい版が出たら、古い版を使っている人にアプリ内で更新を案内する仕組みがあるか。
+//   りんくの指示(2026-12-22「新しい版が出たら更新を促す」iOS・Android・Chrome 拡張のすべて)。
+//   案内が無い(決まり7: 次に出す版に入れる)・出す版の「何が良くなったか」の一言が app-release.json に無いなら止める。
+//   自前の案内・「古い版で出る・最新版で出ない」の試験が無いときは warn。
+//   ルールは docs/ai-rules/22_APP_UPDATE_PROMPT.md、金型は templates/app-update/。ストアに出すものが無いリポは skip。
+// ----------------------------------------------------------------------------
+{
+  const r = appUpdateReport(ROOT);
   if (r.status === 'ok') ok(r.name, r.detail);
   else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
   else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);

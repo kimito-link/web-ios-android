@@ -829,6 +829,21 @@
         "scripts/free-resources.test.mjs",
         "scripts/probes/free-resources.mjs"
       ]
+    },
+    {
+      "at": "2026-12-22T03:10:34.659Z",
+      "responsibility": "app-update-prompt（ストア配布の新しい版を古い版の人へアプリ内で案内する判定・画面・拡張の知らせ、と提出前の検査）。extension-self-update は展開した開発版の自動入れ替えで責務が別。yukkuri-exosome の自前 app-release.json 方式を一般化した正本",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/app-update/update-core.mjs",
+      "scopePaths": [
+        "templates/app-update/update-core.mjs",
+        "templates/app-update/update-banner.mjs",
+        "templates/app-update/extension-update.mjs",
+        "templates/app-update/update-core.test.mjs",
+        "templates/scripts/lib/app-update-check.mjs",
+        "templates/scripts/check-app-update.mjs",
+        "docs/ai-rules/22_APP_UPDATE_PROMPT.md"
+      ]
     }
   ]
 }

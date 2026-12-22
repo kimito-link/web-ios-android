@@ -120,6 +120,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - [`docs/ai-rules/19_EU_PRODUCT_LIABILITY.md`](docs/ai-rules/19_EU_PRODUCT_LIABILITY.md) — 19. EU の改正製造物責任指令（PLD）に備える（2026-12-05）
 - [`docs/ai-rules/20_PR_SWEEP.md`](docs/ai-rules/20_PR_SWEEP.md) — 20. 開いたままの PR を片づける（pr-sweep、2026-12-05・Issue #355）
 - [`docs/ai-rules/21_NO_AI_SLOP.md`](docs/ai-rules/21_NO_AI_SLOP.md) — 21. AIスロップを足さない（2026-12-06）
+- [`docs/ai-rules/22_APP_UPDATE_PROMPT.md`](docs/ai-rules/22_APP_UPDATE_PROMPT.md) — 22. 更新の案内
 
 ### 進め方（`docs/ai-workflows/`）
 
@@ -141,6 +142,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 
 - [`templates/agents-config/README.md`](templates/agents-config/README.md) — Claude 以外の AI ツールに AGENTS.md を読ませ、外向きの操作を止める設定を配る
 - [`templates/android-twa/README.md`](templates/android-twa/README.md) — Android TWA（Bubblewrap）の金型
+- [`templates/app-update/README.md`](templates/app-update/README.md) — 更新案内
 - [`templates/auto-mode/README.md`](templates/auto-mode/README.md) — auto mode に「本人の言葉」を先に入れておく（2026-11-16）
 - [`templates/cloud-env/README.md`](templates/cloud-env/README.md) — クラウドのセッションに全体の hook を配線する
 - [`templates/colab-lab/README.md`](templates/colab-lab/README.md) — Colab で新しいモデルを試すひな型
@@ -183,6 +185,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `worktree-location`: git worktree は github/_worktrees/<リポ名>/<作業名> に作る…（hook guard-scratch-clone）
 - `play-trader-status`: Play の事業者申告を 2027-02-01 までに（組織アカウントは全アプリ事業者・全世界配…（lint check-play-trader）
 - `eu-product-liability`: EU の改正製造物責任指令に備える（依存の自動更新・データを無料で取り戻す道・productLi…（lint check-eu-pld）
+- `app-update-prompt`: iOS・Android・Chrome 拡張は、ストアで入手できるようになった新しい版を古い版の人…（lint check-app-update）
 - `delegate-volume-work`: 本物の Claude は考える・判断する・検品する。量のある手作業は dispatch.py で…（機械では止められない）
 - `programs-for-fixed-work`: 決まった処理はスクリプトに残し、AI は判断が要る所だけ見る。画面は文字で読み、大きな出力は絞っ…（機械では止められない）
 - `opus-default-fable-plan`: 既定のモデルは claude-opus-5-5。深い設計のときだけ同じ会話で Fable に切り…（check-default-model）
