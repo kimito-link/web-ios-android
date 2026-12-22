@@ -177,7 +177,13 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--root') a.root = argv[++i];
-    else if (k === '--list') a.list = JSON.parse(argv[++i]);
+    else if (k === '--list') {
+      const raw = argv[++i];
+      let v;
+      try { v = JSON.parse(raw ?? ''); } catch { v = null; }
+      if (!Array.isArray(v)) throw new Error(`--list には登録フォルダの JSON 配列を渡す（例: --list '["C:\\\\Users\\\\info\\\\github"]'）。受け取った値: ${raw === undefined ? '(なし)' : raw}`);
+      a.list = v;
+    }
     else if (k === '--plan') a.plan = argv[++i];
     else if (k === '--limit') a.limit = Number(argv[++i]);
     else if (k === '--state') a.state = argv[++i];
