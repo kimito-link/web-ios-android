@@ -5,6 +5,9 @@
 --verify が通った差分だけ dispatch が commit する。通らない・頭脳が自分で commit した・main の上、では commit しない。"""
 import importlib.util, os, subprocess, sys, tempfile, unittest
 from unittest import mock
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import git_test_isolation  # noqa: E402  手元の git の署名設定などに左右されないように（#485）
+git_test_isolation.isolate()
 
 spec = importlib.util.spec_from_file_location("dispatch", os.path.join(os.path.dirname(__file__), "dispatch.py"))
 dispatch = importlib.util.module_from_spec(spec)

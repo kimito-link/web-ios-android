@@ -5,6 +5,10 @@
 - 委譲先がテストを消す・skip を足す・CI を書き換えると --verify が素通りになるので、それも失敗にする
 - 1ファイルの仕事（--out）は無料の Groq → Ollama → Gemini で書かせ、--verify が通るまで1回だけ直させる"""
 import importlib.util, os, subprocess, tempfile, unittest
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import git_test_isolation  # noqa: E402  手元の git の署名設定などに左右されないように（#485）
+git_test_isolation.isolate()
 
 spec = importlib.util.spec_from_file_location("dispatch", os.path.join(os.path.dirname(__file__), "dispatch.py"))
 dispatch = importlib.util.module_from_spec(spec)
