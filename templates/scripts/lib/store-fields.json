@@ -1,7 +1,7 @@
 {
   "_README": "ストアの入力欄の対応表（正本）。各ストアの画面にある入力欄を、必須か任意かを問わず全部並べ、このリポのどこに素材を置くか・何で入れるかを書く。check-store-fields.mjs と lint-pre-submission の CHECK 35 がこの表で『埋まっていない欄』を出し、watch-store-fields.mjs が各ストアの公式の項目一覧（API 定義・仕様ページ）とこの表の watch を比べて『増えた欄』を知らせる。ルールの本文: docs/ai-rules/10_STORE_FIELDS.md",
   "schema": 1,
-  "checkedAt": "2026-11-18",
+  "checkedAt": "2026-12-22",
   "levels": {
     "required": "無いと提出・公開できない",
     "cvr": "任意だが商品ページの見え方・CVR に効く。言われなくても入れる",
@@ -324,6 +324,19 @@
               "store-assets/play/screenshots-tablet"
             ]
           }
+        },
+        {
+          "id": "foldableScreenshots",
+          "label": "折りたたみ端末のスクリーンショット（Foldable Screenshots）",
+          "level": "when",
+          "when": "折りたたみ端末・大画面に対応するアプリ（2026-11 に Play の「プレビュー素材」に Phones・Foldables・Store listings の欄が足された。対応するなら入れる）",
+          "fill": "screen",
+          "has": {
+            "dirs": [
+              "store-assets/play/screenshots-foldable"
+            ]
+          },
+          "make": "Android Emulator の「Foldable (1:1 inner display)」「Foldable (4:3 inner display)」の端末で撮る（公式 answer/9866151 の手順）"
         },
         {
           "id": "dataSafety",
@@ -692,6 +705,7 @@
             "Asset usage",
             "Content guidelines",
             "Content guidelines: Requirements and recommendations",
+            "Foldables",
             "Graphics",
             "Grow users",
             "Highly recommended",
@@ -700,9 +714,11 @@
             "Main store listing",
             "Manage preview assets",
             "Note",
+            "Phones",
             "Preview asset usage and content guidelines",
             "Preview assets",
             "Requirements",
+            "Store listings",
             "Store presence",
             "Store settings",
             "Usage",
