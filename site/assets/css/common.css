@@ -70,7 +70,7 @@ img, video { max-width: 100%; height: auto; }
 .koma-talk.reverse { flex-direction: row-reverse; }
 .koma-talk img { width: 60px; flex-shrink: 0; }
 .talk-bubble {
-  background: #f0f0ff;
+  background: #eaf1f7;
   border-radius: 16px;
   padding: 12px 16px;
   font-size: 0.9rem;
@@ -83,7 +83,7 @@ img, video { max-width: 100%; height: auto; }
   position: absolute;
   left: -8px; top: 16px;
   border: 8px solid transparent;
-  border-right-color: #f0f0ff;
+  border-right-color: #eaf1f7;
   border-left: 0;
 }
 .koma-talk.reverse .talk-bubble { background: #e8f5e9; }
@@ -95,7 +95,7 @@ img, video { max-width: 100%; height: auto; }
   border-left-color: #e8f5e9;
   border-right: 0;
 }
-.talk-bubble strong { color: #667eea; }
+.talk-bubble strong { color: #1c4b7d; }
 .talk-bubble .hl { background: #fff3cd; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
 .char-name { font-size: 0.7rem; color: #aaa; text-align: center; margin-top: 4px; }
 
@@ -105,7 +105,7 @@ img, video { max-width: 100%; height: auto; }
   border-radius: 12px;
   overflow: hidden;
   margin: 0 0 8px;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.2);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.2);
 }
 .mockup-bar {
   background: #2a2a3e;
@@ -149,7 +149,7 @@ img, video { max-width: 100%; height: auto; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: linear-gradient(135deg, #667eea, #764ba2);
+  background: #1c4b7d;
   color: white;
   font-weight: 800;
   font-size: 0.8rem;
@@ -189,7 +189,7 @@ img, video { max-width: 100%; height: auto; }
   background: white;
   border-radius: 0 0 20px 20px;
   padding: 28px;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.08);
 }
 
 /* ── パンくず（新規: ページ分割で追加） ── */
@@ -200,7 +200,7 @@ img, video { max-width: 100%; height: auto; }
   font-size: 0.8rem;
   color: #888;
 }
-.breadcrumb a { color: #667eea; text-decoration: none; }
+.breadcrumb a { color: #1c4b7d; text-decoration: none; }
 .breadcrumb a:hover { text-decoration: underline; }
 
 /* ── 前後ナビ（新規: ページ分割で追加） ── */
@@ -221,7 +221,7 @@ img, video { max-width: 100%; height: auto; }
   padding: 14px 18px;
   text-decoration: none;
   color: #1a1a1a;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.07);
   font-size: 0.85rem;
   font-weight: 700;
 }
@@ -241,7 +241,7 @@ footer {
    共通フッター配下では実際には使われない（他ページの単発フッターへの保険として残す）。 */
 footer a { color: #f6c90e; text-decoration: none; margin: 0 8px; font-size: 0.82em; display: inline-block; }
 
-@media (max-width: 500px) {
+@media (width <= 500px) {
   .koma-talk { flex-direction: column; align-items: flex-start; }
   .koma-talk.reverse { flex-direction: column; }
   .koma-talk .talk-bubble::before,
@@ -282,7 +282,7 @@ footer a { color: #f6c90e; text-decoration: none; margin: 0 8px; font-size: 0.82
 .ai-copy-btn {
   position: absolute;
   top: 10px; right: 10px;
-  background: #667eea;
+  background: #1c4b7d;
   color: #fff;
   border: none;
   border-radius: 6px;
@@ -305,7 +305,7 @@ footer a { color: #f6c90e; text-decoration: none; margin: 0 8px; font-size: 0.82
   padding: 16px 18px;
   border-top: 1px dashed #d8dce6;
 }
-.ai-index-title { font-size: 0.82rem; font-weight: 800; color: #667eea; margin-bottom: 8px; }
+.ai-index-title { font-size: 0.82rem; font-weight: 800; color: #1c4b7d; margin-bottom: 8px; }
 .ai-index-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .ai-index-links a { color: #1565c0; text-decoration: none; font-size: .85em; font-weight: 700; }
 .ai-index-links a:hover { text-decoration: underline; }

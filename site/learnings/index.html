@@ -39,15 +39,15 @@
     body { font-family: 'Helvetica Neue', Arial, 'Hiragino Sans', 'Noto Sans JP', sans-serif; background: #f7f7fb; color: #1a1a1a; line-height: 1.85; }
 
     /* ── サイト共通ヘッダー（トップページと同一） ── */
-    header { background: white; border-bottom: 2px solid #eee; padding: 0 24px; display: flex; align-items: center; height: 60px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow: hidden; }
+    header { background: white; border-bottom: 2px solid #eee; padding: 0 24px; display: flex; align-items: center; height: 60px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgb(0 0 0 / 0.06); overflow: hidden; }
     header a.logo-link { display: flex; align-items: center; flex-shrink: 0; }
     header img.logo { height: 40px; }
-    @media (min-width: 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; } }
+    @media (width >= 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; } }
     header nav::-webkit-scrollbar { display: none; }
     header nav a { color: #555; text-decoration: none; font-size: 0.85rem; font-weight: 700; padding: 7px 14px; border-radius: 8px; white-space: nowrap; flex-shrink: 0; transition: background 0.15s, color 0.15s; }
-    header nav a:hover { background: #f0f0ff; color: #667eea; }
-    header nav a.active { background: #667eea; color: white; }
-    @media (min-width: 641px) and (max-width: 768px) { header nav a { font-size: 0.75rem; padding: 5px 8px; } }
+    header nav a:hover { background: #eaf1f7; color: #1c4b7d; }
+    header nav a.active { background: #1c4b7d; color: white; }
+    @media (width >= 641px) and (width <= 768px) { header nav a { font-size: 0.75rem; padding: 5px 8px; } }
 
     .wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 80px; }
     .top-link { display: inline-block; margin-bottom: 18px; color: #1565c0; text-decoration: none; font-weight: 700; font-size: .9em; }
@@ -69,7 +69,7 @@
     table { width: 100%; border-collapse: collapse; font-size: .88em; margin: 12px 0; }
     th, td { border: 1px solid #e7eaf0; padding: 8px 10px; text-align: left; vertical-align: top; }
     th { background: #f3f6fa; }
-    .char-icon { width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; margin-right: 6px; object-fit: cover; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+    .char-icon { width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; margin-right: 6px; object-fit: cover; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .12); }
 
     /* サイト共通フッター（全ページどこからでも主要ページに1クリックで行ける） */
     .site-footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #e7eaf0; }
@@ -79,7 +79,7 @@
     .site-footer-copy { font-size: .78em; color: #6b7280; }
 
     /* ── このページの地図 / 最近の更新（site/index.htmlのpage-mapと同パターン） ── */
-    .page-map, .recent-updates { max-width: 680px; margin: 0 auto 28px; background: white; border-radius: 16px; box-shadow: 0 2px 16px rgba(0,0,0,0.07); padding: 18px 20px; }
+    .page-map, .recent-updates { max-width: 680px; margin: 0 auto 28px; background: white; border-radius: 16px; box-shadow: 0 2px 16px rgb(0 0 0 / 0.07); padding: 18px 20px; }
     .page-map-title { text-align: center; font-size: 1rem; font-weight: 900; color: #1a1a2e; margin-bottom: 12px; }
     .page-map ul, .recent-updates ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
     .recent-updates ul { grid-template-columns: 1fr; }
@@ -92,7 +92,7 @@
     #cant-submit-3times, #multi-session, #parallel-work, #ai-maze, #didnt-change,
     #shared-identity, #header-footer, #secrets-list, #three-agents,
     #human-work-reduced, #no-need-to-check, #multi-pc-shared-folder, #stale-carryover, #read-order-hook, #free-llm-paid-plan, #stale-showcase-name, #walkthrough-guide { scroll-margin-top: 72px; }
-    @media (max-width: 640px) {
+    @media (width <= 640px) {
       .page-map ul { grid-template-columns: 1fr; }
     }
   </style>

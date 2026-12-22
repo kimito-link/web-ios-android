@@ -372,7 +372,7 @@ ${TREE_VIEW_CSS}
   .preview-body { background: #282c34; color: #dcdcdc; font-size: 0.78rem; line-height: 1.5; padding: 0.7rem 0.9rem;
     border-radius: 6px; overflow-x: auto; max-height: 420px; overflow-y: auto; white-space: pre; }
 
-  @media (max-width: 600px) {
+  @media (width <= 600px) {
     .repo { padding: 0.6rem 0.7rem; }
   }
 </style>

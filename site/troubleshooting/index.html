@@ -54,10 +54,10 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
     }
     header img.logo { height: 40px; }
-    @media (min-width: 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; } }
+    @media (width >= 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; } }
     header nav a {
       color: #555;
       text-decoration: none;
@@ -68,8 +68,8 @@
       transition: background 0.15s, color 0.15s;
       white-space: nowrap;
     }
-    header nav a:hover { background: #f0f0ff; color: #667eea; }
-    header nav a.active { background: #667eea; color: white; }
+    header nav a:hover { background: #eaf1f7; color: #1c4b7d; }
+    header nav a.active { background: #1c4b7d; color: white; }
 
     /* ── ヒーロー ── */
     .hero {
@@ -100,7 +100,7 @@
     .card {
       background: white;
       border-radius: 18px;
-      box-shadow: 0 2px 16px rgba(0,0,0,0.07);
+      box-shadow: 0 2px 16px rgb(0 0 0 / 0.07);
       padding: 24px 26px;
       margin-bottom: 22px;
     }
@@ -141,7 +141,7 @@
       position: absolute;
       left: 0; top: 6px;
       width: 22px; height: 22px;
-      background: linear-gradient(135deg, #667eea, #764ba2);
+      background: #1c4b7d;
       color: white;
       border-radius: 50%;
       font-size: 0.78rem;
@@ -175,7 +175,7 @@
 
     /* チェックリスト */
     .checklist {
-      background: linear-gradient(135deg, #667eea, #764ba2);
+      background: #1c4b7d;
       color: white;
       border-radius: 18px;
       padding: 26px 28px;
@@ -187,7 +187,7 @@
       padding: 7px 0 7px 30px;
       position: relative;
       font-size: 0.9rem;
-      border-bottom: 1px solid rgba(255,255,255,0.15);
+      border-bottom: 1px solid rgb(255 255 255 / 0.15);
     }
     .checklist li:last-child { border-bottom: none; }
     .checklist li::before {
@@ -200,7 +200,7 @@
     .summary {
       background: white;
       border-radius: 18px;
-      box-shadow: 0 2px 16px rgba(0,0,0,0.07);
+      box-shadow: 0 2px 16px rgb(0 0 0 / 0.07);
       padding: 24px 26px;
       margin-top: 22px;
     }
@@ -227,9 +227,9 @@
     }
     footer a { color: #f6c90e; text-decoration: none; margin: 0 10px; }
 
-    @media (min-width: 641px) and (max-width: 768px) { header nav a { font-size: 0.74rem; padding: 5px 8px; } }
+    @media (width >= 641px) and (width <= 768px) { header nav a { font-size: 0.74rem; padding: 5px 8px; } }
 
-    @media (max-width: 480px) {
+    @media (width <= 480px) {
       .hero h1 { font-size: 1.3rem; }
       .wrap { padding: 28px 14px 40px; }
       .card { padding: 20px 18px; }

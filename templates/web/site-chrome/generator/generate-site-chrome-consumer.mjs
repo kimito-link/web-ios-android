@@ -67,7 +67,7 @@ export function generateThemeCss(config) {
 /** config.jsonから site-chrome.layout.css のソースを決定論的に生成する。 */
 export function generateLayoutCss(config) {
   const collapseAt = config.navCollapseAt ?? DEFAULT_NAV_COLLAPSE_AT;
-  return `/* site-chrome.layout.css — generated from site-chrome.config.json. Do not edit by hand. */\n@media (max-width: ${collapseAt}px) {\n  .nav-toggle { display: flex; }\n  header nav {\n    display: none;\n    position: fixed;\n    top: 60px;\n    left: 0;\n    right: 0;\n    background: white;\n    flex-direction: column;\n    gap: 2px;\n    padding: 10px 14px 18px;\n    max-height: calc(100vh - 60px);\n    overflow-y: auto;\n    box-shadow: 0 8px 16px rgba(0,0,0,0.1);\n  }\n  header nav.nav-open { display: flex; }\n  header nav a { font-size: 0.88rem; padding: 10px 12px; }\n}\n`;
+  return `/* site-chrome.layout.css — generated from site-chrome.config.json. Do not edit by hand. */\n@media (width <= ${collapseAt}px) {\n  .nav-toggle { display: flex; }\n  header nav {\n    display: none;\n    position: fixed;\n    top: 60px;\n    left: 0;\n    right: 0;\n    background: white;\n    flex-direction: column;\n    gap: 2px;\n    padding: 10px 14px 18px;\n    max-height: calc(100vh - 60px);\n    overflow-y: auto;\n    box-shadow: 0 8px 16px rgb(0 0 0 / 0.1);\n  }\n  header nav.nav-open { display: flex; }\n  header nav a { font-size: 0.88rem; padding: 10px 12px; }\n}\n`;
 }
 
 /**

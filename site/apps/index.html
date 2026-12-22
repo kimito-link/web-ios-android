@@ -43,9 +43,9 @@
     .hero h1 { font-size: 1.55em; line-height: 1.4; color: #15222c; }
     .hero .sub { margin-top: 10px; color: #5a6573; font-size: .95em; }
     .cards { display: grid; gap: 16px; margin: 28px 0; }
-    @media (min-width: 600px) { .cards { grid-template-columns: 1fr 1fr; } }
-    .card { display: block; background: #fff; border: 1px solid #e7eaf0; border-radius: 16px; padding: 22px 20px; text-decoration: none; color: inherit; box-shadow: 0 1px 3px rgba(20,30,50,.06), 0 8px 22px rgba(20,30,50,.04); transition: transform .15s, box-shadow .15s; }
-    .card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(20,30,50,.1); }
+    @media (width >= 600px) { .cards { grid-template-columns: 1fr 1fr; } }
+    .card { display: block; background: #fff; border: 1px solid #e7eaf0; border-radius: 16px; padding: 22px 20px; text-decoration: none; color: inherit; box-shadow: 0 1px 3px rgb(20 30 50 / .06), 0 8px 22px rgb(20 30 50 / .04); transition: transform .15s, box-shadow .15s; }
+    .card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgb(20 30 50 / .1); }
     .card h2 { font-size: 1.15em; color: #15222c; margin-bottom: 6px; }
     .card p { font-size: .88em; color: #5a6573; }
     .card .tag { display: inline-block; margin-top: 10px; font-size: .72em; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #eef5ff; color: #1565c0; }

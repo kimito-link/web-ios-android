@@ -53,10 +53,10 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
     }
     header img.logo { height: 40px; }
-    @media (min-width: 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; } }
+    @media (width >= 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; } }
     header nav a {
       color: #555;
       text-decoration: none;
@@ -67,8 +67,8 @@
       transition: background 0.15s, color 0.15s;
       white-space: nowrap;
     }
-    header nav a:hover { background: #f0f0ff; color: #667eea; }
-    header nav a.active { background: #667eea; color: white; }
+    header nav a:hover { background: #eaf1f7; color: #1c4b7d; }
+    header nav a.active { background: #1c4b7d; color: white; }
 
     /* ヒーロー */
     .hero {
@@ -78,7 +78,7 @@
       text-align: center;
     }
     .hero-chars { display: flex; justify-content: center; gap: 8px; margin-bottom: 20px; }
-    .hero-chars img { width: 72px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4)); }
+    .hero-chars img { width: 72px; filter: drop-shadow(0 4px 12px rgb(0 0 0 / 0.4)); }
     .hero h1 { font-size: 1.7rem; font-weight: 900; margin-bottom: 10px; }
     .hero h1 span { color: #f6c90e; }
     .hero p { opacity: 0.85; font-size: 0.95rem; max-width: 520px; margin: 0 auto; }
@@ -94,12 +94,12 @@
       background: white;
       border-radius: 16px;
       padding: 20px;
-      box-shadow: 0 2px 16px rgba(0,0,0,0.07);
+      box-shadow: 0 2px 16px rgb(0 0 0 / 0.07);
       margin-bottom: 48px;
     }
     .bubble-intro img { width: 70px; flex-shrink: 0; }
     .bubble-intro p { font-size: 0.95rem; color: #333; }
-    .bubble-intro strong { color: #667eea; }
+    .bubble-intro strong { color: #1c4b7d; }
 
     /* セクション */
     .guide-section { margin-bottom: 56px; }
@@ -130,7 +130,7 @@
       color: #888;
       transition: all 0.15s;
     }
-    .tab.active { border-color: #667eea; background: #667eea; color: white; }
+    .tab.active { border-color: #1c4b7d; background: #1c4b7d; color: white; }
 
     .tab-content { display: none; }
     .tab-content.active { display: block; }
@@ -146,7 +146,7 @@
     .step-icon {
       flex-shrink: 0;
       width: 36px; height: 36px;
-      background: linear-gradient(135deg, #667eea, #764ba2);
+      background: #1c4b7d;
       color: white;
       font-weight: 800;
       font-size: 0.9rem;
@@ -182,7 +182,7 @@
       background: white;
       border-radius: 12px;
       padding: 20px 24px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+      box-shadow: 0 2px 12px rgb(0 0 0 / 0.07);
       margin-bottom: 24px;
       display: flex;
       gap: 24px;
@@ -568,14 +568,14 @@ gh secret set GOOGLE_PLAY_SA_JSON_BASE64 -b $b64 -R &lt;owner&gt;/&lt;repo&gt;</
     <div style="text-align:center; margin-top: 24px;">
       <a href="../download/web-ios-android-template.zip" style="
         display: inline-block;
-        background: linear-gradient(135deg, #667eea, #764ba2);
+        background: #1c4b7d;
         color: white;
         font-weight: 800;
         font-size: 1rem;
         padding: 14px 36px;
         border-radius: 50px;
         text-decoration: none;
-        box-shadow: 0 4px 16px rgba(102,126,234,0.4);
+        box-shadow: 0 4px 16px rgb(102 126 234 / 0.4);
       ">⬇ テンプレートをダウンロード →</a>
     </div>
   </div>

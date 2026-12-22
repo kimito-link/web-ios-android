@@ -60,15 +60,15 @@
     }
 
     /* ── サイト共通ヘッダー（トップページと同一） ── */
-    header { background: white; border-bottom: 2px solid #eee; padding: 0 24px; display: flex; align-items: center; height: 60px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow: hidden; }
+    header { background: white; border-bottom: 2px solid #eee; padding: 0 24px; display: flex; align-items: center; height: 60px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgb(0 0 0 / 0.06); overflow: hidden; }
     header a.logo-link { display: flex; align-items: center; flex-shrink: 0; }
     header img.logo { height: 40px; }
-    @media (min-width: 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; } }
+    @media (width >= 1601px) { header nav { margin-left: auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; } }
     header nav::-webkit-scrollbar { display: none; }
     header nav a { color: #555; text-decoration: none; font-size: 0.85rem; font-weight: 700; padding: 7px 14px; border-radius: 8px; white-space: nowrap; flex-shrink: 0; transition: background 0.15s, color 0.15s; }
-    header nav a:hover { background: #f0f0ff; color: #667eea; }
-    header nav a.active { background: #667eea; color: white; }
-    @media (min-width: 641px) and (max-width: 768px) { header nav a { font-size: 0.75rem; padding: 5px 8px; } }
+    header nav a:hover { background: #eaf1f7; color: #1c4b7d; }
+    header nav a.active { background: #1c4b7d; color: white; }
+    @media (width >= 641px) and (width <= 768px) { header nav a { font-size: 0.75rem; padding: 5px 8px; } }
 
     .wrap { max-width: 760px; margin: 0 auto; padding: 24px 18px 80px; }
     .top-link {
@@ -98,7 +98,7 @@
       transition: border-color .15s, box-shadow .15s;
     }
     .roadmap a:hover, .roadmap a:focus {
-      border-color: #1565c0; box-shadow: 0 4px 12px rgba(21,101,192,.15);
+      border-color: #1565c0; box-shadow: 0 4px 12px rgb(21 101 192 / .15);
       text-decoration: none;
     }
     .roadmap a.prep { border-style: dashed; color: #2e7d32; border-color: #a5d6a7; }
@@ -113,7 +113,7 @@
     .step {
       background: #fff; border: 1px solid #e7eaf0; border-radius: 16px;
       padding: 22px 20px; margin: 28px 0;
-      box-shadow: 0 1px 3px rgba(20,30,50,.06), 0 8px 22px rgba(20,30,50,.04);
+      box-shadow: 0 1px 3px rgb(20 30 50 / .06), 0 8px 22px rgb(20 30 50 / .04);
       scroll-margin-top: 16px;
     }
     .st-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
@@ -214,7 +214,7 @@
     .talk img {
       width: 56px; height: 56px; border-radius: 50%; flex: 0 0 auto;
       object-fit: cover; border: 2px solid #fff;
-      box-shadow: 0 2px 6px rgba(0,0,0,.1); background: #fff;
+      box-shadow: 0 2px 6px rgb(0 0 0 / .1); background: #fff;
     }
     .talk.link { border-left: 5px solid #1976d2; }
     .talk.kon { border-left: 5px solid #e8772e; }
@@ -242,7 +242,7 @@
     }
     .done-banner h2 { font-size: 1.35em; }
     .done-banner p { opacity: .95; margin-top: 10px; font-size: 1em; }
-    @media (max-width: 520px) {
+    @media (width <= 520px) {
       body { font-size: 16px; }
       .hero h1 { font-size: 1.3em; }
       .roadmap { grid-template-columns: 1fr; }

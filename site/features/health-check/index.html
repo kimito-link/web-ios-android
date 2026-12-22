@@ -47,7 +47,7 @@
       text-align: center;
     }
     .hero-chars { display: flex; justify-content: center; gap: 8px; margin-bottom: 16px; }
-    .hero-chars img { width: 72px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4)); }
+    .hero-chars img { width: 72px; filter: drop-shadow(0 4px 12px rgb(0 0 0 / 0.4)); }
     .hero h1 { font-size: 1.5rem; font-weight: 900; margin-bottom: 10px; line-height: 1.5; }
     .hero h1 span { color: #f6c90e; }
     .hero p { opacity: 0.85; font-size: 0.92rem; }
@@ -60,14 +60,14 @@
       font-size: 0.7rem;
       font-weight: 700;
       color: #333;
-      box-shadow: 0 1px 6px rgba(0,0,0,0.08);
+      box-shadow: 0 1px 6px rgb(0 0 0 / 0.08);
     }
     .fbox .fi { font-size: 1.2rem; display: block; }
     .fbox.ok { background: #e8f5e9; color: #2e7d32; border: 2px solid #4caf50; }
     .farr { color: #6b8f74; font-size: 0.9rem; font-weight: 700; }
     .illust { border-radius: 12px; padding: 14px 12px; margin: 14px 0; }
     .illust-green { background: #e8f5e9; }
-    .tip { background: #f5f5ff; border-left: 3px solid #667eea; padding: 8px 12px; border-radius: 0 8px 8px 0; margin-top: 14px; font-size: 0.85rem; color: #555; }
+    .tip { background: #eaf1f7; border-left: 3px solid #1c4b7d; padding: 8px 12px; border-radius: 0 8px 8px 0; margin-top: 14px; font-size: 0.85rem; color: #555; }
 
     .section-divider { margin: 36px 0 20px; padding-top: 28px; border-top: 1px dashed #d8dce6; }
     .section-divider h2 { font-size: 1.15rem; color: #1a1a2e; margin-bottom: 6px; }
@@ -75,12 +75,12 @@
 
     .ledger-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.85rem; }
     .ledger-table th, .ledger-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #e7eaf0; vertical-align: top; }
-    .ledger-table th { color: #667eea; font-weight: 800; white-space: nowrap; }
+    .ledger-table th { color: #1c4b7d; font-weight: 800; white-space: nowrap; }
     .ledger-table .ok-cell { color: #2e7d32; font-weight: 700; }
     .ledger-table .bad-cell { color: #c0392b; font-weight: 700; }
 
     .rule-box { background: #fff; border: 1px solid #e7eaf0; border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
-    .rule-box .rule-no { display: inline-block; background: #667eea; color: #fff; font-size: 0.7rem; font-weight: 800; border-radius: 999px; padding: 2px 9px; margin-bottom: 6px; }
+    .rule-box .rule-no { display: inline-block; background: #1c4b7d; color: #fff; font-size: 0.7rem; font-weight: 800; border-radius: 999px; padding: 2px 9px; margin-bottom: 6px; }
     .rule-box p { font-size: 0.86rem; color: #333; line-height: 1.8; margin: 0; }
 
     .bad-tip { background: #fff5f5; border-left: 3px solid #e74c3c; padding: 8px 12px; border-radius: 0 8px 8px 0; margin-top: 10px; font-size: 0.85rem; color: #555; }
@@ -88,8 +88,8 @@
 
     .check-table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 0.88rem; }
     .check-table th, .check-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e7eaf0; vertical-align: top; }
-    .check-table th { color: #667eea; font-weight: 800; white-space: nowrap; }
-    .check-table code { background: #eef0ff; padding: 1px 6px; border-radius: 4px; font-size: 0.85em; }
+    .check-table th { color: #1c4b7d; font-weight: 800; white-space: nowrap; }
+    .check-table code { background: #eaf1f7; padding: 1px 6px; border-radius: 4px; font-size: 0.85em; }
 
     /* 起動画面の生成デモ動画。max-width:100% で親からはみ出さない（スマホ実測対策） */
     .splash-demo { margin: 16px 0; }
@@ -133,12 +133,12 @@
     /* 出荷事故ゲートの表: スマホでは横に潰さず縦積みにする
        (2026-08-22 実測: th の nowrap でセルが215pxまで潰れ、説明が読めなかった) */
     .gate-table code { word-break: break-all; }
-    @media (max-width: 640px) {
+    @media (width <= 640px) {
       .gate-table, .gate-table tbody, .gate-table tr, .gate-table td, .gate-table th { display: block; width: 100%; }
       .gate-table thead { display: none; }
       .gate-table tr { border-bottom: 1px solid #e7eaf0; padding: 10px 0; }
       .gate-table td, .gate-table th { border-bottom: none; padding: 4px 0; white-space: normal; }
-      .gate-table td:first-child { color: #667eea; font-weight: 800; }
+      .gate-table td:first-child { color: #1c4b7d; font-weight: 800; }
     }
 
     /* --- スマホでの表の扱い(2026-08-22 実測で修正) ---
@@ -148,13 +148,13 @@
        check-table … 「名前 + 長い説明」の2列。縦積みにすると自然に読める。
        ledger-table … 3〜4列の比較表。列の対応が意味を持つので縦積みにせず、
                       横スクロール可能にして表の形を保つ。 */
-    @media (max-width: 640px) {
+    @media (width <= 640px) {
       .check-table, .check-table tbody, .check-table tr,
       .check-table td, .check-table th { display: block; width: 100%; }
       .check-table thead { display: none; }
       .check-table tr { border-bottom: 1px solid #e7eaf0; padding: 10px 0; }
       .check-table td, .check-table th { border-bottom: none; padding: 4px 0; white-space: normal; }
-      .check-table td:first-child { color: #667eea; font-weight: 800; }
+      .check-table td:first-child { color: #1c4b7d; font-weight: 800; }
       .check-table code { word-break: break-all; }
 
       .ledger-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 18px 0; }
@@ -180,7 +180,7 @@
 </nav>
 
 <div class="chapter">
-  <div class="chapter-body" style="box-shadow: 0 4px 24px rgba(0,0,0,0.08); border-radius: 20px;">
+  <div class="chapter-body" style="box-shadow: 0 4px 24px rgb(0 0 0 / 0.08); border-radius: 20px;">
 
     <div class="illust illust-green">
       <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
@@ -771,7 +771,7 @@
         </p>
       </div>
 
-      <h3 style="font-size:1rem; color:#667eea; margin:22px 0 8px;">ストア審査で弾かれる前に止める</h3>
+      <h3 style="font-size:1rem; color:#1c4b7d; margin:22px 0 8px;">ストア審査で弾かれる前に止める</h3>
       <table class="check-table gate-table">
         <tr><th>ゲート</th><th>止める事故（出典）</th></tr>
         <tr>
@@ -835,7 +835,7 @@
         だから項目が少なく、そのぶん1本ずつが確実に効きます。
       </div>
 
-      <h3 style="font-size:1rem; color:#667eea; margin:26px 0 8px;">「緑なのに何も検査していない」を潰す</h3>
+      <h3 style="font-size:1rem; color:#1c4b7d; margin:26px 0 8px;">「緑なのに何も検査していない」を潰す</h3>
 
       <p style="font-size:0.9rem; line-height:1.9;">
         いちばん怖いのは<b>失敗が赤くなること</b>ではなく、<b>何も見ていないのに緑になること</b>です。
@@ -856,7 +856,7 @@
         これはキットの設計原則として残してあります。
       </div>
 
-      <h3 style="font-size:1rem; color:#667eea; margin:26px 0 8px;">前提が無いときは、赤にせず「対象外」にする</h3>
+      <h3 style="font-size:1rem; color:#1c4b7d; margin:26px 0 8px;">前提が無いときは、赤にせず「対象外」にする</h3>
 
       <p style="font-size:0.9rem; line-height:1.9;">
         gitリポジトリでない、<code>package.json</code> が無い——そういう「そもそも検査対象ではない」ものを
@@ -1219,7 +1219,7 @@
 
       <div class="rule-box">
         <span class="rule-no">今回の導入事例：送信サジェスト</span>
-        <p><a href="https://soushin-suggest.link/" target="_blank" rel="noopener" style="color:#667eea; font-weight:700;">soushin-suggest.link の本体LP</a>を具体例にします。</p>
+        <p><a href="https://soushin-suggest.link/" target="_blank" rel="noopener" style="color:#1c4b7d; font-weight:700;">soushin-suggest.link の本体LP</a>を具体例にします。</p>
         <p>導入後は、利用者が知りたい短い更新情報を本体LPへ、詳しい動作確認を <code>/check-shindan-version/</code> へ、同じ情報から同時に反映します。</p>
       </div>
 
@@ -1233,7 +1233,7 @@
       <div class="tip">
         💡 このキット自身にも同じ仕組みを適用しています。
         固定の数字を説明文へ写さず、更新のたびに変わる実物を
-        <a href="../../check-shindan-version/" style="color:#667eea; font-weight:700;">更新情報と動作チェック</a>
+        <a href="../../check-shindan-version/" style="color:#1c4b7d; font-weight:700;">更新情報と動作チェック</a>
         で確認できます。Next.jsではApp Router、静的サイトでは <code>index.html</code> を生成します。
       </div>
 
