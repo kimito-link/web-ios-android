@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook, canRunInProcess, delegateTarget } from './web-ios-android-relay.mjs';
-import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, SUPERSEDED_ENV, compactHeadroom, MIN_COMPACT_HEADROOM, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
+import { verifyInstalled, findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, SUPERSEDED_ENV, compactHeadroom, MIN_COMPACT_HEADROOM, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
 import { loadRules } from '../auto-mode/install.mjs';
 import { readdirSync } from 'node:fs';
 
@@ -355,6 +355,20 @@ describe('install: 配線', () => {
     });
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('OUT:');
+  });
+  it('書いた後に relay 行の指すファイルが無ければ install は失敗する（文字化けしたパスを書いたまま成功にしない・Issue #353）', () => {
+    const claudeDir = join(tmp, 'home', '.claude');
+    mkdirSync(join(claudeDir, 'hooks'), { recursive: true });
+    const relayPath = join(claudeDir, 'hooks', 'web-ios-android-relay.mjs');
+    writeFileSync(relayPath, '');
+    writeFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), JSON.stringify({ root: REPO_ROOT }));
+    const target = join(claudeDir, 'settings.json');
+    writeFileSync(target, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node "/繧ｭ/web-ios-android-relay.mjs" x.mjs' }] }] } }));
+    expect(() => verifyInstalled({ target, relayPath, repoRoot: REPO_ROOT })).toThrow(/在るはずのファイルが無い/);
+    writeFileSync(target, '\uFEFF' + JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: relayCommand(relayPath, 'x.mjs') }] }] } }));
+    expect(() => verifyInstalled({ target, relayPath, repoRoot: REPO_ROOT })).not.toThrow();
+    writeFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), JSON.stringify({ root: join(tmp, 'gone') }));
+    expect(() => verifyInstalled({ target, relayPath, repoRoot: REPO_ROOT })).toThrow(/gone/);
   });
   it('文字化けしたパス（デスクトップ を CP932 で読んだもの）の hook は findBrokenHooks が拾う', () => {
     const good = join(tmp, 'デスクトップ', 'hook.cjs');
