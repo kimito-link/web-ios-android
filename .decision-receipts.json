@@ -844,6 +844,21 @@
         "templates/scripts/check-app-update.mjs",
         "docs/ai-rules/22_APP_UPDATE_PROMPT.md"
       ]
+    },
+    {
+      "at": "2026-12-22T03:34:48.268Z",
+      "responsibility": "notice-entry（お知らせの入口: 右上のベル・未読の印・やることの件数・呼び名・通知スイッチの許可の流れの判定と画面、提出前の検査）。app-update は版の更新案内で責務が別。doin-challenge の app/notifications.tsx・通知設定の許可処理を一般化した正本",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/notice-bell/notice-core.mjs",
+      "scopePaths": [
+        "templates/notice-bell/notice-core.mjs",
+        "templates/notice-bell/notice-bar.mjs",
+        "templates/notice-bell/notice-core.test.mjs",
+        "templates/notice-bell/demo.html",
+        "templates/scripts/lib/notice-entry-check.mjs",
+        "templates/scripts/check-notice-entry.mjs",
+        "docs/ai-rules/23_NOTICE_ENTRY.md"
+      ]
     }
   ]
 }

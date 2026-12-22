@@ -46,6 +46,7 @@ import { screenshotStyleReport } from './check-screenshot-style.mjs';
 import { playTraderReport } from './check-play-trader.mjs';
 import { euPldReport } from './check-eu-pld.mjs';
 import { appUpdateReport } from './check-app-update.mjs';
+import { noticeEntryReport } from './check-notice-entry.mjs';
 import { SURFACE_PATHS, checkNoFormerNames, pathsForSurfaces } from './lib/former-names-check.mjs';
 import {
   findCreativeAssetIssues,
@@ -1352,6 +1353,20 @@ function hasDistinctionObject(d) {
 // ----------------------------------------------------------------------------
 {
   const r = appUpdateReport(ROOT);
+  if (r.status === 'ok') ok(r.name, r.detail);
+  else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
+  else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);
+  else skip(r.name, r.detail);
+}
+
+// ----------------------------------------------------------------------------
+// CHECK 42 — お知らせの入口。お知らせの一覧があるなら、ログイン後の上のバーの右にベル（未読の赤い印・読み上げ名）を置き、呼び名を「お知らせ」にそろえる。
+//   りんくの指示(2026-12-22)。動員ちゃれんじでお知らせが右上の三本線メニューの奥(上から6番目)にあり見つけられなかった。
+//   ベルが無い・「通知」が混ざるなら止める。本体の通知の許可で、前に断られた人を設定へ案内する道が無い・試験が無いときは warn。
+//   ルールは docs/ai-rules/23_NOTICE_ENTRY.md、金型は templates/notice-bell/。一覧も許可も無いアプリは skip(新しく作らない)。
+// ----------------------------------------------------------------------------
+{
+  const r = noticeEntryReport(ROOT);
   if (r.status === 'ok') ok(r.name, r.detail);
   else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
   else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);

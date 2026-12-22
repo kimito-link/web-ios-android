@@ -201,6 +201,16 @@
       ]
     },
     {
+      "id": "notice-entry-bell",
+      "date": "2026-12-22",
+      "quote": "お知らせの入口を全アプリで同じ形にしてください",
+      "rule": "お知らせの一覧があるアプリは、ログイン後の上のバーの右にベルをいつも出す（未読だけ赤い印・1回で一覧・読み上げ名「お知らせ、未読N件」・48以上）。対応が要るものがあるアプリは「やること」を件数つきで並べる。呼び名は「お知らせ」。スイッチをオンにしたら本体の許可をその場で聞き、断られていたら設定へ案内。機能が無いアプリには作らない",
+      "source": "docs/ai-rules/23_NOTICE_ENTRY.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-notice-entry.mjs", "mode": "gate" }
+      ]
+    },
+    {
       "id": "delegate-volume-work",
       "date": "2026-09-15",
       "marker": "2026-09-15 本人指示",
