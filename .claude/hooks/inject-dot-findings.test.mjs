@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, chmodSync, symlinkSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, symlinkSync, copyFileSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -91,18 +91,16 @@ describe('inject-dot-findings のキャッシュ（2026-12-05 速さ）', () => 
     const count = join(bin, 'count');
     const oldPath = process.env.PATH;
     const oldNodeOptions = process.env.NODE_OPTIONS;
-    if (process.platform === 'win32') {
-      // Windows では拡張子なしの sh スクリプトは PATH 検索で拾われず、.cmd は shell なしで起動できない（Node の CVE-2024-27980 対策）。
-      // node 本体の写しを gh.exe にして、NODE_OPTIONS の --require で「呼んだ回数を数えて失敗する gh」を差し込む。
-      const shim = join(bin, 'gh-shim.cjs');
-      writeFileSync(shim, `const fs=require('fs');fs.appendFileSync(${JSON.stringify(count)},'x\\n');fs.writeSync(2,'not enabled for this session\\n');process.exit(1);`);
-      try { symlinkSync(process.execPath, join(bin, 'gh.exe')); }
-      catch { copyFileSync(process.execPath, join(bin, 'gh.exe')); }
-      process.env.NODE_OPTIONS = `--require ${shim.replace(/\\/g, '/')}`;
-    } else {
-      writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho x >> "${count}"\necho "not enabled for this session" >&2\nexit 1\n`);
-      chmodSync(join(bin, 'gh'), 0o755);
-    }
+    // 偽の gh は全 OS で同じ作り: node 本体を gh(.exe) として置き、NODE_OPTIONS の --require で「呼んだ回数を数えて失敗する」動きを差し込む（#373）。
+    // 以前の拡張子なしの sh スクリプトは、Windows では PATH 検索で拾われず本物の gh.exe が GitHub に届いていた。
+    // .cmd も shell なしでは起動できない（Node の CVE-2024-27980 対策）。同じ作りにしておけば Linux の CI でも Windows と同じ道を通る。
+    const shim = join(bin, 'gh-shim.cjs');
+    writeFileSync(shim, `const fs=require('fs');fs.appendFileSync(${JSON.stringify(count)},'x\\n');fs.writeSync(2,'not enabled for this session\\n');process.exit(1);`);
+    const fake = join(bin, process.platform === 'win32' ? 'gh.exe' : 'gh');
+    try { symlinkSync(process.execPath, fake); }
+    catch { copyFileSync(process.execPath, fake); }
+    // 一時フォルダの場所に空白が入っても切れないよう引用符で囲む（NODE_OPTIONS は "..." を1つの値として読む）
+    process.env.NODE_OPTIONS = `--require "${shim.replace(/\\/g, '/')}"`;
     process.env.PATH = bin + delimiter + oldPath;
     try {
       const cwd = repoDir('linebot');
