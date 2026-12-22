@@ -62,9 +62,10 @@ const norm = (p) => p.replace(/\\/g, '/').replace(/^\.\//, '');
  * @param {string[]} [o.project] いまビルドしているプロジェクトの識別子(VERCEL_PROJECT_ID・VERCEL_PROJECT_PRODUCTION_URL のうち取れたもの)
  * @param {boolean} [o.previewOnRequest] true ならプレビューは頼まれたときだけ作る(--preview=on-request)
  * @param {string} [o.message] VERCEL_GIT_COMMIT_MESSAGE(頼まれたかを見る)
+ * @param {string} [o.unknownWhy] changed が null のとき、なぜ分からないか(ログ用。判定は変えない)
  * @returns {{build: boolean, reason: string}}
  */
-export function decide({ env = '', ref = '', changed = null, ageDays = null, watch = [], onlyProjects = [], project = [], previewOnRequest = false, message = '' }) {
+export function decide({ env = '', ref = '', changed = null, ageDays = null, watch = [], onlyProjects = [], project = [], previewOnRequest = false, message = '', unknownWhy = 'no previous deploy sha' }) {
   // 1リポ1ブランチを2つの Vercel プロジェクトにつないだときの二重ビルドを止める(docs/ai-rules/16 §2-3)。
   // いまのプロジェクトが分からなければ判断しない(=作る側に倒す)。
   const known = project.filter(Boolean);
@@ -83,7 +84,7 @@ export function decide({ env = '', ref = '', changed = null, ageDays = null, wat
   if (!production && ageDays != null && ageDays > STALE_DAYS) {
     return { build: false, reason: `last commit is ${Math.floor(ageDays)} days old (${ref})` };
   }
-  if (changed == null) return { build: true, reason: 'changed files unknown (no previous deploy sha) -> build' };
+  if (changed == null) return { build: true, reason: `changed files unknown (${unknownWhy}) -> build` };
   const files = changed.map(norm).filter(Boolean);
   if (files.length === 0) return { build: true, reason: 'no diff info -> build' };
   if (files.some((f) => ALWAYS_BUILD.some((re) => re.test(f)))) return { build: true, reason: 'vercel config changed' };
@@ -183,9 +184,20 @@ async function main(argv) {
   let changed = null;
   let from = 'no base';
   let baseSha = '';
+  let unknownWhy = 'no previous deploy sha';
   if (prev) {
-    const out = git(['diff', '--name-only', prev, 'HEAD']);
-    if (out != null) { changed = out.split('\n').filter(Boolean); from = `vs previous deploy ${prev.slice(0, 7)}`; baseSha = prev; }
+    // ★PREVIOUS_SHA は「このプロジェクト・ブランチで最後に成功したデプロイ」の SHA(Vercel docs)。
+    //   本番を省いた(Canceled)後や、merge commit で多くの commit が入った後は、深さ10の浅い clone の外にあることがある。
+    //   以前はそのとき git diff が黙って失敗し「no previous deploy sha」と同じ文になって、来ないのか clone に無いのか
+    //   見分けられなかった(#196: reply-suggest-link・kimitolink-linktree の本番)。ここで分けて出す。
+    //   clone に無いときは origin が無く取りにも行けない(#193)ので、分からない=作るのまま。
+    if (git(['cat-file', '-e', `${prev}^{commit}`]) == null) {
+      unknownWhy = `previous deploy sha ${prev.slice(0, 7)} is not in the clone`;
+    } else {
+      const out = git(['diff', '--name-only', prev, 'HEAD']);
+      if (out != null) { changed = out.split('\n').filter(Boolean); from = `vs previous deploy ${prev.slice(0, 7)}`; baseSha = prev; }
+      else unknownWhy = `git diff vs previous deploy ${prev.slice(0, 7)} failed`;
+    }
   } else if (env !== 'production') {
     const base = firstDeployBase(baseArg);
     if (base) {
@@ -204,9 +216,23 @@ async function main(argv) {
   }
   const ct = Number(git(['log', '-1', '--format=%ct']));
   const ageDays = Number.isFinite(ct) && ct > 0 ? (Date.now() / 1000 - ct) / 86400 : null;
-  const r = decide({ env, ref, changed, ageDays, watch, onlyProjects, project, previewOnRequest, message });
+  const r = decide({ env, ref, changed, ageDays, watch, onlyProjects, project, previewOnRequest, message, unknownWhy });
   const who = onlyProjects.length ? ` project=${project.filter(Boolean).join('|') || '(unknown)'}` : '';
   console.log(`[vercel-ignore-build] ${r.build ? 'BUILD' : 'SKIP'}: ${r.reason} [${from}]${who}`);
+  // 比べられなかったときだけ、原因を追うための事実を1行足す(秘密は出さない。SHA は先頭7文字)。
+  if (changed == null) {
+    const parents = (git(['rev-list', '--parents', '-n', '1', 'HEAD']) || '').split(' ').length - 1;
+    const facts = [
+      `env=${env || '-'}`,
+      `ref=${ref || '-'}`,
+      `previous_sha=${prev ? prev.slice(0, 7) : '(empty)'}`,
+      `commits_in_clone=${git(['rev-list', '--count', 'HEAD']) ?? '?'}`,
+      `shallow=${git(['rev-parse', '--is-shallow-repository']) ?? '?'}`,
+      `head_parents=${parents}`,
+      `provider=${process.env.VERCEL_GIT_PROVIDER || '-'}`,
+    ];
+    console.log(`[vercel-ignore-build] facts: ${facts.join(' ')}`);
+  }
   return r.build ? 1 : 0;
 }
 
@@ -277,6 +303,7 @@ async function selftest() {
     [{ env: 'preview', ref: 'claude/x', changed: ['vercel.json'], previewOnRequest: true }, true],
     [{ env: 'production', ref: 'main', changed: ['site/a.html'], watch: ['site/'], previewOnRequest: true }, true],
     [{ env: 'production', ref: 'main', changed: ['src/x.js'], watch: ['site/'], previewOnRequest: true }, false],
+    [{ env: 'production', ref: 'main', changed: null, unknownWhy: 'previous deploy sha abc1234 is not in the clone' }, true],
   ];
   let ng = 0;
   const mb = [
@@ -293,9 +320,11 @@ async function selftest() {
     const got = decide(input).build;
     if (got !== want) { ng++; console.error('NG', JSON.stringify(input), 'want', want, 'got', got); }
   }
+  const why = decide({ env: 'production', changed: null, unknownWhy: 'previous deploy sha abc1234 is not in the clone' }).reason;
+  if (!why.includes('not in the clone')) { ng++; console.error('NG unknownWhy not in reason:', why); }
   const sf = await selftestFilter();
   ng += sf.ng;
-  console.log(ng ? `selftest: ${ng} NG` : `selftest: ${cases.length + mb.length + sf.n} ok`);
+  console.log(ng ? `selftest: ${ng} NG` : `selftest: ${cases.length + mb.length + sf.n + 1} ok`);
   return ng ? 1 : 0;
 }
 

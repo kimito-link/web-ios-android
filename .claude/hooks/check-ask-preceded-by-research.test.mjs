@@ -50,7 +50,7 @@ describe("hook 本体", () => {
     spawnSync("git", ["init", "-q"], { cwd: repo });
     const o = out(run(ask("本番に出しますか（確認が要る理由: 戻せない 審査への提出）", { transcript_path: transcriptWith(["Read", "Bash"]), cwd: repo, session_id: "s1", tool_use_id: "toolu_1" })));
     expect(o.permissionDecision).toBe("allow");
-    expect(o.systemMessage).toContain("Grep/Glob");
+    expect(o.additionalContext).toContain("Grep/Glob");
     const ledger = join(repo, ".loop", "hook-outcomes.jsonl");
     expect(existsSync(ledger)).toBe(true);
     const rec = JSON.parse(readFileSync(ledger, "utf8").trim());

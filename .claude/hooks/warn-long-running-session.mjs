@@ -150,7 +150,7 @@ function readCanonicalLastUpdatedMsUncached(repoRoot) {
     const iso = execFileSync(
       'git',
       ['log', '-1', '--format=%cI', '--', '.claude/hooks/', 'CLAUDE.md'],
-      { cwd: repoRoot, encoding: 'utf8', timeout: 5000 }
+      { cwd: repoRoot, encoding: 'utf8', timeout: 5000, windowsHide: true }
     ).trim();
     if (!iso) return null;
     const ms = Date.parse(iso);
@@ -204,7 +204,8 @@ async function main() {
   // ★1回/セッション(P7): この session_id で既に出していれば黙る(マーカーの存在で判定)。
   //   git log より先に見る(既に出したセッションでは測る必要が無い・2026-12-05)。
   const sessionId = typeof input.session_id === 'string' ? input.session_id : '';
-  const markerPath = sessionId ? markerPathFor(tmpdir(), sessionId) : null;
+  // Windows の os.tmpdir() は TMPDIR を見ない。テストは TMPDIR でセッションを分ける。
+  const markerPath = sessionId ? markerPathFor(process.env.TMPDIR || tmpdir(), sessionId) : null;
   if (markerPath && existsSync(markerPath)) process.exit(0);
 
   // ★2026-09-30追加: 経過時間のしきい値とは独立に、「セッション開始時点より後に
@@ -225,24 +226,17 @@ async function main() {
   const messages = [];
   if (elapsedHours >= WARN_THRESHOLD_HOURS) {
     messages.push(
-      `★このセッションは${elapsedDays}日前(約${Math.floor(elapsedHours)}時間前)に開始されました。`
+      `★このセッションは${elapsedDays}日前（約${Math.floor(elapsedHours)}時間）から続いています。`
     );
   }
   if (canonicalUpdatedAfterStart) {
     const updatedDate = new Date(canonicalUpdatedMs).toISOString();
     messages.push(
-      `★★正本(web-ios-android/CLAUDE.md・.claude/hooks/)がこのセッション開始後` +
-      `(${updatedDate}実測)に更新されています。hook配線(~/.claude/settings.json)が` +
-      '古いままの可能性があり、実地検証チェック等の機械検知が効いていない恐れがあります' +
-      '（2026-09-30 soushin-suggest.link実損の再発防止策）。'
+      `★★正本（CLAUDE.md・.claude/hooks/）が開始後（${updatedDate}）に更新されています。hook（~/.claude/settings.json）が古いと機械検知が効きません。`
     );
   }
   messages.push(
-    'Claude Codeはセッション開始時にしか指示書(CLAUDE.md)とhook設定を読み込まないため、' +
-    'その後の更新が反映されていない可能性があります' +
-    '（web-ios-android/CLAUDE.md「★★この修正が効かない既知のケース」節参照）。' +
-    '疑わしい場合は `web-ios-android/CLAUDE.md` を今すぐReadして最新化するか、' +
-    '新しいセッションに切り替えてください。'
+    '`web-ios-android/CLAUDE.md` を今 Read するか、新しいセッションに切り替えてください（開始時しか CLAUDE.md と hook を読まないため）。'
   );
 
   // 記録(台帳): いつ・なぜ出したかをセッションの印として残す。これが二度目を黙らせる根拠にもなる。

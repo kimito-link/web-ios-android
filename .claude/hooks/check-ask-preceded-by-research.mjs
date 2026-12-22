@@ -131,8 +131,8 @@ async function main() {
   // 台帳の部品は注意を出すときだけ読む（黙って通る大半の呼び出しで読み込み時間を払わない）。fail-open。
   await import('./lib/record-outcome.mjs').then((m) => m.recordOutcome(input, { hook: 'check-ask-preceded-by-research', decision: 'warn', reasonCategory: categories[0] })).catch(() => {});
 
-  // 非ブロッキング: permissionDecisionは明示的にallow、systemMessageで
-  // モデルのコンテキストへ警告を注入する(statusMessageはスピナー表示用の
+  // 非ブロッキング: permissionDecisionは明示的にallow、additionalContextで
+  // モデルのコンテキストへ警告を注入する（2026-12-16 #477: 前は入れ子の systemMessage で、Claude に届いていなかった）(statusMessageはスピナー表示用の
   // 別フィールドで、モデルには渡らない — 実装前にclaude-code-guideサブ
   // エージェントで公式仕様を裏取り済み)。
   // fail-open — このhook自体が壊れていても質問をブロックしてはいけない。
@@ -140,7 +140,7 @@ async function main() {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow',
-      systemMessage: messages.join(' '),
+      additionalContext: messages.join(' '),
     },
   };
   process.stdout.write(JSON.stringify(output));

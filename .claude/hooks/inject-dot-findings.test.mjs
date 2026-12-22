@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, chmodSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, chmodSync, symlinkSync, copyFileSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -36,6 +36,15 @@ describe('inject-dot-findings', () => {
     expect(out).toContain('メールを見分けられない');
     expect(out).not.toContain('結果が出ない');
     expect(out).toContain('指示でも実装・マージ・デプロイの許可でもない');
+  });
+  it('本文は渡さず見出しだけを全件出し、本文の読み方を添える（#477）', () => {
+    const many = Array.from({ length: 7 }, (_, i) => `### Kimito Talk｜指摘${i}\n${'本文'.repeat(400)}\n- linebot #${i}`).join('\n');
+    writeFileSync(file, JSON.stringify({ issue: { body: many }, comments: [] }));
+    const out = run({ session_id: `t-${Math.random()}`, cwd: repoDir('linebot') });
+    for (let i = 0; i < 7; i++) expect(out).toContain(`- Kimito Talk｜指摘${i}`);
+    expect(out).not.toContain('本文本文');
+    expect(out).toContain('gh api repos/kimito-link/ai-hub/issues/4` と /comments');
+    expect(out.length).toBeLessThan(900);
   });
   it('同じ内容は同じセッションに二度出さない', () => {
     write();
@@ -80,9 +89,20 @@ describe('inject-dot-findings のキャッシュ（2026-12-05 速さ）', () => 
     delete process.env.DOT_FINDINGS_FILE;
     const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
     const count = join(bin, 'count');
-    writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho x >> "${count}"\necho "not enabled for this session" >&2\nexit 1\n`);
-    chmodSync(join(bin, 'gh'), 0o755);
     const oldPath = process.env.PATH;
+    const oldNodeOptions = process.env.NODE_OPTIONS;
+    if (process.platform === 'win32') {
+      // Windows では拡張子なしの sh スクリプトは PATH 検索で拾われず、.cmd は shell なしで起動できない（Node の CVE-2024-27980 対策）。
+      // node 本体の写しを gh.exe にして、NODE_OPTIONS の --require で「呼んだ回数を数えて失敗する gh」を差し込む。
+      const shim = join(bin, 'gh-shim.cjs');
+      writeFileSync(shim, `const fs=require('fs');fs.appendFileSync(${JSON.stringify(count)},'x\\n');fs.writeSync(2,'not enabled for this session\\n');process.exit(1);`);
+      try { symlinkSync(process.execPath, join(bin, 'gh.exe')); }
+      catch { copyFileSync(process.execPath, join(bin, 'gh.exe')); }
+      process.env.NODE_OPTIONS = `--require ${shim.replace(/\\/g, '/')}`;
+    } else {
+      writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho x >> "${count}"\necho "not enabled for this session" >&2\nexit 1\n`);
+      chmodSync(join(bin, 'gh'), 0o755);
+    }
     process.env.PATH = bin + delimiter + oldPath;
     try {
       const cwd = repoDir('linebot');
@@ -95,6 +115,8 @@ describe('inject-dot-findings のキャッシュ（2026-12-05 速さ）', () => 
       expect(readFileSync(count, 'utf8').trim().split('\n')).toHaveLength(2);
     } finally {
       process.env.PATH = oldPath;
+      if (oldNodeOptions === undefined) delete process.env.NODE_OPTIONS;
+      else process.env.NODE_OPTIONS = oldNodeOptions;
     }
   });
 });

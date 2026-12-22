@@ -35,6 +35,7 @@ PC では AI が Remote Control でこの checkout の上で走らせる。ク�
 checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` があるフォルダ）を次の順で探す:
 
 1. 環境変数 `WEB_IOS_ANDROID_DIR`
+1.5 `install.mjs --main-mirror` が書いた記録（`{"root": …, "mirror": true}`）の root ＝ main だけを置く専用の worktree（下の「main-latest」）
 2. 作業ディレクトリとその祖先。各階層で「そこ自身」と「その下の `web-ios-android`」（兄弟リポの形）
 3. install.mjs が書いた `web-ios-android-relay.json` の `root`
 4. 各 PC の決まった置き場所（`.claude/hooks/warn-long-running-session.mjs` の `findWebIosAndroidRoot` と同じ並び。片方を変えたらもう片方も）
@@ -51,6 +52,21 @@ checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` �
   「同じ hook」と見なすのは、そのプロジェクトが web-ios-android の checkout のときか、プロジェクトの hook ファイルの中身が本体と同じとき。
   古いコピーを配線したプロジェクトでは、正本の方も走らせる。relay 経由の行は「直接の配線」に数えない。
 
+## hook は main だけを置く worktree（main-latest）から読む（PC、2026-12-22・#292・Issue #335 の決定）
+
+本体の checkout は作業中のセッションのブランチに切り替わる。そこから hook を読むと、main に入った hook が効かず、書きかけの hook が全プロジェクトに効く（12/3 は #291 の `guard-scratch-clone` が他プロジェクトで動かず、12/15 は本体が main より8コミット遅れで #451 が会社PCで効かなかった）。
+
+```
+node templates/hooks-relay/install.mjs --main-mirror
+```
+
+- `github/_worktrees/web-ios-android/main-latest` に `origin/main` の切り離した worktree を作り（あれば `git fetch origin main` → `git checkout --detach origin/main`）、`.keep-worktree` を置いて disk-janitor の片づけから外す。
+- 記録（`web-ios-android-relay.json`）に `{"root": "<main-latest>", "mirror": true}` を書く。relay はこの root を作業フォルダの祖先より先に見る（環境変数 `WEB_IOS_ANDROID_DIR` はその前のまま）。root が無い・壊れているときは今までの順に戻る（fail-open）。`--main-mirror` を付けずに走らせ直しても、mirror の記録は外さない。
+- 鮮度: relay が1日1回、裏で `git fetch origin main` → `git checkout --detach origin/main` を起動する（印は relay の隣の `web-ios-android-relay.mirror-fetched`。hook は待たせない）。止めるときは `WIA_RELAY_NO_REFRESH=1`。決定は「SessionStart で」だったが、relay 経由の SessionStart hook が無いので、どのイベントでも印で1日1回にしぼる。
+- origin/main をキャッシュへ展開する案（#293）は採らなかった: hook が `lib/` を相対 import するので worktree の方が単純で壊れにくい（#335 の決定3）。
+- 書きかけの hook を他プロジェクトで試すときは `WEB_IOS_ANDROID_DIR=<作業中の checkout>`。
+- クラウドは `~/.claude/web-ios-android` が main の浅い clone なので付けない。
+
 ## 関係あるコマンドのときだけ起動する（`if`、2026-12-05）
 
 hook は1本ごとに node を1つ起動する。会社PCで8セッション同時に動かしたとき、Bash 1回で node 約10個（CPU 約2.6秒分）を起動し、
@@ -60,6 +76,7 @@ CPU 約90% の一因になっていた（判定そのものは数ミリ秒で、
 - `if` は狭くしすぎると守りが消える。キーワードを含むかだけの広い形（`*push*`）にし、[`hook-if-filters.test.mjs`](../../.claude/hooks/hook-if-filters.test.mjs) が「hook が反応する見本のコマンドで必ず起動する」「echo 等では起動しない」を確かめる。
 - 新しい hook を足すとき、特定のコマンドにしか反応しないなら `if` を付け、その見本を同じテストに足す。どのツールでも見る hook（会話ログを数える等）は付けない。
 - install はついでに、呼んでいるファイルが無い hook（文字化けしたパス等。毎回失敗して起動の分だけ無駄）を `★注意` で知らせる。
+- 書いた後に、relay の写し・checkout の記録・settings.json の relay 行が指すファイルが**実在するか確かめ、無ければ失敗**する（`verifyInstalled`。kimito-link-reply-suggest #796 の日本語パス文字化けと同じ壊れ方を止める・Issue #353）。日本語を含むパスのテストあり。
 
 ## テスト
 

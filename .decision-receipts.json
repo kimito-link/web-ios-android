@@ -859,6 +859,16 @@
         "templates/scripts/check-notice-entry.mjs",
         "docs/ai-rules/23_NOTICE_ENTRY.md"
       ]
+    },
+    {
+      "at": "2026-12-22T07:28:46.153Z",
+      "responsibility": "claude-desktop-remote-control-folder-inventory",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/claude-desktop-folders/folders.mjs",
+        "templates/claude-desktop-folders/folders.test.mjs"
+      ]
     }
   ]
 }

@@ -11,6 +11,10 @@
 //
 // ■ checkout を探す順（最初に見つかったもの）
 //   1. 環境変数 WEB_IOS_ANDROID_DIR
+//   1.5 install.mjs --main-mirror が書いた記録（web-ios-android-relay.json の {root, mirror: true}）の root
+//       ＝ main だけを置く専用の worktree（github/_worktrees/web-ios-android/main-latest、HEAD は切り離し）。
+//       作業フォルダの祖先より先に見るので、本体 checkout が作業ブランチにいても main の hook が効く（#292・#335 の決定）。
+//       root が無い・checkout でないときは次の順へ落ちる（fail-open）。
 //   2. 作業ディレクトリ（stdin の cwd → CLAUDE_PROJECT_DIR → process.cwd()）とその祖先。各階層で「そこ自身」と
 //      「その下の web-ios-android」（兄弟リポの形）を見る
 //   3. install.mjs が書いた web-ios-android-relay.json の root（この中継と同じフォルダ）
@@ -34,10 +38,10 @@
 // ■ 引数はファイル名だけ（`guard-external-actions.mjs`）。パス区切り・`..` は受け付けない（任意のファイル実行を防ぐ）。
 //   stdin・stdout・stderr・終了コードはそのまま通す。
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const SIDECAR_NAME = 'web-ios-android-relay.json';
@@ -66,6 +70,54 @@ export function isCheckout(dir) {
   }
 }
 
+/** install.mjs --main-mirror が書いた記録の root（mirror: true のときだけ）。無い・壊れている・mirror でなければ null。 */
+export function mirrorRoot(relayDir) {
+  if (!relayDir) return null;
+  try {
+    const side = JSON.parse(readFileSync(join(relayDir, SIDECAR_NAME), 'utf8').replace(/^\uFEFF/, ''));
+    return side?.mirror === true && typeof side.root === 'string' && side.root ? resolve(side.root) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const MIRROR_STAMP = 'web-ios-android-relay.mirror-fetched';
+export const MIRROR_REFRESH_MS = 24 * 60 * 60 * 1000;
+// 裏で走らせる更新（シェルを通さない）。失敗しても何もしない＝古い main のまま動き続ける。
+const MIRROR_REFRESH_CODE = [
+  "const { execFileSync } = require('node:child_process');",
+  'const r = process.argv[1];',
+  "const g = (...a) => execFileSync('git', ['-C', r, ...a], { stdio: 'ignore', timeout: 120000, windowsHide: true });",
+  "try { g('fetch', '--quiet', 'origin', 'main'); g('checkout', '--quiet', '--detach', 'origin/main'); } catch {}",
+].join('\n');
+
+/**
+ * main-latest（mirror の root）を1日1回、裏で origin/main に合わせる（2026-12-05 #335 の決定4）。
+ * ★hook を待たせない: 印のファイル（relay の隣）の時刻を見るだけで、git は切り離した別の node で走らせる。
+ *   決定は「SessionStart で」だったが、relay 経由の SessionStart hook が無いので、どのイベントでも印で1日1回にしぼる。
+ * @returns {boolean} 更新を起動したか
+ */
+export function refreshMirrorIfDue({ relayDir, now = Date.now(), spawnFn = spawn, env = process.env } = {}) {
+  if (env.WIA_RELAY_NO_REFRESH === '1') return false;
+  const root = mirrorRoot(relayDir);
+  if (!root || !existsSync(join(root, '.git'))) return false;
+  const stamp = join(relayDir, MIRROR_STAMP);
+  try {
+    if (now - statSync(stamp).mtimeMs < MIRROR_REFRESH_MS) return false;
+  } catch {
+    // 印が無い＝まだ一度も更新していない
+  }
+  try {
+    writeFileSync(stamp, `${new Date(now).toISOString()}\n`); // 先に印を書き、同時に動く他のセッションが重ねて起動しないようにする
+    const child = spawnFn(process.execPath, ['-e', MIRROR_REFRESH_CODE, root], { detached: true, stdio: 'ignore', windowsHide: true });
+    child?.on?.('error', () => {});
+    child?.unref?.();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 探す順に並べた候補（重複は除く）。純関数に近い形にして、テストで HOME・cwd を差し替えられるようにする。 */
 export function candidateRoots({ env = process.env, cwds = [], home = homedir(), relayDir } = {}) {
   const out = [];
@@ -73,6 +125,7 @@ export function candidateRoots({ env = process.env, cwds = [], home = homedir(),
     if (p && !out.includes(p)) out.push(p);
   };
   if (env.WEB_IOS_ANDROID_DIR) push(resolve(env.WEB_IOS_ANDROID_DIR));
+  push(mirrorRoot(relayDir)); // main だけを置く専用の worktree（install --main-mirror）。作業フォルダの祖先より先
   for (const start of cwds) {
     if (!start) continue;
     let d = resolve(start);
@@ -230,6 +283,7 @@ export async function main({ relayDir = dirname(fileURLToPath(import.meta.url)) 
     // JSON でなければ cwd・イベント名は使わない
   }
   const inputCwd = normalizePath(input.cwd);
+  refreshMirrorIfDue({ relayDir });
   const found = findHook(hookName, {
     cwds: [inputCwd, normalizePath(process.env.CLAUDE_PROJECT_DIR), process.cwd()],
     relayDir, // 写しから呼ばれたときは写しの隣の記録（web-ios-android-relay.json）を見る
@@ -254,7 +308,7 @@ export async function main({ relayDir = dirname(fileURLToPath(import.meta.url)) 
     await import(pathToFileURL(found.file).href);
     return; // 終了コード・出力は hook 自身が出す
   }
-  const r = spawnSync(process.execPath, [found.file, ...rest], { input: stdin, stdio: ['pipe', 'inherit', 'inherit'] });
+  const r = spawnSync(process.execPath, [found.file, ...rest], { input: stdin, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
   if (r.error) {
     note(`${hookName} を起動できませんでした: ${r.error.message}`);
     process.exit(0);

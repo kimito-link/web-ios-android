@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook, canRunInProcess, delegateTarget } from './web-ios-android-relay.mjs';
-import { findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, SUPERSEDED_ENV, compactHeadroom, MIN_COMPACT_HEADROOM, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
+import { isValidHookName, candidateRoots, findHook, gitTop, matcherHits, projectWiredHook, canRunInProcess, delegateTarget, mirrorRoot, refreshMirrorIfDue, MIRROR_STAMP } from './web-ios-android-relay.mjs';
+import { verifyInstalled, ensureMainMirror, findBrokenHooks, projectHookEntries, applyHooks, applyEnv, ENV_DEFAULTS, SUPERSEDED_ENV, compactHeadroom, MIN_COMPACT_HEADROOM, applyModel, MODEL_DEFAULT, install, repoSkillNames, REPO_ROOT, relayCommand } from './install.mjs';
 import { loadRules } from '../auto-mode/install.mjs';
 import { readdirSync } from 'node:fs';
 
@@ -356,6 +356,20 @@ describe('install: 配線', () => {
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('OUT:');
   });
+  it('書いた後に relay 行の指すファイルが無ければ install は失敗する（文字化けしたパスを書いたまま成功にしない・Issue #353）', () => {
+    const claudeDir = join(tmp, 'home', '.claude');
+    mkdirSync(join(claudeDir, 'hooks'), { recursive: true });
+    const relayPath = join(claudeDir, 'hooks', 'web-ios-android-relay.mjs');
+    writeFileSync(relayPath, '');
+    writeFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), JSON.stringify({ root: REPO_ROOT }));
+    const target = join(claudeDir, 'settings.json');
+    writeFileSync(target, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node "/繧ｭ/web-ios-android-relay.mjs" x.mjs' }] }] } }));
+    expect(() => verifyInstalled({ target, relayPath, repoRoot: REPO_ROOT })).toThrow(/在るはずのファイルが無い/);
+    writeFileSync(target, '\uFEFF' + JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: relayCommand(relayPath, 'x.mjs') }] }] } }));
+    expect(() => verifyInstalled({ target, relayPath, repoRoot: REPO_ROOT })).not.toThrow();
+    writeFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), JSON.stringify({ root: join(tmp, 'gone') }));
+    expect(() => verifyInstalled({ target, relayPath, repoRoot: REPO_ROOT })).toThrow(/gone/);
+  });
   it('文字化けしたパス（デスクトップ を CP932 で読んだもの）の hook は findBrokenHooks が拾う', () => {
     const good = join(tmp, 'デスクトップ', 'hook.cjs');
     mkdirSync(join(tmp, 'デスクトップ'), { recursive: true });
@@ -544,5 +558,97 @@ describe('relay: 写しは checkout の最新の relay へ処理を渡す（Issu
     mkdirSync(join(tmp, 'side'), { recursive: true });
     writeFileSync(join(tmp, 'side', 'web-ios-android-relay.json'), JSON.stringify({ root }));
     expect(delegateTarget({ selfFile: RELAY, relayDir: join(tmp, 'side') })).toBe(null);
+  });
+});
+
+describe('main だけを置く専用の worktree（main-latest）から hook を読む（#292・Issue #335 の決定）', () => {
+  const git = (cwd, ...args) => {
+    const r = spawnSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'init.defaultBranch=main', ...args], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  /** origin（bare）と、その clone の本体 checkout（github/web-ios-android）を作る。 */
+  function gitCheckout() {
+    const seed = fakeCheckout(join(tmp, 'seed'));
+    writeFileSync(join(seed, '.claude', 'settings.json'), JSON.stringify({ hooks: {} }));
+    writeFileSync(join(seed, '.gitignore'), '.keep-worktree\n');
+    git(seed, 'init', '-q');
+    git(seed, 'add', '-A');
+    git(seed, 'commit', '-qm', 'seed');
+    git(tmp, 'clone', '-q', '--bare', seed, join(tmp, 'origin.git'));
+    git(tmp, 'clone', '-q', join(tmp, 'origin.git'), join(tmp, 'github', 'web-ios-android'));
+    return { seed, root: join(tmp, 'github', 'web-ios-android') };
+  }
+  function sidecar(root, extra = {}) {
+    const hooksDir = join(tmp, 'home', '.claude', 'hooks');
+    mkdirSync(hooksDir, { recursive: true });
+    writeFileSync(join(hooksDir, 'web-ios-android-relay.json'), JSON.stringify({ root, ...extra }));
+    return hooksDir;
+  }
+
+  it('記録が mirror なら、作業フォルダの祖先（古い本体）より先に main-latest を選ぶ', () => {
+    const old = fakeCheckout(join(tmp, 'github', 'web-ios-android'));
+    const mirror = fakeCheckout(join(tmp, 'github', '_worktrees', 'web-ios-android', 'main-latest'));
+    const relayDir = sidecar(mirror, { mirror: true });
+    const opts = { env: {}, cwds: [join(tmp, 'github', 'line-bot')], home: join(tmp, 'home'), relayDir };
+    expect(candidateRoots(opts).indexOf(mirror)).toBeLessThan(candidateRoots(opts).indexOf(old));
+    expect(findHook('echo-hook.mjs', opts).root).toBe(mirror);
+    expect(candidateRoots({ ...opts, env: { WEB_IOS_ANDROID_DIR: old } })[0]).toBe(old); // 環境変数はその前のまま
+    // mirror の印が無い古い記録は今までどおり（祖先が先）
+    sidecar(mirror);
+    expect(mirrorRoot(relayDir)).toBe(null);
+    expect(findHook('echo-hook.mjs', opts).root).toBe(old);
+  });
+
+  it('mirror の root が無い・壊れているときは今までの順に戻る（fail-open）', () => {
+    const old = fakeCheckout(join(tmp, 'github', 'web-ios-android'));
+    const relayDir = sidecar(join(tmp, 'github', '_worktrees', 'web-ios-android', 'main-latest'), { mirror: true });
+    expect(findHook('echo-hook.mjs', { env: {}, cwds: [join(tmp, 'github', 'line-bot')], home: join(tmp, 'home'), relayDir }).root).toBe(old);
+    const r = spawnSync(process.execPath, [RELAY, 'echo-hook.mjs'], {
+      input: JSON.stringify({ code: 0, cwd: join(tmp, 'github', 'line-bot') }), cwd: tmp, encoding: 'utf8',
+      env: { ...process.env, HOME: join(tmp, 'home'), USERPROFILE: join(tmp, 'home'), WEB_IOS_ANDROID_DIR: '', CLAUDE_PROJECT_DIR: '', WIA_RELAY_NO_DELEGATE: '1' },
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/^OUT:/);
+  });
+
+  it('install --main-mirror: main-latest を切り離した worktree で作り、.keep-worktree を置き、記録に mirror を書く。付けずに走らせ直しても外れない', () => {
+    const { root } = gitCheckout();
+    git(root, 'checkout', '-qb', 'claude/old-work'); // 本体は作業ブランチにいる
+    const claudeDir = join(tmp, 'home', '.claude');
+    install({ claudeDir, repoRoot: root, processEnv: {}, log: () => {}, mainMirror: true });
+    const mirror = join(tmp, 'github', '_worktrees', 'web-ios-android', 'main-latest');
+    const rec = JSON.parse(readFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), 'utf8'));
+    expect(rec).toEqual({ root: mirror, mirror: true });
+    expect(existsSync(join(mirror, '.keep-worktree'))).toBe(true);
+    expect(git(mirror, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD'); // 切り離し
+    expect(git(mirror, 'rev-parse', 'HEAD')).toBe(git(root, 'rev-parse', 'origin/main'));
+    install({ claudeDir, repoRoot: root, processEnv: {}, log: () => {} });
+    expect(JSON.parse(readFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), 'utf8'))).toEqual({ root: mirror, mirror: true });
+    // 2回目の --main-mirror は作り直さず origin/main に合わせるだけ
+    expect(ensureMainMirror({ repoRoot: root, log: () => {} })).toBe(mirror);
+  });
+
+  it('1日1回だけ裏で origin/main に合わせる（印のファイルでしぼる・hook は待たせない）', () => {
+    const { seed, root } = gitCheckout();
+    const mirror = ensureMainMirror({ repoRoot: root, log: () => {} });
+    const relayDir = sidecar(mirror, { mirror: true });
+    writeFileSync(join(seed, 'new.txt'), 'x');
+    git(seed, 'add', '-A');
+    git(seed, 'commit', '-qm', 'next');
+    git(seed, 'push', '-q', join(tmp, 'origin.git'), 'HEAD:main');
+    const calls = [];
+    // 裏の node を待って結果を見るため、spawn の代わりに同期で走らせる
+    const spawnFn = (cmd, args, opts) => { calls.push(args); spawnSync(cmd, args, { stdio: 'ignore' }); return { unref() {}, on() {} }; };
+    const now = Date.now();
+    expect(refreshMirrorIfDue({ relayDir, now, spawnFn, env: {} })).toBe(true);
+    expect(git(mirror, 'rev-parse', 'HEAD')).toBe(git(seed, 'rev-parse', 'HEAD'));
+    expect(existsSync(join(relayDir, MIRROR_STAMP))).toBe(true);
+    expect(refreshMirrorIfDue({ relayDir, now: now + 60_000, spawnFn, env: {} })).toBe(false); // 1日以内は起動しない
+    expect(refreshMirrorIfDue({ relayDir, now: now + 25 * 3600_000, spawnFn, env: {} })).toBe(true);
+    expect(refreshMirrorIfDue({ relayDir, now: now + 50 * 3600_000, spawnFn, env: { WIA_RELAY_NO_REFRESH: '1' } })).toBe(false);
+    expect(calls.length).toBe(2);
+    sidecar(mirror); // mirror でない記録では何もしない
+    expect(refreshMirrorIfDue({ relayDir, now: now + 99 * 3600_000, spawnFn, env: {} })).toBe(false);
   });
 });

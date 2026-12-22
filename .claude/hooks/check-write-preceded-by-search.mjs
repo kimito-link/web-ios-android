@@ -22,7 +22,7 @@
 // (偽陽性: 無関係な調査を数回叩けば通過する。偽陰性: 新規ファイル作成や
 // 既存ファイルの単純な追記など、そもそも重複検索が不要な変更でも警告が出る)。
 // この限界ゆえブロックしない — permissionDecisionは常にallowで、
-// systemMessageで気づきを促すだけに留める。
+// additionalContextで気づきを促すだけに留める。
 //
 // 標準入力(JSON): session_id, transcript_path, tool_name, tool_input, cwd
 // transcript の走査は lib/transcript-reads.mjs の collectRecentToolNames（共通部品・2026-12-05 に複製を解消）。
@@ -79,19 +79,18 @@ async function main() {
   // 台帳の部品は注意を出すときだけ読む（黙って通る大半の呼び出しで読み込み時間を払わない）。fail-open。
   await import('./lib/record-outcome.mjs').then((m) => m.recordOutcome(input, { hook: 'check-write-preceded-by-search', decision: 'warn', reasonCategory: 'no-search' })).catch(() => {});
 
-  // 非ブロッキング: permissionDecisionは明示的にallow、systemMessageで
-  // モデルのコンテキストへ警告を注入する。fail-open — このhook自体が
+  // 非ブロッキング: permissionDecisionは明示的にallow、additionalContextで
+  // モデルのコンテキストへ警告を注入する（2026-12-16 #477: 前は hookSpecificOutput.systemMessage に入れていた。
+  // systemMessage は外側の項目で利用者向けのため、入れ子では Claude に届いていなかった）。fail-open — このhook自体が
   // 壊れていても書き込みをブロックしてはいけない。
   const output = {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow',
-      systemMessage:
-        '★新しい関数定義らしきコードを書こうとしていますが、直近' +
+      additionalContext:
+        '★新しい関数らしきものを書く前の直近' +
         LOOKBACK_TOOL_USES +
-        '回のツール呼び出しにGrep/Globが見当たりません。' +
-        'CLAUDE.md非交渉ルール1番「実装前に既存実装を検索する」・基準②「車輪の再発明をしない」' +
-        'を確認しましたか（同じ責務の実装が既にリポジトリ内に無いか、書く前に一度確認してください）。',
+        '回にGrep/Globがありません。同じ責務の実装がリポに無いか、先に検索する（CLAUDE.md 非交渉ルール1番）。',
     },
   };
   process.stdout.write(JSON.stringify(output));

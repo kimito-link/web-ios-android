@@ -35,6 +35,7 @@
 |---|---|---|---|
 | commit・push・PR 作成の直前 | hook [`guard-unrequested-removal.mjs`](../../.claude/hooks/guard-unrequested-removal.mjs)（PreToolUse(Bash)） | 差分から「消えたもの」（下の表）を拾い、コマンドの中のメッセージ・PR 本文と、これまでのコミットメッセージに宣言があるか | **拒否**。消えたものの一覧と直し方を返す |
 | PR を開いた・更新した・本文を直した | CI [`no-regression.yml`](../../.github/workflows/no-regression.yml)（他リポへは [`templates/workflows/no-regression.yml`](../../templates/workflows/no-regression.yml)） | 同じ判定を PR 全体に＋`features.json` の目印が全部残っているか | **赤**（チェックが赤の PR はマージしない＝CLAUDE.md の表） |
+| PR を開いた・更新した（2026-12-05・#329） | 同じ CI の [`check-gate-bypass.mjs --base`](../../templates/diagnostics/check-gate-bypass.mjs) | 検査を弱める変更: workflow から検査の run を外す・`continue-on-error: true`／`if: false`／検査に `\|\| true` を足す・検査の run をコメントアウト・workflow や check-*/verify-*/テストのファイルを消す・package.json の test/verify/lint/check の script を消す | **赤**（`消してよい: <ファイル名か外した中身>（理由）` で通る。人の承認ラベルは使わない） |
 | 週1・手動・本番公開の直後（Vercel など deployment を報告するもの） | 同じ CI | `features.json` の smoke のページが本番で開けるか | **赤**（通知が飛ぶ） |
 | PR を開いた・更新した（触った機能だけ）／週1（全部） | 同じ CI の [`check-behavior-kept.mjs`](../../templates/diagnostics/check-behavior-kept.mjs)（§2.5） | `features.json` の `behavior` の probe を直す前と後の木で走らせ、出力が同じか | **赤**（わざとなら `変えてよい: 機能名（理由）`） |
 | Web を公開する直前・直後 | [`templates/deploy-guard/`](../../templates/deploy-guard/README.md)・`deploy-cloudflare-pages.mjs` | 直前: 本番の全ページと比べ、ページが無い・中身が大きく減った・「未収集」が出た・id/リンクが消えた。直後: 全ページが成果物と一致し smoke が通るか | **公開しない**／外れたら**直前の本番へ自動で戻す** |
