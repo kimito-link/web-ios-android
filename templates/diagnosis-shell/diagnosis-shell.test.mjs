@@ -2,8 +2,9 @@
 // 何を守るか: アプリと拡張の描画に紹介・有料・LINEが出ないこと、点数が先に出ること、
 // 共有リンクが共有者の LINE だけで取次店コードを含まないこと、再確認が端末内だけで終わること、文字と背景が 4.5:1 以上であること。
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, posix } from 'node:path';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, posix, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
@@ -299,26 +300,46 @@ test('シェルのブラウザ側は通信 API を呼ばない', () => {
   }
 });
 
-test('拡張の読み込み経路に、Web 向けの案内文ファイルが無い', () => {
-  const seen = new Set();
+/**
+ * 拡張の入口から相対 import をたどり、読み込まれるファイル（base からの / 区切りの相対パス）と中身を返す。
+ * ★URL の pathname をファイルパスに使わない（#374）。Windows では /C:/Users/... と日本語の %XX を含み、base と一致せず ENOENT になった。
+ *   import 先は base からの相対のまま posix で解決し、読むときだけ base の後ろにつなぐ。
+ */
+function readExtensionGraph(base, entry = 'extension/popup.html') {
+  const seen = new Map();
   const walk = (file) => {
     if (seen.has(file)) return;
-    seen.add(file);
-    const source = readFileSync(`${HERE}${file}`, 'utf8');
-    const imports = source.matchAll(/from\s+['"](\.[^'"]+)['"]/g);
-    for (const found of imports) {
-      // HERE からの相対のまま解決する（Windows では file:// URL の pathname が C:\ と日本語の %XX を含み HERE と一致しない）
-      const next = posix.normalize(posix.join(dirname(file).replace(/\\/g, '/'), found[1]));
+    const source = readFileSync(`${base}${file}`, 'utf8');
+    seen.set(file, source);
+    for (const found of source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
+      const next = posix.normalize(posix.join(posix.dirname(file), found[1]));
       walk(next.endsWith('.mjs') || next.endsWith('.js') ? next : `${next}.mjs`);
     }
   };
-  walk('extension/popup.html');
+  walk(entry);
+  return seen;
+}
+
+test('拡張の読み込み経路に、Web 向けの案内文ファイルが無い', () => {
+  const seen = readExtensionGraph(HERE);
   assert.equal(seen.has('web-only-copy.mjs'), false);
-  for (const file of seen) {
-    const source = readFileSync(`${HERE}${file}`, 'utf8');
+  for (const [file, source] of seen) {
     assert.equal(source.includes('料金を見る'), false, file);
     assert.equal(source.includes('Talk with us on LINE'), false, file);
     assert.equal(source.includes('line.me'), false, file);
+  }
+});
+
+test('読み込み経路のたどり方は、日本語・空白・% を含む場所でも同じ（Windows の C:\\Users\\…\\デスクトップ 等・#374）', () => {
+  // URL にすると %XX に化ける文字を全部含む場所へ写して、同じファイルの組がたどれるかを見る（どの OS の CI でも Windows と同じ壊れ方を再現できる）
+  const dir = mkdtempSync(join(tmpdir(), 'デスク 100% '));
+  try {
+    cpSync(HERE, join(dir, 'diagnosis-shell'), { recursive: true });
+    const copied = readExtensionGraph(join(dir, 'diagnosis-shell') + sep);
+    assert.deepEqual([...copied.keys()].sort(), [...readExtensionGraph(HERE).keys()].sort());
+    assert.ok(copied.size >= 3, [...copied.keys()].join(','));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
