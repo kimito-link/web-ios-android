@@ -50,6 +50,18 @@ export function buildWeeklySummary(snap) {
   if (dropped.length) lines.push(`  - 払っていない回が多い所: ${dropped.map(([id, drop, v]) => `${id} ${drop}/${v.started}（期限切れ ${v.expired}・開いたまま ${v.open}）`).join('・')}`);
   const unknownCheckout = funnel.filter(([id]) => id.startsWith('unassigned:')).map(([id]) => id.slice('unassigned:'.length));
   if (unknownCheckout.length) lines.push(`- 台帳に無い商品の支払い画面: ${unknownCheckout.join('・')}（growth-funnel.json に足す）`);
+  const cf = snap.traffic?.cloudflare;
+  if (cf) {
+    const top = Object.entries(cf.byHost ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    lines.push(`- 来てもらう（日本・ブラウザの表示、${cf.days}日）: ${top.map(([h, n]) => `${h} ${n}`).join('・') || '0'}`);
+  }
+  const gsc = snap.traffic?.searchConsole;
+  if (gsc) {
+    const props = Object.entries(gsc.byProperty ?? {}).sort((a, b) => b[1].impressions - a[1].impressions);
+    const clicks = props.reduce((s, [, v]) => s + v.clicks, 0);
+    lines.push(`- 検索（${gsc.days}日）: クリック ${clicks}・表示の多い所 ${props.slice(0, 3).map(([p, v]) => `${p.replace(/^sc-domain:|^https:\/\/|\/$/g, '')} ${v.impressions}表示/${v.clicks}クリック`).join('・')}`);
+    if ((gsc.noAccess ?? []).length) lines.push(`  - 読めない検索のプロパティ: ${gsc.noAccess.length} 件（サービスアカウントを足す）`);
+  }
   lines.push(`- 受託の入金: ${yen(r.outOfFunnelGross30d)}`);
   if (atRisk.length) {
     lines.push(`- 🔴 カードが通らず止まりかけの請求: ${atRisk.length} 件・${yen(atRisk.reduce((s, a) => s + (a.amount ?? 0), 0))}（https://dashboard.stripe.com/invoices?status=open ）`);

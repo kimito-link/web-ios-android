@@ -30,3 +30,18 @@ describe('buildWeeklySummary', () => {
     expect(t).toContain('🔴 ずれ');
   });
 });
+
+describe('buildWeeklySummary の来てもらう段', () => {
+  it('表示回数と検索を出す', () => {
+    const t = buildWeeklySummary({
+      ...base,
+      traffic: {
+        cloudflare: { days: 7, byHost: { 'best-trust.biz': 900, 'partner.reverse-re-birth-hack.com': 300 } },
+        searchConsole: { days: 28, byProperty: { 'https://partner.reverse-re-birth-hack.com/': { clicks: 2, impressions: 2000 } }, noAccess: ['sc-domain:kimito.link'] },
+      },
+    });
+    expect(t).toContain('来てもらう（日本・ブラウザの表示、7日）: best-trust.biz 900・partner.reverse-re-birth-hack.com 300');
+    expect(t).toContain('検索（28日）: クリック 2・表示の多い所 partner.reverse-re-birth-hack.com 2000表示/2クリック');
+    expect(t).toContain('読めない検索のプロパティ: 1 件');
+  });
+});
