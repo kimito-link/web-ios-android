@@ -31,6 +31,7 @@ export function plan({ event, root, base, declareEnv, smoke }) {
   const steps = [];
   if (pr) {
     steps.push({ name: '頼まれていない削除', file: 'check-unrequested-removal.mjs', args: diffArgs });
+    steps.push({ name: '検査・CI の定義を弱めていないか', file: 'check-gate-bypass.mjs', args: diffArgs });
     steps.push({ name: '試さず完了（PR 本文の「実地:」）', file: 'check-real-verification.mjs', args: diffArgs });
     steps.push({ name: 'AIスロップ', file: 'check-ai-slop.mjs', args: diffArgs });
     steps.push({ name: '決めたこと台帳', file: 'check-decisions-enforced.mjs', args: diffArgs });
