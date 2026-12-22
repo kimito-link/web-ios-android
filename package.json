@@ -81,6 +81,7 @@
     "check:hub-freshness:selftest": "node scripts/check-hub-page-freshness.mjs --selftest",
     "revenue:check": "node scripts/revenue/collect-revenue-snapshot.mjs --check",
     "revenue:collect": "node scripts/revenue/collect-revenue-snapshot.mjs",
+    "revenue:post": "node scripts/revenue/post-weekly-summary.mjs",
     "revenue:page": "node scripts/generate-revenue-dashboard.mjs --root . --out site/hub/revenue",
     "revenue:page:selftest": "node scripts/generate-revenue-dashboard.mjs --selftest",
     "status:check": "node scripts/status/collect-service-status.mjs --check",

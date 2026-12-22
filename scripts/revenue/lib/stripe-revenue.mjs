@@ -107,12 +107,59 @@ function loadGrowthRegistry() {
  * line_items[].price.product で振り分ける。
  */
 async function collectCheckoutSessions(secretKey, sinceUnix) {
-  const sessions = await stripeListAll(secretKey, '/checkout/sessions', {
+  return stripeListAll(secretKey, '/checkout/sessions', {
     created: undefined,
     'created[gte]': sinceUnix,
     'expand[]': 'data.line_items',
   });
-  return sessions.filter((s) => s.status === 'complete' && s.payment_status === 'paid' && s.mode === 'payment');
+}
+
+/**
+ * 払われた請求の金額(amount_paid)を明細の商品ごとに分ける。
+ * ★2026-12-22: 以前は明細の amount(税抜き)を足していたので、税を別に取る請求(自動税計算)では税の分だけ
+ * 入金と合わなくなった(12/21 の週1で受託の月額の税ちょうどの差)。入金と同じ amount_paid を明細の比で配る。
+ * 商品の無い明細(手入力の請求)は '(商品なし)' として残す(黙って捨てると突合がずれる)。
+ * @param {{ amount_paid?: number, lines?: { data?: Array<{ amount?: number, pricing?: any }> } }} inv
+ * @returns {Array<{ productId: string, amount: number }>}
+ */
+export function splitInvoicePaid(inv) {
+  const paid = inv.amount_paid ?? 0;
+  const lines = (inv.lines?.data || []).map((l) => ({ productId: l.pricing?.price_details?.product || '(商品なし)', amount: l.amount ?? 0 }));
+  if (!paid) return [];
+  const base = lines.reduce((sum, l) => sum + Math.max(0, l.amount), 0);
+  if (!lines.length || base <= 0) return [{ productId: lines[0]?.productId ?? '(商品なし)', amount: paid }];
+  const out = lines.filter((l) => l.amount > 0).map((l) => ({ productId: l.productId, amount: Math.floor((paid * l.amount) / base) }));
+  out[0].amount += paid - out.reduce((sum, l) => sum + l.amount, 0); // 端数は最初の明細へ(合計を amount_paid に必ず合わせる)
+  return out;
+}
+
+/**
+ * 支払い画面まで来た人のうち、払った人の割合(支払い画面の CVR)をサービスごとに数える。
+ * ★2026-12-22: 12/22 実測で、支払い画面を開いて払わずに閉じた回が直近7週で30回あった。売上だけ見ていると
+ * 「客がいない」のか「支払い画面で落ちている」のか分からない。開いた・払った・期限切れ・開いたままを数える。
+ * 持ち主の試し払い(REVENUE_EXCLUDE_EMAILS)はメールが分かる回だけ外せる(期限切れの回はメールが無いことが多い)。
+ * @param {Array<object>} sessions checkout.session(line_items 展開済み)
+ * @param {(stripeProductId: string) => string|null} toService 台帳の id(無ければ null)
+ * @param {{ isSelf?: (email: string|undefined) => boolean, outOfFunnel?: Set<string> }} [opts]
+ */
+export function countCheckoutFunnel(sessions, toService, opts = {}) {
+  const isSelf = opts.isSelf ?? (() => false);
+  const outOfFunnel = opts.outOfFunnel ?? new Set();
+  const out = {};
+  for (const s of sessions) {
+    if (isSelf(s.customer_details?.email ?? s.customer_email)) continue;
+    const products = (s.line_items?.data || [])
+      .map((it) => (typeof it.price?.product === 'string' ? it.price.product : it.price?.product?.id))
+      .filter(Boolean);
+    if (products.length && products.every((id) => outOfFunnel.has(id))) continue;
+    const service = products.map((id) => toService(id)).find(Boolean) ?? `unassigned:${products[0] ?? 'unknown'}`;
+    const row = out[service] ?? (out[service] = { started: 0, paid: 0, expired: 0, open: 0 });
+    row.started += 1;
+    if (s.status === 'complete' && (s.payment_status === 'paid' || s.payment_status === 'no_payment_required')) row.paid += 1;
+    else if (s.status === 'expired') row.expired += 1;
+    else row.open += 1;
+  }
+  return out;
 }
 
 /**
@@ -222,7 +269,9 @@ export async function collectStripeRevenue(secretKey, window) {
     }
 
     // 買い切り
-    const sessions = await collectCheckoutSessions(secretKey, sinceUnix);
+    const allSessions = await collectCheckoutSessions(secretKey, sinceUnix);
+    const checkoutFunnel = countCheckoutFunnel(allSessions, (id) => toRegistryId(mapping, id), { isSelf, outOfFunnel });
+    const sessions = allSessions.filter((s) => s.status === 'complete' && s.payment_status === 'paid' && s.mode === 'payment');
     for (const s of sessions) {
       if (isSelf(s.customer_details?.email)) { excludedSelfGross += s.amount_total ?? 0; continue; }
       const items = s.line_items?.data || [];
@@ -238,12 +287,8 @@ export async function collectStripeRevenue(secretKey, window) {
     const invoices = await collectPaidInvoices(secretKey, sinceUnix);
     for (const inv of invoices) {
       if (isSelf(inv.customer_email)) { excludedSelfGross += inv.amount_paid ?? 0; continue; }
-      const lines = inv.lines?.data || [];
-      for (const line of lines) {
-        const stripeProductId = line.pricing?.price_details?.product;
-        if (!stripeProductId) continue;
-        const registryId = toRegistryId(mapping, stripeProductId);
-        addGross(registryId, stripeProductId, line.amount ?? 0, inv.currency, 'paidCount');
+      for (const { productId, amount } of splitInvoicePaid(inv)) {
+        addGross(toRegistryId(mapping, productId), productId, amount, inv.currency, 'paidCount');
       }
     }
 
@@ -298,6 +343,7 @@ export async function collectStripeRevenue(secretKey, window) {
       outOfFunnelGross,
       excludedSelfGross,
       atRisk,
+      checkoutFunnel,
       reconcile: {
         stripeNet: balance.stripeNet,
         salesGross: balance.salesGross,
