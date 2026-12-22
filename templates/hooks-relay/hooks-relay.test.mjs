@@ -644,11 +644,13 @@ describe('main だけを置く専用の worktree（main-latest）から hook を
     expect(refreshMirrorIfDue({ relayDir, now, spawnFn, env: {} })).toBe(true);
     expect(git(mirror, 'rev-parse', 'HEAD')).toBe(git(seed, 'rev-parse', 'HEAD'));
     expect(existsSync(join(relayDir, MIRROR_STAMP))).toBe(true);
-    expect(refreshMirrorIfDue({ relayDir, now: now + 60_000, spawnFn, env: {} })).toBe(false); // 1日以内は起動しない
-    expect(refreshMirrorIfDue({ relayDir, now: now + 25 * 3600_000, spawnFn, env: {} })).toBe(true);
-    expect(refreshMirrorIfDue({ relayDir, now: now + 50 * 3600_000, spawnFn, env: { WIA_RELAY_NO_REFRESH: '1' } })).toBe(false);
+    // ここから先は「起動するか」だけを見る。本物の fetch を毎回走らせると Windows の git で5秒を超える（12/22 会社PCで 5.5 秒）ため、記録だけの spawn にする。
+    const recordOnly = (cmd, args) => { calls.push(args); return { unref() {}, on() {} }; };
+    expect(refreshMirrorIfDue({ relayDir, now: now + 60_000, spawnFn: recordOnly, env: {} })).toBe(false); // 1日以内は起動しない
+    expect(refreshMirrorIfDue({ relayDir, now: now + 25 * 3600_000, spawnFn: recordOnly, env: {} })).toBe(true);
+    expect(refreshMirrorIfDue({ relayDir, now: now + 50 * 3600_000, spawnFn: recordOnly, env: { WIA_RELAY_NO_REFRESH: '1' } })).toBe(false);
     expect(calls.length).toBe(2);
     sidecar(mirror); // mirror でない記録では何もしない
-    expect(refreshMirrorIfDue({ relayDir, now: now + 99 * 3600_000, spawnFn, env: {} })).toBe(false);
-  });
+    expect(refreshMirrorIfDue({ relayDir, now: now + 99 * 3600_000, spawnFn: recordOnly, env: {} })).toBe(false);
+  }, 30_000); // 本物の git（init・commit・push・worktree・fetch）を約10回起こす。Windows の git は1回数百ms かかるため、この1件だけ枠を取る
 });
