@@ -141,8 +141,7 @@ const candidates = [
   ['Workers AI', 'CF_WORKERS_AI_TOKEN', '超過課金あり', '推論・画像・音声', 'https://developers.cloudflare.com/workers-ai/platform/pricing/'],
   ['Hugging Face', 'HF_TOKEN', '推論の無償枠を仮定しない', 'モデル取得・ローカル実験', 'https://huggingface.co/docs/inference-providers/pricing'],
   ['OpenCode Zen', 'OPENCODE_ZEN_API_KEY', '無料指定を要確認', '検査つき実装', 'https://opencode.ai/docs/zen/'],
-  // 2026-12-22 調査。Jules は Google AI Pro の特典(1日100件・同時15・最新の Gemini)。リポのコードを Google に渡すので接続はりんくの OK 後。
-  ['Jules（Google AI Pro 特典）', 'JULES_API_KEY', 'Pro は1日100件・同時15（無料版は15件・同時3）', 'Issue から下書きPR（GitHub 上で完結）', 'https://jules.google/docs/usage-limits/'],
+  // 2026-12-22 調査。Jules は 2026-12-31 に終了（11/11 から読み取り専用）のため載せない。後継は Antigravity の Remote Agents。
   ['Z.ai GLM Flash', 'ZAI_API_KEY', 'GLM-4.7-Flash・4.5-Flash・4.6V-Flash は単価0（上限・商用条件は未掲載）', '文章・コード・画像理解', 'https://docs.z.ai/guides/overview/pricing']
 ];
 
