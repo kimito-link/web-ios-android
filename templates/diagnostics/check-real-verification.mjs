@@ -59,6 +59,11 @@ export const EXIT = Object.freeze({ PASS: 0, FAIL: 1, INCONCLUSIVE: 2 });
 
 // 文書だけ（動きが変わらない）とみなすファイル
 export const DOC_ONLY_RE = /\.(md|txt)$|(^|\/)(LICENSE|CHANGELOG)(\.\w+)?$/i;
+// ★2026-12-23: CI が作り直す生成物（prerendered/ など）は、元のソースを変えた PR で実地を確かめ済み。
+//   生成物だけの PR（prerender.yml が GITHUB_TOKEN で出す bot/prerender）に PR 本文は無く、ここで赤にすると
+//   最初に返る HTML の更新が止まる（partnership_program_website#471 が 12/7〜12/23 止まった・#509）。
+//   削除の検査（check-unrequested-removal）・AIスロップの検査と同じ置き場所を対象外にそろえる。
+export const GENERATED_RE = /(^|\/)(dist|build|\.next|\.vercel|out|prerendered)\//;
 // 文書でも AI の動きを変えるもの（読まれて行動が変わる）
 export const BEHAVIOR_DOC_RE = /(^|\/)(CLAUDE|AGENTS|SKILL)\.md$|(^|\/)\.claude\//;
 // 検査・hook・CI 設定（その検査を本物のデータに当てた結果を実地に数える）
@@ -188,8 +193,8 @@ export function isStalePending(i, now = Date.now()) {
 
 export function judge({ files, text, uiAdded = [], openPending = null, now = Date.now(), jsUiWithText = [] }) {
   const problems = [];
-  const behavior = files.filter((f) => !DOC_ONLY_RE.test(f) || BEHAVIOR_DOC_RE.test(f));
-  if (behavior.length === 0) return { exit: EXIT.PASS, problems, note: `文書だけの変更（${files.length}ファイル）なので実地の確認は求めない` };
+  const behavior = files.filter((f) => (!DOC_ONLY_RE.test(f) || BEHAVIOR_DOC_RE.test(f)) && !GENERATED_RE.test(f));
+  if (behavior.length === 0) return { exit: EXIT.PASS, problems, note: `文書か生成物だけの変更（${files.length}ファイル）なので実地の確認は求めない` };
   const ui = behavior.filter((f) => UI_FILE_RE.test(f) && !GENERATED_DOC_UI_RE.test(f));
   for (const f of jsUiWithText) if (behavior.includes(f) && !ui.includes(f)) ui.push(f);
   const names = [...new Set(behavior.map(nameOf).filter((n) => n.length >= 3))];
@@ -310,6 +315,8 @@ export function runSelftest() {
   const ids = (r) => r.problems.map((p) => p.id);
   const cases = [
     ['文書だけは見ない', () => J(['docs/a.md', 'README.md'], '').exit === EXIT.PASS],
+    ['生成物(prerendered/)だけの作り直しは見ない（#509）', () => J(['prerendered/index.html', 'prerendered/lp/a/index.html'], '').exit === EXIT.PASS],
+    ['生成物と一緒にソースの画面が変われば赤のまま', () => ids(J(['prerendered/index.html', 'client/src/pages/A.tsx'], '')).includes('R1')],
     ['CLAUDE.md・SKILL.md は動きが変わるに数える', () => ids(J(['CLAUDE.md'], '')).includes('R1') && ids(J(['.claude/skills/x/SKILL.md'], '')).includes('R1')],
     ['R1 証拠なしは赤（#405 の形）', () => ids(J(['.claude/hooks/a.mjs'], '## 確かめたこと\n- `npx vitest run` 全部緑')).includes('R1')],
     ['R2 単体テストだけの実地は赤', () => ids(J(['src/app.mjs'], '実地: npx vitest run で 313 件 → 全部緑')).includes('R2')],
