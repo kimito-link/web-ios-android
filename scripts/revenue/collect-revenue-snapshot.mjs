@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXIT, computeExitCode, formatProbeReport } from '../lib/instrument-core.mjs';
+import { collectCloudflareViews, collectSearchConsole } from './lib/web-traffic.mjs';
 import { findAncestorWithMarker, findRepoRoot } from '../lib/repo-root.mjs';
 import { loadProductMap } from './lib/product-map.mjs';
 import { collectStripeRevenue } from './lib/stripe-revenue.mjs';
@@ -157,7 +158,7 @@ async function collectAll() {
   }
   sources.asc = ascResult.ok
     ? { ok: true }
-    : { ok: false, error: ascResult.error, howToFix: ascResult.howToFix || 'APPSTORE_CONNECT_KEY_ID/_ISSUER_ID/_API_KEY_P8_BASE64/_VENDOR_NUMBER を設定してください' };
+    : { ok: false, notConfigured: !(keyId && issuerId && p8 && vendorNumber), error: ascResult.error, howToFix: ascResult.howToFix || 'APPSTORE_CONNECT_KEY_ID/_ISSUER_ID/_API_KEY_P8_BASE64/_VENDOR_NUMBER を設定してください' };
 
   // --- Google Play (プロダクトごとに個別取得。1つ失敗しても他は続行) ---
   const bucket = process.env.GOOGLE_PLAY_REPORTS_BUCKET;
@@ -194,7 +195,14 @@ async function collectAll() {
   }
   sources.play = playOverallOk
     ? { ok: true, lagDays: playLagDays }
-    : { ok: false, error: playError, howToFix: playHowToFix || 'GOOGLE_PLAY_REPORTS_BUCKET と Play Console 側のSA権限を確認してください' };
+    : { ok: false, notConfigured: !bucket, error: playError, howToFix: playHowToFix || 'GOOGLE_PLAY_REPORTS_BUCKET と Play Console 側のSA権限を確認してください' };
+
+  // --- 来てもらう段(2026-12-22): サイトの表示回数(Cloudflare)と検索(Search Console)。鍵が無ければ未設定で残す ---
+  const cfResult = await collectCloudflareViews(process.env.CLOUDFLARE_ANALYTICS_TOKEN);
+  sources.cloudflare = cfResult.ok ? { ok: true } : { ok: false, notConfigured: !!cfResult.notConfigured, error: cfResult.error, howToFix: 'Cloudflare の読み取り専用トークン(Zone > Analytics > Read)を CLOUDFLARE_ANALYTICS_TOKEN に' };
+  const gscProps = JSON.parse(readFileSync(join(KIT_ROOT, 'templates', 'scripts', 'lib', 'growth-funnel.json'), 'utf8')).services.map((sv) => sv.gscProperty);
+  const gscResult = await collectSearchConsole(gscProps);
+  sources.searchConsole = gscResult.ok ? { ok: true, noAccess: gscResult.noAccess } : { ok: false, notConfigured: !!gscResult.notConfigured, error: gscResult.error, howToFix: 'サービスアカウントを Search Console の各プロパティに制限付きユーザーで足す' };
 
   // --- 結合 ---
   const productOut = products.map((p) => {
@@ -273,6 +281,13 @@ async function collectAll() {
     stripeByService: stripeResult.ok ? Object.fromEntries(stripeResult.byProduct) : {},
     // カードが通らず再試行中の継続課金(気づかないと解約と同じ)。金額と件数だけ。
     atRisk: stripeResult.ok ? stripeResult.atRisk : [],
+    // 支払い画面の CVR(開いた・払った・期限切れ・開いたまま)。台帳の id ごと。台帳に無い商品は unassigned:<商品ID>。
+    checkoutFunnel: stripeResult.ok ? (stripeResult.checkoutFunnel ?? {}) : {},
+    // 来てもらう段: 日本・ブラウザの表示回数(7日、Cloudflare)と検索のクリック・表示(28日、Search Console)。
+    traffic: {
+      cloudflare: cfResult.ok ? { days: cfResult.days, byHost: cfResult.byHost, topPaths: cfResult.topPaths, failedZones: cfResult.failedZones } : null,
+      searchConsole: gscResult.ok ? { days: gscResult.days, byProperty: gscResult.byProperty, noAccess: gscResult.noAccess } : null,
+    },
     reconcile: {
       stripeNet30d,
       sumOfProducts: reconcileSumOfProducts,
@@ -305,12 +320,19 @@ async function collectAll() {
     writeFileSync(SOCIAL_SNAPSHOT_PATH, JSON.stringify({ generatedAt: nowIso(), products: socialProducts }, null, 2), 'utf8');
   }
 
-  const results = [
+  // ★2026-12-22: 鍵をまだ入れていない列(Apple・Google)を毎回 fail にしていたので、週1の実行は毎回 exit=1 になり、
+  // 本当に壊れた回と見分けがつかなかった。鍵が無い列は「未設定」と1行出して終了コードから外す。鍵があって失敗したら fail のまま。
+  const notConfigured = [['Apple', sources.asc], ['Google Play', sources.play], ['Cloudflare', sources.cloudflare], ['Search Console', sources.searchConsole]].filter(([, src]) => src.notConfigured).map(([name]) => name);
+  const allResults = [
     { probe: 'Stripe 売上収集', verdict: sources.stripe.ok ? 'pass' : 'fail', detail: sources.stripe.error, howToFix: sources.stripe.howToFix, evidence: sources.stripe.ok ? { products: productOut.length } : null },
     { probe: 'Apple DL数収集', verdict: sources.asc.ok ? 'pass' : 'fail', detail: sources.asc.error, howToFix: sources.asc.howToFix, evidence: sources.asc.ok ? { window: WINDOW_DAYS } : null },
     { probe: 'Google Play installs収集', verdict: sources.play.ok ? 'pass' : 'fail', detail: sources.play.error, howToFix: sources.play.howToFix, evidence: sources.play.ok ? { lagDays: sources.play.lagDays } : null },
+    { probe: 'Cloudflare 表示回数収集', verdict: sources.cloudflare.ok ? 'pass' : 'fail', detail: sources.cloudflare.error, howToFix: sources.cloudflare.howToFix, evidence: sources.cloudflare.ok ? { hosts: Object.keys(cfResult.byHost).length } : null },
+    { probe: 'Search Console 収集', verdict: sources.searchConsole.ok ? 'pass' : 'fail', detail: sources.searchConsole.error, howToFix: sources.searchConsole.howToFix, evidence: sources.searchConsole.ok ? { properties: Object.keys(gscResult.byProperty).length } : null },
   ];
+  const results = allResults.filter((r) => !(r.probe.startsWith('Cloudflare') && sources.cloudflare.notConfigured) && !(r.probe.startsWith('Search Console') && sources.searchConsole.notConfigured)).filter((r) => !(r.probe.startsWith('Apple') && sources.asc.notConfigured) && !(r.probe.startsWith('Google') && sources.play.notConfigured));
   console.log(formatProbeReport(results, { label: 'revenue:collect' }));
+  if (notConfigured.length) console.log(`⚪ 鍵が未設定で数えていない列: ${notConfigured.join('・')}（終了コードには入れない）`);
   console.log(`\n書き込み: ${SNAPSHOT_PATH}`);
   if (snapshot.atRisk.length) {
     console.log(`🔴 カードが通らず止まりかけの請求 ${snapshot.atRisk.length} 件（Stripe の画面 https://dashboard.stripe.com/invoices?status=open で相手と次の再試行日を見る）`);
