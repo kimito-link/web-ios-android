@@ -64,15 +64,15 @@ dot は `dot/<作業名>` への push と下書きPRまでは可（それより�
 
 ## コミットの名前とメール（2026-11-05）
 
-commit する前に、作者がりんくの GitHub アカウントに結びつくメールになっているか確かめる。無ければこう設定する:
+commit の前に、作者がりんくのアカウントに結びつくメールか確かめ、無ければ設定する:
 
 ```bash
 git config user.name  "kimito-link"
 git config user.email "222187038+kimito-link@users.noreply.github.com"
 ```
 
-- **メールを自分で作らない**（`noreply@kimito-link.local` など）。アカウントに結びつかないメールだと Vercel がデプロイを止める（2026-11-05 PR #213）。
-- AI の名前はコミット文の末尾に `Co-authored-by:` や `担当AI: Grok Bot` で残す。
+- **メールを自分で作らない**（`noreply@kimito-link.local` 等）。結びつかないと Vercel がデプロイを止める（2026-11-05 PR #213）。
+- AI の名前はコミット文の末尾に `Co-authored-by:`／`担当AI:` で残す。
 
 ## 作業別の決まり（入る前に正本を読む。本文は台帳と地図）
 
@@ -141,6 +141,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - [`templates/android-twa/README.md`](templates/android-twa/README.md) — Android TWA（Bubblewrap）の金型
 - [`templates/app-update/README.md`](templates/app-update/README.md) — 更新案内
 - [`templates/auto-mode/README.md`](templates/auto-mode/README.md) — auto mode に「本人の言葉」を先に入れておく（2026-11-16）
+- [`templates/claude-desktop-folders/README.md`](templates/claude-desktop-folders/README.md) — Remote Control の登録フォルダを読む
 - [`templates/cloud-env/README.md`](templates/cloud-env/README.md) — クラウドのセッションに全体の hook を配線する
 - [`templates/colab-lab/README.md`](templates/colab-lab/README.md) — Colab で新しいモデルを試すひな型
 - [`templates/deploy-guard/README.md`](templates/deploy-guard/README.md) — 公開の前に本番と比べて、元から動いていたものを消す公開を止める

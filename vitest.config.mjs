@@ -51,6 +51,11 @@ export const NOT_RUN_BY_VITEST = [
     why: '素の node で走る試験。拡張の test/ へ写して vitest の無いリポでも node で走らせる前提（README 手順4）',
   },
   {
+    file: 'templates/claude-desktop-folders/folders.test.mjs',
+    runBy: 'npm run claude-desktop-folders:selftest',
+    why: '素の node で走る試験（assert だけ。PC で Remote Control から node folders.test.mjs でも走らせる）',
+  },
+  {
     file: 'templates/expo-native/asset-name-collision.test.ts',
     runBy: '配布先',
     why: 'Expo アプリの __tests__/ へ無改変で写して走る雛形。cwd/assets を見るので、assets/ の無いキットのルートでは測れない（README の「CI に入れておくこと」は配布先の話）',
