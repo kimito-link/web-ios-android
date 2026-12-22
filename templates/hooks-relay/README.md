@@ -35,6 +35,7 @@ PC では AI が Remote Control でこの checkout の上で走らせる。ク�
 checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` があるフォルダ）を次の順で探す:
 
 1. 環境変数 `WEB_IOS_ANDROID_DIR`
+1.5 `install.mjs --main-mirror` が書いた記録（`{"root": …, "mirror": true}`）の root ＝ main だけを置く専用の worktree（下の「main-latest」）
 2. 作業ディレクトリとその祖先。各階層で「そこ自身」と「その下の `web-ios-android`」（兄弟リポの形）
 3. install.mjs が書いた `web-ios-android-relay.json` の `root`
 4. 各 PC の決まった置き場所（`.claude/hooks/warn-long-running-session.mjs` の `findWebIosAndroidRoot` と同じ並び。片方を変えたらもう片方も）
@@ -50,6 +51,21 @@ checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` �
   web-ios-android 自身を開いたときに、ユーザー設定とプロジェクト設定で同じ hook が2回走っていたため。
   「同じ hook」と見なすのは、そのプロジェクトが web-ios-android の checkout のときか、プロジェクトの hook ファイルの中身が本体と同じとき。
   古いコピーを配線したプロジェクトでは、正本の方も走らせる。relay 経由の行は「直接の配線」に数えない。
+
+## hook は main だけを置く worktree（main-latest）から読む（PC、2026-12-22・#292・Issue #335 の決定）
+
+本体の checkout は作業中のセッションのブランチに切り替わる。そこから hook を読むと、main に入った hook が効かず、書きかけの hook が全プロジェクトに効く（12/3 は #291 の `guard-scratch-clone` が他プロジェクトで動かず、12/15 は本体が main より8コミット遅れで #451 が会社PCで効かなかった）。
+
+```
+node templates/hooks-relay/install.mjs --main-mirror
+```
+
+- `github/_worktrees/web-ios-android/main-latest` に `origin/main` の切り離した worktree を作り（あれば `git fetch origin main` → `git checkout --detach origin/main`）、`.keep-worktree` を置いて disk-janitor の片づけから外す。
+- 記録（`web-ios-android-relay.json`）に `{"root": "<main-latest>", "mirror": true}` を書く。relay はこの root を作業フォルダの祖先より先に見る（環境変数 `WEB_IOS_ANDROID_DIR` はその前のまま）。root が無い・壊れているときは今までの順に戻る（fail-open）。`--main-mirror` を付けずに走らせ直しても、mirror の記録は外さない。
+- 鮮度: relay が1日1回、裏で `git fetch origin main` → `git checkout --detach origin/main` を起動する（印は relay の隣の `web-ios-android-relay.mirror-fetched`。hook は待たせない）。止めるときは `WIA_RELAY_NO_REFRESH=1`。決定は「SessionStart で」だったが、relay 経由の SessionStart hook が無いので、どのイベントでも印で1日1回にしぼる。
+- origin/main をキャッシュへ展開する案（#293）は採らなかった: hook が `lib/` を相対 import するので worktree の方が単純で壊れにくい（#335 の決定3）。
+- 書きかけの hook を他プロジェクトで試すときは `WEB_IOS_ANDROID_DIR=<作業中の checkout>`。
+- クラウドは `~/.claude/web-ios-android` が main の浅い clone なので付けない。
 
 ## 関係あるコマンドのときだけ起動する（`if`、2026-12-05）
 

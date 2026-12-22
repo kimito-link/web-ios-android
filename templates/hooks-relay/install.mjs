@@ -20,11 +20,14 @@
 //   node templates/hooks-relay/install.mjs            # 入れる
 //   node templates/hooks-relay/install.mjs --dry-run  # 何を足す・置き換えるかだけ表示（何も書かない）
 //   node templates/hooks-relay/install.mjs --claude-dir <dir>   # ~/.claude 以外へ（テスト用。CLAUDE_CONFIG_DIR も見る）
+//   node templates/hooks-relay/install.mjs --main-mirror        # PC 用: hook を main だけを置く専用の worktree から読ませる（下の ensureMainMirror）
 // ★PC では auto mode が「自分の設定を書き換える操作」として AI の実行を止めることがある（templates/auto-mode/README.md）。
 import { readFileSync, writeFileSync, existsSync, copyFileSync, mkdirSync, readdirSync, cpSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { isCheckout, mirrorRoot, SIDECAR_NAME } from './web-ios-android-relay.mjs';
 import { applyRules, loadRules } from '../auto-mode/install.mjs';
 import { installResources } from '../agents-config/install.mjs';
 
@@ -246,9 +249,10 @@ export function backupStamp(d = new Date()) {
 }
 
 function parseArgs(argv) {
-  const o = { dryRun: false, claudeDir: null };
+  const o = { dryRun: false, claudeDir: null, mainMirror: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--dry-run') o.dryRun = true;
+    else if (argv[i] === '--main-mirror') o.mainMirror = true;
     else if (argv[i] === '--claude-dir') o.claudeDir = argv[++i];
   }
   return o;
@@ -281,8 +285,34 @@ export function verifyInstalled({ target, relayPath, repoRoot }, exists = exists
   }
 }
 
+/**
+ * main だけを置く専用の worktree（<github>/_worktrees/web-ios-android/main-latest、HEAD は切り離し）を作るか、origin/main に合わせる。
+ * ★なぜ（#292・Issue #335 の決定 2026-12-05）: relay が作業中の本体 checkout から hook を読むと、本体が作業ブランチにいる間は
+ *   main に入った hook が効かず、書きかけの hook が全プロジェクトに効く（12/15 も本体が main より8コミット遅れで #451 が効かなかった）。
+ *   origin/main をキャッシュへ展開する案（#293）は採らない: hook が lib/ を相対 import するので worktree の方が単純で壊れにくい。
+ * 置き場所は github 直下の決まり（_worktrees）に従い、.keep-worktree を置いて disk-janitor の片づけから外す（#450）。
+ * @returns {string} worktree の場所
+ */
+export function ensureMainMirror({ repoRoot = REPO_ROOT, git = (cwd, args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180000 }).trim(), log = console.log } = {}) {
+  const common = resolve(repoRoot, git(repoRoot, ['rev-parse', '--git-common-dir']));
+  const mainTree = dirname(common); // 本体の作業ツリー（repoRoot が worktree でも本体の場所を出す）
+  const mirror = join(dirname(mainTree), '_worktrees', 'web-ios-android', 'main-latest');
+  git(repoRoot, ['fetch', '--quiet', 'origin', 'main']);
+  if (existsSync(join(mirror, '.git'))) {
+    git(mirror, ['checkout', '--quiet', '--detach', 'origin/main']);
+    log(`[hooks-relay] main-latest を origin/main に合わせた: ${mirror}`);
+  } else {
+    mkdirSync(dirname(mirror), { recursive: true });
+    git(repoRoot, ['worktree', 'add', '--detach', mirror, 'origin/main']);
+    log(`[hooks-relay] main-latest を作った（HEAD は切り離し）: ${mirror}`);
+  }
+  const keep = join(mirror, '.keep-worktree');
+  if (!existsSync(keep)) writeFileSync(keep, 'used by hooks-relay (main-latest for hooks); disk-janitor keeps this folder\n');
+  return mirror;
+}
+
 /** 実際に入れる（テストからも呼ぶ）。戻り値は結果の要約。 */
-export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log = console.log, processEnv = process.env, resources = !claudeDir && !process.env.CLAUDE_CONFIG_DIR } = {}) {
+export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log = console.log, processEnv = process.env, resources = !claudeDir && !process.env.CLAUDE_CONFIG_DIR, mainMirror = false, mirrorFn = ensureMainMirror } = {}) {
   const dir = resolve(claudeDir || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'));
   const hooksDir = join(dir, 'hooks');
   const relayPath = join(hooksDir, RELAY_FILE);
@@ -329,7 +359,16 @@ export function install({ claudeDir, dryRun = false, repoRoot = REPO_ROOT, log =
 
   mkdirSync(hooksDir, { recursive: true });
   copyFileSync(join(HERE, RELAY_FILE), relayPath);
-  writeFileSync(join(hooksDir, 'web-ios-android-relay.json'), JSON.stringify({ root: resolve(repoRoot) }, null, 2) + '\n');
+  // 記録: --main-mirror なら main-latest を mirror として書く。付けずに走らせ直しても、既にある mirror の記録は外さない
+  //   （外すと本体の作業ブランチの hook に戻る＝#292 の再発）。
+  const existingMirror = mirrorRoot(hooksDir);
+  let record = { root: resolve(repoRoot) };
+  if (mainMirror) record = { root: mirrorFn({ repoRoot, log }), mirror: true };
+  else if (existingMirror && isCheckout(existingMirror)) {
+    record = { root: existingMirror, mirror: true };
+    log(`[hooks-relay] 記録は main-latest のまま（${existingMirror}）`);
+  }
+  writeFileSync(join(hooksDir, SIDECAR_NAME), JSON.stringify(record, null, 2) + '\n');
   let backup = null;
   if (changed) {
     if (existsSync(target)) {
