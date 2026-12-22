@@ -1,5 +1,5 @@
 // hooks-relay のテスト。一時ディレクトリを HOME・~/.claude に見立てる（本物の ~/.claude には触らない）。
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -567,18 +567,6 @@ describe('main だけを置く専用の worktree（main-latest）から hook を
     if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
     return r.stdout.trim();
   };
-  /** origin（bare）と、その clone の本体 checkout（github/web-ios-android）を作る。 */
-  function gitCheckout() {
-    const seed = fakeCheckout(join(tmp, 'seed'));
-    writeFileSync(join(seed, '.claude', 'settings.json'), JSON.stringify({ hooks: {} }));
-    writeFileSync(join(seed, '.gitignore'), '.keep-worktree\n');
-    git(seed, 'init', '-q');
-    git(seed, 'add', '-A');
-    git(seed, 'commit', '-qm', 'seed');
-    git(tmp, 'clone', '-q', '--bare', seed, join(tmp, 'origin.git'));
-    git(tmp, 'clone', '-q', join(tmp, 'origin.git'), join(tmp, 'github', 'web-ios-android'));
-    return { seed, root: join(tmp, 'github', 'web-ios-android') };
-  }
   function sidecar(root, extra = {}) {
     const hooksDir = join(tmp, 'home', '.claude', 'hooks');
     mkdirSync(hooksDir, { recursive: true });
@@ -612,45 +600,83 @@ describe('main だけを置く専用の worktree（main-latest）から hook を
     expect(r.stdout).toMatch(/^OUT:/);
   });
 
-  it('install --main-mirror: main-latest を切り離した worktree で作り、.keep-worktree を置き、記録に mirror を書く。付けずに走らせ直しても外れない', () => {
-    const { root } = gitCheckout();
-    git(root, 'checkout', '-qb', 'claude/old-work'); // 本体は作業ブランチにいる
-    const claudeDir = join(tmp, 'home', '.claude');
-    install({ claudeDir, repoRoot: root, processEnv: {}, log: () => {}, mainMirror: true });
-    const mirror = join(tmp, 'github', '_worktrees', 'web-ios-android', 'main-latest');
-    const rec = JSON.parse(readFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), 'utf8'));
-    expect(rec).toEqual({ root: mirror, mirror: true });
-    expect(existsSync(join(mirror, '.keep-worktree'))).toBe(true);
-    expect(git(mirror, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD'); // 切り離し
-    expect(git(mirror, 'rev-parse', 'HEAD')).toBe(git(root, 'rev-parse', 'origin/main'));
-    install({ claudeDir, repoRoot: root, processEnv: {}, log: () => {} });
-    expect(JSON.parse(readFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), 'utf8'))).toEqual({ root: mirror, mirror: true });
-    // 2回目の --main-mirror は作り直さず origin/main に合わせるだけ
-    expect(ensureMainMirror({ repoRoot: root, log: () => {} })).toBe(mirror);
-  });
+  // origin と本体は1回だけ。各テストは worktree だけ作り直す（Windows の git 起動が1回数百ms のため）。
+  describe('install --main-mirror と鮮度（origin と本体は describe で1回）', () => {
+    let gitTmp;
+    let seed;
+    let root;
+    /** origin（bare）と、その clone の本体 checkout（github/web-ios-android）を作る。 */
+    function gitCheckout() {
+      seed = fakeCheckout(join(gitTmp, 'seed'));
+      writeFileSync(join(seed, '.claude', 'settings.json'), JSON.stringify({ hooks: {} }));
+      writeFileSync(join(seed, '.gitignore'), '.keep-worktree\n');
+      git(seed, 'init', '-q');
+      git(seed, 'add', '-A');
+      git(seed, 'commit', '-qm', 'seed');
+      git(gitTmp, 'clone', '-q', '--bare', seed, join(gitTmp, 'origin.git'));
+      git(gitTmp, 'clone', '-q', join(gitTmp, 'origin.git'), join(gitTmp, 'github', 'web-ios-android'));
+      root = join(gitTmp, 'github', 'web-ios-android');
+      return { seed, root };
+    }
+    function dropMirror() {
+      const mirror = join(gitTmp, 'github', '_worktrees', 'web-ios-android', 'main-latest');
+      try { git(root, 'worktree', 'remove', '--force', mirror); } catch {
+        if (existsSync(mirror)) rmSync(mirror, { recursive: true, force: true });
+        spawnSync('git', ['-C', root, 'worktree', 'prune'], { encoding: 'utf8' });
+      }
+    }
+    beforeAll(() => {
+      gitTmp = mkdtempSync(join(tmpdir(), 'hooks-relay-git-'));
+      gitCheckout();
+    }, 30_000); // 本物の git（init・commit・clone 2回）。Windows の git は1回数百ms かかるため、この準備だけ枠を取る
+    afterAll(() => {
+      try { dropMirror(); } catch { /* 掃除 */ }
+      rmSync(gitTmp, { recursive: true, force: true });
+    });
+    beforeEach(() => {
+      dropMirror();
+      git(root, 'checkout', '-q', '-B', 'main', 'origin/main');
+      spawnSync('git', ['-C', root, 'branch', '-D', 'claude/old-work'], { encoding: 'utf8' });
+    });
 
-  it('1日1回だけ裏で origin/main に合わせる（印のファイルでしぼる・hook は待たせない）', () => {
-    const { seed, root } = gitCheckout();
-    const mirror = ensureMainMirror({ repoRoot: root, log: () => {} });
-    const relayDir = sidecar(mirror, { mirror: true });
-    writeFileSync(join(seed, 'new.txt'), 'x');
-    git(seed, 'add', '-A');
-    git(seed, 'commit', '-qm', 'next');
-    git(seed, 'push', '-q', join(tmp, 'origin.git'), 'HEAD:main');
-    const calls = [];
-    // 裏の node を待って結果を見るため、spawn の代わりに同期で走らせる
-    const spawnFn = (cmd, args, opts) => { calls.push(args); spawnSync(cmd, args, { stdio: 'ignore' }); return { unref() {}, on() {} }; };
-    const now = Date.now();
-    expect(refreshMirrorIfDue({ relayDir, now, spawnFn, env: {} })).toBe(true);
-    expect(git(mirror, 'rev-parse', 'HEAD')).toBe(git(seed, 'rev-parse', 'HEAD'));
-    expect(existsSync(join(relayDir, MIRROR_STAMP))).toBe(true);
-    // ここから先は「起動するか」だけを見る。本物の fetch を毎回走らせると Windows の git で5秒を超える（12/22 会社PCで 5.5 秒）ため、記録だけの spawn にする。
-    const recordOnly = (cmd, args) => { calls.push(args); return { unref() {}, on() {} }; };
-    expect(refreshMirrorIfDue({ relayDir, now: now + 60_000, spawnFn: recordOnly, env: {} })).toBe(false); // 1日以内は起動しない
-    expect(refreshMirrorIfDue({ relayDir, now: now + 25 * 3600_000, spawnFn: recordOnly, env: {} })).toBe(true);
-    expect(refreshMirrorIfDue({ relayDir, now: now + 50 * 3600_000, spawnFn: recordOnly, env: { WIA_RELAY_NO_REFRESH: '1' } })).toBe(false);
-    expect(calls.length).toBe(2);
-    sidecar(mirror); // mirror でない記録では何もしない
-    expect(refreshMirrorIfDue({ relayDir, now: now + 99 * 3600_000, spawnFn: recordOnly, env: {} })).toBe(false);
-  }, 30_000); // 本物の git（init・commit・push・worktree・fetch）を約10回起こす。Windows の git は1回数百ms かかるため、この1件だけ枠を取る
+    it('install --main-mirror: main-latest を切り離した worktree で作り、.keep-worktree を置き、記録に mirror を書く。付けずに走らせ直しても外れない', () => {
+      git(root, 'checkout', '-qb', 'claude/old-work'); // 本体は作業ブランチにいる
+      const claudeDir = join(tmp, 'home', '.claude');
+      install({ claudeDir, repoRoot: root, processEnv: {}, log: () => {}, mainMirror: true });
+      const mirror = join(gitTmp, 'github', '_worktrees', 'web-ios-android', 'main-latest');
+      const rec = JSON.parse(readFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), 'utf8'));
+      expect(rec).toEqual({ root: mirror, mirror: true });
+      expect(existsSync(join(mirror, '.keep-worktree'))).toBe(true);
+      expect(git(mirror, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD'); // 切り離し
+      expect(git(mirror, 'rev-parse', 'HEAD')).toBe(git(root, 'rev-parse', 'origin/main'));
+      install({ claudeDir, repoRoot: root, processEnv: {}, log: () => {} });
+      expect(JSON.parse(readFileSync(join(claudeDir, 'hooks', 'web-ios-android-relay.json'), 'utf8'))).toEqual({ root: mirror, mirror: true });
+      // 2回目の --main-mirror は作り直さず origin/main に合わせるだけ
+      expect(ensureMainMirror({ repoRoot: root, log: () => {} })).toBe(mirror);
+    }, 15_000); // 本物の git（worktree add・fetch・checkout）。Windows の git は1回数百ms かかるため、この1件だけ枠を取る
+
+    it('1日1回だけ裏で origin/main に合わせる（印のファイルでしぼる・hook は待たせない）', () => {
+      const mirror = ensureMainMirror({ repoRoot: root, log: () => {} });
+      const relayDir = sidecar(mirror, { mirror: true });
+      writeFileSync(join(seed, 'new.txt'), 'x');
+      git(seed, 'add', '-A');
+      git(seed, 'commit', '-qm', 'next');
+      git(seed, 'push', '-q', join(gitTmp, 'origin.git'), 'HEAD:main');
+      const calls = [];
+      // 裏の node を待って結果を見るため、spawn の代わりに同期で走らせる
+      const spawnFn = (cmd, args, opts) => { calls.push(args); spawnSync(cmd, args, { stdio: 'ignore' }); return { unref() {}, on() {} }; };
+      const now = Date.now();
+      expect(refreshMirrorIfDue({ relayDir, now, spawnFn, env: {} })).toBe(true);
+      expect(git(mirror, 'rev-parse', 'HEAD')).toBe(git(seed, 'rev-parse', 'HEAD'));
+      expect(existsSync(join(relayDir, MIRROR_STAMP))).toBe(true);
+      // ここから先は「起動するか」だけを見る。本物の fetch を毎回走らせると Windows の git で5秒を超える（12/22 会社PCで 5.5 秒）ため、記録だけの spawn にする。
+      const recordOnly = (cmd, args) => { calls.push(args); return { unref() {}, on() {} }; };
+      expect(refreshMirrorIfDue({ relayDir, now: now + 60_000, spawnFn: recordOnly, env: {} })).toBe(false); // 1日以内は起動しない
+      expect(refreshMirrorIfDue({ relayDir, now: now + 25 * 3600_000, spawnFn: recordOnly, env: {} })).toBe(true);
+      expect(refreshMirrorIfDue({ relayDir, now: now + 50 * 3600_000, spawnFn: recordOnly, env: { WIA_RELAY_NO_REFRESH: '1' } })).toBe(false);
+      expect(calls.length).toBe(2);
+      sidecar(mirror); // mirror でない記録では何もしない
+      expect(refreshMirrorIfDue({ relayDir, now: now + 99 * 3600_000, spawnFn: recordOnly, env: {} })).toBe(false);
+    }, 15_000); // 本物の git（worktree add・commit・push・fetch）。Windows の git は1回数百ms かかるため、この1件だけ枠を取る
+  });
 });
