@@ -82,6 +82,7 @@ Enter・スクショを頼む前に、①もう保管されていないか ②�
 | Vercel にビルドさせるリポ（2026-11-24 本人「Vercelのビルド費用を減らす」） | サイトが変わるときだけビルドする。[`vercel-ignore-build.mjs`](templates/vercel/README.md) を `ignoreCommand` で呼び、1リポ1ブランチを2プロジェクトにつながない | [`16_VERCEL_BUILD_COST.md`](docs/ai-rules/16_VERCEL_BUILD_COST.md) | `check-vercel-build-skip.mjs` |
 | 本番の不具合（2026-11-27 本人「自動デバッグシステムも活用されてないような」） | 人が見る前に機械が見つける。毎晩 `auto-debug-watch.yml` が全 web を歩いて Issue にし、直ったら同じ手順で確かめる。直した後「見てください」と人に頼まない | [`17_AUTO_DEBUG.md`](docs/ai-rules/17_AUTO_DEBUG.md) | `auto-debug-watch.yml` |
 | iOS・Android・Chrome 拡張の新しい版を出すとき（2026-12-22 本人「新しい版が出たら更新を促す」） | ストアで入手できるようになったら古い版の人にアプリ内で一言つきの更新案内を出す（審査中は出さない・「あとで」・必須は動かない／安全でないときだけ）。無いアプリは次の版に入れる | [`22_APP_UPDATE_PROMPT.md`](docs/ai-rules/22_APP_UPDATE_PROMPT.md)（金型 `templates/app-update/`） | `check-app-update.mjs`（lint CHECK 41） |
+| お知らせ・通知のあるアプリ（2026-12-22 本人「お知らせの入口を全アプリで同じ形に」） | ログイン後の上のバーの右にベル（未読だけ赤い印・1回で一覧）。対応が要るものは「やること」に件数。呼び名は「お知らせ」。スイッチをオンで本体の許可、断られていたら設定へ。機能が無いアプリには作らない | [`23_NOTICE_ENTRY.md`](docs/ai-rules/23_NOTICE_ENTRY.md)（金型 `templates/notice-bell/`） | `check-notice-entry.mjs`（lint CHECK 42） |
 | 画面・LP・SEO ページ・ストア文言・SNS 文を作るとき（2026-12-06 本人「全体設計としてこれにならないようにして」） | AIスロップ（紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・「〜を、〜。」・同じ文の繰り返し・古い CSS/HTML/JS）を足さない。型を避けて終わらせず方向は上のスキルで決める。まだファイルでない文は `--stdin` で出す前に通す | [`21_NO_AI_SLOP.md`](docs/ai-rules/21_NO_AI_SLOP.md) | `check-ai-slop.mjs`（no-regression） |
 
 ★★**AIの修正で、元々動いていた機能を消さない（2026-11-14 本人指示「これがおこらないようにして」「サイト全体で」）**。直すのは頼まれた所だけ（丸ごと書き直さない）。

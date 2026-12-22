@@ -63,6 +63,8 @@ project-root/
    PR の足した行は `check-ai-slop.mjs`（no-regression）が赤にし、まだファイルでない文は `--stdin` で出す前に通す
 21. ★**iOS・Android・Chrome 拡張のアプリは** `22_APP_UPDATE_PROMPT.md`。新しい版がストアで入手できるようになったら、古い版の人にアプリ内で「何が良くなったか」の一言つきで更新を案内する（審査中は出さない・「あとで」で閉じられる・必須は動かない／安全でないときだけ・失敗しても使える）。
    金型は `templates/app-update/`、点検は `check-app-update.mjs`（lint CHECK 41）。まだ無いアプリは次に出す版に入れる
+22. ★**ログインして使うアプリは** `23_NOTICE_ENTRY.md`。お知らせの一覧があるなら上のバーの右にベル（未読だけ赤い印・1回で一覧・読み上げ「お知らせ、未読N件」）。対応が要るものがあれば「やること」を件数つきで並べる。呼び名は「お知らせ」。
+   通知のスイッチをオンにしたら本体の許可をその場で聞き、断られていたら設定へ。金型は `templates/notice-bell/`、点検は `check-notice-entry.mjs`（lint CHECK 42）。機能が無いアプリには作らない
 
 ## 固定のWebルール
 

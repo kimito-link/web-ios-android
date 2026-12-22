@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>お知らせの入口の見本（notice-bell）</title>
+<style>
+  /* 見本のための素の見た目。各アプリでは今のヘッダーの色・書体のまま、右側に部品を差し込むだけ */
+  body { margin: 0; font: 15px/1.6 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; color: #1f2328; background: #f6f7f9; }
+  header { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 4px 0 16px; background: #fff; border-bottom: 1px solid #e3e5e8; }
+  header .name { font-weight: 700; }
+  header .right { display: flex; align-items: center; }
+  .menu { min-width: 48px; min-height: 48px; border: 0; background: none; font-size: 22px; color: inherit; }
+  main { padding: 16px; }
+  section { background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+  .state { color: #57606a; font-size: 13px; margin: 6px 0 0; }
+  .guide { margin: 8px 0 0; padding: 10px 12px; background: #fff8e6; border-radius: 6px; font-size: 14px; }
+  .guide[hidden], .guide button[hidden] { display: none; }
+  .guide button { display: block; margin-top: 8px; min-height: 44px; padding: 0 14px; border: 1px solid #1f2328; border-radius: 6px; background: #fff; font: inherit; }
+  input[type=checkbox] { width: 48px; height: 28px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="name">アプリの名前</span>
+  <div class="right" data-header-right>
+    <button class="menu" type="button" aria-label="メニューを開く">≡</button>
+  </div>
+</header>
+<main>
+  <section id="settings">
+    <h2>お知らせの設定</h2>
+    <div class="row">
+      <label for="sw">新しいお知らせをスマホで受け取る</label>
+      <input id="sw" type="checkbox" role="switch">
+    </div>
+    <p class="state" id="perm-state"></p>
+    <div class="guide" id="guide" hidden><span id="guide-text"></span><button type="button" id="open-settings">本体の設定を開く</button></div>
+  </section>
+</main>
+<script type="module">
+  import { mountNoticeBar } from './notice-bar.mjs';
+  import { onNoticeSwitch, normalizePermission } from './notice-core.mjs';
+
+  // ?unread=3&todo=2&perm=ask|denied|granted で状態を作る（スクショ用）
+  const q = new URLSearchParams(location.search);
+  const bar = mountNoticeBar(document.querySelector('[data-header-right]'), {
+    noticeHref: '#notices',
+    todo: q.get('todo') === null ? undefined : { applicable: true, href: '#todo' },
+  });
+  bar.update({ unread: Number(q.get('unread') ?? 0), todo: Number(q.get('todo') ?? 0) });
+
+  let perm = q.get('perm') ?? 'granted';
+  const sw = document.getElementById('sw');
+  const stateText = { granted: 'スマホの許可: 許可済み', ask: 'スマホの許可: まだ。オンにすると、その場でスマホから確認が出ます', denied: 'スマホの許可: 前に「許可しない」が選ばれています' };
+  const show = () => { document.getElementById('perm-state').textContent = stateText[normalizePermission(perm)]; };
+  sw.checked = perm === 'granted';
+  show();
+  sw.addEventListener('change', async () => {
+    const r = await onNoticeSwitch({
+      turnedOn: sw.checked,
+      check: async () => ({ status: perm }),
+      request: async () => ({ status: perm = (q.get('answer') ?? 'granted') }),
+      openSettings: null, // 見本は Web なので開けない。Expo は Linking.openSettings、Capacitor は README の部品
+      platform: 'web',
+    });
+    sw.checked = r.value;
+    document.getElementById('guide').hidden = !r.guide;
+    document.getElementById('guide-text').textContent = r.guide ?? '';
+    document.getElementById('open-settings').hidden = true;
+    show();
+  });
+</script>
+</body>
+</html>
