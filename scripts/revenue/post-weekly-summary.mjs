@@ -45,7 +45,9 @@ export function buildWeeklySummary(snap) {
   lines.push('');
   lines.push(`- サービスの売上: **${yen(serviceGross)}**${paidServices.length ? `（${paidServices.map(([id, v]) => `${id} ${yen(v.gross)}`).join('・')}）` : '（外部の有料のお客さま 0）'}`);
   lines.push(`- 支払い画面: 開いた ${started} 回 → 払った ${paid} 回（${pct(paid, started)}）`);
-  if (dropped.length) lines.push(`  - 払わずに閉じた回が多い所: ${dropped.map(([id, drop, v]) => `${id} ${drop}/${v.started}`).join('・')}`);
+  if (dropped.length) lines.push(`  - 払っていない回が多い所: ${dropped.map(([id, drop, v]) => `${id} ${drop}/${v.started}（期限切れ ${v.expired}・開いたまま ${v.open}）`).join('・')}`);
+  const unknownCheckout = funnel.filter(([id]) => id.startsWith('unassigned:')).map(([id]) => id.slice('unassigned:'.length));
+  if (unknownCheckout.length) lines.push(`- 台帳に無い商品の支払い画面: ${unknownCheckout.join('・')}（growth-funnel.json に足す）`);
   lines.push(`- 受託の入金: ${yen(r.outOfFunnelGross30d)}`);
   if (atRisk.length) {
     lines.push(`- 🔴 カードが通らず止まりかけの請求: ${atRisk.length} 件・${yen(atRisk.reduce((s, a) => s + (a.amount ?? 0), 0))}（https://dashboard.stripe.com/invoices?status=open ）`);

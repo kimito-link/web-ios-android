@@ -94,7 +94,7 @@
       "name": "kimito.link（キミトリンク）",
       "appLinkId": "kimito-link",
       "gscProperty": "https://kimito.link/",
-      "stripe": { "productIds": ["prod_VThOYpqc98HI5G"], "productIdsNote": "健康記録プレミアム（metadata は product/source の形）" },
+      "stripe": { "productIds": ["prod_VThOYpqc98HI5G", "prod_VmDC2Ot3lOOnY4"], "productIdsNote": "健康記録プレミアム・kimito.link Pro（metadata は product/source の形）" },
       "funnel": {
         "acquire": { "source": "gsc", "status": "measured" },
         "activate": { "source": "app-event", "status": "unmeasured", "note": "@vercel/analytics は入っているが成績表へ届いていない" },

@@ -7,7 +7,7 @@ const base = {
   window: { days: 30 },
   sources: { stripe: { ok: true }, asc: { ok: false, notConfigured: true }, play: { ok: false, notConfigured: true } },
   stripeByService: {},
-  checkoutFunnel: { tsuioku: { started: 8, paid: 1, expired: 7, open: 0 }, kimitotalk: { started: 12, paid: 0, expired: 12, open: 0 } },
+  checkoutFunnel: { tsuioku: { started: 8, paid: 1, expired: 7, open: 0 }, kimitotalk: { started: 12, paid: 0, expired: 12, open: 0 }, 'unassigned:prod_new': { started: 1, paid: 0, expired: 1, open: 0 } },
   atRisk: [],
   unassignedStripe: [],
   reconcile: { ok: true, outOfFunnelGross30d: 1000, expectedNet30d: 950, stripeNet30d: 950 },
@@ -17,9 +17,11 @@ describe('buildWeeklySummary', () => {
   it('売上0・支払い画面の CVR・落ちた所・数えていない列を出す', () => {
     const t = buildWeeklySummary(base);
     expect(t).toContain('外部の有料のお客さま 0');
-    expect(t).toContain('開いた 20 回 → 払った 1 回（5%）');
-    expect(t).toContain('kimitotalk 12/12');
+    expect(t).toContain('開いた 21 回 → 払った 1 回（5%）');
+    expect(t).toContain('kimitotalk 12/12（期限切れ 12・開いたまま 0）');
+    expect(t).toContain('払っていない回が多い所');
     expect(t).toContain('数えられていない列: asc・play');
+    expect(t).toContain('台帳に無い商品の支払い画面: prod_new');
     expect(t).toContain('入金との突合: OK');
   });
   it('止まりかけの請求とずれは赤で出す', () => {
