@@ -62,7 +62,8 @@ describe.each(CASES)("$name", ({ name, quiet, warn }) => {
     const [tool, input, uses] = warn(d);
     const o = run(name, d, tool, input, uses);
     expect(o.permissionDecision).toBe("allow");
-    expect(o.systemMessage).toMatch(/★/);
+    expect(o.additionalContext).toMatch(/★/);
+    expect(o.systemMessage).toBeUndefined();
     expect(ledger(d)).toEqual([expect.objectContaining({ hook: name, decision: "warn", sessionId: "s1", toolUseId: "toolu_1" })]);
   });
 });
