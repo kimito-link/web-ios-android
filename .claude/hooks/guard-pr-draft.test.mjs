@@ -53,6 +53,13 @@ describe('guard-pr-draft', () => {
     expect(B('gh api repos/o/r/pulls -f title=t -f body="NOT_DRAFT_REASON=急ぎです"')).toMatch(/下書き/);
     expect(B('cd x && NOT_DRAFT_REASON="本番が止まっている" gh pr create --title t')).toBeNull();
   });
+  it('落ちた検査の回し直しは止め、理由つきだけ通す', () => {
+    expect(B('gh run rerun 123 --failed')).toMatch(/回し直/);
+    expect(B('gh api -X POST repos/o/r/actions/runs/123/rerun-failed-jobs')).toMatch(/回し直/);
+    expect(B('gh api -X POST repos/o/r/actions/jobs/9/rerun')).toMatch(/回し直/);
+    expect(B('RERUN_REASON="GitHub の runner が落ちた" gh run rerun 123')).toBeNull();
+    expect(B('gh run list')).toBeNull();
+  });
   it('関係ないコマンドは止めない', () => {
     expect(B('git push -u origin claude/a')).toBeNull();
     expect(decide('Read', { file_path: 'a' })).toBeNull();

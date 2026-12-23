@@ -433,6 +433,20 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
             "timeout": 5,
             "statusMessage": "PR を下書きで出すか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*rerun*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
+            "timeout": 5,
+            "statusMessage": "落ちた検査を直さずに回し直していないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*rerun*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
+            "timeout": 5,
+            "statusMessage": "落ちた検査を直さずに回し直していないか確認中..."
           }
         ]
       },

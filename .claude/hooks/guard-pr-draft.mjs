@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// guard-pr-draft.mjs — PR を下書き（draft）でなく出そうとしたら止めるフック。
+// guard-pr-draft.mjs — PR を下書き（draft）でなく出そうとしたら止め、落ちた検査を直さずに回し直そうとしたら止めるフック。
 //
 // なぜ要るか(2026-12-23 りんく、GitHub Actions の費用を下げる):
 //   返信サジェストの Smoke Test は PR 1本に平均5回走り、先週だけで約4,300分・約26ドル。下書きでは検査を飛ばす仕組みが
@@ -46,6 +46,14 @@ const REASON =
   '  準備完了: gh api -X POST repos/<owner>/<repo>/pulls/<番号>/ccr/ready_for_review\n' +
   '下書きにしない理由があるときだけ NOT_DRAFT_REASON="<理由>" をコマンドに付ける。';
 
+// 検査の回し直し（2026-12-23 りんく「検査が落ちたら、原因を直してから回し直す。直さずに何度も回さない」）
+const RERUN = new RegExp(`${GH}(?:run\\s+rerun\\b|api\\b[^;&|\\n]*\\/actions\\/(?:runs|jobs)\\/\\d+\\/rerun)`, 'i');
+const RERUN_ESCAPE = /(?:^|[;&|\n(]\s*)(?:env\s+)?RERUN_REASON=(?:"[^"\n]{4,}"|'[^'\n]{4,}'|[^\s;&|]{4,})/;
+const RERUN_REASON_TEXT =
+  '落ちた検査を、直さずに回し直そうとしています。止めました。\n' +
+  '決まり(2026-12-23 りんく・docs/ai-rules/24_CROSS_AI_REVIEW.md §5): 検査が落ちたら原因を直す commit を作って push し、それで回す。\n' +
+  '直さずに何度も回さない(GitHub Actions の費用)。GitHub 側の一時的な障害など直す物が無いときだけ RERUN_REASON="<理由>" を付ける。';
+
 // 純関数。返り値 null=通す / 文字列=拒否理由。
 export function decide(toolName, toolInput) {
   const input = toolInput || {};
@@ -56,6 +64,7 @@ export function decide(toolName, toolInput) {
   const raw = typeof input.command === 'string' ? input.command : '';
   if (ESCAPE.test(raw.replace(/\\\r?\n/g, ' '))) return null;
   const command = shape(raw);
+  if (RERUN.test(command)) return RERUN_ESCAPE.test(raw.replace(/\\\r?\n/g, ' ')) ? null : RERUN_REASON_TEXT;
   if (GH_PR_CREATE.test(command)) return DRAFT_FLAG.test(command) ? null : REASON;
   if (GH_API_PULLS.test(command) && HAS_FIELDS.test(command)) {
     if (NOT_POST.test(command)) return null;

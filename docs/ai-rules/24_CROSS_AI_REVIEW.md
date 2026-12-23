@@ -59,10 +59,14 @@ python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直
 1. PR は**下書き（draft）**で出す（`gh api repos/<o>/<r>/pulls … -F draft=true`）。
 2. 手元の検査（各リポのテスト・`npm run verify` 等）と、上の別の AI のレビューを済ませ、直しを**まとめてから push** する（push のたびに GitHub の検査が走るので、小分けに push しない）。
 3. 全部そろったら「準備完了」にして（`gh api -X POST repos/<o>/<r>/pulls/<番号>/ccr/ready_for_review`）、GitHub の検査は**原則1回**で済ませる。
+4. 検査が落ちたら、**原因を直す commit を作ってから**回し直す。何も直さずに同じ検査を回し直さない（2026-12-23 りんく「検査が落ちたら、原因を直してから回し直す。直さずに何度も回さない」）。
+   push や PR を出すこと自体は確認なしでよい。費用を抑えるのは「手元で通してから、まとめて1回で push」の形で行う（同日「細かいpushをくり返さない」）。
 
 理由: 返信サジェストの Smoke Test は PR 1本に平均5回走り、先週だけで約4,300分・約26ドル。下書きでは検査を飛ばす仕組みが 12/14 に入っていたのに、
 下書きで出していないので効いていなかった（見積もり: 動員・リンクツリーと合わせて月約120ドル減）。必須の検査は外さず、弱めない。
-止める: hook `guard-pr-draft`（下書きでない PR の作成を拒否。理由があるときだけ `NOT_DRAFT_REASON="<理由>"`）。
+止める: hook `guard-pr-draft`（下書きでない PR の作成を拒否。理由があるときだけ `NOT_DRAFT_REASON="<理由>"`。
+検査の回し直し `gh run rerun`・`gh api … /actions/runs/<id>/rerun…` も拒否し、GitHub 側の一時的な障害など直す物が無い理由があるときだけ `RERUN_REASON="<理由>"` で通す）。
+判定しないこと: push の回数そのもの（小分けの push は止められない。手元の検査を先に通す決まりで守る）。
 
 ★各リポに「下書きでは重い検査を飛ばす」仕組みを足すときの形（返信サジェストの `smoke-test.yml` が見本）: `pull_request` の types に `ready_for_review` を入れ、
 **ジョブ全体を if で消さず、手順ごとに** `github.event.pull_request.draft` を見て飛ばす（ジョブを消すと必須チェックが skipped／pending になり、抜け道や詰まりになる）。
