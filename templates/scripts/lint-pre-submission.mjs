@@ -47,6 +47,7 @@ import { playTraderReport } from './check-play-trader.mjs';
 import { euPldReport } from './check-eu-pld.mjs';
 import { appUpdateReport } from './check-app-update.mjs';
 import { noticeEntryReport } from './check-notice-entry.mjs';
+import { personDisplayReport } from './check-person-display.mjs';
 import { SURFACE_PATHS, checkNoFormerNames, pathsForSurfaces } from './lib/former-names-check.mjs';
 import {
   findCreativeAssetIssues,
@@ -1367,6 +1368,21 @@ function hasDistinctionObject(d) {
 // ----------------------------------------------------------------------------
 {
   const r = noticeEntryReport(ROOT);
+  if (r.status === 'ok') ok(r.name, r.detail);
+  else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
+  else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);
+  else skip(r.name, r.detail);
+}
+
+// ----------------------------------------------------------------------------
+// CHECK 44 — 人の表示。X の人を出すなら、その人の X へのリンクは決まった部品（`person-link: canonical`）1か所だけで組む。
+//   りんくの指示(2026-12-23)「人を出すところは全部、アイコン・アカウント名・@ID・フォロワー数をセットで出す。押すと、その人のアカウントに直接飛べるようにする」。
+//   画面ごとに x.com と twitter.com を混ぜて組み、Android のアプリの中で X が開いて戻れない所があった。部品の外で組むと止める。
+//   ルールは docs/ai-rules/25_PERSON_DISPLAY.md、金型は templates/person-chip/。X の人を出さないアプリは skip。
+//   ★番号 43 は「直しを別の AI にレビューさせる」(PR #507) が使う。
+// ----------------------------------------------------------------------------
+{
+  const r = personDisplayReport(ROOT);
   if (r.status === 'ok') ok(r.name, r.detail);
   else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
   else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);

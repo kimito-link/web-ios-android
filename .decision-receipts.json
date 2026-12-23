@@ -869,6 +869,17 @@
         "templates/claude-desktop-folders/folders.mjs",
         "templates/claude-desktop-folders/folders.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-23T06:22:25.446Z",
+      "responsibility": "person-display-x-link",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "kimitolink-linktree/lib/x/x-profile-link.ts",
+      "scopePaths": [
+        "templates/person-chip/person-link.mjs",
+        "templates/scripts/lib/person-display-check.mjs",
+        "templates/scripts/check-person-display.mjs"
+      ]
     }
   ]
 }

@@ -211,6 +211,16 @@
       ]
     },
     {
+      "id": "person-display-x-link",
+      "date": "2026-12-23",
+      "quote": "人を出すところは全部、アイコン・アカウント名・@ID・フォロワー数をセットで出す。押すと、その人のアカウントに直接飛べるようにする",
+      "rule": "X の人を出す画面は、アイコン・名前・@ID・フォロワー数をセットで出し、札を押すとその人の X へ直接飛ぶ。X の URL は各リポの決まった部品（person-link: canonical）1か所だけで組み、Capacitor の Android は twitter:// で X アプリへ渡す",
+      "source": "docs/ai-rules/25_PERSON_DISPLAY.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-person-display.mjs", "mode": "gate" }
+      ]
+    },
+    {
       "id": "delegate-volume-work",
       "date": "2026-09-15",
       "marker": "2026-09-15 本人指示",
