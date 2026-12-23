@@ -7,10 +7,16 @@
 //   P2 fail: 部品の外で組んでいるのに、決まった部品（`person-link: canonical` の印のファイル）がリポに無い。
 //   P3 warn: 決まった部品が2つ以上ある（1か所にまとめる）。
 //   P4 warn: 決まった部品の試験が無い。
-//   P5 warn: 人（@ID とフォロワー数）を出している画面があるのに、決まった部品が無い＝押しても X へ飛べない（Voice のトップの形）。
+//   P5 warn: 人（@ID とフォロワー数）を出している画面があるのに、決まった部品が無い（Voice のトップの形）。
+//   P6 fail: 決まった部品が古い版（札から X へ直接飛ぶ版。kimitoProfileHref・personHref が無い）。
+//            ★2026-12-23 20:07 JST りんくがルールを改定: 押した先は X ではなくその人の kimito.link のページ、
+//              無い人はアプリの中のプロフィール、フォロワー数が無いときは「フォロワー未取得」。古い部品のままだと札が X へ飛ぶ。
 // ok: 部品が1つあり、外で URL を組んでいない。skip: X の人を出していない（部品も、外で組む所も無い）。
 // 判定しないこと: 画面の札に4つ（アイコン・名前・@ID・フォロワー数）が全部出ているか。画面の数だけ違うので、
 //   各アプリで Playwright／エミュレータで撮って AI が見る（personCard().missing を試験で使う）。
+
+// 新しい版の部品が必ず持つ名前（札の行き先を kimito.link／アプリの中に決める関数）。
+const CURRENT_PART_RES = [/\bkimitoProfileHref\b/, /\bpersonHref\b/];
 
 export const CANONICAL_MARK = /^\s*(?:\/\/|\*|\/\*|<!--)\s*person-link:\s*canonical\b/m;
 
@@ -75,7 +81,7 @@ export function personLikeFiles(sources) {
 }
 
 export function checkPersonDisplay({ sources = [], tests = [] } = {}) {
-  const name = '人の表示（X への直リンクは決まった部品で）';
+  const name = '人の表示（札は kimito.link のページへ・X の URL は決まった部品で）';
   const guideline = 'docs/ai-rules/25_PERSON_DISPLAY.md';
   const canon = sources.filter((s) => CANONICAL_MARK.test(s.text)).map((s) => s.path);
   const inline = [];
@@ -88,7 +94,7 @@ export function checkPersonDisplay({ sources = [], tests = [] } = {}) {
   if (canon.length === 0 && inline.length === 0) {
     const people = personLikeFiles(sources);
     if (people.length) {
-      return { status: 'warn', name, guideline, detail: `人（@ID とフォロワー数）を出しているのに、押して X へ飛ぶ部品が無い: ${people.slice(0, 6).join(' / ')}。templates/person-chip/person-link.mjs を1か所にコピーして使う` };
+      return { status: 'warn', name, guideline, detail: `人（@ID とフォロワー数）を出しているのに、行き先を決める部品が無い: ${people.slice(0, 6).join(' / ')}。templates/person-chip/person-link.mjs を1か所にコピーして使う` };
     }
     return { status: 'skip', name, guideline, detail: 'X の人の表示が無い（部品も、X のプロフィールを組む所も無い）' };
   }
@@ -102,12 +108,16 @@ export function checkPersonDisplay({ sources = [], tests = [] } = {}) {
   if (canon.length > 1) {
     return { status: 'warn', name, guideline, detail: `決まった部品が ${canon.length} つある（${canon.join('・')}）。1か所にまとめる` };
   }
+  const canonText = sources.find((s) => s.path === canon[0])?.text ?? '';
+  if (!CURRENT_PART_RES.every((re) => re.test(canonText))) {
+    return { status: 'fail', name, guideline, detail: `決まった部品 ${canon[0]} が古い版（札から X へ直接飛ぶ）。templates/person-chip/person-link.mjs の今の版に入れ替え、札の行き先を personHref（kimito.link のページ／アプリの中のプロフィール）にする` };
+  }
   const base = canon[0].split('/').pop().replace(/\.[^.]+$/, '');
   const tested = tests.some((t) => t.text.includes(base));
   if (!tested) {
-    return { status: 'warn', name, guideline, detail: `決まった部品 ${canon[0]} の試験が無い（personCard().missing で4つそろうかを見る）` };
+    return { status: 'warn', name, guideline, detail: `決まった部品 ${canon[0]} の試験が無い（personCard().missing で4つそろうか・行き先が X でないかを見る）` };
   }
-  return { status: 'ok', name, guideline, detail: `決まった部品 ${canon[0]} だけで X のリンクを組んでいる` };
+  return { status: 'ok', name, guideline, detail: `決まった部品 ${canon[0]}（今の版）だけで行き先と X のリンクを組んでいる` };
 }
 
 // ---- ファイル集め（★この検査は各リポに2ファイルだけ写せば動くよう、ほかの検査に頼らない） ----

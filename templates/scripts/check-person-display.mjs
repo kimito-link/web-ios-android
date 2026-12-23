@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// 役割: X の人を出すアプリで、その人の X へのリンクを決まった部品1か所だけで組んでいるかを見る（lint CHECK 44）。
-// なぜ要るか: りんくの指示（2026-12-23）「人を出すところは全部、アイコン・アカウント名・@ID・フォロワー数をセットで出す。
-//   押すと、その人のアカウントに直接飛べるようにする」「とにかくちゃんとダイレクトにxアカウントに飛べる導線あるようにして計器にもいれて」。
+// 役割: X の人を出すアプリで、札の行き先（kimito.link のページ／アプリの中のプロフィール）と X のリンクを、
+//   決まった部品（今の版）1か所だけで組んでいるかを見る（lint CHECK 44）。
+// なぜ要るか: りんくの指示（2026-12-23 20:07 JST 改定）「人を出すところは全部、アイコン・アカウント名・@ID・フォロワー数を
+//   セットで出す。押すと、その人の kimito.link のプロフィールページを開く。X などへは、そのページから飛ぶ。いきなり X へは飛ばさない」。
 //   ルール本文: docs/ai-rules/25_PERSON_DISPLAY.md、金型: templates/person-chip/
 // 使い方:
 //   node scripts/check-person-display.mjs            # このリポ
@@ -22,7 +23,8 @@ export function personDisplayReport(root) {
 }
 
 function selftest() {
-  const canon = '// person-link: canonical\nexport function xProfileHref(u){ return `https://x.com/${u}` }\n';
+  const canon = '// person-link: canonical\nexport function kimitoProfileHref(u){}\nexport function personHref(p){}\nexport function xProfileHref(u){ return `https://x.com/${u}` }\n';
+  const oldCanon = '// person-link: canonical\nexport function xProfileHref(u){ return `https://x.com/${u}` }\n';
   const test = 'import { xProfileHref } from "../lib/person-link.mjs";\n';
   const cases = [
     ['部品があり外で組まず試験もあれば ok', { 'lib/person-link.mjs': canon, 'test/person-link.test.mjs': test, 'components/Card.tsx': 'import { xProfileHref } from "../lib/person-link.mjs";\n<a href={xProfileHref(u)} />\n' }, 'ok'],
@@ -31,6 +33,7 @@ function selftest() {
     ['共有・フォローの URL は数えない', { 'components/Share.tsx': '<a href={`https://x.com/intent/tweet?text=${t}`} />\n<a href={`https://twitter.com/intent/follow?screen_name=${u}`} />\n' }, 'skip'],
     ['コメントの中は数えない', { 'components/A.tsx': '// 例: https://x.com/${name}\nconst a = 1\n' }, 'skip'],
     ['サーバーの中は数えない', { 'server/og.ts': 'const u = `https://x.com/${name}`\n' }, 'skip'],
+    ['部品が古い版（札から X へ直行）なら fail', { 'lib/person-link.mjs': oldCanon, 'test/person-link.test.mjs': test }, 'fail'],
     ['部品の試験が無ければ warn', { 'lib/person-link.mjs': canon }, 'warn'],
     ['@ID とフォロワー数を出すのに部品が無ければ warn（Voice の形）', { 'js/lp-voices.js': "el.textContent = '@' + v.handle; f.textContent = 'フォロワー ' + v.followers;\n" }, 'warn'],
     ['部品が2つなら warn', { 'lib/person-link.mjs': canon, 'src/x-link.ts': canon, 'test/person-link.test.mjs': test }, 'warn'],
