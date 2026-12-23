@@ -889,6 +889,16 @@
         "docs/ai-workflows/tools/cross_review.py",
         "docs/ai-workflows/tools/test_cross_review.py"
       ]
+    },
+    {
+      "at": "2026-12-23T05:11:51.699Z",
+      "responsibility": "pr-draft-first-hook",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        ".claude/hooks/guard-pr-draft.mjs",
+        ".claude/hooks/guard-pr-draft.test.mjs"
+      ]
     }
   ]
 }

@@ -52,7 +52,21 @@ python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直
 3. PR 本文と報告に `別AIレビュー:` の1行を書く（使えなかった役と理由も。決まり7）。全員使えなかったときもこの1行を書いて進める（門は赤にせず注意を出す）。
 4. テストと画面の検査（`実地:`・各リポのテスト）は別に走らせる。Actions の費用を抑える間は、同じ検査を手元（会社 PC）で走らせる。
 
-## 5. 止める検査
+## 5. PR の出し方（GitHub Actions の費用を抑える。2026-12-23 りんく追加）
+
+1. PR は**下書き（draft）**で出す（`gh api repos/<o>/<r>/pulls … -F draft=true`）。
+2. 手元の検査（各リポのテスト・`npm run verify` 等）と、上の別の AI のレビューを済ませ、直しを**まとめてから push** する（push のたびに GitHub の検査が走るので、小分けに push しない）。
+3. 全部そろったら「準備完了」にして（`gh api -X POST repos/<o>/<r>/pulls/<番号>/ccr/ready_for_review`）、GitHub の検査は**原則1回**で済ませる。
+
+理由: 返信サジェストの Smoke Test は PR 1本に平均5回走り、先週だけで約4,300分・約26ドル。下書きでは検査を飛ばす仕組みが 12/14 に入っていたのに、
+下書きで出していないので効いていなかった（見積もり: 動員・リンクツリーと合わせて月約120ドル減）。必須の検査は外さず、弱めない。
+止める: hook `guard-pr-draft`（下書きでない PR の作成を拒否。理由があるときだけ `NOT_DRAFT_REASON="<理由>"`）。
+
+★各リポに「下書きでは重い検査を飛ばす」仕組みを足すときの形（返信サジェストの `smoke-test.yml` が見本）: `pull_request` の types に `ready_for_review` を入れ、
+**ジョブ全体を if で消さず、手順ごとに** `github.event.pull_request.draft` を見て飛ばす（ジョブを消すと必須チェックが skipped／pending になり、抜け道や詰まりになる）。
+GitHub は下書きの PR をマージさせないので、マージの前には必ず「準備完了」の実行で全部測られる。測る中身・合格線は変えない。
+
+## 6. 止める検査
 
 | いつ | 検査 | 赤にする条件 |
 |---|---|---|
@@ -61,7 +75,7 @@ python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直
 
 判定しないこと: レビューが本当に行われたか・指摘をコードで確かめたか・レビューの質（形だけを見る。中身は直した AI の責任）。
 
-## 6. 各アプリのリリース前の確認項目
+## 7. 各アプリのリリース前の確認項目
 
 各アプリのリリース前の確認項目（`_docs/pre-submission-compliance-checklist.md`・`lint-pre-submission`）に「直しを別の AI がレビューし、指摘に対応を書いた」を加えた（CHECK 43）。
 アプリ側で写しを作る必要はない。`lint-pre-submission` を取り込み直せば CHECK 43 が入り、no-regression はこのキットの正本を毎回取ってくるので PR の門も自動で届く。

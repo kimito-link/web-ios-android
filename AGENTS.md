@@ -7,11 +7,11 @@
 ## Codex での読み方と完了条件
 
 - `CLAUDE.md` へのリンクや Claude 専用の `@import` を自動読込済みの証拠にしない。下の開始手順で実ファイルを開く。
-- 最初の進捗で正本の役割と今回の制約・検証を短く示す。未読なら既読と言わない。出力が省略されたら範囲を分けて読み直す。
+- 最初の進捗で正本の役割と今回の制約・検証を短く示す。未読なら既読と言わない。省略された出力は分けて読み直す。
 - 編集前に `git status --short --branch` と `.agent/coord.md` を確認し、担当ファイルを宣言する。既存変更を残し、作業ブランチで今回のファイルだけを commit する。
 - Codex 用スキルの入口は `.agents/skills/`。該当する入口から `.claude/skills/` の正本を開き、必要な参照だけ読む。相対パスは正本のディレクトリ基準。
-- Claude 専用 hook・ツール・エージェントは、Codex でも動いていると仮定しない。使えない検査・検品役は代替の実行証拠または未確認として記録し、未実施を合格扱いにしない。
-- 完了報告は「変更」「実行コマンドと結果」「未確認」を区別する。読み込みや形式検査の合格だけで改善を断定しない（比較は同じ課題・条件の前後で）。
+- Claude 専用 hook・ツールが Codex で動くと仮定しない。使えない検査は代わりの実行証拠か未確認として記録し、未実施を合格にしない。
+- 完了報告は「変更」「実行コマンドと結果」「未確認」を分ける。形式検査の合格だけで改善を断定しない。
 
 ## 作業を始める前に
 
@@ -187,6 +187,7 @@ git config user.email "222187038+kimito-link@users.noreply.github.com"
 - `app-update-prompt`: iOS・Android・Chrome 拡張は、ストアで入手できるようになった新しい版を古い版の人…（lint check-app-update）
 - `notice-entry-bell`: お知らせの一覧があるアプリは、ログイン後の上のバーの右にベルをいつも出す（未読だけ赤い印・1回で…（lint check-notice-entry）
 - `cross-ai-review`: コードを直したら本番に出す前に、別の AI に読むだけでレビューさせる（呼び出しは cross_…（CI check-cross-review・lint check-cross-review）
+- `pr-draft-first`: PR は下書きで出し、手元の検査とレビューの後にまとめて push、そろったら準備完了（GitH…（hook guard-pr-draft）
 - `delegate-volume-work`: 本物の Claude は考える・判断する・検品する。量のある手作業は dispatch.py で…（機械では止められない）
 - `programs-for-fixed-work`: 決まった処理はスクリプトに残し、AI は判断が要る所だけ見る。画面は文字で読み、大きな出力は絞っ…（機械では止められない）
 - `opus-default-fable-plan`: 既定のモデルは claude-opus-5-5。深い設計のときだけ同じ会話で Fable に切り…（check-default-model）

@@ -222,6 +222,16 @@
       ]
     },
     {
+      "id": "pr-draft-first",
+      "date": "2026-12-23",
+      "quote": "PRは下書き（draft）で出す",
+      "rule": "PR は下書きで出し、手元の検査とレビューの後にまとめて push、そろったら準備完了（GitHub の検査は原則1回）",
+      "source": "docs/ai-rules/24_CROSS_AI_REVIEW.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-pr-draft.mjs", "mode": "deny" }
+      ]
+    },
+    {
       "id": "delegate-volume-work",
       "date": "2026-09-15",
       "marker": "2026-09-15 本人指示",
