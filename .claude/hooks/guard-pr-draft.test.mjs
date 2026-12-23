@@ -60,6 +60,11 @@ describe('guard-pr-draft', () => {
     expect(B('RERUN_REASON="GitHub の runner が落ちた" gh run rerun 123')).toBeNull();
     expect(B('gh run list')).toBeNull();
   });
+  it('別の命令にある --draft・-X GET では作成を通さない', () => {
+    expect(B('echo --draft && gh pr create --title t')).toMatch(/下書き/);
+    expect(B('gh api -X GET repos/o/r/pulls && gh api repos/o/r/pulls -f title=t -f head=h')).toMatch(/下書き/);
+    expect(B('gh pr create --title t --body "use --draft next time"')).toMatch(/下書き/);
+  });
   it('関係ないコマンドは止めない', () => {
     expect(B('git push -u origin claude/a')).toBeNull();
     expect(decide('Read', { file_path: 'a' })).toBeNull();

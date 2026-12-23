@@ -65,10 +65,11 @@ export function decide(toolName, toolInput) {
   if (ESCAPE.test(raw.replace(/\\\r?\n/g, ' '))) return null;
   const command = shape(raw);
   if (RERUN.test(command)) return RERUN_ESCAPE.test(raw.replace(/\\\r?\n/g, ' ')) ? null : RERUN_REASON_TEXT;
-  if (GH_PR_CREATE.test(command)) return DRAFT_FLAG.test(command) ? null : REASON;
-  if (GH_API_PULLS.test(command) && HAS_FIELDS.test(command)) {
-    if (NOT_POST.test(command)) return null;
-    return DRAFT_FIELD.test(command) ? null : REASON;
+  // 区切り（; & | 改行）ごとに見る。別の命令にある --draft や -X GET で作成を通さないため（echo --draft && gh pr create）
+  for (const seg of command.split(/[;&|\n]+/)) {
+    const part = ` ${seg} `;
+    if (GH_PR_CREATE.test(part) && !DRAFT_FLAG.test(part)) return REASON;
+    if (GH_API_PULLS.test(part) && HAS_FIELDS.test(part) && !NOT_POST.test(part) && !DRAFT_FIELD.test(part)) return REASON;
   }
   return null;
 }
