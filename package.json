@@ -39,6 +39,8 @@
     "ai-slop:selftest": "node templates/diagnostics/check-ai-slop.mjs --selftest",
     "real-verification:check": "node templates/diagnostics/check-real-verification.mjs .",
     "real-verification:selftest": "node templates/diagnostics/check-real-verification.mjs --selftest",
+    "cross-review:check": "node templates/diagnostics/check-cross-review.mjs . --base origin/main",
+    "cross-review:selftest": "node templates/diagnostics/check-cross-review.mjs --selftest && node templates/scripts/check-cross-review.mjs --selftest",
     "behavior-kept:check": "node templates/diagnostics/check-behavior-kept.mjs . --base origin/main",
     "behavior-kept:selftest": "node templates/diagnostics/check-behavior-kept.mjs --selftest",
     "features-alive:selftest": "node templates/diagnostics/check-features-alive.mjs --selftest",

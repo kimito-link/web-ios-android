@@ -1,0 +1,67 @@
+# 24. 直しのレビュー — 直した AI とは別の AI に、読むだけでレビューさせる
+
+> **今の到達点: 採用（2026-12-23）。** 対象はすべてのアプリ・サービス・このキット（コードを直す PR すべて）。
+> なぜ要るか: りんくの指示（2026-12-23「直しのレビューは、使える AI を全部使う」）。直した AI が自分の直しを読み直しても、同じ思い込みで同じ穴を見落とす。
+> 呼び出し口（1か所だけ）: [`docs/ai-workflows/tools/cross_review.py`](../ai-workflows/tools/cross_review.py)／
+> 止める検査: PR は必須チェック no-regression の [`check-cross-review.mjs`](../../templates/diagnostics/check-cross-review.mjs)、出す前は `lint-pre-submission` の **CHECK 43**。
+> 関連: [11_NO_REGRESSION.md](11_NO_REGRESSION.md)（壊さない）・[`check-real-verification`](../../templates/diagnostics/check-real-verification.mjs)（実地で試す。レビューとは別に要る）。
+
+## 1. 決まり（りんくの原文どおり）
+
+1. コードを直したら、本番に出す前に、直した AI とは別の AI にレビューを頼む。Antigravity の neon を中心に、Codex など使えるものは全部使う
+2. りんくさんに依頼文を貼ってもらわず、呼び出しの仕組みで直接頼む。仕組みはすでにあるはずなので、新しく作る前に探し、呼び出し方をキットに1か所だけ書いて、各アプリはそれを見る
+3. レビュー役は読むだけ。コードの変更・commit・push はさせない。鍵や .env の中身は渡さない
+4. 指摘はそのまま信じず、コードで確かめてから直す。直さないものは理由を残す
+5. レビューはテストの代わりにしない。テストと画面の検査は別に動かす。GitHub Actions の費用を抑える間は、同じ検査を手元で動かす
+6. 追加の課金が要るものは、使う前にりんくさんに聞く
+7. レビュー役が使えないときは、どれが使えなかったかを報告に書き、使えるもので進める
+
+依頼に必ず書くこと: 何を、なぜ直したか／特に見てほしい所（ログイン、支払い、アプリの画面に Web 版用の作りが残っていないか）／
+指摘は、重い順に、ファイル名と行と理由をつけて返すこと。→ `cross_review.py` が毎回この形で依頼文を作る（`--what`・`--why` は必須、`--focus` の既定がこの3つ）。
+
+## 2. 呼び出し方（ここだけに書く。各アプリはこの節を見る）
+
+直した AI が、PR を出す前（遅くとも本番に出す前）に、リポのフォルダで走らせる:
+
+```
+python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直したか>" --why "<なぜ>"
+#   任意: --focus "<特に見てほしい所>"  --base origin/main  --fixed-by claude  --reviewers neon,codex,grok
+```
+
+- 走る場所: Antigravity・Codex・Grok の CLI がある会社 PC。クラウドのスレッドは Remote Control（`start_remote_control`）で会社 PC に走らせる。
+  別のリポを直したときも、このキットの `cross_review.py` に `--cwd` でそのリポを渡す（写しを作らない）。
+- 何が起きるか: レビュー役ごとに、レビューする commit から使い捨ての worktree を `github/_worktrees/<リポ>/review-<sha8>-<役>` に作り、並列に走らせ、
+  終わったら消す。結果は `<リポ>/.cross-review/<日付>-<sha8>.json`（commit はしない）と、報告にそのまま書ける1行 `別AIレビュー: neon=指摘2 / codex=指摘なし / grok=使えず (枠切れ)`。
+- レビュー役の既定: **neon**（Antigravity の `gemini-4-neon-high`）・**codex**（Codex CLI）・**grok**（Grok Build）。直した AI と同じ系統の役は自動で外す
+  （Claude が直したら Antigravity の Claude モデルは頼まない）。各 CLI の起動・枠切れの記録・push 止めは `dispatch.py` のものを使い回す（呼び出し方の正本は dispatch.py）。
+- 入れていないもの: 無料 API の文章だけの頭脳（gemini・groq）は入力が学習に使われることがあり、非公開のコードを渡さないので既定に入れない。
+  従量課金の頭脳（dispatch の `METERED_BRAINS`・`claude-api`）は名指ししても止める（決まり6。使うなら先にりんくに聞く）。
+
+## 3. 読むだけの守り（決まり3）
+
+| 守り | どうやって |
+|---|---|
+| ファイルを変えさせない | Codex は `--sandbox read-only`。Antigravity・Grok には読むだけの切り替えが無いので、終わった後に写しの `git status` と HEAD を比べ、変わっていたら **violated** にして指摘を数えない（写しは捨てる・元のリポは触られない） |
+| push させない | `dispatch.block_outward`（push 先の差し替え・gh 等に無効なトークン） |
+| 鍵・.env を渡さない | 写しは git の管理下のファイルだけ（.env は入らない）。鍵らしい名前の管理下ファイルは走らせる前に写しから消す（判定は `check-secrets-not-tracked.mjs`、判定できなければ走らせない）。KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない |
+
+## 4. 指摘の扱い（決まり4・5・7）
+
+1. `.cross-review/*.json` の各指摘を**コードで確かめる**（呼び出し元・再現・テスト）。レビュー役の言葉をそのまま信じない。
+2. 各指摘の `handled` に `直した: <何をどう>` か `見送り: <理由>` を書き、記録ごと commit する。レビュー後の直しは、見たファイルの中なら頼み直さなくてよい。新しいファイルを足したら頼み直す。
+3. PR 本文と報告に `別AIレビュー:` の1行を書く（使えなかった役と理由も。決まり7）。全員使えなかったときもこの1行を書いて進める（門は赤にせず注意を出す）。
+4. テストと画面の検査（`実地:`・各リポのテスト）は別に走らせる。Actions の費用を抑える間は、同じ検査を手元（会社 PC）で走らせる。
+
+## 5. 止める検査
+
+| いつ | 検査 | 赤にする条件 |
+|---|---|---|
+| PR（全リポの必須チェック no-regression） | `templates/diagnostics/check-cross-review.mjs --base origin/main` | C1 変わったコードのファイルがどの記録にも無い／C2 レビュー役0人・「使えず」に理由なし／C3 直した AI と同じ系統だけ／C4 指摘に「直した／見送り: 理由」が無い |
+| 出す前（各アプリのリリース前の確認項目） | `lint-pre-submission` CHECK 43（`templates/scripts/check-cross-review.mjs`＝意図的な写し・PAIRS で一致を見る） | 前のタグから（無ければ 2026-12-24 以降）変わったコードについて、上と同じ |
+
+判定しないこと: レビューが本当に行われたか・指摘をコードで確かめたか・レビューの質（形だけを見る。中身は直した AI の責任）。
+
+## 6. 各アプリのリリース前の確認項目
+
+各アプリのリリース前の確認項目（`_docs/pre-submission-compliance-checklist.md`・`lint-pre-submission`）に「直しを別の AI がレビューし、指摘に対応を書いた」を加えた（CHECK 43）。
+アプリ側で写しを作る必要はない。`lint-pre-submission` を取り込み直せば CHECK 43 が入り、no-regression はこのキットの正本を毎回取ってくるので PR の門も自動で届く。

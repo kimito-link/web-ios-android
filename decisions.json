@@ -211,6 +211,17 @@
       ]
     },
     {
+      "id": "cross-ai-review",
+      "date": "2026-12-23",
+      "quote": "直しのレビューは、使える AI を全部使う",
+      "rule": "コードを直したら本番に出す前に、別の AI に読むだけでレビューさせる（呼び出しは cross_review.py の1本）。指摘はコードで確かめ、直さないものは理由を残す",
+      "source": "docs/ai-rules/24_CROSS_AI_REVIEW.md",
+      "enforcedBy": [
+        { "kind": "ci", "path": "templates/diagnostics/check-cross-review.mjs", "mode": "gate" },
+        { "kind": "lint", "path": "templates/scripts/check-cross-review.mjs", "mode": "gate" }
+      ]
+    },
+    {
       "id": "delegate-volume-work",
       "date": "2026-09-15",
       "marker": "2026-09-15 本人指示",
