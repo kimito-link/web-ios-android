@@ -98,6 +98,65 @@ class Publish(unittest.TestCase):
         self.assertEqual(jr.done_brain("[dispatch] DONE brain=grok model=None"), "grok")
         self.assertEqual(jr.done_brain("nothing"), "")
 
+    def test_pr_body_carries_the_cross_review_line(self):
+        # 2026-12-23 #513: drafts had no 別AIレビュー record and were red on check-cross-review
+        req = jr.pr_request(self.META, "b", "main", "x", review_line="別AIレビュー: neon=指摘1 / codex=使えず (枠切れ)")
+        self.assertIn("別AIレビュー: neon=指摘1", req["body"])
+        self.assertIn("handled", req["body"])
+        self.assertNotIn("別AIレビュー", jr.pr_request(self.META, "b", "main", "x")["body"])
+
+    def test_cross_review_skips_when_the_workdir_is_on_another_branch(self):
+        orig = jr.git
+        try:
+            jr.git = lambda cwd, *a, **k: (0, "main\n") if a[:2] == ("rev-parse", "--abbrev-ref") else (0, "")
+            line, err = jr.cross_review("/w", "agy/issue-1", "main", "grok", "x", "o/r#1", run=lambda *a, **k: self.fail("must not run"))
+            self.assertEqual(line, "")
+            self.assertIn("review skipped", err)
+        finally:
+            jr.git = orig
+
+    def test_publish_still_opens_the_draft_and_says_why_when_the_review_failed(self):
+        orig_git, orig_cr, orig_api = jr.git, jr.cross_review, jr.gh_api
+        sent = {}
+        try:
+            jr.git = lambda cwd, *a, **k: (0, "refs/remotes/origin/main") if a[:1] == ("symbolic-ref",) else (0, "a.mjs\n" if a[:1] == ("diff",) else "")
+            jr.cross_review = lambda *a, **k: ("", "cross_review.py failed (rc=1): x")
+            def fake_api(*args, **k):
+                sent["body"] = next(x for x in args if isinstance(x, str) and x.startswith("body="))
+                return 0, '{"html_url": "https://github.com/o/r/pull/9"}', ""
+            jr.gh_api = fake_api
+            url, err = jr.publish_draft_pr(self.META, "/c", "/w", ["agy/issue-270"], "x", did_brain="grok")
+            self.assertEqual(url, "https://github.com/o/r/pull/9")
+            self.assertIn("別AIレビュー: 走らせられなかった", sent["body"])
+        finally:
+            jr.git, jr.cross_review, jr.gh_api = orig_git, orig_cr, orig_api
+
+    def test_cross_review_commits_the_record_and_returns_the_line(self):
+        calls, orig = [], jr.git
+        class R:
+            returncode = 0
+            stdout = "[cross-review] 記録: x\n別AIレビュー: neon=指摘なし / codex=使えず (枠切れ)\n"
+            stderr = ""
+        try:
+            def fake_git(cwd, *a, **k):
+                calls.append(a)
+                return (0, "agy/issue-1\n") if a[:2] == ("rev-parse", "--abbrev-ref") else (0, "")
+            jr.git = fake_git
+            seen = {}
+            def fake_run(cmd, **k):
+                seen["cmd"] = cmd
+                return R()
+            line, err = jr.cross_review("/w", "agy/issue-1", "main", "grok/x", "直す", "o/r#1", run=fake_run)
+            self.assertIsNone(err)
+            self.assertTrue(line.startswith("別AIレビュー: neon=指摘なし"))
+            self.assertIn("--fixed-by", seen["cmd"])
+            self.assertEqual(seen["cmd"][seen["cmd"].index("--fixed-by") + 1], "grok")
+            self.assertEqual(seen["cmd"][seen["cmd"].index("--base") + 1], "origin/main")
+            self.assertIn(("add", ".cross-review"), calls)
+            self.assertTrue(any(c and c[0] == "commit" for c in calls))
+        finally:
+            jr.git = orig
+
     def test_pr_request_is_a_draft_that_closes_the_issue(self):
         req = jr.pr_request(self.META, "agy/issue-270", "main", "Vercel判定の比較元")
         self.assertEqual(req["repo"], "kimito-link/web-ios-android")

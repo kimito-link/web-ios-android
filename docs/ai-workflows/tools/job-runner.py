@@ -162,7 +162,38 @@ def done_brain(out):
     return ("%s/%s" % (m.group(1), m.group(2)) if m.group(2) and m.group(2) != "None" else m.group(1)) if m else ""
 
 
-def pr_request(meta, branch, base, summary, did_brain="", host="", files=None):
+CROSS_REVIEW = os.path.join(HERE, "cross_review.py")
+
+
+def cross_review(workdir, branch, base, did_brain, summary, issue, run=None):
+    """Have a different AI read the draft before it is pushed (docs/ai-rules/24_CROSS_AI_REVIEW.md).
+    2026-12-23 #513: every draft from the bots was red on check-cross-review (no .cross-review/*.json). This PC has the
+    reviewer CLIs, so run cross_review.py here, commit its record on the branch, and return the one-line summary.
+    The findings' "handled" stays empty on purpose: Claude checks each finding in the code before merging (rule 4).
+    Returns (line, error)."""
+    run = run or win_subprocess.run
+    rc, head = git(workdir, "rev-parse", "--abbrev-ref", "HEAD")
+    if rc != 0 or head.strip() != branch:
+        return "", "workdir is on %s, not %s: review skipped" % (head.strip(), branch)
+    fixed_by = (did_brain or "auto").split("/")[0]
+    try:
+        r = run([sys.executable, CROSS_REVIEW, "--cwd", workdir, "--base", "origin/%s" % base, "--fixed-by", fixed_by,
+                 "--what", summary, "--why", "Issue %s の自動実装（job-runner）" % issue],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return "", "cross_review.py did not finish: %s" % e
+    out = (r.stdout or "") + (r.stderr or "")
+    line = next((l.strip() for l in out.splitlines() if l.strip().startswith("別AIレビュー:")), "")
+    if r.returncode != 0 or not line:
+        return "", "cross_review.py failed (rc=%s): %s" % (r.returncode, out.strip()[-300:])
+    git(workdir, "add", ".cross-review")
+    rc_c, c_out = git(workdir, "commit", "-m", "chore: 別AIレビューの記録（cross_review.py・job-runner）")
+    if rc_c != 0:
+        return "", "could not commit the review record: %s" % c_out.strip()[-300:]
+    return line, None
+
+
+def pr_request(meta, branch, base, summary, did_brain="", host="", files=None, review_line=""):
     repo, _, num = (meta.get("issue") or "").partition("#")
     # 2026-12-16 #468: the body said "Antigravity" whoever did the work, and had no 実地: line, so every draft from this
     # path was red on check-real-verification until Claude rewrote it. The runner did run the verify command on a real
@@ -182,6 +213,8 @@ def pr_request(meta, branch, base, summary, did_brain="", host="", files=None):
         body_lines.append("")
         body_lines.append("実地: %s の PC で job-runner が頭脳の作業後に `%s` を走らせた → 終了コード0で通過（変えたファイル: %s）"
                           % (host or socket.gethostname(), meta["verify"], "・".join(files[:6]) + (" ほか" if len(files) > 6 else "")))
+    if review_line:
+        body_lines.append(review_line + "（指摘は Claude がコードで確かめ、.cross-review の handled に「直した／見送り」を書いてからマージ）")
     return {
         "repo": repo,
         "title": "[%s] %s" % ((did_brain or "job-runner").split("/")[0], summary),
@@ -677,14 +710,20 @@ def publish_draft_pr(meta, cwd, workdir, new_branches, summary, did_brain="", ho
     branch = branch_to_publish(new_branches, expected_branch(meta))
     if not branch:
         return None, "no single agy/* branch to publish (new: %s)" % (", ".join(new_branches) or "none")
-    rc, out = git(workdir or cwd, "push", "-u", "origin", branch, timeout=180)
-    if rc != 0:
-        return None, "git push failed: %s" % out.strip()[-300:]
     rc_sym, sym = git(cwd, "symbolic-ref", "refs/remotes/origin/HEAD")
     base = base_branch_name(sym) if rc_sym == 0 else base_branch_name(meta.get("base") or "origin/main")
     rc_f, names = git(workdir or cwd, "diff", "--name-only", "origin/%s...%s" % (base, branch))
     files = [n.strip() for n in names.splitlines() if n.strip()] if rc_f == 0 else []
-    req = pr_request(meta, branch, base, summary, did_brain=did_brain, host=host, files=files)
+    # review before the one push (24 §5: push once, after local checks and the review)
+    review_line, review_err = cross_review(workdir or cwd, branch, base, did_brain, summary, meta.get("issue") or "")
+    if review_err:
+        # 記録が無くても下書きは出す（作業を捨てない）。本文に理由を書き、マージする Claude が会社PCでやり直す
+        print("[job-runner] cross-review: %s" % review_err)
+        review_line = "別AIレビュー: 走らせられなかった（%s）。マージ前に会社PCで cross_review.py をやり直す" % review_err[:160]
+    rc, out = git(workdir or cwd, "push", "-u", "origin", branch, timeout=180)
+    if rc != 0:
+        return None, "git push failed: %s" % out.strip()[-300:]
+    req = pr_request(meta, branch, base, summary, did_brain=did_brain, host=host, files=files, review_line=review_line)
     rc_pr, pr_out, pr_err = gh_api(
         "-X", "POST", "repos/%s/pulls" % req["repo"],
         "-f", "title=%s" % req["title"],
@@ -798,6 +837,11 @@ def main():
         if ok:
             new_branches, _ = branch_changes(before, after)
             summary = orig_task.splitlines()[0].lstrip("#").strip() if orig_task.strip() else name
+            # 別AIレビュー（publish の中・最大30分）の間に、次の回の runner がこの印を古いと見なさないよう時計を戻す
+            try:
+                os.utime(run, None)
+            except OSError:
+                pass
             url, pub_err = publish_draft_pr(meta, cwd, workdir, new_branches, summary, did_brain=done_brain(out), host=a.host or socket.gethostname())
             if url:
                 pr_url = url

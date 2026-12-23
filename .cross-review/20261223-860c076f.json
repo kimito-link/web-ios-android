@@ -1,0 +1,115 @@
+{
+  "reviewedSha": "860c076fe051524cfa9969b993daf794426426b2",
+  "base": "c83dbe0369f34591ff3210ec3867a179d273c557",
+  "at": "2026-12-23T10:22:39+00:00",
+  "fixedBy": "claude",
+  "what": "budget-mode に無料リセットの回数（usage-plan.json）を入れ、残っていれば (1+回数) 枠分として節約の段階・ペース・1日の目安を出す。hook は main から usage-plan.json を読む",
+  "why": "無料リセットが残っていて、りんくは「リセット前提ならまだいける」と言っているのに、hook は素の週%で「強い節約」を出していた",
+  "focus": "リセットを押した後に usage-plan.json が古いままだと緩みすぎないか・期限の扱い・hook が plan を読めないとき今までどおりに戻るか",
+  "files": [
+    ".claude/hooks/inject-ai-budget-mode.mjs",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "scripts/lib/budget-mode.test.mjs",
+    "site/hub/usage/budget-mode.mjs",
+    "site/hub/usage/usage-plan.json"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 253,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-191457-review-neon.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 76,
+          "reason": "リセット押下後に usage-plan.json の usedAt 更新が漏れると、freeResetsLeft が usage.history 上の週%急落を見ないため capacity=2 のままになる。effPct=pct/2 の上限は50%なので byPct は strict(80)/empty(95) に絶対届かず、経過47%以降は ahead<=3 のため pct=99% まで「ふつう」(100%でも「節約」)に張り付き、level.json 経由の nudge-delegate-verifiable も緩む。",
+          "handled": "直した: freeResetsLeft が usage.json の history を見て、recordedAt より後に週%が10ポイント以上下がっていれば押されたと見なして数えない（RESET_DROP_PT）。usage-plan.json に recordedAt を足した。テスト「usedAt を書き忘れても…」"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/inject-ai-budget-mode.mjs",
+          "line": 65,
+          "reason": "loadPlan が loadCached を使い回しているため、一度 usage-plan.json をキャッシュした後に 404（削除）や通信失敗が起きると null へ戻らず古い cached.usage を期限まで返し続ける。usage.json/brains.json と違い usage-plan.json には updatedAt の鮮度検査が無いため、main で usedAt を足した後に読めなくなった場合も古い無料リセットが効き続ける。",
+          "handled": "直した: loadCached に staleOnError を足し、plan だけは読めないとき控えを使わず null（今までどおり素の週%で決める）。テスト「壊れていれば今までどおり」"
+        },
+        {
+          "severity": "中",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 80,
+          "reason": "リセット未押下でも、effPct=pct/capacity に置き換えたことで素の週%が 95〜100% に達しても経過47%以降は「ふつう」(100%でも1回残なら「節約」、2回残なら「ふつう」)かつ hitAt=null（paceLine 空）になる。リセットを押すのはりんく手動のため、現行枠の上限100%でセッションが止まる直前にも警告も段階引き上げも起きない。",
+          "handled": "直した: 素の週%が95%以上ならリセット込みでも「強い節約」より下げず（byRaw）、「押すまで今の枠は100%で止まるので重い作業は区切りで止める」の行を出す。テストあり"
+        },
+        {
+          "severity": "中",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 90,
+          "reason": "freeResetsLeft が expiresAt > nowMs の真偽しか返さず期限時刻を捨てるため、expiresAt が resetsAt より前（例: 12/25 16:59 vs 12/27 16:00）でも budgetNotice に期限が出ず、期限切れ直後に「ふつう」から「強い節約」へ急変する。また perDay=(100*capacity-pct)/daysLeft はリセット前に現枠の残りを全部使い切る前提で、低%で期限前に押す場合の上限（最大100%）を超える目安を出す。",
+          "handled": "直した: 一番早い期限を返し、知らせと尽きる見込みの1行に「12/25 16時までに押す前提」と出す。perDay の前提（今の枠を使い切ってから押す）は見送り: リセットはりんくが9割前後で押す運用（12/22 決定）なので、その前提が実際の使い方と合う"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/inject-ai-budget-mode.mjs",
+          "line": 53,
+          "reason": "loadCached は取得失敗時に失敗時刻をキャッシュしないため、PLAN_URL が404やオフラインで未キャッシュの間は UserPromptSubmit ごとに最大3秒の fetch 待ちが発生する。さらに run() の75〜78行で loadUsage・loadPlan・loadBrains を直列 await しているため、不達時の遅延が合算される。",
+          "handled": "直した: 3つを Promise.all で並べて取る（待ちは最大3秒で足し算にならない）。失敗の控えは見送り: main に usage-plan.json があれば 404 は起きず、届かないときも3秒の上限で止まる"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/inject-ai-budget-mode.mjs",
+          "line": 48,
+          "reason": "loadPlan（AI_BUDGET_PLAN_FILE 読込・破損/不在時のフォールバック）と signatureOf の reset 変化による再通知が .claude/hooks/inject-ai-budget-mode.test.mjs で一切テストされていない。",
+          "handled": "直した: hook のテストに、plan を読めたとき・壊れたとき・リセット数が変わって出し直すときを足した"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 129,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-191457-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 459,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-191457-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 89,
+          "reason": "期限は45行の「今より後か」にしか使わず、残数は週の `resetsAt` までの `daysLeft` と `paceOf`（88行）へ全枠分として割る。期限の59分前（2026-12-25T07:00Z、週の戻り 12/27 07:00Z、開始は7日前）に使用100%でも effPct 50 で byPct は save、ahead は 50−約71<0 なので level は save のまま、期限を過ぎて件数0になると 100% は empty。同テストの使用99%・now 2026-12-23T09:47Z では effPct 49.5・経過約44.5%で、100%到達は週開始から約6.29日（12/26 14時頃）になり週の `resetsAt` より前なので `hitAt` が付き、`paceLine`（100行）は期限 12/25 07:59Z の後なのにリセット前提でその時刻を出す。",
+          "handled": "直した: 素の週%95%以上は「強い節約」より下げない（期限の前に100%でも save にならない）。尽きる見込みの1行に「期限までに押す前提」を出し、期限の後の時刻だけを言わないようにした"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/inject-ai-budget-mode.mjs",
+          "line": 65,
+          "reason": "plan が読めないとき回数0（今までどおり）へ戻るのはキャッシュが無いときだけ（`loadCached` が undefined、`loadPlan` 50行が null）。キャッシュがあると失敗時は `fetchedAt` を見ずに前回の plan を返す。56行は取れたあとも30分は取り直さないので、main に `usedAt` を書いた直後も割った段階が残る。",
+          "handled": "直した: 読めないときは控えを使わない（neon の65行と同じ直し）。30分の控えは見送り: usedAt を書き忘れ・書いた直後でも、週%が下がれば history から押されたと分かる"
+        },
+        {
+          "severity": "低",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 165,
+          "reason": "73行は週の `resetsAt` を過ぎると `capacity` を掛けずに normal で戻すが、`freeResets` が残っていて stale でなければ通知は「その分も入れて段階を決めた」と出す。",
+          "handled": "直した: 週が戻った後の早い戻りでは freeResets を0のまま返し、知らせは countedResets のときだけ出す。テスト「週が戻った後は数えた扱いにしない」"
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+          "line": 406,
+          "reason": "表は生の週%で「ふつう」を50%未満としている。実装は81行で同じ `WEEKLY_STEPS` を effPct（使用%÷(1+回数)）にかける。417行は表と `WEEKLY_STEPS` をそろえるとしており、418行の説明と表が一致していない。",
+          "handled": "直した: HOWTO の同じ行に「リセットが残っている間は表の%を素の週%÷(1+回数)として読む・95%を超えたら強い節約より下げない」を書いた"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

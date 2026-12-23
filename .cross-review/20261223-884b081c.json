@@ -1,0 +1,151 @@
+{
+  "reviewedSha": "884b081c6276b1371459596643fcab0ad85d3295",
+  "base": "c83dbe0369f34591ff3210ec3867a179d273c557",
+  "at": "2026-12-23T10:39:52+00:00",
+  "fixedBy": "claude",
+  "what": "無料リセットを数える節約の段階（budget-mode）・rollout-status の保護なし判定・自動 PR に実地と別AIレビューを足す（idea-to-pr・job-runner #513）",
+  "why": "Issue kimito-link/web-ios-android#513 の自動実装（job-runner）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".claude/hooks/inject-ai-budget-mode.mjs",
+    ".claude/hooks/inject-ai-budget-mode.test.mjs",
+    ".cross-review/20261223-860c076f.json",
+    ".github/workflows/idea-to-pr-reusable.yml",
+    "docs/ai-rules/24_CROSS_AI_REVIEW.md",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/job-runner.py",
+    "docs/ai-workflows/tools/test_job_runner_issues.py",
+    "scripts/lib/budget-mode.test.mjs",
+    "site/hub/usage/budget-mode.mjs",
+    "site/hub/usage/usage-plan.json",
+    "templates/workflows/rollout-status.mjs",
+    "templates/workflows/rollout-status.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 302,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-192730-review-neon.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 62,
+          "reason": "`droppedSince` が `if (p.t < sinceMs) continue;` で `recordedAt` より前の点を全て捨て `peak = -Infinity` から始めるため、`recordedAt` 記録直後〜次の4時間後スナップショットの間に無料リセットが押されると（例: `recordedAt` 前 76% → 後の最初の記録 3%）、降下を一度も検知できず `usedAt` 書き忘れ時に `capacity=2` のまま期限まで張り付く。同じ週枠内の `sinceMs` 直前の点から `peak` を初期化すべき。",
+          "handled": "直した: 記録より前の最後の点の週%から peak を始める（記録の直後に押しても次の点で気づく）。テスト「76% → 3%」"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/job-runner.py",
+          "line": 180,
+          "reason": "`cross_review()` が `timeout=1800`（30分）で `cross_review.py` を走らせる一方、滞留判定の `RUNNING_GRACE` は 900 秒のまま（236行）で `running/<name>.md` の mtime も開始時（785行）から更新されない。`dispatch` 後に `cross_review` が 15 分超かかると10分毎の次回ランナーが実行中のジョブを stale と誤判定して `failed/` へ移し、完了時の `shutil.move(run, ...)`（868行）が `FileNotFoundError` で落ちる。",
+          "handled": "直した: publish_draft_pr（別AIレビューを含む）を呼ぶ直前に running の印の時刻を os.utime で今に戻す。古いと見なす線は timeout+120+900 秒（既定で約68分）なので、レビューの最大30分より長い"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/inject-ai-budget-mode.mjs",
+          "line": 72,
+          "reason": "`signatureOf` が `m.rawPct >= WEEKLY_STEPS.empty`（素の週%95%到達）を含めていない。`freeResets >= 1` で `byAhead` により既に `level === \"strict\"` だったセッション（例: 経過30%・週85%）がそのまま素の週%95%を超えても署名が `fresh|strict|ok|reset1` のまま変わらず（92行）、`budget-mode.mjs:203` で追加した「100%で止まるので区切りで止める」警告がセッションに届かない。",
+          "handled": "直した: 印に「素の週%95%超え（raw95）」を足し、段階が同じでも出し直す"
+        },
+        {
+          "severity": "中",
+          "file": ".github/workflows/idea-to-pr-reusable.yml",
+          "line": 176,
+          "reason": "プロンプトが `未確認: <何を>（<理由>）` と `#Issue` 番号なしの形式を指示しているが、`templates/diagnostics/check-real-verification.mjs:164` は `ISSUE_REF_RE` が無い `未確認:` 行を R3 で赤にする（Web 画面のみの変更も 167 行で R3 赤）。指示どおりに書くと自動 PR が `no-regression` で必ず落ちる。",
+          "handled": "直した: `未確認: <何を>（<理由>。#<この Issue 番号> で確かめる）` と番号つきで書くよう指示した。Web の画面だけの変更は Playwright で動かせるので、未確認にせず実地を書く手順のまま"
+        },
+        {
+          "severity": "中",
+          "file": ".github/workflows/idea-to-pr-reusable.yml",
+          "line": 177,
+          "reason": "手順5が「commit した後 `cross_review.py` を走らせ `.cross-review/*.json` を commit」と指示する一方、手順6（181行）に「新しいブランチを切り、変更をコミットし」が残っており順序が逆転している。手順6より前に `cross_review.py` を実行すると `base..HEAD` の差分0件で記録が作られず（`cross_review.py:293`）、先に手順5で commit すると既定ブランチ上に直接積まれてしまう。",
+          "handled": "直した: 手順を「ブランチを切って commit → 実地 → cross_review.py → 記録を commit → 下書き PR」の順に並べ直した"
+        },
+        {
+          "severity": "中",
+          "file": ".github/workflows/idea-to-pr-reusable.yml",
+          "line": 129,
+          "reason": "`set -euo pipefail` 下で `gh api ... --jq '...' | head -1` を使っているため、同じ Issue を閉じる開いた PR が2件以上一致すると `head -1` がパイプを閉じた際に `gh api` が SIGPIPE（終了コード141）を受け、`skip=true` で止める前にステップ自体が失敗終了する。`--jq '[.[] | select(...) | .html_url][0] // \"\"'` で `head -1` を外すべき。",
+          "handled": "直した: 全ページを変数に読み切ってから sed -n 1p で1件目を取る（パイプを途中で閉じない）"
+        },
+        {
+          "severity": "低",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 73,
+          "reason": "`left.map((r) => r.expiresAt).sort()[0]` は文字列の辞書順ソートのため、`+09:00` と `Z` などタイムゾーン表記が混在すると（例: `2026-12-25T16:59:00+09:00` と `2026-12-25T09:00:00Z`）遅い期限を「一番早い期限」として返してしまう。`Date.parse` の数値昇順で比較すべき。",
+          "handled": "直した: Date.parse の数で比べる。テストあり"
+        },
+        {
+          "severity": "低",
+          "file": ".github/workflows/idea-to-pr-reusable.yml",
+          "line": 145,
+          "reason": "`path: .ai-kit` で作業ツリー直下に `docs/ai-workflows/tools`（`test_*.py` 多数）と `templates/diagnostics` を展開しているが `.git/info/exclude` へ除外追加していないため、手順3のテスト実行（`pytest` / `unittest discover` 等）や `git status` / `git add -A` が `.ai-kit` 配下を拾う恐れがある。",
+          "handled": "直した: .git/info/exclude に .ai-kit/ を足す手順を入れた（git add -A で拾わない）。テストの走らせ方はリポごとの設定なので、pytest の探索までは見送り: 各リポのテストは自分のフォルダを指して走る"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 4,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-192730-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 739,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-192730-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 62,
+          "reason": "`p.t < recordedAt` の点を捨て、peak は -Infinity から始まる（60行）。記録より前の週%から、記録より後の最初の点へ 10 ポイント以上下がっても 63 行は真にならず、usedAt が空のリセットを数え続ける。",
+          "handled": "直した: neon の62行と同じ直し"
+        },
+        {
+          "severity": "高",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 111,
+          "reason": "記録が 12 時間より古くても `pct / capacity` で段階を決める。素の週% 90 は `WEEKLY_STEPS.strict`（80）以上で byPct が 2 だが、リセット 1 回だと effPct 45 で byPct は 0 になる。budgetNotice の 192 行は stale のとき normal を save にするだけで、強い節約やほぼ空には戻さない。",
+          "handled": "直した: 記録が古い（stale）ときはリセットで割らず、素の週%で決める。テスト「記録が古いときは割らない」"
+        },
+        {
+          "severity": "中",
+          "file": ".github/workflows/idea-to-pr-reusable.yml",
+          "line": 129,
+          "reason": "`set -euo pipefail` のコマンド置換で `gh api ... | head -1` している。本文が一致する開いた PR が 2 件以上あると head がパイプを閉じ、gh が 141 で終了し、その後の `skip=true` と Issue コメントは実行されない。",
+          "handled": "直した: neon の129行と同じ直し"
+        },
+        {
+          "severity": "中",
+          "file": ".github/workflows/idea-to-pr-reusable.yml",
+          "line": 176,
+          "reason": "書けと指示している `未確認: <何を>（<理由>）` に `#番号` が無い。check-real-verification.mjs の 218 行は `ISSUE_REF_RE` が無い未確認を R3 で赤にし、221 行は Web の画面だけの変更の未確認も赤にする。",
+          "handled": "直した: neon の176行と同じ直し"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/job-runner.py",
+          "line": 721,
+          "reason": "719 行で review_err を表示したあと、記録の commit が失敗して review_line が空でも push して PR を作る。`.cross-review` がブランチに無い下書きが出る。",
+          "handled": "直した: 下書きは出したまま（作業を捨てない）、本文に「別AIレビュー: 走らせられなかった（理由）。マージ前に会社PCでやり直す」を書く。テストあり"
+        },
+        {
+          "severity": "低",
+          "file": ".github/workflows/idea-to-pr-reusable.yml",
+          "line": 129,
+          "reason": "`repos/.../pulls?state=open&per_page=100` だけで `--paginate` が無い。101 件目以降の開いた PR 本文は見ない。",
+          "handled": "直した: --paginate で全ページを見る"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

@@ -33,4 +33,18 @@ describe('inject-ai-budget-mode', () => {
     writeFileSync(file, 'broken');
     expect(await run({ session_id: `t-${Math.random()}` }, NOW)).toContain('record-claude-usage');
   });
+  it('usage-plan.json を読めれば無料リセットを入れ、壊れていれば今までどおり（リセットの数が変われば出し直す）', async () => {
+    const sid = `t-${Math.random()}`;
+    write(75, 10);
+    const plan = join(dir, 'plan.json');
+    writeFileSync(plan, JSON.stringify({ freeResets: [{ expiresAt: '2026-11-28T00:00:00.000Z' }] }));
+    process.env.AI_BUDGET_PLAN_FILE = plan;
+    const withReset = await run({ session_id: sid }, NOW);
+    expect(withReset).toContain('無料リセットが1回残っている');
+    writeFileSync(plan, 'broken');
+    const without = await run({ session_id: sid }, NOW);
+    expect(without).toContain('強い節約');
+    expect(without).not.toContain('無料リセット');
+    delete process.env.AI_BUDGET_PLAN_FILE;
+  });
 });

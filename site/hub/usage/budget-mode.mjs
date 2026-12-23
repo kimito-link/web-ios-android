@@ -34,13 +34,55 @@ export const FABLE_STEPS = Object.freeze({ limit: 70, off: 95 });
 
 const LEVELS = ["normal", "save", "strict", "empty"];
 
+/** 週%がこれだけ下がったら、無料リセットが押されたと見なす（記録の揺れ・丸めは数ポイント）。 */
+export const RESET_DROP_PT = 10;
+
+/**
+ * まだ使える無料リセット（usage-plan.json の freeResets）。期限が過ぎた物・使った物は数えない。
+ * 2026-12-23: 無料リセットが1回残っていて、りんくは「リセット前提ならまだいける」と言っていたのに、
+ * 段階は素の週%だけで決まり、会社PCのセッションは「強い節約」で動いていた。リセット1回＝週の枠がもう1つ分ある。
+ * ★押した後に usedAt を書き忘れても緩みすぎないよう、書いた時刻（recordedAt）より後に週%が RESET_DROP_PT 以上
+ *   下がっていれば、押されたと見なして数えない（usage.json の history から。週の区切りで下がった時も数えなくなるが、締める側の誤りなので許す）。
+ * @param {{freeResets?:Array<{expiresAt:string, usedAt?:string, recordedAt?:string}>}|null} plan
+ * @param {number} nowMs
+ * @param {{history?:Array<{t:string, weekly:number}>, current?:object}|null} [usage]
+ * @returns {{count:number, expiresAt:string|null}} expiresAt は一番早い期限
+ */
+export function freeResetsLeft(plan, nowMs, usage = null) {
+  const list = Array.isArray(plan?.freeResets) ? plan.freeResets : [];
+  const points = (Array.isArray(usage?.history) ? usage.history : [])
+    .map((h) => ({ t: Date.parse(h?.t), w: h?.weekly }))
+    .filter((h) => Number.isFinite(h.t) && typeof h.w === 'number');
+  const cur = usage?.current?.windows?.weekly?.percentUsed;
+  if (typeof cur === 'number') points.push({ t: Date.parse(usage.updatedAt) || nowMs, w: cur });
+  points.sort((a, b) => a.t - b.t);
+  const droppedSince = (sinceMs) => {
+    // 記録した時の週%（記録より前の最後の点）から数える。押したのが記録の直後でも、その次の点の下がりで気づく
+    let peak = -Infinity;
+    for (const p of points) {
+      if (p.t < sinceMs) { peak = p.w; continue; }
+      if (peak - p.w >= RESET_DROP_PT) return true;
+      peak = Math.max(peak, p.w);
+    }
+    return false;
+  };
+  const left = list.filter((r) => {
+    if (!r || r.usedAt || !(Date.parse(r.expiresAt) > nowMs)) return false;
+    const since = Date.parse(r.recordedAt);
+    return !(Number.isFinite(since) && droppedSince(since));
+  });
+  const first = left.map((r) => r.expiresAt).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
+  return { count: left.length, expiresAt: first };
+}
+
 /**
  * @param {{updatedAt?:string, current?:{windows?:object}}|null} usage usage.json の中身
  * @param {number} nowMs
+ * @param {object|null} [plan] usage-plan.json の中身（無料リセットなど。読めなければ null）
  * @returns {{level:"normal"|"save"|"strict"|"empty", fable:"ok"|"limit"|"off", weekly:number|null,
  *            fablePct:number|null, pace:string, stale:boolean, ageHours:number|null, resetsAt:string|null}}
  */
-export function budgetMode(usage, nowMs) {
+export function budgetMode(usage, nowMs, plan = null) {
   const updated = usage && Date.parse(usage.updatedAt);
   const ageMs = Number.isFinite(updated) ? nowMs - updated : null;
   const w = (usage && usage.current && usage.current.windows) || {};
@@ -54,32 +96,47 @@ export function budgetMode(usage, nowMs) {
     stale,
     ageHours: ageMs === null ? null : Math.round(ageMs / 3600000),
     resetsAt: weeklyWin ? weeklyWin.resetsAt : null,
+    freeResets: 0,
+    freeResetsUntil: null,
   };
+  const fr = freeResetsLeft(plan, nowMs, usage);
   // 枠は resetsAt を過ぎたら戻っている。古い数字で締め付けない。
   const reset = weeklyWin && Date.parse(weeklyWin.resetsAt) <= nowMs;
   if (!weeklyWin || reset) return { ...base, level: "normal", fable: "ok", pace: "unknown" };
 
+  // 記録が古い（stale）ときはリセットで割らない（古い%で緩めない。素の週%で決める）
+  base.freeResets = stale ? 0 : fr.count;
+  base.freeResetsUntil = fr.expiresAt;
   const pct = weeklyWin.percentUsed;
-  const pace = statusOf(weeklyWin, WINDOW_MS.weekly, nowMs);
-  const byPct = pct >= WEEKLY_STEPS.empty ? 3 : pct >= WEEKLY_STEPS.strict ? 2 : pct >= WEEKLY_STEPS.save ? 1 : 0;
-  const ahead = pct - paceOf(weeklyWin, WINDOW_MS.weekly, nowMs).elapsedPct;
+  // 無料リセットが残っていれば、使える量は (1+回数) 枠分。段階・ペース・尽きる見込みは「全部の枠に対する%」で決める。
+  const capacity = 1 + base.freeResets;
+  const effWin = { ...weeklyWin, percentUsed: pct / capacity };
+  const effPct = effWin.percentUsed;
+  const pace = statusOf(effWin, WINDOW_MS.weekly, nowMs);
+  const byPct = effPct >= WEEKLY_STEPS.empty ? 3 : effPct >= WEEKLY_STEPS.strict ? 2 : effPct >= WEEKLY_STEPS.save ? 1 : 0;
+  const ahead = effPct - paceOf(effWin, WINDOW_MS.weekly, nowMs).elapsedPct;
   const byAhead = ahead >= AHEAD_STEPS.empty ? 3 : ahead >= AHEAD_STEPS.strict ? 2 : ahead >= AHEAD_STEPS.save ? 1 : 0;
-  const i = Math.max(byPct, byAhead);
+  // ★リセットを押すまでは、今の枠は 100% で止まる。素の週%が 95% を超えたら、リセット込みでも「強い節約」より下げない。
+  const byRaw = base.freeResets && pct >= WEEKLY_STEPS.empty ? 2 : 0;
+  const i = Math.max(byPct, byAhead, byRaw);
 
   const f = fableWin && Date.parse(fableWin.resetsAt) > nowMs ? fableWin.percentUsed : 0;
   const fable = f >= FABLE_STEPS.off ? "off" : f >= FABLE_STEPS.limit ? "limit" : "ok";
-  const { projectedHitAt } = paceOf(weeklyWin, WINDOW_MS.weekly, nowMs);
+  const { projectedHitAt } = paceOf(effWin, WINDOW_MS.weekly, nowMs);
   const daysLeft = Math.max(0, (Date.parse(weeklyWin.resetsAt) - nowMs) / 86400000);
   // 日割り（2026-12-15 りんく「途中でまったくつかえないのはつらい」）: 残りを戻るまでの日数で割った、1日に使ってよい%。
-  const perDay = daysLeft >= 0.5 ? Math.max(0, Math.floor((100 - pct) / daysLeft)) : null;
-  return { ...base, level: LEVELS[i], fable, pace, hitAt: projectedHitAt, perDay };
+  const perDay = daysLeft >= 0.5 ? Math.max(0, Math.floor((100 * capacity - pct) / daysLeft)) : null;
+  return { ...base, level: LEVELS[i], fable, pace, hitAt: projectedHitAt, perDay, rawPct: pct, countedResets: base.freeResets > 0 };
 }
+
+const untilJst = (iso) => new Date(iso).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "numeric" });
 
 /** りんくに伝える1行（週の途中で急に止まらないよう、尽きる見込みと1日の目安を先に知らせる）。言うことが無ければ "" */
 export function paceLine(m) {
   if (m.stale || !m.hitAt || m.perDay === null) return "";
   const at = new Date(m.hitAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", weekday: "short", month: "numeric", day: "numeric", hour: "numeric" });
-  return `Claude の週の枠は${m.weekly}%で、このペースだと${at}ごろに尽きます。戻るまで1日あたり${m.perDay}%に抑えると最後まで使えます。重い作業は無料のAIに回します。`;
+  const withReset = m.countedResets ? `（${untilJst(m.freeResetsUntil)}までに無料リセット${m.freeResets}回を押す前提）` : "";
+  return `Claude の週の枠は${m.weekly}%で、このペースだと${withReset}${at}ごろに尽きます。戻るまで1日あたり${m.perDay}%に抑えると最後まで使えます。重い作業は無料のAIに回します。`;
 }
 
 /** 段階ごとの振り分け（セッションに渡す文）。上の段階は下の段階の決まりも含む。 */
@@ -143,6 +200,10 @@ export function budgetNotice(m, { cloud = false, brains = null, now = Date.now()
   }
   // 「ふつう」でも振り分けの基本（save の行）は出す。プロジェクト指示10（2026-11-24 りんく「コスパ考えてうごいて」）は
   // 枠が減ったときだけでなく常の決まり。2026-12-03 までは「ふつう」で何も言わず、枠に余裕がある週は Claude が手を動かしていた。
+  if (!m.stale && m.countedResets) {
+    out.push(`- 無料リセットが${m.freeResets}回残っている（${untilJst(m.freeResetsUntil)}まで）ので、その分も入れて段階を決めた（素の週%では決めていない）。押すのはりんく。りんくに枠の確認は頼まない。`);
+    if (m.rawPct >= WEEKLY_STEPS.empty) out.push("- 素の週%が95%を超えた。リセットを押すまで今の枠は100%で止まるので、重い作業は区切りで止める。");
+  }
   if (level === "normal") out.push("- 同じ結果なら安い手段が先。");
   const steps = ["save", "strict", "empty"];
   const upto = level === "normal" ? 0 : steps.indexOf(level);
