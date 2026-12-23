@@ -30,6 +30,10 @@ python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直
 
 - 走る場所: Antigravity・Codex・Grok の CLI がある会社 PC。クラウドのスレッドは Remote Control（`start_remote_control`）で会社 PC に走らせる。
   別のリポを直したときも、このキットの `cross_review.py` に `--cwd` でそのリポを渡す（写しを作らない）。
+- 自動で作る PR も同じ（2026-12-23 #513。これまでは毎回 `実地` と別AIレビューで赤になり、スレッドの AI が手で足していた）:
+  会社PCの job-runner は、頭脳の作業のあと push の前に `cross_review.py --fixed-by <その頭脳>` を走らせて記録を commit し、本文に `別AIレビュー:` を書く。
+  GitHub の idea-to-pr（`idea-to-pr-reusable.yml`）は、組み立てて Playwright で開いた `実地:` と記録を足して下書きで出す。そこにはレビュー役の CLI が無く全員「使えず」になるので、マージ前に会社PCでやり直す。
+  どちらも指摘の `handled` は空のまま出し、マージする Claude がコードで確かめて書く（決まり4）。同じ Issue を閉じる PR が開いていれば、idea-to-pr は新しく作らない。
 - 何が起きるか: レビュー役ごとに、レビューする commit から使い捨ての worktree を `github/_worktrees/<リポ>/review-<sha8>-<役>` に作り、並列に走らせ、
   終わったら消す。結果は `<リポ>/.cross-review/<日付>-<sha8>.json`（commit はしない）と、報告にそのまま書ける1行 `別AIレビュー: neon=指摘2 / codex=指摘なし / grok=使えず (枠切れ)`。
 - レビュー役の既定: **neon**（Antigravity の `gemini-4-neon-high`）・**codex**（Codex CLI）・**grok**（Grok Build）。直した AI と同じ系統の役は自動で外す
