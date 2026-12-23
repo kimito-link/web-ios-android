@@ -7,12 +7,18 @@
 //   P2 fail: 部品の外で組んでいるのに、決まった部品（`person-link: canonical` の印のファイル）がリポに無い。
 //   P3 warn: 決まった部品が2つ以上ある（1か所にまとめる）。
 //   P4 warn: 決まった部品の試験が無い。
-//   P5 warn: 人（@ID とフォロワー数）を出している画面があるのに、決まった部品が無い＝押しても X へ飛べない（Voice のトップの形）。
+//   P5 warn: 人（@ID とフォロワー数）を出している画面があるのに、決まった部品が無い（押した先が決まっていない。Voice のトップの形）。
+//   P6 fail: 人の札から X へ直接飛んでいる（部品の xProfileHref を、kimito.link のプロフィールページ以外の画面で使っている）。
+//            ★2026-12-23 夕 りんく更新版「押すと、その人の kimito.link のプロフィールページを開く。X などへは、そのページから飛ぶ。
+//              いきなり X へは飛ばさない」。プロフィールページの画面には `person-link: profile-page` の印を付ける。
+//   P7 warn: 決まった部品が古い版（kimitoProfileHref が無い＝押した先が X のまま）。templates/person-chip/person-link.mjs で置き換える。
 // ok: 部品が1つあり、外で URL を組んでいない。skip: X の人を出していない（部品も、外で組む所も無い）。
 // 判定しないこと: 画面の札に4つ（アイコン・名前・@ID・フォロワー数）が全部出ているか。画面の数だけ違うので、
 //   各アプリで Playwright／エミュレータで撮って AI が見る（personCard().missing を試験で使う）。
 
 export const CANONICAL_MARK = /^\s*(?:\/\/|\*|\/\*|<!--)\s*person-link:\s*canonical\b/m;
+export const PROFILE_PAGE_MARK = /(?:\/\/|\*|\/\*|<!--|\{\/\*)\s*person-link:\s*profile-page\b/;
+const X_HREF_CALL_RE = /\bxProfileHref\s*\(/;
 
 // x.com/<変数>・twitter.com/<変数>・twitter://user を組む形（共有・フォロー・ログインの URL は数えない）。
 const PROFILE_BUILD_RES = [
@@ -52,6 +58,13 @@ function stripComments(text) {
   return out;
 }
 
+/** 部品の xProfileHref を呼んでいる行番号（コメントは数えない）。 */
+export function xHrefCalls(text) {
+  const out = [];
+  stripComments(text).split('\n').forEach((l, i) => { if (X_HREF_CALL_RE.test(l)) out.push(i + 1); });
+  return out;
+}
+
 /** 1つのファイルの中で、外で X のプロフィールの URL を組んでいる行番号の一覧。 */
 export function inlineProfileBuilds(text) {
   const lines = stripComments(text).split('\n');
@@ -75,7 +88,7 @@ export function personLikeFiles(sources) {
 }
 
 export function checkPersonDisplay({ sources = [], tests = [] } = {}) {
-  const name = '人の表示（X への直リンクは決まった部品で）';
+  const name = '人の表示（押すと kimito.link のページ・X の URL は決まった部品で）';
   const guideline = 'docs/ai-rules/25_PERSON_DISPLAY.md';
   const canon = sources.filter((s) => CANONICAL_MARK.test(s.text)).map((s) => s.path);
   const inline = [];
@@ -99,15 +112,30 @@ export function checkPersonDisplay({ sources = [], tests = [] } = {}) {
       : 'templates/person-chip/person-link.mjs を1か所にコピーして（`person-link: canonical` の印を残す）そこを使う';
     return { status: 'fail', name, guideline, detail: `X のプロフィールの URL を部品の外で組んでいる: ${where}。${fix}` };
   }
+  const direct = [];
+  for (const s of sources) {
+    if (!UI_PATH_RE.test(s.path) || SERVER_ONLY_RE.test(s.path)) continue;
+    if (CANONICAL_MARK.test(s.text) || PROFILE_PAGE_MARK.test(s.text)) continue;
+    const lines = xHrefCalls(s.text);
+    if (lines.length) direct.push(`${s.path}:${lines.join(',')}`);
+  }
+  if (direct.length) {
+    const where = direct.slice(0, 8).join(' / ') + (direct.length > 8 ? ` ほか ${direct.length - 8} か所` : '');
+    return { status: 'fail', name, guideline, detail: `人の札から X へ直接飛んでいる: ${where}。札は personCard().href（kimito.link のページか、アプリの中のプロフィール）へ。X へは kimito.link のプロフィールページ（\`person-link: profile-page\` の印）からだけ飛ぶ` };
+  }
   if (canon.length > 1) {
     return { status: 'warn', name, guideline, detail: `決まった部品が ${canon.length} つある（${canon.join('・')}）。1か所にまとめる` };
+  }
+  const canonText = (sources.find((x) => x.path === canon[0]) || {}).text || '';
+  if (!/kimitoProfileHref/.test(canonText)) {
+    return { status: 'warn', name, guideline, detail: `決まった部品 ${canon[0]} が古い版（kimitoProfileHref が無い）。templates/person-chip/person-link.mjs で置き換え、札の押した先を kimito.link のページにする` };
   }
   const base = canon[0].split('/').pop().replace(/\.[^.]+$/, '');
   const tested = tests.some((t) => t.text.includes(base));
   if (!tested) {
     return { status: 'warn', name, guideline, detail: `決まった部品 ${canon[0]} の試験が無い（personCard().missing で4つそろうかを見る）` };
   }
-  return { status: 'ok', name, guideline, detail: `決まった部品 ${canon[0]} だけで X のリンクを組んでいる` };
+  return { status: 'ok', name, guideline, detail: `決まった部品 ${canon[0]} だけで X のリンクを組み、人の札は X へ直接飛んでいない` };
 }
 
 // ---- ファイル集め（★この検査は各リポに2ファイルだけ写せば動くよう、ほかの検査に頼らない） ----

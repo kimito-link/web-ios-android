@@ -67,7 +67,7 @@ project-root/
    通知のスイッチをオンにしたら本体の許可をその場で聞き、断られていたら設定へ。金型は `templates/notice-bell/`、点検は `check-notice-entry.mjs`（lint CHECK 42）。機能が無いアプリには作らない
 23. ★**コードを直したら、本番に出す前に** `24_CROSS_AI_REVIEW.md`。直した AI とは別の AI（Antigravity の neon を中心に Codex・Grok）に読むだけでレビューさせる。
    呼び出しは `docs/ai-workflows/tools/cross_review.py` の1本（依頼文を人に貼らせない・鍵や .env は渡さない・従量課金は聞いてから）。指摘はコードで確かめて直し、直さないものは理由を `.cross-review/*.json` に残す。点検は `check-cross-review.mjs`（no-regression・lint CHECK 43）
-24. ★**X の人を出すアプリは** `25_PERSON_DISPLAY.md`。人の札はアイコン・名前・@ID・フォロワー数をセットで出し、押すとその人の X へ直接飛ぶ。
+24. ★**人を出すアプリは** `25_PERSON_DISPLAY.md`。人の札はアイコン・名前・@ID・フォロワー数をセットで出し、押すと kimito.link のプロフィールページ（X へはそこから）。見本の人はゆっくり3人に【デモ】。
    X の URL は各リポの決まった部品1か所（`person-link: canonical`）だけで組む。金型は `templates/person-chip/`、点検は `check-person-display.mjs`（lint CHECK 44）
 25. ★**Web とアプリ（Expo・Capacitor・TWA）の両方で出すサービスは** `26_WEB_APP_PARITY.md`。ログイン中かはサーバーの「自分は誰？」1本で決め、`Platform.OS === 'web'`・`document.cookie`・`localStorage`・`window.Clerk` で決めない。分からないときはゲスト扱いにしない。
    アプリのログインは OS のログイン画面で行い戻りの印をアプリに入れる。金型は `templates/auth-state/`、点検は `check-auth-parity.mjs`（lint CHECK 45）
