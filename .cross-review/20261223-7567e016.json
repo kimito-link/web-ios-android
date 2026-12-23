@@ -1,0 +1,32 @@
+{
+  "reviewedSha": "7567e01630f48e3d49bc7033bbfbfbc45f742433",
+  "base": "125ac796c8c970eb9c0b0c24e26247365cc85965",
+  "at": "2026-12-23T20:17:33+00:00",
+  "fixedBy": "claude",
+  "what": "cross_review.py の元のリポの写真から refs/remotes・stash・別 worktree のブランチを外した",
+  "why": "別スレッドの git fetch だけで正しいレビューが violated になった",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-rules/24_CROSS_AI_REVIEW.md",
+    "docs/ai-workflows/tools/cross_review.py",
+    "docs/ai-workflows/tools/test_cross_review.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
