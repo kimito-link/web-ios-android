@@ -21,16 +21,21 @@ const PROFILE_BUILD_RES = [
   /(?:x|twitter)\.com\/["'`]\s*,\s*\w/,              // ['https://x.com/', name].join
   /twitter:\/\/user\?screen_name=/,
 ];
-const NOT_PROFILE_RE = /(?:x|twitter)\.com\/(?:intent|i\/|share|home|search|hashtag|messages|compose|settings|login|oauth|tos|privacy)/;
+const NOT_PROFILE_RE = /(?<![\w.-])(?:x|twitter)\.com\/(?:intent|i\/|share|home|search|hashtag|messages|compose|settings|login|oauth|tos|privacy)/;
 
 const UI_PATH_RE = /\.(?:html?|astro|tsx|jsx|ts|js|mjs|vue|svelte)$/i;
 const SERVER_ONLY_RE = /(?:^|\/)(?:server|api|scripts|migrations|workers?|diagnostics|hooks|instruments)\//;
 
+// ★コメントを消しても改行は残す（行番号がずれると、指す場所が違う行になる）。
+const keepNewlines = (m) => m.replace(/[^\n]/g, '');
 function stripComments(text) {
-  return String(text)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:])\/\/.*$/gm, '$1')
-    .replace(/<!--[\s\S]*?-->/g, '');
+  let out = String(text)
+    .replace(/\/\*[\s\S]*?\*\//g, keepNewlines)
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+  // HTML のコメントは入れ子・欠けた閉じでも残らないよう、変わらなくなるまで外す（CodeQL js/incomplete-multi-character-sanitization）。
+  let prev;
+  do { prev = out; out = out.replace(/<!--[\s\S]*?(?:-->|$)/g, keepNewlines); } while (out !== prev);
+  return out;
 }
 
 /** 1つのファイルの中で、外で X のプロフィールの URL を組んでいる行番号の一覧。 */
@@ -119,8 +124,10 @@ export function collectSources(root, { maxBytes = 1_500_000 } = {}) {
       if (!SRC_EXT.has(path.extname(e.name).toLowerCase())) continue;
       let text;
       try {
-        if (fs.statSync(full).size > maxBytes) continue;
-        text = fs.readFileSync(full, 'utf8');
+        // ★先に読んでから大きさを見る（調べた後に中身が変わる隙を作らない。CodeQL js/file-system-race）。
+        const buf = fs.readFileSync(full);
+        if (buf.length > maxBytes) continue;
+        text = buf.toString('utf8');
       } catch { continue; }
       const rel = path.relative(root, full).split(path.sep).join('/');
       (inTest || isTestName(e.name) ? tests : sources).push({ path: rel, text });
