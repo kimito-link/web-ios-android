@@ -21,7 +21,8 @@
     だから git show でも鍵の中身は読めず、写しの中で ref を動かしても元のリポには届かない (2026-12-23 本番の初回で3役とも
     「worktree から消すだけでは git show で読める・共有の .git を動かせる」と指摘した)。
   - Codex は --sandbox read-only。Antigravity・Grok には読むだけの切り替えが無いので、走らせた後に写しの status・ref・stash と、
-    元のリポの status・ref・remote の先頭を前後で比べ、変わっていたら violated にして指摘を数えない。写しと元のリポの外への
+    元のリポの status・HEAD・自分の ref (refs/remotes・stash・別の worktree のブランチは
+    別のセッションが動かすので除く)・remote の先頭を前後で比べ、変わっていたら violated にして指摘を数えない。写しと元のリポの外への
     書き込みは見つけられない (限界。24番 §3)。push は block_outward で止め、KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない。
   - 追加の課金が要る頭脳 (dispatch の METERED_BRAINS・claude-api) は既定に入れない (決まり6)。名指ししても、その頭脳が従量なら止める。
 """
@@ -193,11 +194,39 @@ def make_copy(cwd, base, sha, name, path):
 
 
 def snapshot(repo):
-    """変えたかを見るための写真: status・ref・stash。"""
+    """写しを変えたかを見るための写真: status・ref・stash。写しはこの役だけのものなので全部比べる。"""
     return (git(repo, "status", "--porcelain", "--untracked-files=all", check=False),
             git(repo, "for-each-ref", "--format=%(refname) %(objectname)", check=False),
             git(repo, "stash", "list", check=False))
 
+
+def _other_worktree_branches(repo):
+    """repo 以外の worktree が開いているブランチ (refs/heads/...)。それらは別のセッションが commit して動かす。"""
+    here = os.path.realpath(git(repo, "rev-parse", "--show-toplevel", check=False).strip() or repo)
+    out, wt = set(), None
+    for line in git(repo, "worktree", "list", "--porcelain", check=False).splitlines():
+        if line.startswith("worktree "):
+            wt = os.path.realpath(line[len("worktree "):])
+        elif line.startswith("branch ") and wt != here:
+            out.add(line[len("branch "):])
+    return out
+
+
+def snapshot_origin(repo):
+    """元のリポを変えたかを見るための写真: この作業フォルダの status・HEAD と、自分のものと言える ref だけ。
+    元のリポは並列に動く別のセッションと共有なので、別のセッションが動かす物は比べない (2026-12-23 本番で、
+    別のスレッドの git fetch で refs/remotes が変わり、grok の正しい結果を violated にした):
+      - refs/remotes/*: どの fetch でも変わる。push は remote の先頭を比べる (pushed_from_here) ので見落とさない
+      - refs/stash: worktree どうしで共有。ここで stash すれば status が変わるので見落とさない
+      - 別の worktree が開いているブランチ: そのセッションの commit で動く (その worktree の中は元から見ていない。24番 §3)
+    この作業フォルダのファイル・HEAD・ブランチ・タグを変える／ブランチ・タグを作ることは今までどおり見つける。"""
+    skip = _other_worktree_branches(repo)
+    refs = [ln for ln in git(repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags", check=False).splitlines()
+            if ln.split(" ", 1)[0] not in skip]
+    return (git(repo, "status", "--porcelain", "--untracked-files=all", check=False),
+            git(repo, "rev-parse", "HEAD", check=False).strip(),
+            git(repo, "symbolic-ref", "-q", "HEAD", check=False).strip(),
+            refs)
 
 def run_reviewer(name, cwd, base, sha, prompt, timeout):
     reason = unavailable_reason(name)
@@ -206,7 +235,7 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
     copy = os.path.join(worktree_root(cwd), "review-%s-%s" % (sha[:8], name))
     try:
         make_copy(cwd, base, sha, name, copy)
-        before = (snapshot(copy), snapshot(cwd))
+        before = (snapshot(copy), snapshot_origin(cwd))
         heads_before = dispatch.remote_heads(cwd)
         cmd, model = command(name, prompt, copy)
         os.makedirs(dispatch.RUNS, exist_ok=True)
@@ -225,7 +254,7 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
             out = f.read()
         real = dispatch.BRAIN_ALIASES.get(name, (name, None))[0]
         info = {"name": name, "model": model, "seconds": round(time.time() - t0), "log": log}
-        if (snapshot(copy), snapshot(cwd)) != before:
+        if (snapshot(copy), snapshot_origin(cwd)) != before:
             return {**info, "status": "violated", "reason": "読むだけの約束を破って写しか元のリポのファイル・ref を変えた"}
         leaked = heads_before is not None and dispatch.pushed_from_here(heads_before, dispatch.remote_heads(cwd), cwd)
         if leaked:
