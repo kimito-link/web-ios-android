@@ -43,6 +43,11 @@ describe('rollout-status: 段4 必須チェック', () => {
   it('保護設定を読めない（権限不足）は測れない扱い', () => {
     expect(judgeRequired({ protection: { error: 'gh: Resource not accessible by integration (HTTP 403)' }, rules: [] }).status).toBe('unmeasured');
   });
+  it('必須チェックが無くても、60日で PR が2本未満の休眠リポは対象外（動き出したら赤に戻る）', () => {
+    expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: [], recentPrs: 1 }).status).toBe('skip');
+    expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: [], recentPrs: 2 }).status).toBe('fail');
+    expect(judgeRequired({ protection: { contexts: ['no-regression'] }, rules: [], recentPrs: 0 }).status).toBe('pass');
+  });
   it('ほかの必須だけ・何も無いは赤', () => {
     expect(judgeRequired({ protection: { contexts: ['build'] }, rules: [] }).status).toBe('fail');
     expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: { error: 'x' } }).status).toBe('fail');

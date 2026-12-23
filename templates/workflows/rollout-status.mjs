@@ -62,7 +62,11 @@ export function judgeDeployGuard({ ways, workflowsText, pkg, noRegressionText, s
 }
 
 /** 段4: 必須チェックに no-regression が入っているか（純関数）。protection / rules は API の生の結果（読めなければ {error}）。 */
-export function judgeRequired({ protection, rules }) {
+/** 休眠の線: 60日で PR がこれ未満のリポは、必須チェックが無くても今は×にしない（12/23: 社内12リポは全部この形で、
+ *  PR は全リポ一斉の手入れ1本だけだった。動かないリポに CI を足すと非公開リポの Actions 代だけがかかる）。動き出せば×に戻る。 */
+export const ACTIVE_PRS_60D = 2;
+
+export function judgeRequired({ protection, rules, recentPrs = Infinity }) {
   const contexts = new Set();
   if (protection && !protection.error) {
     for (const c of protection.contexts ?? []) contexts.add(c);
@@ -75,6 +79,7 @@ export function judgeRequired({ protection, rules }) {
   const err = protection?.error || '';
   if (/Upgrade to GitHub Pro|make this repository public/i.test(err)) return { status: 'blocked', note: '非公開リポの必須チェックは有料プランが要る' };
   if (/not accessible by integration|Must have admin|HTTP 403/i.test(err) && !contexts.size) return { status: 'unmeasured', note: `保護設定を読めない（${err.slice(0, 60)}）。管理者の gh で走らせる` };
+  if (recentPrs < ACTIVE_PRS_60D) return { status: 'skip', note: `休眠（60日で PR ${recentPrs} 本）。必須チェックは無いが、PR が ${ACTIVE_PRS_60D} 本以上に増えたら×に戻る` };
   if (contexts.size) return { status: 'fail', note: `必須に no-regression が無い（今: ${[...contexts].join(', ')}）` };
   return { status: 'fail', note: '必須チェックが1つも無い' };
 }
@@ -161,6 +166,11 @@ export async function inspect(repo, def) {
     deploy: { ways, ...judgeDeployGuard({ ways, workflowsText, pkg, noRegressionText, smokeCount }) },
     tests: judgeTestsRun({ files, pkg, config, configName: config ? configName : null, unreadableConfig: config ? null : unreadableConfig, workflowsText, verifyAllSrc }),
     required: judgeRequired({
+      recentPrs: (() => {
+        const prs = ghJson(`repos/${repo}/pulls?state=all&per_page=30&sort=created&direction=desc`);
+        const since = Date.now() - 60 * 86400_000;
+        return Array.isArray(prs) ? prs.filter((p) => Date.parse(p.created_at) >= since).length : Infinity;
+      })(),
       protection: ghJson(`repos/${repo}/branches/${encodeURIComponent(def)}/protection/required_status_checks`),
       rules: ghJson(`repos/${repo}/rules/branches/${encodeURIComponent(def)}`),
     }),
