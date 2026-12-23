@@ -143,3 +143,35 @@ describe('日割りと、りんくへ先に伝える1行（2026-12-15）', () =>
     expect(paceLine(budgetMode(calm, now))).toBe('');
   });
 });
+
+describe('無料リセットを入れて段階を決める（2026-12-23 りんく「リセット前提ならまだいける」）', () => {
+  // 12/23 18:47 JST の実画面: 週76%・戻りは 12/27 16:00 JST・無料リセット1回（12/25 16:59 JST まで）
+  const usage = {
+    updatedAt: '2026-12-23T09:30:00.000Z',
+    current: { windows: { weekly: { percentUsed: 76, resetsAt: '2026-12-27T07:00:00.000Z' } } },
+  };
+  const now = Date.parse('2026-12-23T09:47:00.000Z');
+  const plan = { freeResets: [{ expiresAt: '2026-12-25T07:59:00.000Z' }] };
+  it('リセットが無ければ今までどおり（経過44%で76%使用＝32ポイント先なので「ほぼ空」）', () => {
+    expect(budgetMode(usage, now).level).toBe('empty');
+    expect(budgetMode(usage, now).freeResets).toBe(0);
+  });
+  it('リセットが1回残っていれば、2枠分に対する%（38%）で決める', () => {
+    const m = budgetMode(usage, now, plan);
+    expect(m.freeResets).toBe(1);
+    expect(m.level).toBe('normal');
+    expect(m.weekly).toBe(76); // 見せる数字は素の週%のまま
+    expect(m.perDay).toBe(31); // (200-76) ÷ 約3.9日
+    expect(budgetNotice(m)).toContain('無料リセットが1回残っている');
+  });
+  it('期限を過ぎたリセット・使ったリセットは数えない', () => {
+    expect(budgetMode(usage, Date.parse('2026-12-25T08:00:00.000Z'), plan).freeResets).toBe(0);
+    expect(budgetMode(usage, now, { freeResets: [{ expiresAt: '2026-12-25T07:59:00.000Z', usedAt: '2026-12-24T00:00:00Z' }] }).freeResets).toBe(0);
+    expect(budgetMode(usage, now, { freeResets: 'x' }).freeResets).toBe(0);
+  });
+  it('尽きる見込みの1行は「リセットを使う前提」と言う', () => {
+    const fast = { ...usage, current: { windows: { weekly: { percentUsed: 99, resetsAt: '2026-12-27T07:00:00.000Z' } } } };
+    const line = paceLine(budgetMode(fast, now, plan));
+    expect(line).toContain('無料リセット1回を使う前提');
+  });
+});

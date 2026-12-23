@@ -1,0 +1,6 @@
+{
+  "$comment": "使用量の画面にあって get_usage（usage.json）に出ないもの。りんくのスクショや言葉を見た AI が PR で書き換える。読むのは budget-mode.mjs（hook inject-ai-budget-mode が main から取る）。freeResets: まだ押していない無料リセット。押したら usedAt を書くか消す。期限（expiresAt）を過ぎた物は数えない。",
+  "freeResets": [
+    { "expiresAt": "2026-12-25T07:59:00.000Z", "note": "2026-12-22 りんくの設定画面のスクショ（12/25 16:59 JST まで）。押すのはりんく。12/23 りんく「リセット前提ならまだいける」" }
+  ]
+}

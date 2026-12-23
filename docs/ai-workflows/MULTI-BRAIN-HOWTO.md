@@ -415,6 +415,7 @@ AI が自分で使用量を見に行かないと効かなかった。同日は�
 - 記録が12時間より古い・週の数字が空のときは、そう知らせて「節約」として振る舞わせる（記録係の故障に気づく口）
 - `dispatch.py` の auto は、記録が6時間以内で「枠切れ（quota）」「つながらない（down）」の頭脳を起動せずに飛ばす（`brain_unavailable`・明示の `--brain x` は止めない）
 - しきい値を変えるときは `budget-mode.mjs` の `WEEKLY_STEPS` / `FABLE_STEPS` とこの表をそろえる
+- ★**無料リセットも入れて決める**（2026-12-23 りんく「リセット前提ならまだいける」）。使用量の画面にあって記録に出ないもの（まだ押していない無料リセット）は `site/hub/usage/usage-plan.json` の `freeResets` に書く（スクショを見た AI が PR で。期限 `expiresAt`、押したら `usedAt`）。残っていれば週の枠が (1+回数) 枠分あるとして段階・ペース・1日の目安を出し、hook は main からこのファイルを読む。押すのはりんく
 - ★スレッドを立てる側（司令塔）にも段階ごとの決まりを渡す（2026-11-27 りんく「全体の容量かんがえてうごくようにして」。Opus の丸が赤＝週87%なのに、司令塔は残りを見ずにスレッドを立てていた）: 節約＝立てる前に既にあるスレッドへ回せないか見る／強い節約＝スレッド・サブエージェント・ワークフロー・deep research を新しく立てない／ほぼ空＝司令塔は新しいスレッドを立てず、りんくに「枠が戻る日時に再開」と1行
 - ★クラウド（司令塔・スレッド）への配線は `templates/cloud-env/setup.sh`。クラウドのセッションは `/home/user` から始まりリポの `.claude/settings.json` を読まないため、11/25〜27 はこの hook がクラウドで一度も動いていなかった。環境「デフォルト」の setup script はこのファイルを main から取って走らせる1行だけ。setup.sh は hook の一覧を持たず、このリポを `~/.claude/web-ios-android` へ浅く clone して PC と同じ入口 `templates/hooks-relay/install.mjs` を呼ぶ（2026-12-05）。hook を足すときはプロジェクトの `.claude/settings.json` に配線するだけで PC にもクラウドにも届く（環境の編集も setup.sh の編集も要らない）
 - クラウドには dispatch の頭脳（Codex・Antigravity・Ollama）が無いので、クラウドのセッションには「手を動かす仕事は `start_remote_control` で会社PCの `dispatch.py` を1回走らせる／PC の要らない仕事は dot の Issue」と言い換えて渡す（`CLAUDE_CODE_REMOTE=true` で判定）

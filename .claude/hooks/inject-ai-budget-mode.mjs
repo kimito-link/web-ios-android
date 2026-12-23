@@ -22,6 +22,8 @@ import { budgetMode, budgetNotice } from '../../site/hub/usage/budget-mode.mjs';
 
 export const USAGE_URL = 'https://raw.githubusercontent.com/kimito-link/web-ios-android/usage-data/usage.json';
 export const BRAINS_URL = 'https://raw.githubusercontent.com/kimito-link/web-ios-android/usage-data/brains.json';
+// 無料リセットなど、使用量の画面にあって get_usage に出ないもの（りんくのスクショを見た AI が PR で書く）。main から読む。
+export const PLAN_URL = 'https://raw.githubusercontent.com/kimito-link/web-ios-android/main/site/hub/usage/usage-plan.json';
 const CACHE_MS = 30 * 60 * 1000; // 記録は4時間ごとなので、30分は読み直さない
 const DIR = join(tmpdir(), 'ai-budget-mode');
 
@@ -43,6 +45,11 @@ async function loadBrains(now) {
   return (await loadCached(now, BRAINS_URL, 'brains.json')) ?? null;
 }
 
+async function loadPlan(now) {
+  if (process.env.AI_BUDGET_USAGE_FILE) return process.env.AI_BUDGET_PLAN_FILE ? readJson(process.env.AI_BUDGET_PLAN_FILE) : null;
+  return (await loadCached(now, PLAN_URL, 'usage-plan.json')) ?? null;
+}
+
 async function loadCached(now, url, name) {
   const cacheFile = join(DIR, name);
   const cached = readJson(cacheFile);
@@ -61,13 +68,13 @@ async function loadCached(now, url, name) {
 
 /** 同じ段階を同じセッションに二度出さないための印。 */
 export function signatureOf(m) {
-  return [m.stale ? 'stale' : 'fresh', m.level, m.fable].join('|');
+  return [m.stale ? 'stale' : 'fresh', m.level, m.fable, `reset${m.freeResets || 0}`].join('|');
 }
 
 export async function run(input, now = Date.now()) {
   const usage = await loadUsage(now);
   if (usage === undefined) return ''; // ネットワークも記録も無い: 何も言わない(fail-open)
-  const mode = budgetMode(usage, now);
+  const mode = budgetMode(usage, now, await loadPlan(now));
   const brains = await loadBrains(now);
   const text = budgetNotice(mode, { cloud: process.env.CLAUDE_CODE_REMOTE === 'true', brains, now });
   const sid = String(input?.session_id || 'unknown').replace(/[^\w.-]/g, '_');
