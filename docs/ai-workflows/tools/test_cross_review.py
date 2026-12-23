@@ -69,5 +69,45 @@ class ReadOnly(unittest.TestCase):
         self.assertEqual(subprocess.run(["git", "-C", self.repo, "tag"], capture_output=True, text=True).stdout, "")  # 元のリポの ref は無傷
 
 
+    def test_other_sessions_in_the_shared_repo_are_not_counted_as_violations(self):
+        """2026-12-23 本番: grok のレビュー中に別のスレッドが同じリポで git fetch し、refs/remotes が変わっただけで
+        正しい結果が violated になった。別のセッションが動かす物 (refs/remotes・別の worktree のブランチ・stash) では
+        violated にせず、元のリポを本当に変えたとき (今のブランチ・新しいブランチ・ファイル) は見つける。"""
+        cr.unavailable_reason = lambda n: None
+        other = os.path.join(self.root, "_worktrees", "app", "other-session")
+        g(self.repo, "worktree", "add", "-q", "-b", "claude/other", other, "HEAD")
+        repo, ident = self.repo, "-c user.email=t@t -c user.name=t"
+        base = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD~1"], capture_output=True, text=True).stdout.strip()  # fetch で origin/main が動いても比べる元は変えない
+
+        def command(name, prompt, wt):
+            if name == "grok":  # レビュー中に別のセッションが fetch・自分の worktree で commit・stash した、を真似る
+                return ["sh", "-c", "git -C '%s' update-ref refs/remotes/origin/main HEAD; "
+                        "git -C '%s' update-ref refs/remotes/origin/new-branch HEAD; "
+                        "git -C '%s' %s commit -q --allow-empty -m other; "
+                        "echo s > '%s/scratch.txt'; git -C '%s' stash push -q -u; "
+                        "echo '[中] src/login.ts:1 — x'" % (repo, repo, other, ident, other, other)], "fake"
+            if name == "codex":  # 元のリポの今のブランチに commit する (本当の書き換え)
+                return ["sh", "-c", "git -C '%s' %s commit -q --allow-empty -m sneaky; echo 指摘なし" % (repo, ident)], "fake"
+            # neon: 元のリポにブランチを作る (本当の書き換え)
+            return ["sh", "-c", "git -C '%s' branch sneaky; echo 指摘なし" % repo], "fake"
+        cr.command = command
+        rec_dir = os.path.join(self.repo, ".cross-review")
+
+        def run(reviewers):
+            # 役は並列に走り、元のリポの変化は誰のものか分からないので、同じ回の役は全員 violated になる (安全側)。
+            # だから別のセッションの物音と、本当の書き換えは別の回で確かめる
+            shutil.rmtree(rec_dir, ignore_errors=True)
+            self.assertEqual(cr.main(["--cwd", self.repo, "--what", "w", "--why", "y", "--fixed-by", "claude", "--base", base, "--reviewers", reviewers]), 0)
+            with open(os.path.join(rec_dir, os.listdir(rec_dir)[0]), encoding="utf-8") as f:
+                rec = json.load(f)
+            return {r["name"]: r for r in rec["reviewers"]}
+        by = run("grok")
+        self.assertEqual(by["grok"]["status"], "ran", by["grok"])
+        by = run("codex")
+        self.assertEqual(by["codex"]["status"], "violated", by["codex"])
+        by = run("neon")
+        self.assertEqual(by["neon"]["status"], "violated", by["neon"])
+
+
 if __name__ == "__main__":
     unittest.main()

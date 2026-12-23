@@ -46,7 +46,7 @@ python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直
 | 守り | どうやって |
 |---|---|
 | 元のリポを見せない | 写しは worktree ではなく、直す前（base）と直した後（sha）の2つの木だけを `git archive` で取り出した**別の git**（remote なし・元の `.git` を持ち込まない）。元のリポの履歴や他のブランチは写しから見えない |
-| ファイルを変えさせない | Codex は `--sandbox read-only`。Antigravity・Grok には読むだけの切り替えが無いので、走らせる前と後で**写しと元のリポの両方**の status・ref・stash を比べ、変わっていたら **violated** にして指摘を数えない（写しは捨てる） |
+| ファイルを変えさせない | Codex は `--sandbox read-only`。Antigravity・Grok には読むだけの切り替えが無いので、走らせる前と後で**写しと元のリポの両方**を比べ、変わっていたら **violated** にして指摘を数えない（写しは捨てる）。写しは status・ref・stash を全部、元のリポは作業フォルダの status・HEAD と自分の ref（ブランチ・タグ）だけを比べる。元のリポは並列の別セッションと共有なので、`refs/remotes`（どの fetch でも変わる。push は下の行で見る）・stash・別の worktree が開いているブランチは比べない（2026-12-23 本番で、別スレッドの `git fetch` だけで grok の正しい結果が violated になった）。役どうしは並列なので、元のリポが本当に変わったら誰のせいか分からず、その回の役は全員 violated（安全側） |
 | push させない | `dispatch.block_outward`（push 先の差し替え・gh 等に無効なトークン）に加え、走らせる前と後の remote の先頭を比べ、ここから push されていたら violated |
 | 鍵・.env を渡さない | 鍵らしい名前のファイル（判定は `check-secrets-not-tracked.mjs`、判定できなければ走らせない）は2つの木のどちらからも取り出さないので、写しのファイルにも git の中身（`git show`・全 blob）にも無い。KEY/TOKEN/SECRET/PASSWORD を含む環境変数と `GIT_CONFIG_*` は渡さない |
 | ★判定しないこと | 写しと元のリポの外への書き込み（ホームのファイル・別のフォルダ）。CLI 自体の権限設定に頼る。中身に鍵を書いた普通の名前のファイルも名前では分からない（それは `check-secrets-not-tracked` と push 前の検査の役目） |
