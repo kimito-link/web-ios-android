@@ -16,7 +16,7 @@
   python cross_review.py --selftest   # 依頼文・指摘の読み取り・系統の判定の自己検査 (PC も CLI も要らない)
 
 読むだけの守り (決まり3):
-  - レビュー役ごとに、github/_worktrees/<リポ>/review-<sha8>-<役> に「別の git」の写しを作る。git archive で直す前と後の2つの木を
+  - レビュー役ごとに、review-<sha8>-<役> という「別の git」の写しを作る (置き場は copy_root()。Windows は %LOCALAPPDATA%/cross-review/<リポ>)。git archive で直す前と後の2つの木を
     取り出し、鍵らしい名前のファイルを除いて、新しい git に2つの commit として入れる (元の .git を共有しない・remote も無い)。
     だから git show でも鍵の中身は読めず、写しの中で ref を動かしても元のリポには届かない (2026-12-23 本番の初回で3役とも
     「worktree から消すだけでは git show で読める・共有の .git を動かせる」と指摘した)。
@@ -26,7 +26,7 @@
     書き込みは見つけられない (限界。24番 §3)。push は block_outward で止め、KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない。
   - 追加の課金が要る頭脳 (dispatch の METERED_BRAINS・claude-api) は既定に入れない (決まり6)。名指ししても、その頭脳が従量なら止める。
 """
-import argparse, concurrent.futures, datetime, io, json, os, re, shutil, subprocess, sys, tarfile, time
+import argparse, concurrent.futures, datetime, io, json, os, re, shutil, stat, subprocess, sys, tarfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -42,6 +42,8 @@ DEFAULT_FOCUS = ("ログイン (認証・ログイン後の戻り先・セッシ
                  "アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか")
 SECRET_ENV_RE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE", re.I)
 SEVERITIES = ["重大", "高", "中", "低"]
+COPY_MARK = ".cross-review-copy"  # 写しの目印。これがあるフォルダだけ cross_review.py が消してよい
+SYNCED_RE = re.compile(r"onedrive|resilio|dropbox|google ?drive|icloud", re.I)
 FINDING_RE = re.compile(r"^\s*(?:[-*・]\s*)?[\[【(（]?\s*(重大|高|中|低)\s*[\]】)）]?\s*[:：]?\s*`?([^\s`:：]+?):(\d+)(?:[-~〜]\d+)?`?\s*(?:—|–|-|:|：)?\s*(.+?)\s*$")
 NONE_RE = re.compile(r"^\s*`?(指摘なし|no (findings|issues))`?\s*[。.]?\s*$", re.I | re.M)  # 依頼文の中の「指摘なし」には当てない (行まるごとだけ)
 
@@ -156,6 +158,68 @@ def worktree_root(cwd):
     return os.path.join(os.path.dirname(main_repo), "_worktrees", os.path.basename(main_repo))
 
 
+def copy_root(cwd):
+    """写しの置き場。同期フォルダ (OneDrive・Resilio など) の下に作らない (2026-12-24 会社 PC で、github が OneDrive の下にあり、
+    同期がファイルを掴んで写しの git add -A が Permission denied で落ち、レビュー役が全部使えずになった。#525)。
+    CROSS_REVIEW_ROOT があればそこ、Windows は %LOCALAPPDATA%\\cross-review、それ以外で同期フォルダの下なら一時フォルダ。"""
+    default = worktree_root(cwd)
+    repo = os.path.basename(default)
+    if os.environ.get("CROSS_REVIEW_ROOT"):
+        return os.path.join(os.environ["CROSS_REVIEW_ROOT"], repo)
+    if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
+        return os.path.join(os.environ["LOCALAPPDATA"], "cross-review", repo)
+    if SYNCED_RE.search(default):
+        import tempfile
+        return os.path.join(tempfile.gettempdir(), "cross-review", repo)
+    return default
+
+
+def remove_copy(path):
+    """写しを消す。Windows では git のオブジェクトが読み取り専用で shutil.rmtree が黙って失敗し、写しが残って
+    次の回が WinError 183 (既にある) で起動できなかった (#525)。書けるようにして消し、同期・ウイルス検査が掴んでいる間は少し待つ。"""
+    def unlock(func, p, *_):  # 読み取り専用の印 (Windows) と書けないフォルダ (POSIX) を外して、消す操作だけやり直す
+        for q in (os.path.dirname(p), p):
+            try:
+                os.chmod(q, stat.S_IRWXU)
+            except OSError:
+                pass
+        if func in (os.unlink, os.remove, os.rmdir):
+            try:
+                func(p)
+            except OSError:
+                pass  # まだ掴まれている。外側の繰り返しでやり直す
+    for i in range(5):
+        if not os.path.lexists(path):
+            return True
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=unlock)
+        else:
+            shutil.rmtree(path, onerror=unlock)
+        if not os.path.lexists(path):
+            return True
+        time.sleep(0.5 * (i + 1))
+    return False
+
+
+def prepare_copy_dir(path):
+    """写しのフォルダを空で用意して、使うパスを返す。前の回の残りは目印があるとき (と空のとき) だけ消す。
+    目印の無いフォルダは cross_review.py の物ではないので触らず、別の名前を使う。"""
+    if os.path.lexists(path):
+        if os.path.isdir(path) and not os.path.islink(path) and not os.listdir(path):
+            os.rmdir(path)
+        elif os.path.isfile(os.path.join(path, COPY_MARK)):
+            if not remove_copy(path):
+                raise RuntimeError("前の回の写し %s が消せない (別のプログラムが掴んでいる)" % path)
+        else:
+            path = "%s-%d" % (path, os.getpid())
+            if os.path.lexists(path):
+                raise RuntimeError("写しの置き場 %s に cross_review.py の物でないフォルダがある" % path)
+    os.makedirs(path)
+    with open(os.path.join(path, COPY_MARK), "w", encoding="utf-8") as f:
+        f.write("cross_review.py が作ったレビュー用の写し。消してよい\n")
+    return path
+
+
 def _extract(cwd, sha, dest, skip):
     """git archive <sha> を dest に取り出す (skip のパスは入れない)。元の .git は写しに持ち込まない。"""
     if not git(cwd, "ls-tree", "--name-only", sha).strip():
@@ -169,10 +233,7 @@ def _extract(cwd, sha, dest, skip):
 
 
 def make_copy(cwd, base, sha, name, path):
-    """直す前 (base) と後 (sha) の木だけを持つ別の git を path に作る。鍵らしいファイルは両方から除く。"""
-    if os.path.exists(path):
-        shutil.rmtree(path, ignore_errors=True)
-    os.makedirs(path)
+    """直す前 (base) と後 (sha) の木だけを持つ別の git を path (prepare_copy_dir で用意した空のフォルダ) に作る。鍵らしいファイルは両方から除く。"""
     tracked = set(git(cwd, "ls-tree", "-r", "--name-only", base).splitlines()) | set(git(cwd, "ls-tree", "-r", "--name-only", sha).splitlines())
     secrets = dispatch.secret_like(sorted(p for p in tracked if p))
     if secrets is None:
@@ -180,11 +241,13 @@ def make_copy(cwd, base, sha, name, path):
     skip = set(secrets)
     ident = ["-c", "user.name=cross-review", "-c", "user.email=cross-review@localhost", "-c", "commit.gpgsign=false"]
     git(path, "init", "-q")
+    with open(os.path.join(path, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
+        f.write("\n/%s\n" % COPY_MARK)  # 目印は写しの commit・status に入れない
     _extract(cwd, base, path, skip)
     git(path, "add", "-A")
     git(path, *ident, "commit", "-q", "--allow-empty", "--no-verify", "-m", "直す前 (base %s)" % base[:8])
     for entry in os.listdir(path):
-        if entry != ".git":
+        if entry not in (".git", COPY_MARK):
             full = os.path.join(path, entry)
             shutil.rmtree(full) if os.path.isdir(full) and not os.path.islink(full) else os.remove(full)
     _extract(cwd, sha, path, skip)
@@ -232,8 +295,9 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
     reason = unavailable_reason(name)
     if reason:
         return {"name": name, "status": "unavailable", "reason": reason}
-    copy = os.path.join(worktree_root(cwd), "review-%s-%s" % (sha[:8], name))
+    copy = None
     try:
+        copy = prepare_copy_dir(os.path.join(copy_root(cwd), "review-%s-%s" % (sha[:8], name)))
         make_copy(cwd, base, sha, name, copy)
         before = (snapshot(copy), snapshot_origin(cwd))
         heads_before = dispatch.remote_heads(cwd)
@@ -277,8 +341,9 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         return {**info, "status": "ran", "findings": findings}
     except Exception as e:  # 1つの役の失敗で全体を止めない (決まり7: 使えるもので進める)
         return {"name": name, "status": "unavailable", "reason": "起動できなかった: %s" % str(e)[:200]}
-    finally:
-        shutil.rmtree(copy, ignore_errors=True)
+    finally:  # 失敗しても写しを残さない (残ると次の回が WinError 183 で起動できない。#525)
+        if copy and not remove_copy(copy):
+            print("[cross-review] 写し %s が消せなかった。次の回は目印を見て消してから作り直す" % copy, file=sys.stderr)
 
 
 def summary_line(reviewers):
