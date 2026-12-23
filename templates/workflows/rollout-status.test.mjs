@@ -20,7 +20,10 @@ describe('rollout-status: 段2 公開の守り', () => {
   });
   it('Vercel は SMOKE_URL が空なら赤、入っていれば緑', () => {
     expect(judgeDeployGuard({ ways: ['Vercel'], workflowsText: '', pkg: {}, noRegressionText: "env:\n  SMOKE_URL: ''" }).status).toBe('fail');
-    expect(judgeDeployGuard({ ways: ['Vercel'], workflowsText: '', pkg: {}, noRegressionText: "env:\n  SMOKE_URL: 'https://a.example'" }).status).toBe('pass');
+    expect(judgeDeployGuard({ ways: ['Vercel'], workflowsText: '', pkg: {}, noRegressionText: "env:\n  SMOKE_URL: 'https://a.example'", smokeCount: 1 }).status).toBe('pass');
+  });
+  it('SMOKE_URL があっても features.json の smoke が0件なら赤（本番を1ページも開いていない）', () => {
+    expect(judgeDeployGuard({ ways: ['Vercel'], workflowsText: '', pkg: {}, noRegressionText: "env:\n  SMOKE_URL: 'https://a.example'", smokeCount: 0 }).status).toBe('fail');
   });
   it('道が無ければ対象外', () => {
     expect(judgeDeployGuard({ ways: [], workflowsText: '', pkg: {} }).status).toBe('skip');
@@ -51,6 +54,10 @@ describe('rollout-status: 段3 テスト必走', () => {
   it('vitest は check-tests-are-run と同じ判定（CI で走らなければ赤）', () => {
     expect(judgeTestsRun({ ...base, workflowsText: 'run: npm test' }).status).toBe('pass');
     expect(judgeTestsRun({ ...base, workflowsText: 'run: npm run build' }).status).toBe('fail');
+  });
+  it('設定が .ts で読めなくても、CI が vitest を走らせているかで判定する', () => {
+    expect(judgeTestsRun({ ...base, unreadableConfig: 'vitest.config.ts', workflowsText: 'run: npx vitest run' }).status).toBe('pass');
+    expect(judgeTestsRun({ ...base, unreadableConfig: 'vitest.config.ts', workflowsText: 'run: npm run build' }).status).toBe('fail');
   });
   it('jest の npm test が CI で呼ばれなければ赤', () => {
     expect(judgeTestsRun({ ...base, pkg: { scripts: { test: 'jest' } }, workflowsText: 'run: npm run build' }).status).toBe('fail');

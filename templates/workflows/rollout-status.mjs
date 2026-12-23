@@ -22,7 +22,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { judge as judgeTests } from '../diagnostics/check-tests-are-run.mjs';
+import { ciRunsVitest, judge as judgeTests } from '../diagnostics/check-tests-are-run.mjs';
 
 const WF_DIR = '.github/workflows';
 
@@ -39,7 +39,7 @@ export function detectDeploy({ files, workflowsText, pkg, hasProdDeployments }) 
 }
 
 /** 段2: 公開の守りが入っているか（純関数）。 */
-export function judgeDeployGuard({ ways, workflowsText, pkg, noRegressionText }) {
+export function judgeDeployGuard({ ways, workflowsText, pkg, noRegressionText, smokeCount = 0 }) {
   if (!ways.length) return { status: 'skip', note: '本番へ公開する道が見つからない' };
   const scripts = Object.values(pkg?.scripts ?? {}).join('\n');
   const notes = [];
@@ -54,7 +54,9 @@ export function judgeDeployGuard({ ways, workflowsText, pkg, noRegressionText })
   if (ways.includes('Vercel') || ways.includes('Cloudflare Workers')) {
     if (!noRegressionText) { ok = false; notes.push('no-regression.yml が無い'); }
     else if (!smokeUrl) { ok = false; notes.push('SMOKE_URL が空（公開後の smoke が回らない）'); }
-    else notes.push(`公開後の smoke ${smokeUrl}`);
+    // ★SMOKE_URL があっても features.json に smoke が1件も無いと「本番 0 ページ」で緑になり、何も見ていない（12/23 pincers・rolex で実測）
+    else if (!smokeCount) { ok = false; notes.push(`SMOKE_URL ${smokeUrl} はあるが features.json に smoke が0件（本番を1ページも開いていない）`); }
+    else notes.push(`公開後の smoke ${smokeUrl}（${smokeCount} ページ）`);
   }
   return { status: ok ? 'pass' : 'fail', note: notes.join('・') };
 }
@@ -80,6 +82,11 @@ export function judgeRequired({ protection, rules }) {
 /** テスト（vitest 以外も）の有無と CI で走るか（純関数）。vitest は check-tests-are-run の判定をそのまま使う。 */
 export function judgeTestsRun(input) {
   const t = judgeTests(input);
+  if (t.status === 'unmeasured') {
+    // 設定が .ts などで読めない／include を変えている: 除外の宣言は確かめられないが、CI が vitest を走らせているかは分かる
+    const runs = ciRunsVitest(input.workflowsText, input.pkg);
+    return { status: runs ? 'pass' : 'fail', note: runs ? `CI で vitest が走る（除外の宣言は未確認: ${t.problems[0]}）` : `CI(.github/workflows)のどこも vitest を走らせていない（${t.problems[0]}）` };
+  }
   if (t.status !== 'skip') return { status: t.status, note: t.status === 'pass' ? `vitest ${t.tests} 本が CI で走る` : t.problems.join(' / ') };
   const testScript = String(input.pkg?.scripts?.test ?? '');
   const hasPy = input.files.some((f) => /(^|\/)(test_[^/]+|[^/]+_test)\.py$/.test(f));
@@ -147,9 +154,11 @@ export async function inspect(repo, def) {
   const hasProdDeployments = Array.isArray(deps) && deps.length > 0;
   const ways = detectDeploy({ files, workflowsText, pkg, hasProdDeployments });
   const noRegressionText = wfTexts[`${WF_DIR}/no-regression.yml`] || null;
+  let smokeCount = 0;
+  try { smokeCount = (JSON.parse(text(repo, 'features.json', def) || '{}').features || []).reduce((n, f) => n + (Array.isArray(f.smoke) ? f.smoke.length : 0), 0); } catch { smokeCount = 0; }
   return {
     repo,
-    deploy: { ways, ...judgeDeployGuard({ ways, workflowsText, pkg, noRegressionText }) },
+    deploy: { ways, ...judgeDeployGuard({ ways, workflowsText, pkg, noRegressionText, smokeCount }) },
     tests: judgeTestsRun({ files, pkg, config, configName: config ? configName : null, unreadableConfig: config ? null : unreadableConfig, workflowsText, verifyAllSrc }),
     required: judgeRequired({
       protection: ghJson(`repos/${repo}/branches/${encodeURIComponent(def)}/protection/required_status_checks`),
@@ -165,8 +174,11 @@ export async function main(argv) {
   const owner = opt('--owner') || 'kimito-link';
   const only = (opt('--only') || '').split(',').filter(Boolean);
   const rows = [];
-  for (const { name, def, priv } of listRepos(owner)) {
-    if (only.length && !only.includes(name.split('/')[1])) continue;
+  // --only のときは一覧を取らず、名指しのリポだけ読む（一覧を取れない所＝クラウドのスレッドでも、付けたリポなら回せる）
+  const targets = only.length
+    ? only.map((n) => { const r = ghJson(`repos/${owner}/${n}`); return { name: `${owner}/${n}`, def: r?.default_branch || 'main', priv: Boolean(r?.private) }; })
+    : listRepos(owner);
+  for (const { name, def, priv } of targets) {
     const r = await inspect(name, def);
     r.private = priv;
     rows.push(r);
