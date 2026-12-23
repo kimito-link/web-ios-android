@@ -111,3 +111,73 @@ class ReadOnly(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CopyPlace(unittest.TestCase):
+    """#525 (2026-12-24 会社 PC): OneDrive の下に写しを作って Permission denied、残ったフォルダで次の回が WinError 183。
+    置き場は同期フォルダの外・前の回の残りは目印があるときだけ消す・失敗しても読み取り専用でも写しを消す。"""
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.env = dict(os.environ)
+
+    def tearDown(self):
+        os.environ.clear(); os.environ.update(self.env)
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_leftover_with_mark_or_empty_is_replaced_foreign_is_kept(self):
+        mine = os.path.join(self.root, "review-1-grok")
+        os.makedirs(os.path.join(mine, ".git", "objects"))
+        open(os.path.join(mine, cr.COPY_MARK), "w").close()
+        ro = os.path.join(mine, ".git", "objects", "pack")
+        open(ro, "w").close(); os.chmod(ro, 0o444)
+        self.assertEqual(cr.prepare_copy_dir(mine), mine)
+        self.assertEqual(sorted(os.listdir(mine)), [cr.COPY_MARK])
+        empty = os.path.join(self.root, "review-1-codex")
+        os.makedirs(empty)
+        self.assertEqual(cr.prepare_copy_dir(empty), empty)
+        foreign = os.path.join(self.root, "review-1-neon")
+        os.makedirs(foreign)
+        open(os.path.join(foreign, "keep.txt"), "w").close()
+        other = cr.prepare_copy_dir(foreign)
+        self.assertNotEqual(other, foreign)
+        self.assertTrue(os.path.exists(os.path.join(foreign, "keep.txt")))  # 自分の物でないフォルダは消さない
+
+    def test_remove_copy_handles_read_only_files(self):
+        d = os.path.join(self.root, "c", "sub")
+        os.makedirs(d)
+        f = os.path.join(d, "obj")
+        open(f, "w").close(); os.chmod(f, 0o444); os.chmod(d, 0o555)
+        self.assertTrue(cr.remove_copy(os.path.join(self.root, "c")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "c")))
+
+    def test_root_is_outside_synced_folders(self):
+        cr_git, cr.git = cr.git, lambda cwd, *a, **k: ".git"
+        try:
+            os.environ.pop("CROSS_REVIEW_ROOT", None)
+            if os.name != "nt":
+                self.assertNotIn("OneDrive", cr.copy_root("/home/u/OneDrive/github/app"))
+                self.assertEqual(cr.copy_root("/home/u/github/app"), "/home/u/github/_worktrees/app")
+            os.environ["CROSS_REVIEW_ROOT"] = self.root
+            self.assertEqual(cr.copy_root("/home/u/OneDrive/github/app"), os.path.join(self.root, "app"))
+        finally:
+            cr.git = cr_git
+
+    def test_failed_copy_is_removed(self):
+        repo = os.path.join(self.root, "app")
+        os.makedirs(repo)
+        g(repo, "init", "-q", "-b", "main")
+        g(repo, "commit", "-q", "--allow-empty", "-m", "init")
+        saved = (cr.unavailable_reason, cr.make_copy)
+        cr.unavailable_reason = lambda n: None
+        def boom(cwd, base, sha, name, path):
+            open(os.path.join(path, "half"), "w").close()
+            raise RuntimeError("Permission denied")
+        cr.make_copy = boom
+        try:
+            os.environ["CROSS_REVIEW_ROOT"] = os.path.join(self.root, "copies")
+            sha = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            r = cr.run_reviewer("grok", repo, sha, sha, "p", 10)
+        finally:
+            cr.unavailable_reason, cr.make_copy = saved
+        self.assertEqual(r["status"], "unavailable")
+        self.assertEqual(os.listdir(os.path.join(self.root, "copies", "app")), [])

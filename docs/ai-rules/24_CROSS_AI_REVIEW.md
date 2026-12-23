@@ -34,8 +34,8 @@ python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直
   会社PCの job-runner は、頭脳の作業のあと push の前に `cross_review.py --fixed-by <その頭脳>` を走らせて記録を commit し、本文に `別AIレビュー:` を書く。
   GitHub の idea-to-pr（`idea-to-pr-reusable.yml`）は、組み立てて Playwright で開いた `実地:` と記録を足して下書きで出す。そこにはレビュー役の CLI が無く全員「使えず」になるので、マージ前に会社PCでやり直す。
   どちらも指摘の `handled` は空のまま出し、マージする Claude がコードで確かめて書く（決まり4）。同じ Issue を閉じる PR が開いていれば、idea-to-pr は新しく作らない。
-- 何が起きるか: レビュー役ごとに、レビューする commit から使い捨ての worktree を `github/_worktrees/<リポ>/review-<sha8>-<役>` に作り、並列に走らせ、
-  終わったら消す。結果は `<リポ>/.cross-review/<日付>-<sha8>.json`（commit はしない）と、報告にそのまま書ける1行 `別AIレビュー: neon=指摘2 / codex=指摘なし / grok=使えず (枠切れ)`。
+- 何が起きるか: レビュー役ごとに、レビューする commit から使い捨ての写しを `review-<sha8>-<役>` に作り、並列に走らせ、
+  終わったら（失敗しても）消す。置き場は OneDrive・Resilio などの同期フォルダの外: Windows は `%LOCALAPPDATA%\cross-review\<リポ>`、ほかは `github/_worktrees/<リポ>`（同期フォルダの下なら一時フォルダ）、`CROSS_REVIEW_ROOT` で変えられる（2026-12-24 会社PCで、同期がファイルを掴んで全役が使えずになった。#525）。前の回の残りは目印 `.cross-review-copy` があるときだけ消して作り直す。結果は `<リポ>/.cross-review/<日付>-<sha8>.json`（commit はしない）と、報告にそのまま書ける1行 `別AIレビュー: neon=指摘2 / codex=指摘なし / grok=使えず (枠切れ)`。
 - レビュー役の既定: **neon**（Antigravity の `gemini-4-neon-high`）・**codex**（Codex CLI）・**grok**（Grok Build）。直した AI と同じ系統の役は自動で外す
   （Claude が直したら Antigravity の Claude モデルは頼まない）。各 CLI の起動・枠切れの記録・push 止めは `dispatch.py` のものを使い回す（呼び出し方の正本は dispatch.py）。
 - 入れていないもの: 無料 API の文章だけの頭脳（gemini・groq）は入力が学習に使われることがあり、非公開のコードを渡さないので既定に入れない。
