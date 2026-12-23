@@ -49,6 +49,7 @@ import { appUpdateReport } from './check-app-update.mjs';
 import { noticeEntryReport } from './check-notice-entry.mjs';
 import { crossReviewReport } from './check-cross-review.mjs';
 import { personDisplayReport } from './check-person-display.mjs';
+import { authParityReport } from './check-auth-parity.mjs';
 import { SURFACE_PATHS, checkNoFormerNames, pathsForSurfaces } from './lib/former-names-check.mjs';
 import {
   findCreativeAssetIssues,
@@ -1398,6 +1399,20 @@ function hasDistinctionObject(d) {
 // ----------------------------------------------------------------------------
 {
   const r = personDisplayReport(ROOT);
+  if (r.status === 'ok') ok(r.name, r.detail);
+  else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
+  else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);
+  else skip(r.name, r.detail);
+}
+
+// ----------------------------------------------------------------------------
+// CHECK 45 — Web とアプリの両立。アプリ（Capacitor・Expo・TWA）があるなら、ログイン中かを Web にしか無いもの
+//   （Platform.OS === 'web'・document.cookie・localStorage・window.Clerk）で決めない。サーバーの「自分は誰？」で決める。
+//   りんく(2026-12-23)「アプリの画面なのに、ログインの確認が Web 版用の作りになっていた」「全体設定としてそれを何か設定してほしい」。
+//   ルールは docs/ai-rules/26_WEB_APP_PARITY.md、金型は templates/auth-state/。アプリの殻が無いリポは skip。
+// ----------------------------------------------------------------------------
+{
+  const r = authParityReport(ROOT);
   if (r.status === 'ok') ok(r.name, r.detail);
   else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
   else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);

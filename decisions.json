@@ -242,6 +242,16 @@
       ]
     },
     {
+      "id": "web-app-auth-parity",
+      "date": "2026-12-23",
+      "quote": "アプリの画面なのに、ログインの確認が Web 版用の作りになっていた…全体設定としてそれを何か設定してほしいです",
+      "rule": "Web とアプリを出すサービスは、ログイン中かをサーバーの「自分は誰？」1本で決める。Platform.OS === 'web'・document.cookie・localStorage・window.Clerk で決めず、分からないときはゲスト扱いにしない",
+      "source": "docs/ai-rules/26_WEB_APP_PARITY.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-auth-parity.mjs", "mode": "gate" }
+      ]
+    },
+    {
       "id": "delegate-volume-work",
       "date": "2026-09-15",
       "marker": "2026-09-15 本人指示",

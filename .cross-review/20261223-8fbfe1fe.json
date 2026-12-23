@@ -1,0 +1,43 @@
+{
+  "reviewedSha": "8fbfe1fe80cf5ed20fbee47ab5f37e49eea51aa5",
+  "base": "f730b1d575ec179d277c8053b5c20e03f497d5fb",
+  "at": "2026-12-23T08:42:09+00:00",
+  "fixedBy": "claude",
+  "what": "check-auth-parity の見落とし直し (prebuild Expo・Web の枝の中の判定)",
+  "why": "本物のリポに当てて見落としが出た",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261223-3fe659ec.json",
+    ".decision-receipts.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "decisions.json",
+    "docs/ai-rules/26_WEB_APP_PARITY.md",
+    "docs/ai-rules/README.md",
+    "package.json",
+    "templates/auth-state/README.md",
+    "templates/auth-state/auth-state.mjs",
+    "templates/auth-state/auth-state.test.mjs",
+    "templates/scripts/check-auth-parity.mjs",
+    "templates/scripts/lib/auth-parity-check.mjs",
+    "templates/scripts/lint-pre-submission.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

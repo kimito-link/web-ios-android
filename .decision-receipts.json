@@ -910,6 +910,18 @@
         "templates/scripts/lib/person-display-check.mjs",
         "templates/scripts/check-person-display.mjs"
       ]
+    },
+    {
+      "at": "2026-12-23T08:35:52.809Z",
+      "responsibility": "web-app-auth-parity",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/auth-state/auth-state.mjs",
+        "templates/auth-state/auth-state.test.mjs",
+        "templates/scripts/check-auth-parity.mjs",
+        "templates/scripts/lib/auth-parity-check.mjs"
+      ]
     }
   ]
 }
