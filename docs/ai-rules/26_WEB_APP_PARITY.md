@@ -1,0 +1,48 @@
+# 26. Web とアプリの両立
+
+> **今の到達点: 採用（2026-12-23）。** 対象は、同じサービスを Web と iOS／Android のアプリ（Expo・Capacitor・TWA・同梱型）の両方で出しているすべてのリポ。
+> なぜ要るか: りんくの言葉（2026-12-23）。「原因は Web 版が開いていたことではなく、アプリの画面なのに、ログインの確認が Web 版用の作りになっていたことでした。同じ作りが無いか、コードも確かめてください」「web とネイティブの両立してるのは、ニコ生とか、ニコニコ関係のアプリなので、それが参考になるかもしれませんね」「全体設定としてそれを何か設定してほしいです」。
+> 金型: [`templates/auth-state/`](../../templates/auth-state/README.md)／止める検査: `lint-pre-submission` の **CHECK 45**（[`check-auth-parity.mjs`](../../templates/scripts/check-auth-parity.mjs)）。
+> 番号 25 は「人の表示」。
+
+## 1. 決まり
+
+1. **アカウントは1つ、ログイン中かはサーバーが決める。** Web・iOS アプリ・Android アプリ・アプリの中の WebView は、どれも同じ「自分は誰？」（例 `GET /api/me`）に聞いて決める。画面ごと・殻ごとに別の決め方を作らない。
+2. **ブラウザにしか無いものでログイン中かを決めない。** `Platform.OS === 'web'` の枝だけで立てる・`document.cookie`・`localStorage`・`sessionStorage`・`window.Clerk`・`typeof window` はアプリでは無いか、あっても中身が違う。これで決めると、アプリではログインしていても「はじめる」「X で参加する」が出る（12/23 の事故の形）。
+3. **分からないときはゲスト扱いにしない。** 読み込み中・通信の失敗・サーバーの不調は「分からない」。この間は「ログイン」も「マイページ」も出さず、前がログイン中ならそのまま。「ログイン」の入口を出すのはサーバーが 401／403 を返したときだけ。
+4. **アプリのログインは OS のログイン画面で行い、戻りの印をアプリに入れる。** 外の Safari／Chrome に飛ばしたままにしない（そこで付いた Cookie はアプリに届かない）。iOS は `ASWebAuthenticationSession`、Android は Custom Tabs で開き、Universal Link／App Link で戻して、受け取った印をアプリの保管（Expo は SecureStore）か WebView に入れる（OAuth のネイティブアプリ向けの決まり [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)）。
+5. **アプリから Web へ移るときもログインを引き継ぐ。** アプリのログインは端末のブラウザに引き継がれない。マイページなどを Web で開くときは、サーバーが出す1回きり・数分で切れる引き継ぎの印で開く（Clerk なら sign-in token。長く使える鍵を URL に載せない）。仕組みが無いうちに「アプリでは入口を隠す」で逃げるのは一時対応で、根本の Issue を立てる。
+6. **確かめは3つの面で。** 画面を直したら「ログイン済みの人」として Web・iOS アプリ・Android アプリの3つで開き、ゲストの入口が出ないこと・ログインしていない人には出ることを AI が見る（Playwright・エミュレータ・Appium。人に頼まない）。
+
+## 2. ニコニコから取ったこと
+
+ニコニコ（ニコニコ動画・ニコニコ生放送）は、同じ niconico アカウントで PC／スマホのブラウザとアプリ（「niconico」「ニコニコ生放送」）を出している。ドワンゴの公式発表を見ると、機能は面ごとに出す時期が違う。たとえば「会員登録・ログイン無し視聴」は PC・スマホブラウザが先で、アプリは「追って対応予定」だった（[ドワンゴ 2018-02 のお知らせ](https://dwango.co.jp/news/6952315457164751125/)）。
+
+ここから取ったのは「アカウントと権利はサーバーに1つ、面（Web・アプリ）は同じ答えを別々に見せるだけ」という分け方。どの面がどこまで対応したかを決まった表で持ち、ずれは表で見えるようにする。ニコニコの中の作り（Cookie の受け渡しなど）は公開資料で確かめられなかったので、ここでは写していない。
+
+## 3. どう満たすか
+
+| 決まり | 満たし方 |
+|---|---|
+| サーバーが決める | `resolveAuthState({ fetchMe })` だけでログインの状態を決める。`fetchMe` の中で印の渡し方を殻ごとに変える（Web と Capacitor は Cookie つき、Expo は SecureStore の印を Bearer で） |
+| 分からないときはゲストにしない | `nextAuthState(prev, result)` が unknown のとき前のログイン中を残し、`authView(state).showGuestCta` が signed-out のときだけ true |
+| 部品は1か所 | `templates/auth-state/auth-state.mjs` をリポの1か所にコピーし、先頭の `auth-state: canonical` の印を残す |
+
+## 4. 止める仕組み（AI が自分で回す）
+
+| いつ | 何が | 何をする |
+|---|---|---|
+| ストアに出す前 | `lint-pre-submission` の **CHECK 45** | アプリの殻があるリポで、ログイン中を表す値（`isAuthenticated`・`isSignedIn`・`loggedIn` など）を `Platform.OS === 'web'`・`document.cookie`・`localStorage`・`window.Clerk`・`typeof window` で決めている行が部品の外にあれば **fail**。殻ごとに別の判定フックを選んでいる・部品が無い・部品が2つ・部品の試験が無いは warn |
+| いつでも | `node scripts/check-auth-parity.mjs`（各リポ）／`npm run auth-parity:check:selftest`（このキット） | 同じ判定をその場で見る |
+
+- 数えないもの: コメントの中、サーバーだけのファイル（`server/`・`api/`・`scripts/`）、アプリの殻が無い Web だけのリポ（skip）。
+- 判定しないこと: 画面に本当にゲストの入口が出ていないか。1の6のとおり3つの面で開いて AI が見る。
+
+## 5. 棚卸し（2026-12-23、コード検索で調べた）
+
+| アプリ | 今 | 直すこと |
+|---|---|---|
+| すれ違ひ | 事故の元（`app/u/[slug].tsx` が Web のときだけログイン中にしていた）は、Web 用とアプリ用の判定フックを選ぶ形に直っている | 2つのフックを部品1つ（サーバーに聞く）にまとめる（CHECK 45 で warn）。`clerk-auth-bridge.tsx` のサーバーへの同期も Web だけ |
+| 動員ちゃれんじ | アプリのログインは SecureStore にあり、kimito.link へ引き継げないので、ヘッダーの「マイページ」をアプリでは隠している（一時対応） | 1の5の引き継ぎの印を作って入口を戻す |
+| kimito.link | ヘッダーの「X で参加する」は `.guest-only` の先出しに変わった | 部品を入れ、Capacitor の殻でもサーバーに聞いて決める |
+| Voice・エクソソーム・返信秘書・henshin-hisho | `window.Clerk` を読み込んでログインを決める作り（Capacitor の殻で本番 Web を読む） | 部品を入れ、`window.Clerk` の有無でなくサーバーの答えで決める |
