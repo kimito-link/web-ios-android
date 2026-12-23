@@ -20,6 +20,28 @@ class SelfTest(unittest.TestCase):
         self.assertEqual(cr.selftest(), 0)
 
 
+class SaidNone(unittest.TestCase):
+    """partnership_program_website#518: grok が「…照合します。指摘なし」で締めたのに「答えの形が合わない」で捨てていた。"""
+    def test_trailing_none_after_sentence_counts(self):
+        for text in ("差分と呼び出し元を読み、変更前後を照合します。指摘なし",
+                     "git diff HEAD~1 HEAD を読みました。\n照合します。指摘なし。",
+                     "確認しました: `指摘なし`",
+                     "指摘なし"):
+            findings, said_none = cr.parse_findings(text)
+            self.assertEqual(findings, [], text)
+            self.assertTrue(said_none, text)
+
+    def test_prompt_and_mid_line_none_do_not_count(self):
+        prompt = cr.build_prompt(["src/a.ts"], "x", "y", cr.DEFAULT_FOCUS)
+        self.assertFalse(cr.parse_findings(prompt)[1])
+        self.assertFalse(cr.parse_findings("指摘なしとは言えないので続けて読みます")[1])
+
+    def test_findings_win_over_trailing_none(self):
+        findings, said_none = cr.parse_findings("[中] src/a.ts:3 — 型が合わない\nほかは照合します。指摘なし")
+        self.assertEqual(len(findings), 1)
+        self.assertFalse(said_none)
+
+
 @unittest.skipIf(os.name == "nt" or not shutil.which("sh") or not shutil.which("node"), "sh と node が要る")
 class ReadOnly(unittest.TestCase):
     def setUp(self):
@@ -67,6 +89,18 @@ class ReadOnly(unittest.TestCase):
         self.assertEqual(open(os.path.join(self.repo, "src", "login.ts")).read(), "export const a = 1\n")  # 元のリポは無傷
         self.assertEqual(os.listdir(os.path.join(self.root, "_worktrees", "app")), [])  # 使い捨ての写しは片づく
         self.assertEqual(subprocess.run(["git", "-C", self.repo, "tag"], capture_output=True, text=True).stdout, "")  # 元のリポの ref は無傷
+
+    def test_grok_trailing_none_is_ran_with_zero_findings(self):
+        # partnership_program_website#518 の再レビューで grok が返した締め方
+        cr.unavailable_reason = lambda n: None
+        cr.command = lambda name, prompt, wt: (["sh", "-c", "echo 'git diff HEAD~1 HEAD を読み、呼び出し元と照合します。指摘なし'"], "fake")
+        self.assertEqual(cr.main(["--cwd", self.repo, "--what", "w", "--why", "y", "--fixed-by", "claude", "--reviewers", "grok"]), 0)
+        rec_dir = os.path.join(self.repo, ".cross-review")
+        rec = json.load(open(os.path.join(rec_dir, os.listdir(rec_dir)[0]), encoding="utf-8"))
+        grok = rec["reviewers"][0]
+        self.assertEqual(grok["status"], "ran", grok)
+        self.assertEqual(grok["findings"], [])
+        self.assertEqual(cr.summary_line(rec["reviewers"]), "別AIレビュー: grok=指摘なし")
 
 
 if __name__ == "__main__":
