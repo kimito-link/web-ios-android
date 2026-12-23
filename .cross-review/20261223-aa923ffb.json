@@ -1,0 +1,37 @@
+{
+  "reviewedSha": "aa923ffb4153b21a94d3fef1b289a68b40ac3c94",
+  "base": "c83dbe0369f34591ff3210ec3867a179d273c557",
+  "at": "2026-12-23T10:23:03+00:00",
+  "fixedBy": "claude",
+  "what": "Web とアプリの行き来(AASA/assetlinks の見張り・intent://・ページごとのバナー金型)",
+  "why": "りんく 2026-12-23 ニコ生に倣う",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "_docs/web-to-app-install-best-practices.md",
+    "docs/ai-rules/15_APP_LINK_FROM_WEB.md",
+    "templates/scripts/check-app-link.mjs",
+    "templates/scripts/lib/app-link-check.mjs",
+    "templates/scripts/lib/app-link-check.test.mjs",
+    "templates/web/README.md",
+    "templates/web/app-open-button.html",
+    "templates/web/app-switch-meta.html"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
