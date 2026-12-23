@@ -173,11 +173,15 @@ export function brainsLine(brains, now = Date.now()) {
   const at = Date.parse(brains?.updatedAt || "");
   if (!list || !list.length || !Number.isFinite(at) || now - at > BRAINS_STALE_MS) return "";
   const pick = (role, ok) => list.filter((b) => (b.role || "agent") === role && (b.status === "ok") === ok).map((b) => b.id);
-  const agentOk = pick("agent", true), textOk = pick("text", true), down = list.filter((b) => b.status !== "ok").map((b) => b.id);
+  // ★「止まっている」は dispatch の auto が飛ばすもの（quota・down）と鍵が無いものだけ。直近の1回が失敗しただけ（degraded）は
+  //   auto も飛ばさないので別に言う（2026-12-23 #461: degraded の grok を「止まっている」と出し、冷却ファイルが無いのと食い違って見えた）。
+  const ids = (sts) => list.filter((b) => sts.includes(b.status)).map((b) => b.id);
+  const agentOk = pick("agent", true), textOk = pick("text", true), down = ids(["quota", "down", "nokey"]), shaky = ids(["degraded"]);
   const when = new Date(at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
   return (
     `頭脳（${when}）: 手を動かす=${agentOk.join("・") || "なし"}／文章=${textOk.join("・") || "なし"}` +
-    `${down.length ? `／止まっている=${down.join("・")}` : ""}。` +
+    `${down.length ? `／止まっている=${down.join("・")}` : ""}` +
+    `${shaky.length ? `／直近の1回が失敗（自動では使う）=${shaky.join("・")}` : ""}。` +
     "--brain の名指しは使えるものだけ。"
   );
 }
