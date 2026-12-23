@@ -21,7 +21,21 @@ const PROFILE_BUILD_RES = [
   /(?:x|twitter)\.com\/["'`]\s*,\s*\w/,              // ['https://x.com/', name].join
   /twitter:\/\/user\?screen_name=/,
 ];
-const NOT_PROFILE_RE = /(?<![\w.-])(?:x|twitter)\.com\/(?:intent|i\/|share|home|search|hashtag|messages|compose|settings|login|oauth|tos|privacy)/;
+// プロフィールでない X の URL（intent・share など）。正規表現でなく文字で探す
+// （CodeQL が「どこにでも当たる URL の正規表現」と見なすため。2026-12-23）。
+const NOT_PROFILE_PATHS = ['intent', 'i/', 'share', 'home', 'search', 'hashtag', 'messages', 'compose', 'settings', 'login', 'oauth', 'tos', 'privacy'];
+function isNotProfileLine(l) {
+  for (const host of ['x.com/', 'twitter.com/']) {
+    let at = l.indexOf(host);
+    while (at !== -1) {
+      const before = at > 0 ? l[at - 1] : '';
+      const rest = l.slice(at + host.length);
+      if (!/[\w.-]/.test(before) && NOT_PROFILE_PATHS.some((p) => rest.startsWith(p))) return true;
+      at = l.indexOf(host, at + 1);
+    }
+  }
+  return false;
+}
 
 const UI_PATH_RE = /\.(?:html?|astro|tsx|jsx|ts|js|mjs|vue|svelte)$/i;
 const SERVER_ONLY_RE = /(?:^|\/)(?:server|api|scripts|migrations|workers?|diagnostics|hooks|instruments)\//;
@@ -43,7 +57,7 @@ export function inlineProfileBuilds(text) {
   const lines = stripComments(text).split('\n');
   const out = [];
   lines.forEach((l, i) => {
-    if (NOT_PROFILE_RE.test(l) && !/twitter:\/\/user/.test(l)) return;
+    if (isNotProfileLine(l) && !/twitter:\/\/user/.test(l)) return;
     if (PROFILE_BUILD_RES.some((re) => re.test(l))) out.push(i + 1);
   });
   return out;
