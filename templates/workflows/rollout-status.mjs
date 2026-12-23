@@ -78,12 +78,15 @@ export function judgeRequired({ protection, rules, recentPrs = Infinity }) {
   }
   if (contexts.has('no-regression')) return { status: 'pass', note: `必須: ${[...contexts].join(', ')}` };
   const err = protection?.error || '';
+  const rulesErr = rules?.error || '';
   if (/Upgrade to GitHub Pro|make this repository public/i.test(err)) return { status: 'blocked', note: '非公開リポの必須チェックは有料プランが要る' };
-  if (/not accessible by integration|Must have admin|HTTP 403/i.test(err) && !contexts.size) return { status: 'unmeasured', note: `保護設定を読めない（${err.slice(0, 60)}）。管理者の gh で走らせる` };
+  if (/not accessible by integration|Must have admin|HTTP 403/i.test(err)) return { status: 'unmeasured', note: `保護設定を読めない（${err.slice(0, 60)}）。管理者の gh で走らせる` };
+  // 「保護なし」(Branch not protected) 以外の読めなかった理由（リポ・ブランチ違いの 404・5xx・知らない文）は、片方の結果だけで決めない
+  if (err && !/Branch not protected/i.test(err)) return { status: 'unmeasured', note: `保護設定を読めない（${err.slice(0, 60)}）` };
+  // 無料の非公開リポは ruleset 自体が使えない（有料プランの文）＝必須の置き場が無いだけなので、読めない扱いにしない
+  if (rulesErr && !/Upgrade to GitHub Pro|make this repository public/i.test(rulesErr)) return { status: 'unmeasured', note: `ruleset を読めない（${rulesErr.slice(0, 60)}）` };
   // ほかの必須チェックがあるなら、休眠でも「無い」とは言わない（事実と違う文を出さない）
   if (contexts.size) return { status: 'fail', note: `必須に no-regression が無い（今: ${[...contexts].join(', ')}）` };
-  // 「保護なし」以外の読めなかった理由（5xx・知らない文）は、必須が無いとは決めない
-  if (err && !/Branch not protected|HTTP 404/i.test(err)) return { status: 'unmeasured', note: `保護設定を読めない（${err.slice(0, 60)}）` };
   const prsKnown = typeof recentPrs === 'number' && Number.isFinite(recentPrs);
   if (prsKnown && recentPrs < ACTIVE_PRS_60D) return { status: 'skip', note: `休眠（60日で PR ${recentPrs} 本）。必須チェックは無いが、PR が ${ACTIVE_PRS_60D} 本以上に増えたら×に戻る` };
   return { status: 'fail', note: `必須チェックが1つも無い${recentPrs === null ? '（PR 一覧を読めず、休眠かは見ていない）' : ''}` };

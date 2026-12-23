@@ -1,0 +1,70 @@
+{
+  "reviewedSha": "3255074a8b9342491da7fe42fceda86d64f00e8d",
+  "base": "f730b1d575ec179d277c8053b5c20e03f497d5fb",
+  "at": "2026-12-23T09:05:33+00:00",
+  "fixedBy": "claude",
+  "what": "rollout-status.mjs の必須チェック判定: 60日の PR 数で休眠リポを×にしない。1回目のレビュー指摘（判定の順番・知らないエラー・PR一覧を読めないとき）を直した",
+  "why": "#329 段4: 動かない非公開リポに CI を足すと Actions 代だけかかる",
+  "focus": "judgeRequired の判定の順番と、PR 一覧が読めないとき null で休眠にしない作りが正しいか",
+  "files": [
+    "templates/workflows/rollout-status.mjs",
+    "templates/workflows/rollout-status.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 163,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-175723-review-neon.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "中",
+          "file": "templates/workflows/rollout-status.mjs",
+          "line": 84,
+          "reason": "`if (contexts.size)` が86行目の `protection?.error` 検査より先に `fail` を返す（かつ82行目の 403 判定も `!contexts.size` で抜ける）ため、`rules` に別の必須チェック（例: `build`）があり `protection` の取得が HTTP 502 や HTTP 403 で失敗した場合、`protection` 側に `no-regression` がある可能性を確かめられず `unmeasured` ではなく誤って `fail`（「必須に no-regression が無い」）になる。",
+          "handled": "直した: 保護設定の読めない判定（403・保護なし以外）を contexts.size の×より前に置き、403 の !contexts.size も外した（テスト: 502/403 × ruleset に build だけ → 測れない）"
+        },
+        {
+          "severity": "中",
+          "file": "templates/workflows/rollout-status.mjs",
+          "line": 86,
+          "reason": "「保護なし」の除外条件に `HTTP 404` を広く含めているため、`ghJson`（115行目）が返す `gh: Not Found (HTTP 404)`（権限不足やリポ名誤り）や `gh: Branch not found (HTTP 404)`（194行目の既定ブランチ取得失敗による `'main'` フォールバック等）も通過し、`unmeasured` ではなく `skip`（休眠）または `fail`（必須チェックが1つも無い）に誤分類される（保護未設定のメッセージだけに絞る必要がある）。",
+          "handled": "直した: 除外は /Branch not protected/ だけにした（テスト: Not Found・Branch not found の 404 → 測れない）"
+        },
+        {
+          "severity": "中",
+          "file": "templates/workflows/rollout-status.mjs",
+          "line": 76,
+          "reason": "`rules` が `{ error }` を返しても76行目の `Array.isArray(rules)` で空配列扱いになり、80行目以降も `protection?.error` しか見ないため、Ruleset で必須チェックを運用するリポ（`protection` が `Branch not protected`）で `rules` API が 5xx や 403 で失敗すると `unmeasured` にならず、`recentPrs < 2` なら `skip`（休眠）、それ以外は `fail`（「必須チェックが1つも無い」）と誤判定される（`templates/workflows/rollout-status.test.mjs:69` も `rules: { error: 'x' }` を `fail` としており見落としが通る）。",
+          "handled": "直した: rules がエラーなら測れない扱い（無料の非公開リポで ruleset が使えない有料プランの文だけは、必須の置き場が無いので除く）。fail を受け入れていたテストを消し、502 → 測れないのテストを足した"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 5,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-175723-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 488,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-175723-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "中",
+          "file": "templates/workflows/rollout-status.mjs",
+          "line": 86,
+          "reason": "85 行は「保護なし」以外を unmeasured にすると書いているが、正規表現が `HTTP 404` 単独でも真になる。`Not Found (HTTP 404)` のように `Branch not protected` を含まない 404 でも contexts が空なら 88 行へ進み、`recentPrs < 2` なら skip、それ以外は 89 行で「必須チェックが1つも無い」になる。",
+          "handled": "直した: neon の86行目の指摘と同じ直し（/Branch not protected/ だけに絞った）"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

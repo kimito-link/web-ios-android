@@ -58,6 +58,15 @@ describe('rollout-status: 段4 必須チェック', () => {
   it('知らないエラー（5xx など）は休眠にも「無い」にもしない', () => {
     expect(judgeRequired({ protection: { error: 'gh: Server Error (HTTP 502)' }, rules: [], recentPrs: 1 }).status).toBe('unmeasured');
   });
+  it('保護なし以外の 404・ruleset を読めない・保護を読めず ruleset にほかの必須だけ、は測れない扱い', () => {
+    expect(judgeRequired({ protection: { error: 'gh: Not Found (HTTP 404)' }, rules: [], recentPrs: 1 }).status).toBe('unmeasured');
+    expect(judgeRequired({ protection: { error: 'gh: Branch not found (HTTP 404)' }, rules: [], recentPrs: 5 }).status).toBe('unmeasured');
+    expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: { error: 'gh: Server Error (HTTP 502)' }, recentPrs: 1 }).status).toBe('unmeasured');
+    expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: { error: 'Upgrade to GitHub Pro or make this repository public to enable this feature.' }, recentPrs: 1 }).status).toBe('skip');
+    const rulesOnly = [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'build' }] } }];
+    expect(judgeRequired({ protection: { error: 'gh: Server Error (HTTP 502)' }, rules: rulesOnly }).status).toBe('unmeasured');
+    expect(judgeRequired({ protection: { error: 'gh: Resource not accessible by integration (HTTP 403)' }, rules: rulesOnly }).status).toBe('unmeasured');
+  });
   it('PR 一覧を読めない（null）・数でない値は休眠にせず、読めなかったと書く', () => {
     const r = judgeRequired({ protection: { error: 'Branch not protected' }, rules: [], recentPrs: null });
     expect(r.status).toBe('fail');
@@ -66,7 +75,6 @@ describe('rollout-status: 段4 必須チェック', () => {
   });
   it('ほかの必須だけ・何も無いは赤', () => {
     expect(judgeRequired({ protection: { contexts: ['build'] }, rules: [] }).status).toBe('fail');
-    expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: { error: 'x' } }).status).toBe('fail');
   });
 });
 

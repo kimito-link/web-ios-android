@@ -1,0 +1,77 @@
+{
+  "reviewedSha": "fd7331a17e645f6950ac06c6078c4f79016c41b7",
+  "base": "f730b1d575ec179d277c8053b5c20e03f497d5fb",
+  "at": "2026-12-23T08:16:40+00:00",
+  "fixedBy": "claude",
+  "what": "rollout-status.mjs の必須チェック判定に60日の PR 数を入れ、2本未満の休眠リポは×にしない",
+  "why": "#329 段4: 必須チェック無しの社内12リポは全部非公開で60日の PR が1本以下。CI を足すと Actions 代だけかかるので、今は対象外にし PR が増えたら×に戻す",
+  "focus": "判定の順番（読めない・休眠・必須あり）と、PR 一覧が読めないとき Infinity で休眠にしない作りが正しいか",
+  "files": [
+    "templates/workflows/rollout-status.mjs",
+    "templates/workflows/rollout-status.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 157,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-170536-review-neon.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "中",
+          "file": "templates/workflows/rollout-status.mjs",
+          "line": 82,
+          "reason": "休眠判定 (recentPrs < ACTIVE_PRS_60D) が83行目の if (contexts.size) より前にあるため、no-regression 以外の必須チェック（例: build）が既に設定済みの休眠リポも fail にならず skip になり、note も事実と反する「必須チェックは無いが」と出力される。既存の必須チェックがあるリポを fail にするなら83行目を82行目より前に置く必要がある",
+          "handled": "直した: contexts.size の×を休眠の判定より前に移した（3255074、テスト「ほかの必須がある休眠リポは休眠にしない」）"
+        },
+        {
+          "severity": "低",
+          "file": "templates/workflows/rollout-status.mjs",
+          "line": 172,
+          "reason": "pulls API が失敗して Array.isArray(prs) が偽のとき Infinity を返す作り自体は、読めないリポを誤って休眠 (skip) にしない安全側だが、prs?.error が破棄され judgeRequired 側で「PR 2本以上」と区別できなくなる。81行目の保護設定読取失敗 (unmeasured) と異なり、休眠リポで pulls のみ 403/5xx 等になった際に取得失敗の事実が隠れて「必須チェックが1つも無い」の fail になる",
+          "handled": "直した: 読めないときは null を渡し、×の文に「PR 一覧を読めず、休眠かは見ていない」と出す（3255074）"
+        },
+        {
+          "severity": "低",
+          "file": "templates/workflows/rollout-status.mjs",
+          "line": 82,
+          "reason": "69行目の既定値 recentPrs = Infinity は undefined にしか効かないため、judgeRequired を直接呼んで null が渡ると null < 2 が true になり「休眠（60日で PR null 本）」と誤判定される。typeof recentPrs === 'number' && recentPrs < ACTIVE_PRS_60D のように数値型に絞ると安全",
+          "handled": "直した: typeof recentPrs === 'number' かつ有限のときだけ休眠にする（3255074、null のテストあり）"
+        },
+        {
+          "severity": "低",
+          "file": "templates/workflows/rollout-status.test.mjs",
+          "line": 46,
+          "reason": "追加テストが未保護×recentPrs(1,2) と no-regression あり×recentPrs(0) のみで、判定順序の境界（unmeasured・blocked・他必須チェックあり × recentPrs < 2）および PR 一覧読取失敗時の recentPrs: Infinity がテストで検証されていない",
+          "handled": "直した: 読めない・有料プラン・ほかの必須 × PR 0本、null・Infinity のテストを足した（3255074）"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 6,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-170536-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 661,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-170536-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "中",
+          "file": "templates/workflows/rollout-status.mjs",
+          "line": 81,
+          "reason": "読めないは `protection.error` が `/not accessible by integration|Must have admin|HTTP 403/` に一致し、かつ `contexts` が空のときだけ。一致しない error は 82行へ落ち、`recentPrs` が 1 なら skip で「必須チェックは無い」になる。`'Branch not protected'` はテスト47行どおり skip でよいが、同じ落ち方に未知の error も含まれる。PR 一覧は配列でないとき 172行で `Infinity` になり `Infinity < 2` が偽なので休眠にしない。",
+          "handled": "直した: 「Branch not protected」以外のエラーは測れない扱いにした（3255074 で始め、2回目の指摘で 404 を外して絞った）"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
