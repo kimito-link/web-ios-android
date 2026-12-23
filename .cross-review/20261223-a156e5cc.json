@@ -1,0 +1,43 @@
+{
+  "reviewedSha": "a156e5ccdb7d07f15e43545568068db74f78f9aa",
+  "base": "09349b5bc299e11061e81f68b57a204117c54135",
+  "at": "2026-12-23T09:21:15+00:00",
+  "fixedBy": "claude",
+  "what": "Web→アプリ導線の検査(check-app-link: 強制リダイレクト fail・出所の印 warn)と金型(app-open-button/fallback・ストアリンクの印)",
+  "why": "りんく 2026-12-23 ニコニコに倣い使いやすさ優先・CVR/CPA を測る",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "AGENTS.md",
+    "_docs/web-to-app-install-best-practices.md",
+    "app.config.json",
+    "app.config.schema.json",
+    "decisions.json",
+    "docs/ai-rules/15_APP_LINK_FROM_WEB.md",
+    "templates/scripts/check-app-link.mjs",
+    "templates/scripts/lib/app-link-check.mjs",
+    "templates/scripts/lib/app-link-check.test.mjs",
+    "templates/web/README.md",
+    "templates/web/app-download-section.html",
+    "templates/web/app-download.css",
+    "templates/web/app-open-button.html",
+    "templates/web/app-open-fallback.html"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

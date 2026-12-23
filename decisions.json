@@ -109,8 +109,8 @@
     {
       "id": "app-link-from-web",
       "date": "2026-11-22",
-      "quote": "アプリがあるものは必ずアプリへの導線を入れて欲しい",
-      "rule": "アプリがある Web サービスには公式バッジと apple-itunes-app を置く",
+      "quote": "アプリがあるものは必ずアプリへの導線を入れて欲しい／webからアプリをインストールしてもらう導線もニコニコを見習って欲しい(2026-12-23)",
+      "rule": "Web に公式バッジ・apple-itunes-app・出所の印。勝手に飛ばさない",
       "source": "docs/ai-rules/15_APP_LINK_FROM_WEB.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-app-link.mjs", "mode": "gate" }

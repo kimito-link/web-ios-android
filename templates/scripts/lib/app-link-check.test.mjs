@@ -83,3 +83,36 @@ describe("app-links.json(アプリがある Web サービスの一覧)", () => {
     }
   });
 });
+
+// 2026-12-23 りんく「ニコニコを見習って」「まずはユーザーにとっての使いやすさ」「cvr LTV最大化 cpaの最小化」(15番 §2.5)
+describe("出所の印と、開いただけで飛ばす書き方", () => {
+  it("印の無いストアのリンクを拾い、ct= / referrer= 付きは拾わない", () => {
+    const html = `
+      <a href="https://apps.apple.com/jp/app/id6775201794?pt=123&amp;ct=exosome_web_top&amp;mt=8">a</a>
+      <a href="https://play.google.com/store/apps/details?id=com.kimito.link.yukkuriexosome&amp;referrer=utm_source%3Dexosome_web">b</a>
+      <a href="https://apps.apple.com/jp/app/id111111111">c</a>`;
+    expect(extractStoreLinks(html).untagged).toEqual(["https://apps.apple.com/jp/app/id111111111"]);
+    expect(extractStoreLinks(html).forcedRedirect).toBe(false);
+  });
+  it("meta refresh と location.replace でストアへ飛ばすのは拾い、押したときの location.href は拾わない", () => {
+    expect(extractStoreLinks('<meta http-equiv="refresh" content="0;url=https://apps.apple.com/jp/app/id6775201794">').forcedRedirect).toBe(true);
+    expect(extractStoreLinks("if (isIOS) location.replace('https://apps.apple.com/jp/app/id6775201794')").forcedRedirect).toBe(true);
+    expect(extractStoreLinks("btn.onclick = () => { location.href = 'https://apps.apple.com/jp/app/id6775201794' }").forcedRedirect).toBe(false);
+  });
+  it("ソースでは、導線のあるファイルに印が無ければ untagged に入る", () => {
+    const files = [
+      { path: "a.html", text: "var APPLE='https://apps.apple.com/jp/app/id6775201794';" },
+      { path: "b.html", text: "var u='https://apps.apple.com/jp/app/id6775201794?ct=' + place;" },
+    ];
+    expect(findAppLinksInSources(files, { ascAppId: app.ascAppId }).untagged).toEqual(["a.html"]);
+  });
+  it("飛ばしていれば fail、印が無ければ warn、両方そろえば ok", () => {
+    const live = { ios: true, play: true };
+    const base = { ios: true, play: true, banner: true };
+    expect(checkAppLinks({ app, live, found: { ...base, forced: true } }).status).toBe("fail");
+    const w = checkAppLinks({ app, live, found: { ...base, tagged: false } });
+    expect(w.status).toBe("warn");
+    expect(w.missing).toEqual(["store-link-tag"]);
+    expect(checkAppLinks({ app, live, found: { ...base, tagged: true } }).status).toBe("ok");
+  });
+});

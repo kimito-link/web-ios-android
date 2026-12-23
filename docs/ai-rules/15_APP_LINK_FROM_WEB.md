@@ -33,21 +33,33 @@ iPhone の Safari には `<meta name="apple-itunes-app">` の1行で純正バナ
      （Next.js なら `metadata.itunes.appId`）
 3. **置き場所**: ファーストビューに固執しない。機能の説明・利用者の声・プライバシーの説明のあとに置き、長いページでは同じ導線をくり返す。
    スマホでは画面下に小さく固定してもよい（全画面をふさがない）。詳しくは KB §2。
-4. **アプリの中では出さない**（Capacitor・WebView で開いているときは隠す。金型がそうする）。
-5. **リンクは自分のアプリの ID で**。同じ運営のほかのアプリへのリンク（相互リンク）は、自分のアプリへの導線の代わりにならない。
-6. **新しいアプリを出したら**、[`templates/scripts/lib/app-links.json`](../../templates/scripts/lib/app-links.json) に1行足す
+4. **ニコニコに倣う：使いやすさが先、そのうえで CVR・LTV を上げ CPA を下げる**（2026-12-23 りんく「webからアプリをインストールしてもらう導線もニコニコを見習って欲しい」
+   「まずはユーザーにとっての使いやすさは大事」「cvr LTV最大化 cpaの最小化めざして」。ニコ生の視聴ページを iPhone・Android の画面で開いて確かめた形）:
+   - **Web はそのまま使えるようにする**。ページを開いただけでストアへ飛ばさない・全画面でふさがない・「スマホはアプリで」と Web の中身を閉じない。ストアへは押したときだけ。
+     （ニコ生は番組を Web のまま見せ、操作の並びに「アプリで開く」を置くだけ。ニコ動のスマホブラウザ版を止めてアプリへ寄せた形は真似しない。）
+   - **中身のあるページ（動画・放送・記事・プロフィール・結果）には「アプリで開く」**を、共有・あとで見ると同じ並びに小さく置く。押すとアプリの同じ画面、入っていなければ
+     その端末のストア1つと「Web のまま見る」を並べたページ（金型 `app-open-button.html`・`app-open-fallback.html`）。開く用の住所は本番と別のサブドメインにする
+     （同じドメインのリンクでは iPhone がアプリを開かない。ニコ生も `cas.nicovideo.jp/app/lv…` を使う）。入っているのに開かない人への説明も添える。
+   - **ストアへのリンクに出所の印を付ける**（ニコ生は `utm_source=nicolive_spweb&utm_medium=watch&utm_campaign=launchapp&utm_content=lv…`）。
+     App Store は `pt=<appleProviderToken>&ct=<サービス>_web_<場所>`、Google Play は `referrer=utm_source=<サービス>_web&utm_medium=<場所>&utm_campaign=web_install`
+     （「アプリで開く」から来たものは `utm_campaign=app_open`）。これで App Store Connect・Play Console の入手元に Web 発の数が出て、
+     置き場所ごとの CVR（押された数→入手）を [07](07_GROWTH_METRICS.md) §7 の成長の段の台帳で比べられる。`pt=` は会社で1つなので、AI が App Store Connect の
+     キャンペーンリンクの画面から一度取って各リポの `app.config.json` の `stores.appleProviderToken` に入れる。
+5. **アプリの中では出さない**（Capacitor・WebView で開いているときは隠す。金型がそうする）。
+6. **リンクは自分のアプリの ID で**。同じ運営のほかのアプリへのリンク（相互リンク）は、自分のアプリへの導線の代わりにならない。
+7. **新しいアプリを出したら**、[`templates/scripts/lib/app-links.json`](../../templates/scripts/lib/app-links.json) に1行足す
    （id・名前・直すリポ・Web の URL・ascAppId・playPackageName）。足すのも AI がやる。
 
 ## 3. 止める・知らせる仕組み（AI が自分で回す）
 
 | いつ | 何が | 何をする |
 |---|---|---|
-| ストアに出す前 | `lint-pre-submission` の **CHECK 37**（`check-app-link.mjs`） | そのリポの Web のソースに、公開中のストアへの導線が無ければ **fail**。Safari バナーが無ければ warn。Web のページが無いリポは skip |
+| ストアに出す前 | `lint-pre-submission` の **CHECK 37**（`check-app-link.mjs`） | そのリポの Web のソースに、公開中のストアへの導線が無ければ **fail**。開いただけでストアへ飛ばす書き方（meta refresh・`location.replace`）も **fail**。Safari バナーが無い・ストアのリンクに出所の印（`ct=`・`referrer=`）が無いときは warn。Web のページが無いリポは skip |
 | 週1（月曜）と一覧を変えたとき | `.github/workflows/app-link-watch.yml`（`check-app-link.mjs --registry`） | 一覧の全ページを本番でブラウザで開き、導線が無いページがあれば Issue（ai-task）を立てる |
 | いつでも | `npm run app-link:check`（このキット）／`node scripts/check-app-link.mjs`（各リポ） | 同じ判定をその場で見る。`--offline` は公開中かを調べない |
 
 - 公開中かは App Store の公開検索（iTunes Lookup）と Google Play のページで AI が自分で確かめる。ネットに出られないときは warn に下げる（赤にしない）。
-- **判定しないこと**: 置き場所・文言・見た目の良し悪し、押された数。導線を入れたあとは、各サービスの数字（Web→ストアへのクリック）で配置を A/B テストする（KB §2・§7）。
+- **判定しないこと**: 置き場所・文言・見た目の良し悪し、押された数、「アプリで開く」が中身のページにあるか・アプリの同じ画面が開くか（アプリごとに画面の作りが違うので、入れたときに Appium／エミュレータで AI が開いて確かめる）、`pt=` が正しいか。導線を入れたあとは、各サービスの数字（Web→ストアへのクリック）で配置を A/B テストする（KB §2・§7）。
 
 ## 4. Issue が立ったら（AI がやる）
 

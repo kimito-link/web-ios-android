@@ -88,7 +88,25 @@
 - 健康/セルフケア系は **データの扱い（端末内のみ・第三者提供なし・登録不要）を平易な日本語で明記**し、
   導線の安心材料に転用する。
 
+## 6.5 ニコニコ（ニコ生）の実例（2026-12-23 実測）
+
+Web とネイティブの両方を長く続けているサービスの実物。iPhone 15・Pixel 7 の画面にして Playwright で開いた。
+
+- **ニコ生の視聴ページ**（`sp.live.nicovideo.jp/watch/lv…`）: 番組は Web のまま見られる。タイトルの下の操作の並び
+  （アプリで開く・あとで見る・ニコニ広告・共有・その他）の1つとして「アプリで開く」がある。全画面の案内は出ない。
+- その行き先は別ドメインの `https://cas.nicovideo.jp/app/lv…?utm_source=nicolive_spweb&utm_medium=watch&utm_campaign=launchapp&utm_content=lv…`。
+  同じ番組の ID を渡してアプリの同じ画面を開き、utm で「スマホ Web の視聴ページから」と数えている。
+- ニコ動の側も `nicovideo.applink.nicovideo.jp/?link=…/watch/sm9&utm_source=nicovideo_spweb` という別ドメインの開く用の住所を使い、
+  「アプリインストール済みでアプリ起動できない場合」の説明を横に置いている。
+- どちらのページにも `apple-itunes-app` は無かった（このキットでは Safari バナーは置く。置いても Web を邪魔しないため）。
+- 真似しないこと: ニコ動はスマホブラウザ版の視聴を止めてアプリへ寄せた時期がある（今回の実測は海外からの表示で、その案内が出た）。Web で見たい人を追い返すので、このキットでは採らない。
+→ 決まりは [15番 §2 の4](../docs/ai-rules/15_APP_LINK_FROM_WEB.md)。金型は `templates/web/app-open-button.html`・`app-open-fallback.html`。
+
 ## 7. 計測（未解決・要追加調査）
+
+- まず入れるもの（2026-12-23 決定）: ストアのリンクの出所の印。App Store は `pt=`（会社で1つ）と `ct=`（場所ごと・30文字まで）を付けると
+  App Store Connect の「キャンペーン」に出る（出典: Apple「Campaign links」 https://developer.apple.com/help/app-store-connect-analytics/acquisition/campaign-links/ ）。
+  Google Play は `referrer=utm_source=…&utm_medium=…&utm_campaign=…` を付けると Play Console の入手元に出る。
 
 - ATT / 個人情報保護法下で Web→ストア遷移→インストール→初回起動を結合計測する具体手法
   （SKAdNetwork/AdAttributionKit、Google Play Install Referrer、MMPの deferred/probabilistic）は

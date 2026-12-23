@@ -11,6 +11,8 @@
 | --- | --- | --- |
 | `app-download-section.html` | DL導線本体（Capacitor判定・UA出し分け・公式バッジ・mountスクリプト） | `{{ascAppId}}` / `{{playPackageName}}` / `{{productionUrl}}` を置換 |
 | `app-download.css` | バッジ・カードのスタイル（見える高さを48pxにそろえる。Google の PNG は余白込みで72px） | `{{primaryColor}}` / `{{accentColor}}` を置換 |
+| `app-open-button.html` | 中身のあるページ用の「アプリで開く」（スマホだけ・操作の並びに小さく・開く用のサブドメインへ・出所の印付き。ニコ生に倣う） | `{{appOpenOrigin}}` / `{{serviceId}}`、`data-page` / `data-content-id` |
+| `app-open-fallback.html` | 開く用の住所でアプリが入っていない人が見るページ（その端末のストア1つと「Web のまま見る」。自動で飛ばさない） | `app-download-section.html` と同じ＋`{{appName}}` / `{{helpUrl}}` |
 | `fetch-store-badges.mjs` | 公式の日本語バッジ（Apple SVG / Google PNG）を公式ソースから取得 | 無改変（出力先だけ引数で指定可） |
 
 ## 使い方
@@ -33,6 +35,8 @@
    - `{{ascAppId}}` = `stores.ascAppId`
    - `{{playPackageName}}` = `stores.playPackageName`
    - `{{productionUrl}}` = `https://` + `identity.productionDomain` + `/`
+   - `{{serviceId}}` = `templates/scripts/lib/app-links.json` の id、`{{appleProviderToken}}` = `stores.appleProviderToken`（無ければ `''`）
+   - 置いた場所ごとに `data-place`（top・footer など）を変える。ストアのリンクに `ct=` / `referrer=` が付き、場所ごとに入手が数えられる
    - **片方のストアにしか無いアプリ**（例: Google Play だけ公開中）は、無い方を空文字 `''` にする。
      無い方のバッジは出ず、その端末（Play だけなら iPhone）では導線ごと出ない（他OSのストアへ送らない）。
      App Store に無いなら手順3の Smart App Banner メタも置かない。
@@ -41,7 +45,13 @@
    各セクション後に置く / 反復する** 方がインストールに効く（健康・セルフケア系は
    特に「読んでから決める」ため）。詳細は KB 参照。
 
+5. **中身のあるページ（動画・記事・プロフィールなど）には `app-open-button.html`** を共有ボタンなどの並びに入れる。
+   開く用のサブドメイン（例 `open.<本番ドメイン>`）に AASA（`apple-app-site-association.example`）と assetlinks を置き、
+   アプリが入っていないときは `app-open-fallback.html` を返す。アプリ側はそのパスで同じ画面を開く。
+
 ## 守ること（ガイドライン由来・破ると規約違反リスク）
+
+- **開いただけでストアへ飛ばさない・全画面でふさがない。** Web はそのまま使え、ストアへは押したときだけ（`check-app-link.mjs` が fail）。
 
 - **公式バッジを使う。自作ダウンロードボタンで代替しない。** バッジ画像は無改変。
 - **Google バッジを App Store バッジより小さくしない**（同寸以上）。Google の公式 PNG は周りに余白があるので、48px にすると見える部分が約32pxになり小さく見える。CSS は Google だけ 72px＋負のマージンで、見える高さを 48px にそろえている（`.store-badge--play`）。

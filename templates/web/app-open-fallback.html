@@ -1,0 +1,53 @@
+<!doctype html>
+<!--
+  開く用の住所（例 open.<本番ドメイン>）で、アプリが入っていないときに見えるページの金型。
+  アプリが入っていれば iPhone / Android がアプリを開くので、このページは「入っていない人」と「開けなかった人」だけが見る。
+  決まり: docs/ai-rules/15_APP_LINK_FROM_WEB.md §2.5。ニコ生の「アプリで開く」が出す道に倣う。
+
+  ★自動でストアへ飛ばさない。押した人に、その端末のストア1つと「Web のまま見る」を並べて選んでもらう
+    （入れたくない人を Web に戻せる。使いやすさが先）。ニコニコも「アプリインストール済みでアプリ起動できない場合」の案内を添えている。
+
+  置換: {{ascAppId}} {{playPackageName}} {{serviceId}} {{appleProviderToken}} {{productionUrl}}（app-download-section.html と同じ）
+        {{appName}} = アプリの名前、{{helpUrl}} = 入っているのに開かないとき用の説明（無ければ '' で出さない）
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{appName}} をアプリで開く</title>
+<link rel="stylesheet" href="/css/app-download.css">
+</head>
+<body class="app-open-fallback">
+<main>
+  <h1 class="app-download__title">{{appName}} のアプリが入っていません</h1>
+  <p class="app-download__lead">入れると、続きをアプリで見られます。入れなくても、このまま Web で見られます。</p>
+  <div class="app-download__badges" id="fallback-badges"></div>
+  <p><a id="fallback-web" class="app-open-fallback__web" href="{{productionUrl}}">Web のまま見る</a></p>
+  <p id="fallback-help" hidden><a href="{{helpUrl}}">アプリが入っているのに開かないとき</a></p>
+</main>
+<script>
+(function () {
+  var ASC_APP_ID = '{{ascAppId}}', PLAY_PACKAGE = '{{playPackageName}}', SERVICE_ID = '{{serviceId}}', PROVIDER_TOKEN = '{{appleProviderToken}}';
+  var PROD = '{{productionUrl}}'.replace(/\/$/, ''), HELP = '{{helpUrl}}';
+  var p = new URLSearchParams(location.search);
+  var src = p.get('utm_source') || ((/^[a-z0-9_]+$/.test(SERVICE_ID) ? SERVICE_ID : 'site') + '_web');
+  var medium = (p.get('utm_medium') || 'page').replace(/[^a-z0-9_-]/gi, '');
+  var ua = navigator.userAgent || '';
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/.test(ua);
+  var hasApple = /^\d{6,12}$/.test(ASC_APP_ID), hasPlay = /^[A-Za-z]\w*(\.[A-Za-z_]\w*)+$/.test(PLAY_PACKAGE);
+  var apple = 'https://apps.apple.com/jp/app/id' + ASC_APP_ID + '?' + (/^\d+$/.test(PROVIDER_TOKEN) ? 'pt=' + PROVIDER_TOKEN + '&' : '')
+    + 'ct=' + encodeURIComponent((src + '_open_' + medium).slice(0, 30)) + '&mt=8';
+  var play = 'https://play.google.com/store/apps/details?id=' + PLAY_PACKAGE + '&referrer='
+    + encodeURIComponent('utm_source=' + src + '&utm_medium=' + medium + '&utm_campaign=app_open' + (p.get('utm_content') ? '&utm_content=' + p.get('utm_content') : ''));
+  var html = '';
+  if (hasApple && !isAndroid) html += '<a class="store-badge" href="' + apple + '"><img src="/images/store-badges/apple-appstore-ja.svg" alt="App Storeで入手"></a>';
+  if (hasPlay && !isIOS) html += '<a class="store-badge store-badge--play" href="' + play + '"><img src="/images/store-badges/google-play-ja.png" alt="Google Playで手に入れよう"></a>';
+  document.getElementById('fallback-badges').innerHTML = html;
+  document.getElementById('fallback-web').href = PROD + location.pathname; // 同じ中身の Web のページへ戻す
+  if (/^https:\/\//.test(HELP)) document.getElementById('fallback-help').hidden = false;
+})();
+</script>
+</body>
+</html>
