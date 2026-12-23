@@ -1,0 +1,42 @@
+{
+  "reviewedSha": "61ecba354109cc73d969c03d882581de286d8792",
+  "base": "1c498755330f37a7b402c32eb442806518c143d8",
+  "at": "2026-12-23T06:44:51+00:00",
+  "fixedBy": "claude",
+  "what": "人の表示の決まり・部品・lint CHECK 44",
+  "why": "りんく指定: 人の札は4点セットで X へ直行",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".decision-receipts.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "decisions.json",
+    "docs/ai-rules/25_PERSON_DISPLAY.md",
+    "docs/ai-rules/README.md",
+    "package.json",
+    "templates/person-chip/README.md",
+    "templates/person-chip/person-link.mjs",
+    "templates/person-chip/person-link.test.mjs",
+    "templates/scripts/check-person-display.mjs",
+    "templates/scripts/lib/person-display-check.mjs",
+    "templates/scripts/lint-pre-submission.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

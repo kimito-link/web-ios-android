@@ -137,6 +137,8 @@
     "eu-pld:check:selftest": "node templates/scripts/check-eu-pld.mjs --selftest",
     "app-update:check:selftest": "node templates/scripts/check-app-update.mjs --selftest",
     "notice-entry:check:selftest": "node templates/scripts/check-notice-entry.mjs --selftest",
+    "person-display:check:selftest": "node templates/scripts/check-person-display.mjs --selftest",
+    "person-chip:test": "vitest run templates/person-chip/person-link.test.mjs",
     "symptom-card:selftest": "node templates/scripts/check-symptom-card.mjs --selftest",
     "proposal:selftest": "node templates/scripts/check-proposal.mjs --selftest",
     "store-fields:check:selftest": "node templates/scripts/check-store-fields.mjs --selftest",

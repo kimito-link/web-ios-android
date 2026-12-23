@@ -899,6 +899,17 @@
         ".claude/hooks/guard-pr-draft.mjs",
         ".claude/hooks/guard-pr-draft.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-23T06:36:15.918Z",
+      "responsibility": "person-display-x-link",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "kimitolink-linktree/lib/x/x-profile-link.ts",
+      "scopePaths": [
+        "templates/person-chip/person-link.mjs",
+        "templates/scripts/lib/person-display-check.mjs",
+        "templates/scripts/check-person-display.mjs"
+      ]
     }
   ]
 }
