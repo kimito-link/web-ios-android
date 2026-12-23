@@ -1,0 +1,55 @@
+{
+  "reviewedSha": "b13d796eec1e5572111f0087214cb04e222c76b5",
+  "base": "4ad131d826983e7cb5bc2b09f99a6e10ca31be2f",
+  "at": "2026-12-23T14:59:47+00:00",
+  "fixedBy": "claude",
+  "what": "人の表示の部品 person-link.mjs に fetchKimitoPages（kimito.link の公開ページがあるかをまとめて問い合わせる）・ページが無い本人への作る案内 KIMITO_PAGE_PITCH・bio を足した",
+  "why": "人を出すところは kimito.link のプロフィールへ飛ばす決まり。ページが無い人はアプリ内プロフィールにし、本人にだけ作る案内を出すため",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261223-ba559723.json",
+    "docs/ai-rules/25_PERSON_DISPLAY.md",
+    "templates/person-chip/README.md",
+    "templates/person-chip/person-link.mjs",
+    "templates/person-chip/person-link.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 0h18m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 899,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-234345-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 868,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-234345-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "templates/person-chip/person-link.mjs",
+          "line": 152,
+          "reason": "既定引数の `globalThis.fetch`（146行）を `fetchImpl(url)` と裸で呼んでいる。このファイルは `export` のある ES module で strict なので `this` は undefined になり、ブラウザと Capacitor の WebView の `fetch` は Window のメソッドのため TypeError になる。157行の `catch` がそれを捨てて名前を Map に入れない。試験は fake を渡すので既定経路を通らず、WebView では有無が常に不明になり、ページがある人もアプリ内表示のまま、本人は `createPage`（129行）が true のままになる。",
+          "handled": "見送り: 自分の外から this を持たずに呼ぶ fetch は、WebIDL の決まりで this が無ければ global を使うので TypeError にならない（ブラウザ・WebView とも `const f = fetch; f(url)` は動く。Node でも strict mode で確認済み）。Illegal invocation になるのは別のオブジェクトを this にしたときだけ"
+        },
+        {
+          "severity": "高",
+          "file": "templates/person-chip/person-link.mjs",
+          "line": 80,
+          "reason": "`KIMITO_CREATE_PAGE_HREF` は `https://kimito.link/dashboard/` だけで、アプリへ戻すクエリもスキームも無い。90行は「X でログインするだけ」とログインへ誘導する。未ログインの `/dashboard/` は `/sign-in/?redirect_url=%2Fdashboard%2F` へ 307 し、`signInForceRedirectUrl=/dashboard/` は `redirect_url` より強いのでログイン後は本家に固定され送客元へ戻れない（`templates/web/auth-mode/nextjs/README.md` 210行、`_docs/DESIGN-signin-no-flicker-2026-10-05.md`）。出す条件はアプリ内の `isSelf` だけで本家のセッションは見ていない（129行）。",
+          "handled": "見送り: 不具合ではなく導線の設計。決まりは「本人にだけ kimito.link でページを作るを見せる。本人の操作なしに作らない」で、作る画面（kimito.link の /dashboard/）へ送るところまでが部品の役目。作った後に送り元のアプリへ戻す道は、kimito.link 側のログイン後の行き先の設計として別に扱う"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

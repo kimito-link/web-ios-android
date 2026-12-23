@@ -76,6 +76,24 @@ export function isDemoUsername(raw) {
   return !!u && DEMO_PEOPLE.some((p) => p.username === u.toLowerCase());
 }
 
+/** 本人にだけ出す「kimito.link でページを作る」の行き先（押したら作る画面へ行くだけ。ページは作らない・公開しない）。 */
+export const KIMITO_CREATE_PAGE_HREF = `${KIMITO_LINK_ORIGIN}/dashboard/`;
+export const KIMITO_CREATE_PAGE_LABEL = 'kimito.link でページを作る';
+
+/**
+ * 公開ページがまだ無い本人にだけ、アプリの中のプロフィールに出す案内（作るメリット。2026-12-23 りんく「使うメリットもちゃんと入れて」）。
+ * 他の人のプロフィールには出さない。
+ */
+export const KIMITO_PAGE_PITCH = Object.freeze({
+  heading: '詳しい内容は kimito.link のページで',
+  points: Object.freeze([
+    'X でログインするだけで、ページが作れます',
+    'リンクと X の投稿が1ページに並びます',
+    'ページが見られた数がわかります',
+    'X のプロフィールに貼ると、見に来た人があなたのページへ来られます',
+  ]),
+});
+
 /**
  * 1人分の札に出すもの。
  * status: 'member'（ふつう）・'guest'（ログインしていない人）・'deleted'（退会した人）。
@@ -83,16 +101,17 @@ export function isDemoUsername(raw) {
  * 押した先: kimito.link の公開ページがあれば（hasKimitoPage）そこ。無ければ inAppProfileHref（アプリの中のプロフィール画面）。
  * createPage: 本人（isSelf）で kimito.link のページがまだ無いときだけ true。画面は「kimito.link でページを作る」を出す
  *   （押したら作る画面へ。本人の操作なしにページを作らない・公開しない）。
+ * bio: X の自己紹介（取れたときだけ。アプリの中のプロフィール画面に出す。作らない）。
  * demo: 見本の人。ゆっくり3人以外は missing に 'demoPerson' を入れる。
  */
 export function personCard({
-  iconUrl, name, username, followers, hasKimitoPage = false, inAppProfileHref = null,
+  iconUrl, name, username, followers, bio, hasKimitoPage = false, inAppProfileHref = null,
   status = 'member', isSelf = false, demo = false,
 } = {}) {
   if (status === 'guest' || status === 'deleted') {
     const label = status === 'guest' ? 'ゲスト' : '退会したユーザー';
     return {
-      iconUrl: null, name: label, handleLabel: null, followersLabel: null, href: null,
+      iconUrl: null, name: label, handleLabel: null, followersLabel: null, bio: null, href: null,
       clickable: false, createPage: false, demoBadge: null, ariaLabel: label, missing: [],
     };
   }
@@ -104,6 +123,7 @@ export function personCard({
     name: typeof name === 'string' && name.trim() ? name.trim() : (handle ? `@${handle}` : null),
     handleLabel: handle ? `@${handle}` : null,
     followersLabel: formatFollowers(followers),
+    bio: typeof bio === 'string' && bio.trim() ? bio.trim() : null,
     href: kimito ?? inApp,
     clickable: !!(kimito ?? inApp),
     createPage: !!isSelf && !kimito,
@@ -113,4 +133,28 @@ export function personCard({
   card.missing = ['iconUrl', 'name', 'handleLabel', 'href'].filter((k) => card[k] == null);
   if (demo && !isDemoUsername(handle)) card.missing.push('demoPerson');
   return card;
+}
+
+/** 公開ページがあるかを聞く口（kimito.link。GET ?u=a,b,c → { pages: { a: true, b: false } }。名前は小文字・50人まで・CORS は *）。 */
+export const KIMITO_PAGE_LOOKUP_URL = `${KIMITO_LINK_ORIGIN}/api/public-page/exists`;
+
+/**
+ * kimito.link の公開ページがあるかをまとめて聞く（一覧なら出す人の名前で1回だけ呼ぶ）。答え: Map<小文字の名前, boolean>。
+ * 聞けなかった名前は Map に入らない（＝分からない。personCard には hasKimitoPage: false として渡し、アプリの中のプロフィールへ）。
+ * ★X は呼ばない（kimito.link 側は Clerk の登録と公開設定だけを見る）。
+ */
+export async function fetchKimitoPages(usernames, fetchImpl = globalThis.fetch) {
+  const names = [...new Set((usernames ?? []).map(normalizeXUsername).filter(Boolean).map((u) => u.toLowerCase()))];
+  const out = new Map();
+  for (let i = 0; i < names.length; i += 50) {
+    const chunk = names.slice(i, i + 50);
+    try {
+      const res = await fetchImpl(`${KIMITO_PAGE_LOOKUP_URL}?u=${chunk.map(encodeURIComponent).join(',')}`);
+      if (!res?.ok) continue;
+      const body = await res.json();
+      const pages = body && typeof body.pages === 'object' ? body.pages : {};
+      for (const n of chunk) if (typeof pages[n] === 'boolean') out.set(n, pages[n]);
+    } catch { /* 聞けなければ分からないまま */ }
+  }
+  return out;
 }

@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest';
 import {
   DEMO_PEOPLE, FOLLOWERS_UNKNOWN, detectShell, formatFollowers, isDemoUsername, kimitoProfileHref,
-  normalizeXUsername, personCard, xProfileHref,
+  normalizeXUsername, personCard, xProfileHref, fetchKimitoPages, KIMITO_CREATE_PAGE_HREF, KIMITO_PAGE_PITCH,
 } from './person-link.mjs';
 
 test('ユーザー名は @ を外し、正しい形だけ通す', () => {
@@ -80,4 +80,29 @@ test('見本はゆっくり3人だけ。【デモ】を付け、ほかの人は 
   expect(ok.missing).toEqual([]);
   const fake = personCard({ name: '山田', username: 'yamada_demo', iconUrl: '/a.png', inAppProfileHref: '/u/y', demo: true });
   expect(fake.missing).toContain('demoPerson');
+});
+
+test('公開ページの有無はまとめて1回聞く。聞けなかった名前は分からないまま', async () => {
+  const calls = [];
+  const fake = async (url) => {
+    calls.push(url);
+    return { ok: true, json: async () => ({ pages: { abc: true, def: false } }) };
+  };
+  const m = await fetchKimitoPages(['@ABC', 'def', 'ghi', 'bad name'], fake);
+  expect(calls).toEqual(['https://kimito.link/api/public-page/exists?u=abc,def,ghi']);
+  expect(m.get('abc')).toBe(true);
+  expect(m.get('def')).toBe(false);
+  expect(m.has('ghi')).toBe(false);
+  const down = await fetchKimitoPages(['abc'], async () => { throw new Error('offline'); });
+  expect(down.size).toBe(0);
+});
+
+test('ページが無い本人には作る案内（メリット付き）を出し、bio は取れたときだけ', () => {
+  const me = personCard({ name: 'こん太', username: 'yukkurikonta', bio: ' ゆっくりしていってね ', inAppProfileHref: '/me/', isSelf: true });
+  expect(me.createPage).toBe(true);
+  expect(me.bio).toBe('ゆっくりしていってね');
+  expect(KIMITO_CREATE_PAGE_HREF).toBe('https://kimito.link/dashboard/');
+  expect(KIMITO_PAGE_PITCH.points.length).toBe(4);
+  expect(personCard({ name: 'a', username: 'abc', inAppProfileHref: '/u/a' }).bio).toBeNull();
+  expect(personCard({ status: 'guest', bio: 'x' }).bio).toBeNull();
 });

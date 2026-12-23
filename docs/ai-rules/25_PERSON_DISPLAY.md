@@ -20,8 +20,9 @@
 8. 見本には【デモ】と付け、本物の人数や順位には混ぜない。
 
 読み方（AI が決めた細目）:
-- kimito.link のプロフィールページは `https://kimito.link/<X のユーザー名を小文字>`（kimitolink-linktree の `app/(public)/[username]`）。ページがあるか（`hasKimitoPage`）は各アプリが kimito.link の利用者かどうかで決める。分からなければ無い扱い（アプリの中のプロフィールへ）。
+- kimito.link のプロフィールページは `https://kimito.link/<X のユーザー名を小文字>`（kimitolink-linktree の `app/(public)/[username]`）。ページがあるか（`hasKimitoPage`）は、kimito.link の `GET /api/public-page/exists?u=a,b,c`（Clerk の登録と公開設定だけを見る・X は呼ばない・50人まで・CORS は *）を部品の `fetchKimitoPages()` で一覧ごとに1回聞いて決める（2026-12-23 追加、kimitolink-linktree#681）。聞けなければ無い扱い（アプリの中のプロフィールへ）。
 - 自分の札（ヘッダー・マイページ）も同じ4つを出す。押す先は自分の kimito.link のページ。無ければ「kimito.link でページを作る」を出す（押したら作る画面へ行くだけ）。
+- 公開ページが無い人のアプリの中のプロフィール画面は、アイコン・名前・@ID・フォロワー数に、取れていれば bio を出す。本人にだけ `KIMITO_PAGE_PITCH`（見出し「詳しい内容は kimito.link のページで」と作るメリット4行）と「kimito.link でページを作る」（`KIMITO_CREATE_PAGE_HREF`）を添える（2026-12-23 りんく「使うメリットもちゃんと入れて」）。
 - 「フォロワー 0人」は、取れた数が 0 のときだけ。取れていないのに 0・「—」・作った数を出さない。
 - 見本の3人は X に実在するアカウント（@yukkurilink・@yukkurikonta・@yukkuritanunee）で、kimito.link のページもある（2026-12-23 に 200 を確かめた）。見本にフォロワー数を書き込まない。本物の数を取れたときだけ出し、取れなければ「フォロワー未取得」。
 - キャラクターの絵・OG 画像（押せない絵）は対象外。
@@ -33,6 +34,7 @@
 | 4つをセット | `personCard({...})` が4つの表示用の値と `missing` を返す。画面の試験で `missing` が空かを見る |
 | 押すと kimito.link | `personCard().href` は `kimitoProfileHref()`（ページがある人）か `inAppProfileHref`（無い人）。X の URL にはならない |
 | X へはプロフィールページから | `xProfileHref(username, shell)` は kimito.link のプロフィールページの画面（先頭に `person-link: profile-page` の印）の「X で見る」だけで使う。Capacitor の Android は `twitter://` で X アプリへ渡す（x.com を allowNavigation に入れているとアプリの中で X が開いて戻れないため） |
+| ページの有無 | `fetchKimitoPages(names)` が `Map<小文字の名前, boolean>` を返す。答えを `hasKimitoPage` に渡す |
 | ページを作る | `personCard().createPage` が本人でページが無いときだけ true |
 | フォロワー未取得 | `formatFollowers()` が数の無いとき「フォロワー未取得」を返す |
 | ゲスト・退会 | `personCard({ status: 'guest' / 'deleted' })` は href・@ID・画像なし、`clickable: false` |
