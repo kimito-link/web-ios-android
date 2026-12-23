@@ -66,7 +66,9 @@ describe("brainsLine", () => {
     const t = budgetNotice(budgetMode(usage(88, 0), NOW), { brains: b(new Date(NOW - 3600e3).toISOString()), now: NOW });
     expect(t).toContain("手を動かす=muse");
     expect(t).toContain("文章=groq");
-    expect(t).toContain("止まっている=grok・glm");
+    expect(t).toContain("止まっている=glm");
+    expect(t).toContain("直近の1回が失敗（自動では使う）=grok"); // dispatch の auto は quota・down だけ飛ばす（#461）
+    expect(t).not.toContain("止まっている=grok");
     expect(t).not.toContain("Codex が先頭");
   });
   it("brains.json が古い・無いときは何も言わない", () => {
