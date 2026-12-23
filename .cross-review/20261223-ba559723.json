@@ -1,0 +1,36 @@
+{
+  "reviewedSha": "ba559723254df419ceb574823f0d6d90ee61fca3",
+  "base": "4ad131d826983e7cb5bc2b09f99a6e10ca31be2f",
+  "at": "2026-12-23T13:07:21+00:00",
+  "fixedBy": "claude",
+  "what": "人の表示の部品 templates/person-chip/person-link.mjs に、kimito.link の公開ページがあるかをまとめて聞く fetchKimitoPages と KIMITO_PAGE_LOOKUP_URL を足した。ページが無い本人にだけ見せる『kimito.link でページを作る』案内（メリットの文）と bio の表示も部品に足した。決まり25とREADMEを更新",
+  "why": "人の札を押したら、いきなり X ではなく kimito.link のプロフィールページへ。ページが無い人はアプリ内のプロフィールを出し、本人にだけ作る案内を出すため（りんくの人の表示ルール）",
+  "focus": "取得失敗時に誤って『ページあり』としないか・@付き/大文字のIDの正規化・URLの組み立て（ユーザー入力のエンコード）・本人判定・取れていないフォロワー数を作っていないか",
+  "files": [
+    "docs/ai-rules/25_PERSON_DISPLAY.md",
+    "templates/person-chip/README.md",
+    "templates/person-chip/person-link.mjs",
+    "templates/person-chip/person-link.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 7,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-220711-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
