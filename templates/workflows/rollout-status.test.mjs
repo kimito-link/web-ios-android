@@ -48,6 +48,22 @@ describe('rollout-status: 段4 必須チェック', () => {
     expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: [], recentPrs: 2 }).status).toBe('fail');
     expect(judgeRequired({ protection: { contexts: ['no-regression'] }, rules: [], recentPrs: 0 }).status).toBe('pass');
   });
+  it('判定の順番: 読めない・有料プラン・ほかの必須がある休眠リポは休眠にしない', () => {
+    expect(judgeRequired({ protection: { error: 'gh: Resource not accessible by integration (HTTP 403)' }, rules: [], recentPrs: 0 }).status).toBe('unmeasured');
+    expect(judgeRequired({ protection: { error: 'Upgrade to GitHub Pro or make this repository public to enable this feature.' }, rules: [], recentPrs: 0 }).status).toBe('blocked');
+    const other = judgeRequired({ protection: { contexts: ['build'] }, rules: [], recentPrs: 0 });
+    expect(other.status).toBe('fail');
+    expect(other.note).toContain('build');
+  });
+  it('知らないエラー（5xx など）は休眠にも「無い」にもしない', () => {
+    expect(judgeRequired({ protection: { error: 'gh: Server Error (HTTP 502)' }, rules: [], recentPrs: 1 }).status).toBe('unmeasured');
+  });
+  it('PR 一覧を読めない（null）・数でない値は休眠にせず、読めなかったと書く', () => {
+    const r = judgeRequired({ protection: { error: 'Branch not protected' }, rules: [], recentPrs: null });
+    expect(r.status).toBe('fail');
+    expect(r.note).toContain('PR 一覧を読めず');
+    expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: [], recentPrs: Infinity }).status).toBe('fail');
+  });
   it('ほかの必須だけ・何も無いは赤', () => {
     expect(judgeRequired({ protection: { contexts: ['build'] }, rules: [] }).status).toBe('fail');
     expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: { error: 'x' } }).status).toBe('fail');

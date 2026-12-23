@@ -67,6 +67,7 @@ export function judgeDeployGuard({ ways, workflowsText, pkg, noRegressionText, s
 export const ACTIVE_PRS_60D = 2;
 
 export function judgeRequired({ protection, rules, recentPrs = Infinity }) {
+  // recentPrs: 60日の PR 数。null は「一覧を読めなかった」（休眠にはしない）
   const contexts = new Set();
   if (protection && !protection.error) {
     for (const c of protection.contexts ?? []) contexts.add(c);
@@ -79,9 +80,13 @@ export function judgeRequired({ protection, rules, recentPrs = Infinity }) {
   const err = protection?.error || '';
   if (/Upgrade to GitHub Pro|make this repository public/i.test(err)) return { status: 'blocked', note: '非公開リポの必須チェックは有料プランが要る' };
   if (/not accessible by integration|Must have admin|HTTP 403/i.test(err) && !contexts.size) return { status: 'unmeasured', note: `保護設定を読めない（${err.slice(0, 60)}）。管理者の gh で走らせる` };
-  if (recentPrs < ACTIVE_PRS_60D) return { status: 'skip', note: `休眠（60日で PR ${recentPrs} 本）。必須チェックは無いが、PR が ${ACTIVE_PRS_60D} 本以上に増えたら×に戻る` };
+  // ほかの必須チェックがあるなら、休眠でも「無い」とは言わない（事実と違う文を出さない）
   if (contexts.size) return { status: 'fail', note: `必須に no-regression が無い（今: ${[...contexts].join(', ')}）` };
-  return { status: 'fail', note: '必須チェックが1つも無い' };
+  // 「保護なし」以外の読めなかった理由（5xx・知らない文）は、必須が無いとは決めない
+  if (err && !/Branch not protected|HTTP 404/i.test(err)) return { status: 'unmeasured', note: `保護設定を読めない（${err.slice(0, 60)}）` };
+  const prsKnown = typeof recentPrs === 'number' && Number.isFinite(recentPrs);
+  if (prsKnown && recentPrs < ACTIVE_PRS_60D) return { status: 'skip', note: `休眠（60日で PR ${recentPrs} 本）。必須チェックは無いが、PR が ${ACTIVE_PRS_60D} 本以上に増えたら×に戻る` };
+  return { status: 'fail', note: `必須チェックが1つも無い${recentPrs === null ? '（PR 一覧を読めず、休眠かは見ていない）' : ''}` };
 }
 
 /** テスト（vitest 以外も）の有無と CI で走るか（純関数）。vitest は check-tests-are-run の判定をそのまま使う。 */
@@ -169,7 +174,7 @@ export async function inspect(repo, def) {
       recentPrs: (() => {
         const prs = ghJson(`repos/${repo}/pulls?state=all&per_page=30&sort=created&direction=desc`);
         const since = Date.now() - 60 * 86400_000;
-        return Array.isArray(prs) ? prs.filter((p) => Date.parse(p.created_at) >= since).length : Infinity;
+        return Array.isArray(prs) ? prs.filter((p) => Date.parse(p.created_at) >= since).length : null;
       })(),
       protection: ghJson(`repos/${repo}/branches/${encodeURIComponent(def)}/protection/required_status_checks`),
       rules: ghJson(`repos/${repo}/rules/branches/${encodeURIComponent(def)}`),
