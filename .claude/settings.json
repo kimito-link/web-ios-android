@@ -541,6 +541,16 @@
         "hooks": [
           {
             "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-pc-disk-low.mjs\"",
+            "timeout": 5,
+            "statusMessage": "PC の C の空きを確認中..."
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
             "timeout": 5,
             "statusMessage": "github 直下の散らかりを確認中..."

@@ -1,0 +1,35 @@
+{
+  "reviewedSha": "60af769885deaff34166c0342250a8ef9c13a249",
+  "base": "125ac796c8c970eb9c0b0c24e26247365cc85965",
+  "at": "2026-12-23T20:47:21+00:00",
+  "fixedBy": "claude",
+  "what": "PC の掃除の道具にブラウザのプロファイルの片づけと空き不足の知らせを足した",
+  "why": "#522 会社PCで35GB残り C が2GBまで減った",
+  "focus": "使用中のプロファイルを消さないか・プロセス一覧が読めないときに消さないか",
+  "files": [
+    ".claude/hooks/inject-pc-disk-low.mjs",
+    ".claude/hooks/inject-pc-disk-low.test.mjs",
+    ".claude/settings.json",
+    "templates/pc-janitor/README.md",
+    "templates/pc-janitor/disk-janitor.ps1",
+    "templates/pc-janitor/disk-janitor.test.ps1"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

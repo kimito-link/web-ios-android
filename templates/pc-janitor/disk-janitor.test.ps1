@@ -7,8 +7,11 @@
 #   2. the same source handled again gets a new destination and the earlier notes are not changed;
 #   3. moving every destination back with the command written in _MOVED-FROM.txt gives back the
 #      original files byte for byte.
-# Offload refuses drive C, so the test needs another drive (TestDrive, default D:). Without one it
-# prints SKIPPED and exits 1, so a missing drive is never read as a pass.
+#   4. (2026-12-24, #522) browser profiles inside a LIVE session folder: an idle one is removed, a recently
+#      written one and one whose path a running process names are kept, other files are untouched,
+#      and disk-status.json says low with the free space.
+# Part 4 runs first and needs no other drive. Offload refuses drive C, so parts 1-3 need another drive
+# (TestDrive, default D:). Without one it prints SKIPPED and exits 1, so a missing drive is never read as a pass.
 #
 # Usage: pwsh -NoProfile -File templates/pc-janitor/disk-janitor.test.ps1 [-TestDrive E:]
 
@@ -16,10 +19,62 @@ param([string]$TestDrive = 'D:', [string]$Janitor = '')
 
 $ErrorActionPreference = 'Stop'
 $janitor = if ($Janitor) { $Janitor } else { Join-Path $PSScriptRoot 'disk-janitor.ps1' }
-if (-not (Test-Path -LiteralPath "$TestDrive\")) { Write-Output "SKIPPED: drive $TestDrive not found"; exit 1 }
-$base = Join-Path "$TestDrive\" ("janitor-test-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $fails = New-Object System.Collections.Generic.List[string]
 function Check([bool]$ok, [string]$what) { if ($ok) { Write-Output "ok   $what" } else { Write-Output "FAIL $what"; $fails.Add($what) } }
+$q = { param($s) "'" + ($s -replace "'", "''") + "'" }
+
+# 4) browser profiles in a live session (no other drive needed)
+$pbase = Join-Path ([IO.Path]::GetTempPath()) ("janitor-prof-test-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$holder = $null
+try {
+  $sess = Join-Path $pbase 'claude\proj\sess1'
+  $scratch = Join-Path $sess 'scratchpad'
+  function New-Profile([string]$p, [int]$hoursOld) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $p 'Default\Cache') | Out-Null
+    Set-Content -LiteralPath (Join-Path $p 'Local State') -Value '{}' -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $p 'Default\Cache\data_0') -Value ('x' * 4096) -Encoding utf8
+    $t = (Get-Date).AddHours(-$hoursOld)
+    Get-ChildItem -LiteralPath $p -Recurse -Force | ForEach-Object { $_.LastWriteTime = $t }
+    (Get-Item -LiteralPath $p).LastWriteTime = $t
+  }
+  $idle = Join-Path $scratch 'prof-idle'; New-Profile $idle 5
+  $recent = Join-Path $scratch 'prof-recent'; New-Profile $recent 0
+  $inUse = Join-Path $scratch 'prof-inuse'; New-Profile $inUse 5
+  $deep = Join-Path $scratch 'run1\chrome-profile'; New-Profile $deep 5
+  $plain = Join-Path $scratch 'notes'; New-Item -ItemType Directory -Force -Path $plain | Out-Null
+  Set-Content -LiteralPath (Join-Path $plain 'work.txt') -Value 'keep me' -Encoding utf8
+  (Get-Item -LiteralPath $plain).LastWriteTime = (Get-Date).AddHours(-5)
+  # a running process that names the profile, as a browser started with --user-data-dir=<path> does
+  $sp = @{ FilePath = (Get-Process -Id $PID).Path; ArgumentList = @('-NoProfile', '-Command', "Start-Sleep -Seconds 120 # --user-data-dir=$inUse"); PassThru = $true }
+  if ($IsWindows) { $sp.WindowStyle = 'Hidden' }
+  $holder = Start-Process @sp
+  Start-Sleep -Seconds 2
+  $ops = Join-Path $pbase 'ops'
+  $cmd = "& $(& $q $janitor) -Apply -SkipTemp -GithubRoot $(& $q (Join-Path $pbase 'gh')) -TmpRoots $(& $q (Join-Path $pbase 'none'))" +
+    " -SessionTempRoot $(& $q (Join-Path $pbase 'claude')) -ProfileSweepBelowGB 1000000 -ProfileIdleHours 3 -LowSpaceGB 1000000" +
+    " -ReportPath $(& $q (Join-Path $ops 'report.json')) -RescueRoot $(& $q (Join-Path $ops 'rescued')) -OffloadRoot ''"
+  & pwsh -NoProfile -ExecutionPolicy Bypass -Command $cmd | Out-Null
+  Check (-not (Test-Path -LiteralPath $idle)) 'idle profile in a live session was removed'
+  Check (-not (Test-Path -LiteralPath $deep)) 'idle profile two levels down was removed'
+  Check (Test-Path -LiteralPath $recent) 'recently written profile was kept'
+  Check (Test-Path -LiteralPath $inUse) 'profile named by a running process was kept'
+  Check ((Get-Content -LiteralPath (Join-Path $plain 'work.txt') -Raw).Trim() -eq 'keep me') 'non-profile folder untouched'
+  $rep = Get-Content -LiteralPath (Join-Path $ops 'report.json') -Raw | ConvertFrom-Json
+  Check ($rep.profilesRemovedCount -eq 2) "report counts 2 removed profiles (got $($rep.profilesRemovedCount))"
+  Check (@($rep.profilesKept | Where-Object { $_.path -eq $inUse -and $_.reason -like 'in use*' }).Count -eq 1) 'report says why the in-use profile was kept'
+  $st = Get-Content -LiteralPath (Join-Path $ops 'disk-status.json') -Raw | ConvertFrom-Json
+  Check ($st.low -eq $true) 'disk-status.json says low'
+  Check ($null -ne $st.freeGB -and $null -ne $st.at) 'disk-status.json has free space and time'
+} finally {
+  if ($holder -and -not $holder.HasExited) { Stop-Process -Id $holder.Id -Force -ErrorAction SilentlyContinue }
+  if (Test-Path -LiteralPath $pbase) { Remove-Item -LiteralPath $pbase -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+if (-not (Test-Path -LiteralPath "$TestDrive\")) {
+  if ($fails.Count) { Write-Output "FAILED: $($fails.Count)"; exit 1 }
+  Write-Output "SKIPPED: drive $TestDrive not found (offload parts 1-3 not run)"; exit 1
+}
+$base = Join-Path "$TestDrive\" ("janitor-test-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 
 function New-OldTree([string]$p, [string]$tag) {
   New-Item -ItemType Directory -Force -Path (Join-Path $p 'sub') | Out-Null
@@ -42,8 +97,8 @@ function Same-Hashes($x, $y) {
 }
 function Invoke-Janitor {
   # -Command (not -File): -File cannot pass a string array to -TmpRoots
-  $q = { param($s) "'" + ($s -replace "'", "''") + "'" }
   $cmd = "& $(& $q $janitor) -Apply -SkipTemp -GithubRoot $(& $q (Join-Path $base 'gh'))" +
+    " -SessionTempRoot $(& $q (Join-Path $base 'no-sessions'))" +
     " -TmpRoots $(& $q (Join-Path $base 'A\tmp')),$(& $q (Join-Path $base 'B\tmp'))" +
     " -OffloadRoot $(& $q (Join-Path $base 'off')) -OffloadAfterDays 1 -OffloadKeepFreeGB 0" +
     " -ReportPath $(& $q (Join-Path $base 'ops\report.json')) -RescueRoot $(& $q (Join-Path $base 'ops\rescued'))"

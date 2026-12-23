@@ -54,7 +54,11 @@ param(
   [double]$OffloadAfterDays = 2,
   [double]$OffloadKeepFreeGB = 100,
   [switch]$NoPopup,
-  [switch]$SkipTemp
+  [switch]$SkipTemp,
+  [string]$SessionTempRoot = '',
+  [double]$ProfileIdleHours = 3,
+  [double]$ProfileSweepBelowGB = -1,
+  [string]$StatusPath = ''
 )
 
 $ErrorActionPreference = 'Continue'
@@ -62,14 +66,21 @@ $ErrorActionPreference = 'Continue'
 # and the progress UI can block so the call never returns (measured: default = no return even for 1KB,
 # SilentlyContinue = 0.4s). Turn progress off for the whole script (templates/diagnostics/check-silent-hang-guard.mjs).
 $ProgressPreference = 'SilentlyContinue'
+# The janitor runs on Windows. The non-Windows branches only exist so the self-test can run in the cloud.
+function Get-FreeGB {
+  if ($IsLinux -or $IsMacOS) { return [math]::Round(([IO.DriveInfo]'/').AvailableFreeSpace / 1GB, 1) }
+  [math]::Round((Get-PSDrive C).Free / 1GB, 1)
+}
 $now = Get-Date
-$lowSpace = ([math]::Round((Get-PSDrive C).Free / 1GB, 1)) -lt $LowSpaceGB
+$lowSpace = (Get-FreeGB) -lt $LowSpaceGB
 $effAgeH = if ($lowSpace) { [math]::Min($MinAgeHours, $LowSpaceMinAgeHours) } else { $MinAgeHours }
 if (-not $GithubRoot) { $GithubRoot = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Resilio\github' }
 if (-not $ReportPath) { $ReportPath = Join-Path $env:USERPROFILE 'claude-ops\disk-janitor.last.json' }
 if (-not $RescueRoot) { $RescueRoot = Join-Path $env:USERPROFILE 'claude-ops\rescued' }
+if (-not $SessionTempRoot) { $SessionTempRoot = Join-Path $env:TEMP 'claude' }
+if ($ProfileSweepBelowGB -lt 0) { $ProfileSweepBelowGB = $LowSpaceGB }
+if (-not $StatusPath) { $StatusPath = Join-Path (Split-Path $ReportPath) 'disk-status.json' }
 
-function Get-FreeGB { [math]::Round((Get-PSDrive C).Free / 1GB, 1) }
 
 function Get-DirBytes([string]$p) {
   (Get-ChildItem -LiteralPath $p -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
@@ -93,7 +104,8 @@ function Remove-JunctionsFirst([string]$p) {
 
 function Remove-Tree([string]$p) {
   Remove-JunctionsFirst $p
-  cmd /c rmdir /s /q "$p" 2>$null
+  if ($IsLinux -or $IsMacOS) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+  else { cmd /c rmdir /s /q "$p" 2>$null }
   -not (Test-Path -LiteralPath $p)
 }
 
@@ -378,6 +390,57 @@ if (Test-Path -LiteralPath $claudeTmp) {
 
 }
 
+# 3c) Browser profiles inside LIVE sessions (2026-12-24: C free 18GB -> 2GB in hours; one running session's
+#     scratchpad held 35GB of Playwright/Chrome profiles, ~0.3GB each). 3b waits until the whole session
+#     is idle for TempAgeDays, so it never helped while the session ran. When C is below ProfileSweepBelowGB,
+#     a profile folder (it holds 'Local State' or a 'Default' folder) is removed even in a live session,
+#     but only when (1) no file in it was written for ProfileIdleHours and (2) no running process names
+#     its path on the command line (a browser using it is started with --user-data-dir=<path>).
+#     A profile is a browser's throw-away state, not work, so nothing that a session needs is lost;
+#     a locked file makes the delete fail and the folder is kept.
+$profilesRemoved = New-Object System.Collections.Generic.List[object]
+$profilesKept = New-Object System.Collections.Generic.List[object]
+
+function Test-BrowserProfile([string]$p) {
+  (Test-Path -LiteralPath (Join-Path $p 'Local State') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $p 'Default') -PathType Container)
+}
+
+function Find-BrowserProfiles([string]$root, [int]$depth) {
+  # Stops at the first profile on each branch (a profile is never searched inside).
+  if ($depth -lt 0) { return }
+  Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object {
+    if (Test-BrowserProfile $_.FullName) { $_.FullName }
+    else { Find-BrowserProfiles $_.FullName ($depth - 1) }
+  }
+}
+
+function Get-ProcessCommandLines {
+  # $null means "could not read the list" and then nothing is removed (fail-closed).
+  try { return @(Get-CimInstance Win32_Process -ErrorAction Stop | ForEach-Object { "$($_.CommandLine)" } | Where-Object { $_ }) } catch {}
+  try { return @(Get-Process -ErrorAction Stop | ForEach-Object { "$($_.CommandLine)" } | Where-Object { $_ }) } catch {}
+  $null
+}
+
+if ((Get-FreeGB) -lt $ProfileSweepBelowGB -and (Test-Path -LiteralPath $SessionTempRoot)) {
+  $cmdLines = Get-ProcessCommandLines
+  foreach ($prof in @(Find-BrowserProfiles $SessionTempRoot 4)) {
+    $gb = [double][math]::Round([double](Get-DirBytes $prof) / 1GB, 2)
+    $idleH = ($now - (Get-NewestWrite $prof)).TotalHours
+    $why = $null
+    if ($null -eq $cmdLines -or $cmdLines.Count -eq 0) { $why = 'process list unavailable' }
+    elseif ($idleH -lt $ProfileIdleHours) { $why = "recent ($([math]::Round($idleH, 1)) h)" }
+    else {
+      $needle = $prof.TrimEnd('\').ToLowerInvariant().Replace('/', '\')
+      # forward slashes too (Node/Playwright often pass C:/Users/.../prof1)
+      $user = @($cmdLines | Where-Object { $l = $_.ToLowerInvariant().Replace('/', '\'); $l.Contains($needle) })
+      if ($user.Count) { $why = 'in use by a running process' }
+    }
+    if (-not $why -and $Apply -and -not (Remove-Tree $prof)) { $why = 'delete failed (in use?)' }
+    if ($why) { $profilesKept.Add([pscustomobject]@{ path = $prof; gb = $gb; reason = $why }) }
+    else { $profilesRemoved.Add([pscustomobject]@{ path = $prof; gb = $gb; idleHours = [math]::Round($idleH, 1) }) }
+  }
+}
+
 # 4) package-manager caches (re-downloadable)
 if ($Apply -and -not $SkipTemp) {
   if (Get-Command pnpm -ErrorAction SilentlyContinue) { pnpm store prune 2>$null | Out-Null }
@@ -403,12 +466,17 @@ $report = [pscustomobject]@{
   offloadedCount = $offloaded.Count; offloadRoot = $OffloadRoot
   offloadedGB = [math]::Round((($offloaded | Measure-Object gb -Sum).Sum), 1)
   offloaded = $offloadedArr
+  profilesRemovedCount = $profilesRemoved.Count
+  profilesRemovedGB = [math]::Round((($profilesRemoved | Measure-Object gb -Sum).Sum), 1)
+  profilesRemoved = [object[]]$profilesRemoved.ToArray()
+  profilesKept = [object[]]$profilesKept.ToArray()
 }
 New-Item -ItemType Directory -Force -Path (Split-Path $ReportPath) | Out-Null
 $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ReportPath -Encoding utf8
 
 "C free: $freeBefore GB -> $freeAfter GB  (dirs $($removed.Count) = $([math]::Round((($removed | Measure-Object gb -Sum).Sum),1)) GB, temp $([math]::Round($tempGB,1)) GB, apply=$([bool]$Apply))"
 "rescued then removed: $($rescued.Count) copies -> $RescueRoot"
+"browser profiles in live sessions: removed $($profilesRemoved.Count) = $([math]::Round((($profilesRemoved | Measure-Object gb -Sum).Sum),1)) GB, kept $($profilesKept.Count)"
 "moved to another drive: $($offloaded.Count) folders = $([math]::Round((($offloaded | Measure-Object gb -Sum).Sum),1)) GB -> $OffloadRoot"
 "kept (largest first):"
 $kept | Sort-Object gb -Descending | Select-Object -First 15 | Format-Table -AutoSize | Out-String -Width 250
@@ -422,3 +490,18 @@ if ($freeAfter -lt $AlertFreeGB) {
   $top = ($kept | Group-Object { ($_.reason -replace '\(.*', '').Trim() } | ForEach-Object { "{0}={1}GB" -f $_.Name, [math]::Round((($_.Group | Measure-Object gb -Sum).Sum), 1) }) -join ', '
   Add-Content -LiteralPath $alerts -Encoding utf8 -Value ("[{0}] disk-janitor LOW C free {1}GB < {2}GB; kept: {3}" -f $now.ToString('s'), $freeAfter, $AlertFreeGB, $top)
 }
+
+# Must-see status (2026-12-24): alerts.log was read by nobody while C fell to 2GB. disk-status.json is
+# rewritten on every run (also when C is fine) and the UserPromptSubmit hook inject-pc-disk-low.mjs shows it
+# to every Claude session on this PC while C is below LowSpaceGB. Still no dialog (see "No dialog" above).
+$keptTop = @($kept | Sort-Object gb -Descending | Select-Object -First 5 | ForEach-Object { [pscustomobject]@{ path = $_.path; gb = $_.gb; reason = $_.reason } })
+$profKeptTop = @($profilesKept | Sort-Object gb -Descending | Select-Object -First 5)
+$status = [pscustomobject]@{
+  at = $now.ToString('o'); apply = [bool]$Apply
+  freeGB = $freeAfter; lowBelowGB = $LowSpaceGB; low = ($freeAfter -lt $LowSpaceGB)
+  removedGB = $report.removedGB; profilesRemovedGB = $report.profilesRemovedGB
+  keptTop = [object[]]$keptTop; profilesKeptTop = [object[]]$profKeptTop
+  report = $ReportPath
+}
+New-Item -ItemType Directory -Force -Path (Split-Path $StatusPath) | Out-Null
+$status | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StatusPath -Encoding utf8
