@@ -58,6 +58,10 @@ describe('rollout-status: 段4 必須チェック', () => {
   it('知らないエラー（5xx など）は休眠にも「無い」にもしない', () => {
     expect(judgeRequired({ protection: { error: 'gh: Server Error (HTTP 502)' }, rules: [], recentPrs: 1 }).status).toBe('unmeasured');
   });
+  it('保護はあるが必須チェックが無い（Required status checks not enabled）は「必須が無い」扱い', () => {
+    expect(judgeRequired({ protection: { error: 'gh: Required status checks not enabled (HTTP 404)' }, rules: [], recentPrs: 2 }).status).toBe('fail');
+    expect(judgeRequired({ protection: { error: 'gh: Required status checks not enabled (HTTP 404)' }, rules: [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'no-regression' }] } }] }).status).toBe('pass');
+  });
   it('保護なし以外の 404・ruleset を読めない・保護を読めず ruleset にほかの必須だけ、は測れない扱い', () => {
     expect(judgeRequired({ protection: { error: 'gh: Not Found (HTTP 404)' }, rules: [], recentPrs: 1 }).status).toBe('unmeasured');
     expect(judgeRequired({ protection: { error: 'gh: Branch not found (HTTP 404)' }, rules: [], recentPrs: 5 }).status).toBe('unmeasured');

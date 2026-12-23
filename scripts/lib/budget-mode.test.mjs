@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetMode, budgetNotice, paceLine, brainsLine } from "../../site/hub/usage/budget-mode.mjs";
+import { budgetMode, budgetNotice, paceLine, brainsLine, freeResetsLeft } from "../../site/hub/usage/budget-mode.mjs";
 
 const NOW = Date.parse("2026-11-26T00:00:00.000Z");
 const RESET = "2026-11-29T06:59:59.744Z"; // 11/25 の実際の戻り時刻
@@ -169,9 +169,36 @@ describe('無料リセットを入れて段階を決める（2026-12-23 りん�
     expect(budgetMode(usage, now, { freeResets: [{ expiresAt: '2026-12-25T07:59:00.000Z', usedAt: '2026-12-24T00:00:00Z' }] }).freeResets).toBe(0);
     expect(budgetMode(usage, now, { freeResets: 'x' }).freeResets).toBe(0);
   });
-  it('尽きる見込みの1行は「リセットを使う前提」と言う', () => {
-    const fast = { ...usage, current: { windows: { weekly: { percentUsed: 99, resetsAt: '2026-12-27T07:00:00.000Z' } } } };
+  it('尽きる見込みの1行は、期限までにリセットを押す前提と言う', () => {
+    const fast = { ...usage, current: { windows: { weekly: { percentUsed: 90, resetsAt: '2026-12-27T07:00:00.000Z' } } } };
     const line = paceLine(budgetMode(fast, now, plan));
-    expect(line).toContain('無料リセット1回を使う前提');
+    expect(line).toContain('12/25 16時までに無料リセット1回を押す前提');
+  });
+  it('素の週%が95%を超えたら、リセット込みでも「強い節約」より下げず、区切りで止めるよう言う', () => {
+    const high = { ...usage, current: { windows: { weekly: { percentUsed: 97, resetsAt: '2026-12-27T07:00:00.000Z' } } } };
+    const m = budgetMode(high, now, plan);
+    expect(m.level).toBe('strict');
+    expect(budgetNotice(m)).toContain('素の週%が95%を超えた');
+  });
+  it('押した後に usedAt を書き忘れても、記録した後に週%が10ポイント以上下がったら数えない', () => {
+    const p = { freeResets: [{ expiresAt: '2026-12-25T07:59:00.000Z', recordedAt: '2026-12-23T10:30:00.000Z' }] };
+    const after = (w) => ({
+      updatedAt: '2026-12-24T03:00:00.000Z',
+      history: [{ t: '2026-12-23T07:21:00Z', weekly: 74 }, { t: '2026-12-23T11:21:00Z', weekly: 80 }, { t: '2026-12-23T15:21:00Z', weekly: 88 }],
+      current: { windows: { weekly: { percentUsed: w, resetsAt: '2026-12-27T07:00:00.000Z' } } },
+    });
+    const t = Date.parse('2026-12-24T03:10:00.000Z');
+    expect(freeResetsLeft(p, t, after(3)).count).toBe(0);   // 88 → 3: 押された
+    expect(freeResetsLeft(p, t, after(90)).count).toBe(1);  // 上がり続けている: まだ
+    expect(freeResetsLeft(p, t, after(82)).count).toBe(1);  // 6ポイントの揺れは押したと見なさない
+    // 記録より前の下がり（前の週の区切り）は数えない
+    const old = { ...after(90), history: [{ t: '2026-12-20T06:00:00Z', weekly: 95 }, { t: '2026-12-20T08:00:00Z', weekly: 1 }, ...after(90).history] };
+    expect(freeResetsLeft(p, t, old).count).toBe(1);
+  });
+  it('一番早い期限を返し、週が戻った後は数えた扱いにしない', () => {
+    expect(freeResetsLeft({ freeResets: [{ expiresAt: '2026-12-26T00:00:00Z' }, { expiresAt: '2026-12-25T07:59:00Z' }] }, now).expiresAt).toBe('2026-12-25T07:59:00Z');
+    const m = budgetMode(usage, Date.parse('2026-12-27T08:00:00Z'), plan);
+    expect(m.countedResets).toBeFalsy();
+    expect(budgetNotice(m)).not.toContain('無料リセット');
   });
 });
