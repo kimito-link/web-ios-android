@@ -126,7 +126,9 @@ jobs:
           NUM: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
-          hit="$(gh api "repos/${REPO}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | test("(?i)(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s+#'"${NUM}"'\\b")) | .html_url' | head -1)"
+          # 全ページを読み切ってから1件目を取る（| head で途中で閉じると pipefail で gh が 141 になり、止める前に落ちる）
+          urls="$(gh api --paginate "repos/${REPO}/pulls?state=open&per_page=100" --jq '.[] | select((.body // "") | test("(?i)(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s+#'"${NUM}"'\\b")) | .html_url')"
+          hit="$(printf '%s\n' "$urls" | sed -n 1p)"
           if [ -n "$hit" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             gh issue comment "$NUM" --repo "$REPO" --body "この Issue を閉じる PR がもう開いているので、新しい PR は作りません: ${hit}"
@@ -150,6 +152,10 @@ jobs:
             docs/ai-workflows/tools
             templates/diagnostics
 
+      - name: 道具のフォルダを commit・テストの対象から外す
+        if: steps.dup.outputs.skip != 'true'
+        run: echo ".ai-kit/" >> .git/info/exclude
+
       - uses: anthropics/claude-code-action@cab360f6565aa35a51d6ce9e43f1f4287c0a32ea # v1
         if: steps.dup.outputs.skip != 'true'
         with:
@@ -167,19 +173,19 @@ jobs:
             1. まずリポジトリ直下のCLAUDE.md（存在すれば）を読み、プロジェクトの運用ルールに従う。
             2. Issue内容を実装するために必要な変更を行う。
             3. 変更後、対象のテスト・Gate（存在すれば）を実行して確認する。
-            4. 実際に動かして確かめる（PR 本文の「実地:」。no-regression の check-real-verification が見る）:
+            4. 新しいブランチを切り、変更をコミットする（既定ブランチに直接 commit しない）。
+            5. 実際に動かして確かめる（PR 本文の「実地:」。no-regression の check-real-verification が見る）:
                依存を入れ（npm ci / pnpm install --frozen-lockfile など。lockfile に合わせる）、組み立て（build・export）、
                画面を変えたなら `npx playwright install --with-deps chromium` のあと Playwright でスマホ（iPhone・Android）と PC の幅で
                組み立てた画面を開き、変えた所が見えるかを確かめる。画面でないものは、変えたスクリプトを本物の入力で走らせる。
                PR 本文に `実地: Playwright で <開いたファイルか URL> を開いた → <見えた結果>（変えたファイル: <名前>）` を書く
                （単体テスト・lint だけの結果は実地に数えない）。画面を変えたら `分かりやすさ: 初めて来た人は「<見出し>」で何か分かり、「<ボタン名>」を押す` も書く。
-               どうしても動かせないときは理由つきで `未確認: <何を>（<理由>）` と書く。
-            5. 別の AI のレビュー（docs/ai-rules/24_CROSS_AI_REVIEW.md）: commit した後、
+               どうしても動かせないときは `未確認: <何を>（<理由>。#${{ github.event.issue.number }} で確かめる）` と Issue 番号つきで書く（番号が無いと検査が赤）。
+            6. 別の AI のレビュー（docs/ai-rules/24_CROSS_AI_REVIEW.md）: 手順4の commit の後に
                `python3 .ai-kit/docs/ai-workflows/tools/cross_review.py --cwd . --base origin/${{ github.event.repository.default_branch }} --fixed-by claude --what "<何を直したか>" --why "<なぜ>"` を走らせ、
-               できた `.cross-review/*.json` を commit する（`.ai-kit/` は commit しない）。ここにはレビュー役の CLI が無いので「使えず」になる。
+               できた `.cross-review/*.json` を同じブランチに commit する。ここにはレビュー役の CLI が無いので「使えず」になる。
+               そのあと、このIssueを参照するPRを**下書き（draft）で**作成する（`gh pr create --draft`。PR本文に "Closes #${{ github.event.issue.number }}" を含める）。
                PR 本文に、出力の `別AIレビュー:` の1行と「マージ前に会社PCで cross_review.py をやり直す」を書く。
-            6. 新しいブランチを切り、変更をコミットし、このIssueを参照するPRを**下書き（draft）で**作成する
-               （`gh pr create --draft`。PR本文に "Closes #${{ github.event.issue.number }}" を含める）。
                git・gh コマンドは既にこのワークフロー内で認証済みなので、そのまま使ってよい。
             7. 秘密情報・外部への課金・破壊的操作が必要だと分かった場合は、実装を進めず
                Issueにコメントでその旨を報告して終了する。

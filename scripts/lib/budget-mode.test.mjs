@@ -191,11 +191,22 @@ describe('無料リセットを入れて段階を決める（2026-12-23 りん�
     expect(freeResetsLeft(p, t, after(3)).count).toBe(0);   // 88 → 3: 押された
     expect(freeResetsLeft(p, t, after(90)).count).toBe(1);  // 上がり続けている: まだ
     expect(freeResetsLeft(p, t, after(82)).count).toBe(1);  // 6ポイントの揺れは押したと見なさない
+    // 記録の直後に押した（記録前の最後の点 76% → 記録後の最初の点 3%）も気づく
+    const right = { updatedAt: '2026-12-23T15:00:00.000Z', history: [{ t: '2026-12-23T07:21:00Z', weekly: 76 }], current: { windows: { weekly: { percentUsed: 3, resetsAt: '2026-12-27T07:00:00.000Z' } } } };
+    expect(freeResetsLeft(p, t, right).count).toBe(0);
     // 記録より前の下がり（前の週の区切り）は数えない
     const old = { ...after(90), history: [{ t: '2026-12-20T06:00:00Z', weekly: 95 }, { t: '2026-12-20T08:00:00Z', weekly: 1 }, ...after(90).history] };
     expect(freeResetsLeft(p, t, old).count).toBe(1);
   });
-  it('一番早い期限を返し、週が戻った後は数えた扱いにしない', () => {
+  it('記録が古い（stale）ときはリセットで割らない', () => {
+    const old = { ...usage, updatedAt: '2026-12-22T09:00:00.000Z' };
+    const m = budgetMode(old, now, plan);
+    expect(m.stale).toBe(true);
+    expect(m.freeResets).toBe(0);
+    expect(m.level).toBe('empty');
+  });
+  it('一番早い期限を返し（表記が混ざっても時刻で比べる）、週が戻った後は数えた扱いにしない', () => {
+    expect(freeResetsLeft({ freeResets: [{ expiresAt: '2026-12-25T16:59:00+09:00' }, { expiresAt: '2026-12-25T09:00:00Z' }] }, now).expiresAt).toBe('2026-12-25T16:59:00+09:00');
     expect(freeResetsLeft({ freeResets: [{ expiresAt: '2026-12-26T00:00:00Z' }, { expiresAt: '2026-12-25T07:59:00Z' }] }, now).expiresAt).toBe('2026-12-25T07:59:00Z');
     const m = budgetMode(usage, Date.parse('2026-12-27T08:00:00Z'), plan);
     expect(m.countedResets).toBeFalsy();

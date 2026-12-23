@@ -717,7 +717,9 @@ def publish_draft_pr(meta, cwd, workdir, new_branches, summary, did_brain="", ho
     # review before the one push (24 §5: push once, after local checks and the review)
     review_line, review_err = cross_review(workdir or cwd, branch, base, did_brain, summary, meta.get("issue") or "")
     if review_err:
+        # 記録が無くても下書きは出す（作業を捨てない）。本文に理由を書き、マージする Claude が会社PCでやり直す
         print("[job-runner] cross-review: %s" % review_err)
+        review_line = "別AIレビュー: 走らせられなかった（%s）。マージ前に会社PCで cross_review.py をやり直す" % review_err[:160]
     rc, out = git(workdir or cwd, "push", "-u", "origin", branch, timeout=180)
     if rc != 0:
         return None, "git push failed: %s" % out.strip()[-300:]
@@ -835,6 +837,11 @@ def main():
         if ok:
             new_branches, _ = branch_changes(before, after)
             summary = orig_task.splitlines()[0].lstrip("#").strip() if orig_task.strip() else name
+            # 別AIレビュー（publish の中・最大30分）の間に、次の回の runner がこの印を古いと見なさないよう時計を戻す
+            try:
+                os.utime(run, None)
+            except OSError:
+                pass
             url, pub_err = publish_draft_pr(meta, cwd, workdir, new_branches, summary, did_brain=done_brain(out), host=a.host or socket.gethostname())
             if url:
                 pr_url = url

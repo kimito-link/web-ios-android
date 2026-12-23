@@ -69,7 +69,8 @@ async function loadCached(now, url, name, { staleOnError = true } = {}) {
 
 /** 同じ段階を同じセッションに二度出さないための印。 */
 export function signatureOf(m) {
-  return [m.stale ? 'stale' : 'fresh', m.level, m.fable, `reset${m.freeResets || 0}`].join('|');
+  // 素の週%が95%を超えた（リセットを押すまで止まる）ときも、段階が同じでも出し直す
+  return [m.stale ? 'stale' : 'fresh', m.level, m.fable, `reset${m.freeResets || 0}`, m.countedResets && m.rawPct >= 95 ? 'raw95' : ''].join('|');
 }
 
 export async function run(input, now = Date.now()) {

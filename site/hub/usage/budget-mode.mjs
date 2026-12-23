@@ -57,9 +57,10 @@ export function freeResetsLeft(plan, nowMs, usage = null) {
   if (typeof cur === 'number') points.push({ t: Date.parse(usage.updatedAt) || nowMs, w: cur });
   points.sort((a, b) => a.t - b.t);
   const droppedSince = (sinceMs) => {
+    // 記録した時の週%（記録より前の最後の点）から数える。押したのが記録の直後でも、その次の点の下がりで気づく
     let peak = -Infinity;
     for (const p of points) {
-      if (p.t < sinceMs) continue;
+      if (p.t < sinceMs) { peak = p.w; continue; }
       if (peak - p.w >= RESET_DROP_PT) return true;
       peak = Math.max(peak, p.w);
     }
@@ -70,7 +71,7 @@ export function freeResetsLeft(plan, nowMs, usage = null) {
     const since = Date.parse(r.recordedAt);
     return !(Number.isFinite(since) && droppedSince(since));
   });
-  const first = left.map((r) => r.expiresAt).sort()[0] ?? null;
+  const first = left.map((r) => r.expiresAt).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
   return { count: left.length, expiresAt: first };
 }
 
@@ -103,7 +104,8 @@ export function budgetMode(usage, nowMs, plan = null) {
   const reset = weeklyWin && Date.parse(weeklyWin.resetsAt) <= nowMs;
   if (!weeklyWin || reset) return { ...base, level: "normal", fable: "ok", pace: "unknown" };
 
-  base.freeResets = fr.count;
+  // 記録が古い（stale）ときはリセットで割らない（古い%で緩めない。素の週%で決める）
+  base.freeResets = stale ? 0 : fr.count;
   base.freeResetsUntil = fr.expiresAt;
   const pct = weeklyWin.percentUsed;
   // 無料リセットが残っていれば、使える量は (1+回数) 枠分。段階・ペース・尽きる見込みは「全部の枠に対する%」で決める。

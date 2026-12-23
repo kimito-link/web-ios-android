@@ -115,6 +115,22 @@ class Publish(unittest.TestCase):
         finally:
             jr.git = orig
 
+    def test_publish_still_opens_the_draft_and_says_why_when_the_review_failed(self):
+        orig_git, orig_cr, orig_api = jr.git, jr.cross_review, jr.gh_api
+        sent = {}
+        try:
+            jr.git = lambda cwd, *a, **k: (0, "refs/remotes/origin/main") if a[:1] == ("symbolic-ref",) else (0, "a.mjs\n" if a[:1] == ("diff",) else "")
+            jr.cross_review = lambda *a, **k: ("", "cross_review.py failed (rc=1): x")
+            def fake_api(*args, **k):
+                sent["body"] = next(x for x in args if isinstance(x, str) and x.startswith("body="))
+                return 0, '{"html_url": "https://github.com/o/r/pull/9"}', ""
+            jr.gh_api = fake_api
+            url, err = jr.publish_draft_pr(self.META, "/c", "/w", ["agy/issue-270"], "x", did_brain="grok")
+            self.assertEqual(url, "https://github.com/o/r/pull/9")
+            self.assertIn("別AIレビュー: 走らせられなかった", sent["body"])
+        finally:
+            jr.git, jr.cross_review, jr.gh_api = orig_git, orig_cr, orig_api
+
     def test_cross_review_commits_the_record_and_returns_the_line(self):
         calls, orig = [], jr.git
         class R:
