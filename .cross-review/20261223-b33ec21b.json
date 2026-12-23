@@ -1,0 +1,46 @@
+{
+  "reviewedSha": "b33ec21b02ab758bfd7371fc4a3c4e867200fc48",
+  "base": "c31ea750d077eca8a639e5363e465cab6ecbad21",
+  "at": "2026-12-23T05:08:33+00:00",
+  "fixedBy": "claude",
+  "what": "直しを別の AI に読むだけでレビューさせる呼び出し口 cross_review.py と、記録を見る門 check-cross-review.mjs（PR・lint CHECK 43）を足した",
+  "why": "りんく指定: 直した AI が自分で読み直すと同じ穴を見落とすので、本番前に別の AI に読ませる",
+  "focus": "読むだけの守り（写しの変化の検出・鍵の除外・push 止め）に穴が無いか、門が誤って緑・赤にならないか、既存の no-regression・lint を壊していないか",
+  "files": [
+    ".decision-receipts.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "_docs/instruments/check-drift.mjs",
+    "_docs/pre-submission-compliance-checklist.md",
+    "decisions.json",
+    "docs/ai-rules/24_CROSS_AI_REVIEW.md",
+    "docs/ai-rules/README.md",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/cross_review.py",
+    "docs/ai-workflows/tools/test_cross_review.py",
+    "package.json",
+    "templates/diagnostics/check-cross-review.mjs",
+    "templates/diagnostics/check-runner-registers-all.mjs",
+    "templates/diagnostics/no-regression-all.mjs",
+    "templates/scripts/check-cross-review.mjs",
+    "templates/scripts/lint-pre-submission.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

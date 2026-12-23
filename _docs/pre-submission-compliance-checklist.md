@@ -34,6 +34,7 @@
 | Android: Data Safety 整合 | **Data Safety CSV 自動生成→API送信**（kimito実装済み）| Play Data Safety | **高** | <!-- impl: templates/scripts/play-fill-data-safety.mjs -->
 | Android: 権限の最小化 | manifest grep / Google Checks | Play権限ポリシー | 中 |
 | 診断/測定系プロダクトの表示が実測範囲を超えて一般化・断定していないか（禁句リスト＋fail-closedな件数チェック） | プロダクト側に banned.ts/findings.ts 相当を実装する場合のみ（本キットには汎用実装なし） | §2.3 Accurate Metadata 相当 | 中（診断/測定/スコア表示系プロダクトのみ該当）| <!-- impl: none (プロダクト固有の測定ロジックに依存するため金型に汎用実装を持たない。横展開先の実装パターンは _docs/apple-reject-knowledge-base.md §2.3「診断/測定系プロダクトの『表示と実態の乖離』」参照。ai-health-check.link 2026-07-07由来) -->
+| 直したコードを、直した AI とは別の AI が読むだけでレビューし、各指摘に「直した／見送り: 理由」を書いた（2026-12-23 りんく指定・正本 `docs/ai-rules/24_CROSS_AI_REVIEW.md`） | `cross_review.py` の記録 `.cross-review/*.json` を lint CHECK 43 が読む | 品質（審査条番号なし） | **高**（ログイン・支払い・Web 版用の作りの残りを必ず見させる）| <!-- impl: templates/scripts/check-cross-review.mjs#crossReviewReport -->
 
 ### iOS プライバシーマニフェスト（薄殻の中核・見落とし注意）
 - Capacitor は Apple の[必須SDKリスト](https://developer.apple.com/support/third-party-SDK-requirements/)に明記。`@capacitor/filesystem`・`@capacitor/preferences` 等が Required Reason API を使う。

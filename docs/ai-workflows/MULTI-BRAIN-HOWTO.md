@@ -522,6 +522,10 @@ Console の表示も「適用対象: Agent SDK / API / Batch API / Playground / 
 - 落ちた仕事の枠は、持ち主のプロセスが消えていれば次の人が取り戻す（6時間より古い枠も）。2時間待っても空かなければ枠なしで走る（止めない）。
 - 止めたいとき: `HEAVY_SLOTS=0`（枠なし・優先度だけ下げる）、`HEAVY_PRIORITY=normal`（優先度も変えない）。
 
+### 1m. 直しのレビューを別の頭脳に読むだけで頼む（2026-12-23）
+
+dispatch は「直させる」道で、レビュー（判定）は `CLAUDE_ONLY` として断る。レビューは別の口 `docs/ai-workflows/tools/cross_review.py` で頼む（dispatch の CLI 呼び出し・枠の記録・push 止めを import して使い回し、読むだけの守りと依頼の形だけを足したもの）。既定の役は neon・codex・grok。決まり・呼び出し方・守りの正本は [`docs/ai-rules/24_CROSS_AI_REVIEW.md`](../ai-rules/24_CROSS_AI_REVIEW.md)（ここに写さない）。
+
 ### 1d. Workflowツール（dynamic workflow）は使わないのが既定（2026-09-25確定）
 
 Claude Code公式のマルチエージェント編成機能。単語"workflow"で誤発火し得る上、

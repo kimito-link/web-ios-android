@@ -871,7 +871,37 @@
       ]
     },
     {
-      "at": "2026-12-23T06:22:25.446Z",
+      "at": "2026-12-23T05:07:29.198Z",
+      "responsibility": "cross-ai-review-gate",
+      "decision": "CONTRACT",
+      "canonicalSource": "templates/diagnostics/check-cross-review.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-cross-review.mjs",
+        "templates/scripts/check-cross-review.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-23T05:07:29.236Z",
+      "responsibility": "cross-ai-review-caller",
+      "decision": "REUSE",
+      "canonicalSource": "docs/ai-workflows/tools/dispatch.py",
+      "scopePaths": [
+        "docs/ai-workflows/tools/cross_review.py",
+        "docs/ai-workflows/tools/test_cross_review.py"
+      ]
+    },
+    {
+      "at": "2026-12-23T05:11:51.699Z",
+      "responsibility": "pr-draft-first-hook",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        ".claude/hooks/guard-pr-draft.mjs",
+        ".claude/hooks/guard-pr-draft.test.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-23T06:36:15.918Z",
       "responsibility": "person-display-x-link",
       "decision": "ESTABLISH_REHOME",
       "canonicalSource": "kimitolink-linktree/lib/x/x-profile-link.ts",

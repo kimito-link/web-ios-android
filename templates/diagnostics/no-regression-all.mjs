@@ -34,6 +34,7 @@ export function plan({ event, root, base, declareEnv, smoke }) {
     steps.push({ name: '検査・CI の定義を弱めていないか', file: 'check-gate-bypass.mjs', args: diffArgs });
     steps.push({ name: '試さず完了（PR 本文の「実地:」）', file: 'check-real-verification.mjs', args: diffArgs });
     steps.push({ name: 'AIスロップ', file: 'check-ai-slop.mjs', args: diffArgs });
+    steps.push({ name: '直しを別の AI がレビューしたか', file: 'check-cross-review.mjs', args: diffArgs });
     steps.push({ name: '決めたこと台帳', file: 'check-decisions-enforced.mjs', args: diffArgs });
     steps.push({ name: '触った機能の動きが前と同じか', file: 'check-behavior-kept.mjs', args: diffArgs });
   }

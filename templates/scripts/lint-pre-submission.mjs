@@ -47,6 +47,7 @@ import { playTraderReport } from './check-play-trader.mjs';
 import { euPldReport } from './check-eu-pld.mjs';
 import { appUpdateReport } from './check-app-update.mjs';
 import { noticeEntryReport } from './check-notice-entry.mjs';
+import { crossReviewReport } from './check-cross-review.mjs';
 import { personDisplayReport } from './check-person-display.mjs';
 import { SURFACE_PATHS, checkNoFormerNames, pathsForSurfaces } from './lib/former-names-check.mjs';
 import {
@@ -1375,11 +1376,25 @@ function hasDistinctionObject(d) {
 }
 
 // ----------------------------------------------------------------------------
+// CHECK 43 — 出す版のコードの直しを、直した AI とは別の AI がレビューしたか（リリース前の確認項目）。
+//   りんくの指示(2026-12-23「直しのレビューは、使える AI を全部使う」)。前のタグから(無ければ 2026-12-24 以降)変わったコードの
+//   ファイルが .cross-review/*.json のどれにも無い・「使えず」に理由が無い・指摘に「直した／見送り: 理由」が無いなら止める。
+//   使えたレビュー役が1つも無い(決まり7)は warn。呼び出しは docs/ai-workflows/tools/cross_review.py の1本だけ。
+//   ルールは docs/ai-rules/24_CROSS_AI_REVIEW.md、判定は check-cross-review.mjs(templates/diagnostics の意図的な写し)。
+// ----------------------------------------------------------------------------
+{
+  const r = crossReviewReport(ROOT);
+  if (r.status === 'ok') ok(r.name, r.detail);
+  else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
+  else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);
+  else skip(r.name, r.detail);
+}
+
+// ----------------------------------------------------------------------------
 // CHECK 44 — 人の表示。X の人を出すなら、その人の X へのリンクは決まった部品（`person-link: canonical`）1か所だけで組む。
 //   りんくの指示(2026-12-23)「人を出すところは全部、アイコン・アカウント名・@ID・フォロワー数をセットで出す。押すと、その人のアカウントに直接飛べるようにする」。
 //   画面ごとに x.com と twitter.com を混ぜて組み、Android のアプリの中で X が開いて戻れない所があった。部品の外で組むと止める。
 //   ルールは docs/ai-rules/25_PERSON_DISPLAY.md、金型は templates/person-chip/。X の人を出さないアプリは skip。
-//   ★番号 43 は「直しを別の AI にレビューさせる」(PR #507) が使う。
 // ----------------------------------------------------------------------------
 {
   const r = personDisplayReport(ROOT);
