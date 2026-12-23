@@ -168,7 +168,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - `pasted-command-says-where`: 人に渡す貼り付け用のコマンドは1行目を cd "<フォルダ>" にし、PC とシェルを添える（hook check-human-handoff）
 - `store-fields-fill-all`: ストアに出す前に任意の欄も全部埋める（スクショは明るい背景・短い見出し）（lint check-store-fields）
 - `trademark-check`: 名前を決めたらストアに出す前に J-PlatPat で第9類・第42類を調べて store-as…（lint check-trademark）
-- `app-link-from-web`: アプリがある Web サービスには公式バッジと apple-itunes-app を置く（lint check-app-link）
+- `app-link-from-web`: Web に公式バッジ・apple-itunes-app・出所の印。勝手に飛ばさない（lint check-app-link）
 - `vercel-build-cost`: Vercel はサイトが変わるときだけビルドする（ignoreCommand に vercel-…（check-vercel-build-skip）
 - `auto-debug-first`: 本番の不具合は機械が先に見つけ、直した後も同じ手順で AI が確かめる。「見てください」と人に頼…（hook check-human-handoff）
 - `no-regression`: AI の修正で元々動いていた機能を消さない。消すならコミット/PR に「消してよい: 名前（理由…（hook guard-unrequested-removal・CI no-regression・check-features-alive）

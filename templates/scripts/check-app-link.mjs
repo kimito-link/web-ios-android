@@ -95,7 +95,7 @@ export async function appLinkReport(root, { offline = false, configPath } = {}) 
     app,
     live,
     hasWeb: hasPage,
-    found: { ios: !!where.ios, play: !!where.play, banner: app.ascAppId ? !!where.banner : undefined },
+    found: { ios: !!where.ios, play: !!where.play, banner: app.ascAppId ? !!where.banner : undefined, tagged: where.untagged.length === 0, forced: !!where.forced },
   });
   return { ...r, where };
 }
@@ -148,7 +148,13 @@ export async function registryReport({ registry, offline = false, getHtml }) {
         label: `${s.name} ${url}`,
         app,
         live,
-        found: { ios: !!app.ascAppId && f.iosIds.includes(app.ascAppId), play: !!app.playPackageName && f.playPackages.includes(app.playPackageName), banner: app.ascAppId ? f.bannerIds.includes(app.ascAppId) : undefined },
+        found: {
+          ios: !!app.ascAppId && f.iosIds.includes(app.ascAppId),
+          play: !!app.playPackageName && f.playPackages.includes(app.playPackageName),
+          banner: app.ascAppId ? f.bannerIds.includes(app.ascAppId) : undefined,
+          tagged: !f.untagged.some((u) => (app.ascAppId && u.includes(app.ascAppId)) || (app.playPackageName && u.includes(app.playPackageName))),
+          forced: f.forcedRedirect,
+        },
       });
       results.push({ service: s.id, url, repo: s.repo, ...r });
     }
@@ -178,7 +184,11 @@ async function main() {
 
   const r = await appLinkReport(process.env.LINT_ROOT ? path.resolve(process.env.LINT_ROOT) : process.cwd(), { offline });
   console.log(`${MARK[r.status]} アプリへの導線: ${r.detail}`);
-  if (r.where) console.log(`  見つかった場所: App Store=${r.where.ios ?? 'なし'} / Google Play=${r.where.play ?? 'なし'} / Safari バナー=${r.where.banner ?? 'なし'}`);
+  if (r.where) {
+    console.log(`  見つかった場所: App Store=${r.where.ios ?? 'なし'} / Google Play=${r.where.play ?? 'なし'} / Safari バナー=${r.where.banner ?? 'なし'}`);
+    if (r.where.untagged.length) console.log(`  出所の印が無いファイル: ${r.where.untagged.join(', ')}`);
+    if (r.where.forced) console.log(`  開いただけでストアへ飛ばすファイル: ${r.where.forced}`);
+  }
   return r.status === 'fail' ? 1 : 0;
 }
 

@@ -7,6 +7,10 @@
     {{ascAppId}}        = stores.ascAppId        例: 6775201794
     {{playPackageName}} = stores.playPackageName 例: com.kimito.link.yukkuriexosome
     {{productionUrl}}   = https://{{identity.productionDomain}} 例: https://yukkuri-exosome.link/
+    {{serviceId}}       = templates/scripts/lib/app-links.json の id（英小文字・数字・_ だけ。出所の印に使う）例: exosome
+    {{appleProviderToken}} = App Store Connect の「キャンペーンリンク」に出る pt=（会社で1つ・全アプリ同じ）。
+                          分からないうちは '' のまま（ct= だけ付く。App Store の数字には pt= も要る）
+    data-place          = 置いた場所の名前（top・after-features・footer など。1ページに何か所置いても数え分けられる）
   ★片方のストアにしか無いアプリ（例: Google Play だけ公開中の henshin-hisho）は、無い方を空文字 '' に置換する。
     無い方のバッジは出さず、その端末（例: iPhone）では導線ごと出さない（他OSのストアへ送らない）。
     App Store に無いなら、下の Smart App Banner メタも置かない。
@@ -24,18 +28,31 @@
     - 両バッジを同じ高さ(48px)に揃える → Google の「他ストアバッジと同寸以上」要件を満たす。
     - UA でストアを出し分け（iOS→App Store / Android→Play / PC→両方）。
     - Capacitor アプリ内（ネイティブ）では非表示。アプリ内から他ストアへ送らない。
+    - ★ストアへのリンクには出所の印を付ける（2026-12-23 りんく「ニコニコを見習って」「cvr LTV最大化 cpaの最小化」）。
+      ニコ生は「アプリで開く」に utm_source=nicolive_spweb / utm_medium=watch / utm_campaign=launchapp を付けて数えている。
+      App Store は ct=<serviceId>_web_<place>（30文字まで）、Google Play は referrer=utm_source=<serviceId>_web&utm_medium=<place>&utm_campaign=web_install。
+      これで App Store Connect・Play Console の「入手元」に Web から何人来たかが出る。check-app-link.mjs が印の無いリンクを warn にする。
+    - 押したときだけストアへ送る。開いただけで飛ばさない・全画面でふさがない（check-app-link.mjs が fail にする）。
 -->
-<div id="app-download-mount"></div>
+<div id="app-download-mount" data-place="top"></div>
 <script>
 (function () {
   // Capacitor ネイティブ実行時は出さない（リモート読込型でも同一HTMLが端末内で動くため）
   var isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   if (isNative) return;
 
+  var mount = document.getElementById('app-download-mount');
   var ASC_APP_ID = '{{ascAppId}}';
   var PLAY_PACKAGE = '{{playPackageName}}';
-  var APPLE = 'https://apps.apple.com/jp/app/id' + ASC_APP_ID;
-  var PLAY = 'https://play.google.com/store/apps/details?id=' + PLAY_PACKAGE;
+  var SERVICE_ID = '{{serviceId}}';
+  var PROVIDER_TOKEN = '{{appleProviderToken}}';
+  var place = (mount.getAttribute('data-place') || 'top').replace(/[^a-z0-9_-]/gi, '');
+  var src = (/^[a-z0-9_]+$/.test(SERVICE_ID) ? SERVICE_ID : 'site') + '_web';
+  var APPLE = 'https://apps.apple.com/jp/app/id' + ASC_APP_ID + '?'
+    + (/^\d+$/.test(PROVIDER_TOKEN) ? 'pt=' + PROVIDER_TOKEN + '&' : '')
+    + 'ct=' + encodeURIComponent((src + '_' + place).slice(0, 30)) + '&mt=8';
+  var PLAY = 'https://play.google.com/store/apps/details?id=' + PLAY_PACKAGE
+    + '&referrer=' + encodeURIComponent('utm_source=' + src + '&utm_medium=' + place + '&utm_campaign=web_install');
 
   var ua = navigator.userAgent || '';
   // iPad（iPadOS 13+ は MacIntel を名乗る）も iOS 扱いにする
@@ -61,7 +78,7 @@
   if (!badges) return; // この端末向けのアプリが無い（例: Play だけのアプリを iPhone で開いた）
   var platforms = hasApple && hasPlay ? 'iPhone・Android アプリ' : (hasApple ? 'iPhone アプリ' : 'Android アプリ');
 
-  document.getElementById('app-download-mount').innerHTML =
+  mount.innerHTML =
       '<div class="app-download">'
     +   '<div class="app-download__chip">Download</div>'
     +   '<h2 class="app-download__title">アプリでもっと便利に</h2>'
