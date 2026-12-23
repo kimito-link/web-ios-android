@@ -1,0 +1,40 @@
+{
+  "reviewedSha": "270882e8ec8bb1ddd4e0d16601f0024b60dcf024",
+  "base": "179d9f2d50e3541d767c1b22d41d2e92bfc47d96",
+  "at": "2026-12-23T11:11:55+00:00",
+  "fixedBy": "claude",
+  "what": "決まり25（人の表示）を りんく 12/23 夕の更新版に: 札は kimito.link のプロフィールページ／アプリ内プロフィール、X へはプロフィールページからだけ、フォロワー未取得、ゲスト・退会は押せない、見本はゆっくり3人に【デモ】。person-chip 部品と check-person-display（P6: 札から X へ直接は fail・P7: 古い部品は warn）",
+  "why": "りんくの指示（人の表示の更新版・見本の人）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "decisions.json",
+    "docs/ai-rules/25_PERSON_DISPLAY.md",
+    "docs/ai-rules/README.md",
+    "templates/person-chip/README.md",
+    "templates/person-chip/person-link.mjs",
+    "templates/person-chip/person-link.test.mjs",
+    "templates/scripts/check-person-display.mjs",
+    "templates/scripts/lib/person-display-check.mjs",
+    "templates/scripts/lint-pre-submission.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
