@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 役割: X の人を出すアプリで、その人の X へのリンクを決まった部品1か所だけで組んでいるかを見る（lint CHECK 44）。
 // なぜ要るか: りんくの指示（2026-12-23）「人を出すところは全部、アイコン・アカウント名・@ID・フォロワー数をセットで出す。
-//   押すと、その人のアカウントに直接飛べるようにする」「とにかくちゃんとダイレクトにxアカウントに飛べる導線あるようにして計器にもいれて」。
+//   …」「計器にもいれて」。同日夕の更新版「押すと、その人の kimito.link のプロフィールページを開く。X などへは、そのページから飛ぶ。
+//   いきなり X へは飛ばさない」。
 //   ルール本文: docs/ai-rules/25_PERSON_DISPLAY.md、金型: templates/person-chip/
 // 使い方:
 //   node scripts/check-person-display.mjs            # このリポ
@@ -22,10 +23,13 @@ export function personDisplayReport(root) {
 }
 
 function selftest() {
-  const canon = '// person-link: canonical\nexport function xProfileHref(u){ return `https://x.com/${u}` }\n';
+  const canon = '// person-link: canonical\nexport function kimitoProfileHref(u){ return `https://kimito.link/${u}` }\nexport function xProfileHref(u){ return `https://x.com/${u}` }\n';
+  const oldCanon = '// person-link: canonical\nexport function xProfileHref(u){ return `https://x.com/${u}` }\n';
   const test = 'import { xProfileHref } from "../lib/person-link.mjs";\n';
   const cases = [
-    ['部品があり外で組まず試験もあれば ok', { 'lib/person-link.mjs': canon, 'test/person-link.test.mjs': test, 'components/Card.tsx': 'import { xProfileHref } from "../lib/person-link.mjs";\n<a href={xProfileHref(u)} />\n' }, 'ok'],
+    ['部品があり、札は personCard、X はプロフィールページだけなら ok', { 'lib/person-link.mjs': canon, 'test/person-link.test.mjs': test, 'components/Card.tsx': 'import { personCard } from "../lib/person-link.mjs";\n<a href={personCard(p).href} />\n', 'app/[username]/page.tsx': '// person-link: profile-page\nimport { xProfileHref } from "../lib/person-link.mjs";\n<a href={xProfileHref(u)}>X で見る</a>\n' }, 'ok'],
+    ['札から xProfileHref で X へ直接飛べば fail（12/23 夕の更新版）', { 'lib/person-link.mjs': canon, 'test/person-link.test.mjs': test, 'components/Card.tsx': 'import { xProfileHref } from "../lib/person-link.mjs";\n<a href={xProfileHref(u)} />\n' }, 'fail'],
+    ['部品が古い版（kimitoProfileHref なし）なら warn', { 'lib/person-link.mjs': oldCanon, 'test/person-link.test.mjs': test }, 'warn'],
     ['画面で x.com/${} を組めば fail（全アプリ点検の形）', { 'lib/person-link.mjs': canon, 'test/person-link.test.mjs': test, 'components/CheersCard.tsx': '<a href={`https://x.com/${encodeURIComponent(h)}`}>\n' }, 'fail'],
     ['部品が無いのに twitter.com を組めば fail', { 'lib/external-links.ts': "Linking.openURL('https://twitter.com/' + username)\n" }, 'fail'],
     ['共有・フォローの URL は数えない', { 'components/Share.tsx': '<a href={`https://x.com/intent/tweet?text=${t}`} />\n<a href={`https://twitter.com/intent/follow?screen_name=${u}`} />\n' }, 'skip'],

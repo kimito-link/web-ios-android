@@ -1,9 +1,12 @@
-// 人の表示（アイコン・名前・@ID・フォロワー数）と、押すとその人の X へ直接飛ぶリンクの決まった作り方。
-// ルール本文: docs/ai-rules/25_PERSON_DISPLAY.md（りんく 2026-12-23「人を出すところは全部、アイコン・アカウント名・@ID・
-//   フォロワー数をセットで出す。押すと、その人のアカウントに直接飛べるようにする」）。
+// 人の表示（アイコン・名前・@ID・フォロワー数）と、押した先の決まった作り方。
+// ルール本文: docs/ai-rules/25_PERSON_DISPLAY.md（りんく 2026-12-23 更新版「押すと、その人の kimito.link のプロフィールページを開く。
+//   X などへは、そのページから飛ぶ。いきなり X へは飛ばさない」）。
 // ★各リポはこのファイルをコピーして1か所だけに置き、先頭に `person-link: canonical` の印を残す。
 //   X のプロフィールの URL はこのファイルの中だけで組む（check-person-display.mjs が、ほかの場所で組むと赤にする）。
+//   xProfileHref は kimito.link のプロフィールページ（`person-link: profile-page` の印の画面）の「X で見る」だけで使う。
 // person-link: canonical
+
+export const KIMITO_LINK_ORIGIN = 'https://kimito.link';
 
 /** X のユーザー名として正しい形（英数字と _、1〜15文字）。先頭の @ は外して見る。 */
 export function normalizeXUsername(raw) {
@@ -11,14 +14,19 @@ export function normalizeXUsername(raw) {
   return /^[A-Za-z0-9_]{1,15}$/.test(s) ? s : null;
 }
 
+/** その人の kimito.link のプロフィールページ（https://kimito.link/<名前>）。名前が正しくなければ null。 */
+export function kimitoProfileHref(rawSlug) {
+  const u = normalizeXUsername(rawSlug);
+  return u ? `${KIMITO_LINK_ORIGIN}/${encodeURIComponent(u.toLowerCase())}` : null;
+}
+
 /**
- * その人の X のプロフィールへのリンク先。
+ * その人の X のプロフィール。★人の札からは使わない（kimito.link のプロフィールページの「X で見る」だけ）。
  * shell:
  *   'web'              … ふつうのブラウザ・React Native の Linking（X アプリが入っていればそちらが開く）
  *   'capacitor-ios'    … Capacitor の iOS。target="_blank" で開く（Capacitor が UIApplication.open に渡す）
  *   'capacitor-android'… Capacitor の Android。x.com を allowNavigation に入れているとアプリの中で X の Web が開き、
  *                        戻る道が無い。twitter:// で X アプリへ渡す（許可外の scheme は Bridge が ACTION_VIEW で外へ出す）
- * 名前が正しくなければ null（リンクにしない）。
  */
 export function xProfileHref(rawUsername, shell = 'web') {
   const u = normalizeXUsername(rawUsername);
@@ -37,9 +45,11 @@ export function detectShell(win = globalThis.window) {
   return 'web';
 }
 
-/** フォロワー数の見せ方。数が分からないときは null（「0人」と出さない）。 */
+export const FOLLOWERS_UNKNOWN = 'フォロワー未取得';
+
+/** フォロワー数の見せ方。取れていないときは「フォロワー未取得」（0人・「—」・作った数を出さない）。 */
 export function formatFollowers(n) {
-  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return null;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return FOLLOWERS_UNKNOWN;
   if (n >= 10000) {
     const man = Math.floor(n / 1000) / 10;
     return `フォロワー ${man.toLocaleString('ja-JP')}万人`;
@@ -47,21 +57,60 @@ export function formatFollowers(n) {
   return `フォロワー ${Math.floor(n).toLocaleString('ja-JP')}人`;
 }
 
+export const DEMO_BADGE = '【デモ】';
+
 /**
- * 1人分の札に出すもの。足りないものを missing に返す（試験と画面の確認で使う）。
- * ★フォロワー数が分からない人は followersLabel が null。そのときは数の欄を空けたまま「—」にしない。
+ * 見本（デモ）に出してよい人。ゆっくり3人だけ（実在の X アカウント・kimito.link のページがある。2026-12-23 確認）。
+ * 存在しない人・架空の @ID は出さない。見本には DEMO_BADGE を付け、本物の人数や順位に混ぜない。
+ * フォロワー数は書かない（作った数を出さない）。画面は本物の数を取れたときだけ入れ、無ければ「フォロワー未取得」。
  */
-export function personCard({ iconUrl, name, username, followers } = {}, shell = 'web') {
+export const DEMO_PEOPLE = Object.freeze([
+  Object.freeze({ key: 'rinku', name: 'ゆっくりりんく', username: 'yukkurilink', hasKimitoPage: true }),
+  Object.freeze({ key: 'konta', name: 'ゆっくりこん太', username: 'yukkurikonta', hasKimitoPage: true }),
+  Object.freeze({ key: 'tanunee', name: 'ゆっくりたぬ姉', username: 'yukkuritanunee', hasKimitoPage: true }),
+]);
+
+/** 見本に出してよい @ID か（ゆっくり3人のどれか）。 */
+export function isDemoUsername(raw) {
+  const u = normalizeXUsername(raw);
+  return !!u && DEMO_PEOPLE.some((p) => p.username === u.toLowerCase());
+}
+
+/**
+ * 1人分の札に出すもの。
+ * status: 'member'（ふつう）・'guest'（ログインしていない人）・'deleted'（退会した人）。
+ *   guest・deleted は押せない形（href なし）で、@ID と画像を出さない。
+ * 押した先: kimito.link の公開ページがあれば（hasKimitoPage）そこ。無ければ inAppProfileHref（アプリの中のプロフィール画面）。
+ * createPage: 本人（isSelf）で kimito.link のページがまだ無いときだけ true。画面は「kimito.link でページを作る」を出す
+ *   （押したら作る画面へ。本人の操作なしにページを作らない・公開しない）。
+ * demo: 見本の人。ゆっくり3人以外は missing に 'demoPerson' を入れる。
+ */
+export function personCard({
+  iconUrl, name, username, followers, hasKimitoPage = false, inAppProfileHref = null,
+  status = 'member', isSelf = false, demo = false,
+} = {}) {
+  if (status === 'guest' || status === 'deleted') {
+    const label = status === 'guest' ? 'ゲスト' : '退会したユーザー';
+    return {
+      iconUrl: null, name: label, handleLabel: null, followersLabel: null, href: null,
+      clickable: false, createPage: false, demoBadge: null, ariaLabel: label, missing: [],
+    };
+  }
   const handle = normalizeXUsername(username);
+  const kimito = hasKimitoPage ? kimitoProfileHref(handle) : null;
+  const inApp = typeof inAppProfileHref === 'string' && inAppProfileHref ? inAppProfileHref : null;
   const card = {
     iconUrl: typeof iconUrl === 'string' && iconUrl ? iconUrl : null,
     name: typeof name === 'string' && name.trim() ? name.trim() : (handle ? `@${handle}` : null),
     handleLabel: handle ? `@${handle}` : null,
     followersLabel: formatFollowers(followers),
-    href: xProfileHref(handle, shell),
-    external: true,
+    href: kimito ?? inApp,
+    clickable: !!(kimito ?? inApp),
+    createPage: !!isSelf && !kimito,
+    demoBadge: demo ? DEMO_BADGE : null,
   };
-  card.ariaLabel = card.name ? `${card.name}（${card.handleLabel ?? 'X'}）を X で開く` : null;
-  card.missing = ['iconUrl', 'name', 'handleLabel', 'followersLabel', 'href'].filter((k) => card[k] == null);
+  card.ariaLabel = card.name ? `${card.demoBadge ?? ''}${card.name}（${card.handleLabel ?? '@ID なし'}）のプロフィールを開く` : null;
+  card.missing = ['iconUrl', 'name', 'handleLabel', 'href'].filter((k) => card[k] == null);
+  if (demo && !isDemoUsername(handle)) card.missing.push('demoPerson');
   return card;
 }

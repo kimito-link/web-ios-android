@@ -1,7 +1,10 @@
 // person-link.test.mjs — 人の表示の部品（docs/ai-rules/25_PERSON_DISPLAY.md）の試験。
 // アプリへ写すときは import 先だけ直す。実行: npx vitest run templates/person-chip/person-link.test.mjs
 import { expect, test } from 'vitest';
-import { detectShell, formatFollowers, normalizeXUsername, personCard, xProfileHref } from './person-link.mjs';
+import {
+  DEMO_PEOPLE, FOLLOWERS_UNKNOWN, detectShell, formatFollowers, isDemoUsername, kimitoProfileHref,
+  normalizeXUsername, personCard, xProfileHref,
+} from './person-link.mjs';
 
 test('ユーザー名は @ を外し、正しい形だけ通す', () => {
   expect(normalizeXUsername('@Kimito_Link')).toBe('Kimito_Link');
@@ -10,7 +13,12 @@ test('ユーザー名は @ を外し、正しい形だけ通す', () => {
   expect(normalizeXUsername(undefined)).toBe(null);
 });
 
-test('X のリンクは場所ごとに決まる（Capacitor の Android だけ twitter://）', () => {
+test('kimito.link のプロフィールは小文字の https://kimito.link/<名前>', () => {
+  expect(kimitoProfileHref('@YukkuriLink')).toBe('https://kimito.link/yukkurilink');
+  expect(kimitoProfileHref('../evil')).toBe(null);
+});
+
+test('X のリンクは場所ごとに決まる（プロフィールページの「X で見る」用）', () => {
   expect(xProfileHref('@abc')).toBe('https://x.com/abc');
   expect(xProfileHref('abc', 'capacitor-ios')).toBe('https://x.com/abc');
   expect(xProfileHref('abc', 'capacitor-android')).toBe('twitter://user?screen_name=abc');
@@ -24,19 +32,52 @@ test('Capacitor の殻を見分ける', () => {
   expect(detectShell(undefined)).toBe('web');
 });
 
-test('フォロワー数は分からなければ出さない（0人・「—」にしない）', () => {
+test('フォロワー数は取れていなければ「フォロワー未取得」（0人・「—」にしない）', () => {
   expect(formatFollowers(1234)).toBe('フォロワー 1,234人');
   expect(formatFollowers(12345)).toBe('フォロワー 1.2万人');
-  expect(formatFollowers(undefined)).toBe(null);
-  expect(formatFollowers(-1)).toBe(null);
+  expect(formatFollowers(0)).toBe('フォロワー 0人');
+  expect(formatFollowers(undefined)).toBe(FOLLOWERS_UNKNOWN);
+  expect(formatFollowers(-1)).toBe(FOLLOWERS_UNKNOWN);
 });
 
-test('札に足りないものを返す', () => {
-  const full = personCard({ iconUrl: 'https://pbs.twimg.com/a.jpg', name: 'りんく', username: 'Kimito_Link', followers: 100 });
-  expect(full.missing).toEqual([]);
-  expect(full.href).toBe('https://x.com/Kimito_Link');
-  expect(full.ariaLabel).toBe('りんく（@Kimito_Link）を X で開く');
-  const thin = personCard({ username: 'abc' });
-  expect(thin.missing).toEqual(['iconUrl', 'followersLabel']);
-  expect(thin.name).toBe('@abc');
+test('押すと kimito.link のページ。X へは直接飛ばない', () => {
+  const c = personCard({ iconUrl: 'https://pbs.twimg.com/a.jpg', name: 'りんく', username: 'Kimito_Link', followers: 100, hasKimitoPage: true });
+  expect(c.href).toBe('https://kimito.link/kimito_link');
+  expect(c.href).not.toMatch(/x\.com|twitter/);
+  expect(c.clickable).toBe(true);
+  expect(c.missing).toEqual([]);
+  expect(c.ariaLabel).toBe('りんく（@Kimito_Link）のプロフィールを開く');
+});
+
+test('kimito.link のページが無い人はアプリの中のプロフィール。本人にだけ「ページを作る」', () => {
+  const other = personCard({ name: 'A', username: 'abc', inAppProfileHref: '/u/abc' });
+  expect(other.href).toBe('/u/abc');
+  expect(other.createPage).toBe(false);
+  expect(other.followersLabel).toBe(FOLLOWERS_UNKNOWN);
+  const self = personCard({ name: 'B', username: 'bcd', inAppProfileHref: '/me', isSelf: true });
+  expect(self.createPage).toBe(true);
+  const selfWithPage = personCard({ name: 'B', username: 'bcd', hasKimitoPage: true, isSelf: true });
+  expect(selfWithPage.createPage).toBe(false);
+});
+
+test('ゲスト・退会した人は押せず、@ID と画像を出さない', () => {
+  for (const status of ['guest', 'deleted']) {
+    const c = personCard({ iconUrl: 'https://pbs.twimg.com/a.jpg', name: 'X', username: 'abc', status, hasKimitoPage: true });
+    expect(c.clickable).toBe(false);
+    expect(c.href).toBe(null);
+    expect(c.handleLabel).toBe(null);
+    expect(c.iconUrl).toBe(null);
+  }
+});
+
+test('見本はゆっくり3人だけ。【デモ】を付け、ほかの人は missing に demoPerson', () => {
+  expect(DEMO_PEOPLE.map((p) => p.username)).toEqual(['yukkurilink', 'yukkurikonta', 'yukkuritanunee']);
+  expect(isDemoUsername('@YukkuriKonta')).toBe(true);
+  expect(isDemoUsername('taro_demo')).toBe(false);
+  const ok = personCard({ ...DEMO_PEOPLE[0], iconUrl: '/img/rinku.png', demo: true });
+  expect(ok.demoBadge).toBe('【デモ】');
+  expect(ok.href).toBe('https://kimito.link/yukkurilink');
+  expect(ok.missing).toEqual([]);
+  const fake = personCard({ name: '山田', username: 'yamada_demo', iconUrl: '/a.png', inAppProfileHref: '/u/y', demo: true });
+  expect(fake.missing).toContain('demoPerson');
 });

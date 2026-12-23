@@ -180,7 +180,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - `notice-entry-bell`: お知らせの一覧があるアプリは、ログイン後の上のバーの右にベルをいつも出す（未読だけ赤い印・1回で…（lint check-notice-entry）
 - `cross-ai-review`: コードを直したら本番に出す前に、別の AI に読むだけでレビューさせる（呼び出しは cross_…（CI check-cross-review・lint check-cross-review）
 - `pr-draft-first`: PR は下書きで出し、まとめて push、準備完了で検査1回。落ちた検査は直して回す（hook guard-pr-draft）
-- `person-display-x-link`: X の人を出す画面は、アイコン・名前・@ID・フォロワー数をセットで出し、札を押すとその人の X…（lint check-person-display）
+- `person-display-x-link`: 人の札はアイコン・名前・@ID・フォロワー数をセットで出し、押すと kimito.link のプ…（lint check-person-display）
 - `web-app-auth-parity`: Web とアプリを出すサービスは、ログイン中かをサーバーの「自分は誰？」1本で決める。Platf…（lint check-auth-parity）
 - `delegate-volume-work`: 本物の Claude は考える・判断する・検品する。量のある手作業は dispatch.py で…（機械では止められない）
 - `programs-for-fixed-work`: 決まった処理はスクリプトに残し、AI は判断が要る所だけ見る。画面は文字で読み、大きな出力は絞っ…（機械では止められない）
