@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest';
 import {
   DEMO_PEOPLE, FOLLOWERS_UNKNOWN, detectShell, formatFollowers, isDemoUsername, kimitoProfileHref,
-  normalizeXUsername, personCard, xProfileHref, fetchKimitoPages,
+  normalizeXUsername, personCard, xProfileHref, fetchKimitoPages, KIMITO_CREATE_PAGE_HREF, KIMITO_PAGE_PITCH,
 } from './person-link.mjs';
 
 test('ユーザー名は @ を外し、正しい形だけ通す', () => {
@@ -95,4 +95,14 @@ test('公開ページの有無はまとめて1回聞く。聞けなかった名�
   expect(m.has('ghi')).toBe(false);
   const down = await fetchKimitoPages(['abc'], async () => { throw new Error('offline'); });
   expect(down.size).toBe(0);
+});
+
+test('ページが無い本人には作る案内（メリット付き）を出し、bio は取れたときだけ', () => {
+  const me = personCard({ name: 'こん太', username: 'yukkurikonta', bio: ' ゆっくりしていってね ', inAppProfileHref: '/me/', isSelf: true });
+  expect(me.createPage).toBe(true);
+  expect(me.bio).toBe('ゆっくりしていってね');
+  expect(KIMITO_CREATE_PAGE_HREF).toBe('https://kimito.link/dashboard/');
+  expect(KIMITO_PAGE_PITCH.points.length).toBe(4);
+  expect(personCard({ name: 'a', username: 'abc', inAppProfileHref: '/u/a' }).bio).toBeNull();
+  expect(personCard({ status: 'guest', bio: 'x' }).bio).toBeNull();
 });
