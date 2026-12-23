@@ -90,3 +90,42 @@ export function checkPersonDisplay({ sources = [], tests = [] } = {}) {
   }
   return { status: 'ok', name, guideline, detail: `決まった部品 ${canon[0]} だけで X のリンクを組んでいる` };
 }
+
+// ---- ファイル集め（★この検査は各リポに2ファイルだけ写せば動くよう、ほかの検査に頼らない） ----
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SRC_EXT = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.vue', '.svelte', '.html', '.kt', '.java', '.swift']);
+const SKIP_DIRS = new Set([
+  'node_modules', '.git', '.next', '.nuxt', '.vercel', '.wrangler', '.turbo', '.cache', 'dist', 'build', 'out', 'coverage',
+  'Pods', 'DerivedData', '.gradle', 'docs', '_docs', '.claude', '.agent', 'templates', 'store-assets', 'www',
+]);
+const TEST_DIRS = new Set(['test', 'tests', '__tests__', 'e2e']);
+const isTestName = (n) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(n);
+
+/** 画面のソースと試験を集める。{ sources, tests }（どちらも { path, text } の並び）。 */
+export function collectSources(root, { maxBytes = 1_500_000 } = {}) {
+  const sources = [];
+  const tests = [];
+  const walk = (dir, inTest) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) walk(full, inTest || TEST_DIRS.has(e.name));
+        continue;
+      }
+      if (!SRC_EXT.has(path.extname(e.name).toLowerCase())) continue;
+      let text;
+      try {
+        if (fs.statSync(full).size > maxBytes) continue;
+        text = fs.readFileSync(full, 'utf8');
+      } catch { continue; }
+      const rel = path.relative(root, full).split(path.sep).join('/');
+      (inTest || isTestName(e.name) ? tests : sources).push({ path: rel, text });
+    }
+  };
+  walk(root, false);
+  return { sources, tests };
+}

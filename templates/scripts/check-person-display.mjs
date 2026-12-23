@@ -7,17 +7,17 @@
 //   node scripts/check-person-display.mjs            # このリポ
 //   node scripts/check-person-display.mjs <dir>      # ほかのフォルダ
 //   node scripts/check-person-display.mjs --selftest # 一時フォルダで期待どおりの判定になるか
+// 各リポへは このファイルと lib/person-display-check.mjs の2つだけ写す（ほかの検査に頼らない）。
 // 終了コード: 0 = ok / warn / skip、1 = fail
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { collect } from './check-app-update.mjs';
-import { checkPersonDisplay } from './lib/person-display-check.mjs';
+import { checkPersonDisplay, collectSources } from './lib/person-display-check.mjs';
 
 export function personDisplayReport(root) {
-  const { sources, tests } = collect(root);
+  const { sources, tests } = collectSources(root);
   return checkPersonDisplay({ sources, tests });
 }
 

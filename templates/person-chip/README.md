@@ -1,16 +1,17 @@
-# person-chip — 人の札と X への直リンク
+# person-chip — 人の札
 
 正本のルール: [`docs/ai-rules/25_PERSON_DISPLAY.md`](../../docs/ai-rules/25_PERSON_DISPLAY.md)。
 
 - `person-link.mjs` … `normalizeXUsername`・`xProfileHref(username, shell)`・`detectShell()`・`formatFollowers(n)`・`personCard({...})`
-- `person-link.test.mjs` … `node --test templates/person-chip/person-link.test.mjs`
+- `person-link.test.mjs` … `npx vitest run templates/person-chip/person-link.test.mjs`
 
 ## 入れ方（AI がやる。アプリごとに1回）
 
 1. `person-link.mjs` をリポの1か所（例 `lib/x/person-link.mjs`、TypeScript なら `.ts` にしてよい）へコピーし、`person-link: canonical` の印を残す。既に同じ役の部品があるリポ（kimito.link の `lib/x/x-profile-link.ts`）は、その部品に印を付けて正本にする。
 2. 画面で X の URL を組んでいる所を全部、その部品の `xProfileHref` に替える（`node scripts/check-person-display.mjs` が場所を出す）。
 3. 人の札は `personCard()` の値で、アイコン・名前・@ID・フォロワー数を並べ、札そのものを X へのリンクにする。
-4. `check-person-display.mjs` を `scripts/` に置き、lint CHECK 44 を通す。
+4. `templates/scripts/check-person-display.mjs` と `templates/scripts/lib/person-display-check.mjs` の2つを、同じ並び（`<dir>/check-person-display.mjs`・`<dir>/lib/person-display-check.mjs`）でリポへ写す。ほかの検査には頼らない。
+5. リポの既存の試験（vitest・node --test など）に「`personDisplayReport('.')` が fail でない」を1件足す。新しい workflow は作らない（Actions の費用を増やさない）。キットの lint を回すリポは CHECK 44 でも止まる。
 
 ### Web（React / Next.js）
 
