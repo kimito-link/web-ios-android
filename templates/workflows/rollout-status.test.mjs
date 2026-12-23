@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { detectDeploy, judgeDeployGuard, judgeRequired, judgeTestsRun } from './rollout-status.mjs';
+
+describe('rollout-status: 公開の道', () => {
+  it('wrangler pages deploy は Cloudflare Pages', () => {
+    expect(detectDeploy({ files: [], workflowsText: 'run: npx wrangler pages deploy site', pkg: {} })).toEqual(['Cloudflare Pages']);
+  });
+  it('wrangler.toml だけなら Workers、Vercel の本番デプロイ記録があれば Vercel も', () => {
+    expect(detectDeploy({ files: ['wrangler.toml'], workflowsText: '', pkg: {}, hasProdDeployments: true })).toEqual(['Cloudflare Workers', 'Vercel']);
+  });
+  it('道が無ければ空', () => {
+    expect(detectDeploy({ files: ['README.md'], workflowsText: '', pkg: {} })).toEqual([]);
+  });
+});
+
+describe('rollout-status: 段2 公開の守り', () => {
+  it('Pages で compare-production が無ければ赤、あれば緑', () => {
+    expect(judgeDeployGuard({ ways: ['Cloudflare Pages'], workflowsText: '', pkg: {} }).status).toBe('fail');
+    expect(judgeDeployGuard({ ways: ['Cloudflare Pages'], workflowsText: '', pkg: { scripts: { deploy: 'node templates/deploy-guard/compare-production.mjs --dir site' } } }).status).toBe('pass');
+  });
+  it('Vercel は SMOKE_URL が空なら赤、入っていれば緑', () => {
+    expect(judgeDeployGuard({ ways: ['Vercel'], workflowsText: '', pkg: {}, noRegressionText: "env:\n  SMOKE_URL: ''" }).status).toBe('fail');
+    expect(judgeDeployGuard({ ways: ['Vercel'], workflowsText: '', pkg: {}, noRegressionText: "env:\n  SMOKE_URL: 'https://a.example'" }).status).toBe('pass');
+  });
+  it('道が無ければ対象外', () => {
+    expect(judgeDeployGuard({ ways: [], workflowsText: '', pkg: {} }).status).toBe('skip');
+  });
+});
+
+describe('rollout-status: 段4 必須チェック', () => {
+  it('protection の contexts に no-regression があれば緑', () => {
+    expect(judgeRequired({ protection: { contexts: ['no-regression', 'test'] }, rules: [] }).status).toBe('pass');
+  });
+  it('ruleset の必須チェックでも緑', () => {
+    expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'no-regression' }] } }] }).status).toBe('pass');
+  });
+  it('非公開で有料プランが要るなら blocked', () => {
+    expect(judgeRequired({ protection: { error: 'Upgrade to GitHub Pro or make this repository public to enable this feature.' }, rules: [] }).status).toBe('blocked');
+  });
+  it('保護設定を読めない（権限不足）は測れない扱い', () => {
+    expect(judgeRequired({ protection: { error: 'gh: Resource not accessible by integration (HTTP 403)' }, rules: [] }).status).toBe('unmeasured');
+  });
+  it('ほかの必須だけ・何も無いは赤', () => {
+    expect(judgeRequired({ protection: { contexts: ['build'] }, rules: [] }).status).toBe('fail');
+    expect(judgeRequired({ protection: { error: 'Branch not protected' }, rules: { error: 'x' } }).status).toBe('fail');
+  });
+});
+
+describe('rollout-status: 段3 テスト必走', () => {
+  const base = { files: ['a.test.mjs'], pkg: { scripts: { test: 'vitest run' } }, config: null, configName: null, unreadableConfig: null, verifyAllSrc: '' };
+  it('vitest は check-tests-are-run と同じ判定（CI で走らなければ赤）', () => {
+    expect(judgeTestsRun({ ...base, workflowsText: 'run: npm test' }).status).toBe('pass');
+    expect(judgeTestsRun({ ...base, workflowsText: 'run: npm run build' }).status).toBe('fail');
+  });
+  it('jest の npm test が CI で呼ばれなければ赤', () => {
+    expect(judgeTestsRun({ ...base, pkg: { scripts: { test: 'jest' } }, workflowsText: 'run: npm run build' }).status).toBe('fail');
+    expect(judgeTestsRun({ ...base, pkg: { scripts: { test: 'jest' } }, workflowsText: 'run: npm test' }).status).toBe('pass');
+  });
+  it('Python のテストは pytest / unittest を CI が呼べば緑', () => {
+    expect(judgeTestsRun({ ...base, files: ['tests/test_a.py'], pkg: {}, workflowsText: 'run: python -m pytest' }).status).toBe('pass');
+    expect(judgeTestsRun({ ...base, files: ['tests/test_a.py'], pkg: {}, workflowsText: '' }).status).toBe('fail');
+  });
+  it('npm 既定の test やテスト無しは対象外', () => {
+    expect(judgeTestsRun({ ...base, files: [], pkg: { scripts: { test: 'echo "Error: no test specified" && exit 1' } }, workflowsText: '' }).status).toBe('skip');
+    expect(judgeTestsRun({ ...base, files: [], pkg: {}, workflowsText: '' }).status).toBe('skip');
+  });
+});
