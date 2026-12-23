@@ -65,6 +65,8 @@ project-root/
    金型は `templates/app-update/`、点検は `check-app-update.mjs`（lint CHECK 41）。まだ無いアプリは次に出す版に入れる
 22. ★**ログインして使うアプリは** `23_NOTICE_ENTRY.md`。お知らせの一覧があるなら上のバーの右にベル（未読だけ赤い印・1回で一覧・読み上げ「お知らせ、未読N件」）。対応が要るものがあれば「やること」を件数つきで並べる。呼び名は「お知らせ」。
    通知のスイッチをオンにしたら本体の許可をその場で聞き、断られていたら設定へ。金型は `templates/notice-bell/`、点検は `check-notice-entry.mjs`（lint CHECK 42）。機能が無いアプリには作らない
+23. ★**コードを直したら、本番に出す前に** `24_CROSS_AI_REVIEW.md`。直した AI とは別の AI（Antigravity の neon を中心に Codex・Grok）に読むだけでレビューさせる。
+   呼び出しは `docs/ai-workflows/tools/cross_review.py` の1本（依頼文を人に貼らせない・鍵や .env は渡さない・従量課金は聞いてから）。指摘はコードで確かめて直し、直さないものは理由を `.cross-review/*.json` に残す。点検は `check-cross-review.mjs`（no-regression・lint CHECK 43）
 
 ## 固定のWebルール
 

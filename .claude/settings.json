@@ -405,6 +405,48 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-github-root.mjs\"",
             "timeout": 5,
             "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*pr create*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*/pulls*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*pr create*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*/pulls*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*rerun*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
+            "timeout": 5,
+            "statusMessage": "落ちた検査を直さずに回し直していないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*rerun*)",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
+            "timeout": 5,
+            "statusMessage": "落ちた検査を直さずに回し直していないか確認中..."
           }
         ]
       },
@@ -449,6 +491,17 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/nudge-delegate-verifiable.mjs\"",
             "timeout": 5,
             "statusMessage": "ほかの頭脳へ回せる手作業か確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*create_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-pr-draft.mjs\"",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
           }
         ]
       }

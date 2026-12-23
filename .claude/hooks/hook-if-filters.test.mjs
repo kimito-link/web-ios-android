@@ -14,6 +14,7 @@ import { detectRisky } from './guard-external-actions.mjs';
 import { classify } from './guard-unrequested-removal.mjs';
 import { decide as decideScratch } from './guard-scratch-clone.mjs';
 import { decide as decideAgentDesktop } from './guard-agent-desktop.mjs';
+import { decide as decidePrDraft } from './guard-pr-draft.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const settings = JSON.parse(readFileSync(join(HERE, '..', 'settings.json'), 'utf8'));
@@ -75,6 +76,13 @@ describe('hook の if が、hook の反応するコマンドを取りこぼさ�
       for (const tool of ['Bash', 'PowerShell']) {
         if (decideScratch(tool, { command: c })) expect(runs('guard-scratch-clone.mjs', tool, c), `${tool}: ${c}`).toBe(true);
       }
+    }
+  });
+  it('guard-pr-draft（下書きでない PR の作成。Bash と PowerShell）', () => {
+    const cmds = ['gh api repos/o/r/pulls -f title=t -f head=h -f base=main', 'gh pr create --title t', 'gh.exe api "repos/o/r/pulls" -f title=t', 'gh run rerun 12 --failed', 'gh api -X POST repos/o/r/actions/runs/12/rerun-failed-jobs'];
+    for (const c of cmds) {
+      expect(decidePrDraft('Bash', { command: c }), c).toBeTruthy();
+      for (const tool of ['Bash', 'PowerShell']) expect(runs('guard-pr-draft.mjs', tool, c), `${tool}: ${c}`).toBe(true);
     }
   });
   it('guard-agent-desktop', () => {

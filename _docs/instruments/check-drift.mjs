@@ -205,6 +205,13 @@ export const PAIRS = [
     copies: [resolve(KIT_ROOT, 'scripts/lib/improvement-timeline.mjs')]
   },
   {
+    // ★2026-12-23 追加。別の AI のレビューの門。PR は diagnostics 版（no-regression の正本取得は templates/diagnostics だけ）、
+    //   出す前の lint CHECK 43 は scripts 版（配布先の scripts/ から diagnostics を import できない）。意図的な写し。
+    label: '別の AI のレビューの門',
+    canonical: resolve(KIT_ROOT, 'templates/diagnostics/check-cross-review.mjs'),
+    copies: [resolve(KIT_ROOT, 'templates/scripts/check-cross-review.mjs')]
+  },
+  {
     label: '進化台帳（タイムライン・CLI）',
     canonical: resolve(KIT_ROOT, 'templates/scripts/improvement-timeline.mjs'),
     copies: [resolve(KIT_ROOT, 'scripts/improvement-timeline.mjs')]

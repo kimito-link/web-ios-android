@@ -1,0 +1,253 @@
+{
+  "reviewedSha": "051f5996ffca37f77f6b85496774f60fa35b5274",
+  "base": "c31ea750d077eca8a639e5363e465cab6ecbad21",
+  "at": "2026-12-23T05:39:51+00:00",
+  "fixedBy": "claude",
+  "what": "cross_review.py・check-cross-review.mjs（PR・lint CHECK 43）・hook guard-pr-draft を足した",
+  "why": "直しを別の AI に読むだけでレビューさせる・PR は下書きで出す",
+  "focus": "読むだけの守りの穴、門と hook が誤って緑・赤にならないか、既存の no-regression・lint を壊していないか",
+  "files": [
+    ".claude/hooks/guard-pr-draft.mjs",
+    ".claude/hooks/guard-pr-draft.test.mjs",
+    ".claude/hooks/hook-if-filters.test.mjs",
+    ".claude/settings.json",
+    ".cross-review/20261223-16c7b4fa.json",
+    ".cross-review/20261223-b33ec21b.json",
+    ".decision-receipts.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "_docs/instruments/check-drift.mjs",
+    "_docs/pre-submission-compliance-checklist.md",
+    "decisions.json",
+    "docs/ai-rules/24_CROSS_AI_REVIEW.md",
+    "docs/ai-rules/README.md",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/cross_review.py",
+    "docs/ai-workflows/tools/test_cross_review.py",
+    "package.json",
+    "templates/diagnostics/check-cross-review.mjs",
+    "templates/diagnostics/check-runner-registers-all.mjs",
+    "templates/diagnostics/no-regression-all.mjs",
+    "templates/scripts/check-cross-review.mjs",
+    "templates/scripts/lint-pre-submission.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 375,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-142547-review-neon.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "重大",
+          "file": "templates/diagnostics/check-cross-review.mjs",
+          "line": 114,
+          "reason": "readRecords() がリポ内の全 .cross-review/*.json を読み込み、judge() が過去の全記録の rec.files をそのまま reviewed に合算するため（reviewedSha や記録ファイルが今回の PR/タグ範囲に含まれるか検証しない）、一度でも過去の PR で記録されたファイルは以後の全 PR とリリース検査（templates/scripts/check-cross-review.mjs も同構造）で無レビューのまま誤って緑になる。",
+          "handled": "直した: 門は範囲で足した・変えた .cross-review 記録だけ数える（judge で files に入る記録だけ）。selftest「範囲で変わっていない記録は数えない」"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 167,
+          "reason": "Windows で shell=(os.name == \"nt\") のまま command() の生プロンプトを渡し dispatch.spool_task() を通していない。build_prompt() 67行目が常に |（[重大|高|中|低]）、AGY_PREAMBLE が && || を含むため、--what/--why/--focus に \" が入ると list2cmdline の \\\" を cmd.exe が引用終了と解釈してシェル構文エラーやコマンド実行が起き、codex/grok では改行や約8191文字超でも打ち切られる。",
+          "handled": "直した: 依頼文は spool_task でファイル渡しにし、プロンプトから | を除いた（git diff HEAD~1 HEAD）"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 174,
+          "reason": "読むだけの違反検知が wt の git status --porcelain と HEAD だけで、サンドボックスの無い agy や --always-approve 付き grok（123行目）による元のリポ cwd（未追跡の .env を含み、<wt>/.git にパスがある）の読み書き、共有 .git のブランチ/タグ作成・更新、環境変数を外した git push（dispatch.py の pushed_from_here 相当の検査が無い）を防げず検知もできない。",
+          "handled": "直した: 写しを worktree でなく base/sha の木だけの別 git にし、写しと元リポの status・ref・stash と remote の先頭を前後で比べる。test_cross_review で git tag を作る役が violated になることを確認。写しと元リポの外への書き込みは判定できないと 24 §3 に明記"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 144,
+          "reason": "鍵らしい追跡ファイルを os.remove() で作業ツリーから消すだけで git のインデックス・コミットオブジェクトには残るため、許可された git show / git diff / git log で秘密の中身を読める上、git status に D <秘密ファイル> とパスが露出する。",
+          "handled": "直した: 鍵らしいファイルは git archive から取り出す時点で両方の木から除く（git の中身にも無い）。test で git show・rev-list --all で LEAK が出ないことを確認"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-pr-draft.mjs",
+          "line": 38,
+          "reason": "command から引用符・heredoc を除かず（guard-external-actions.mjs の stripQuotedAndHeredocs 相当が無い）全体に正規表現を当てるため、--body / -f body=... に --draft・draft=true・NOT_DRAFT_REASON=\"...\"・-X GET が含まれる場合や gh api -X GET ... && gh api repos/o/r/pulls -f ... で非下書き PR が素通りし、逆に git commit -m \"gh pr create ...\" 等の非 PR コマンドが誤って拒否される。",
+          "handled": "直した: 引用・heredoc の中身を消して判定し（空白の無い引用は残す）、区切りごとに見る。抜け道は区切りの頭の環境変数だけ。テスト追加"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 127,
+          "reason": "git() が win_subprocess.run ではなく subprocess.run を CREATE_NO_WINDOW なしで直接呼んでいるため、既存の docs/ai-workflows/tools/check-no-window.py（130〜137行目）が赤になり、Windows の非コンソール実行時に黒い窓が出る。",
+          "handled": "直した: git() を dispatch.win_subprocess.run 経由に。check-no-window.py OK"
+        },
+        {
+          "severity": "中",
+          "file": "templates/diagnostics/check-cross-review.mjs",
+          "line": 165,
+          "reason": "出す前モードで既存タグがある場合、RULE_START（2026-12-24）で絞る touchedSince(root, range)（144行目）を使わず git diff --name-only -M ${tag}...HEAD を直接実行するため、2026-12-24 より前のタグとコミットがある既存リポで決まり導入前の変更まで C1 で誤って赤になり、10行目の仕様とも矛盾する（templates/scripts/check-cross-review.mjs:165 も同じ）。",
+          "handled": "直した: タグがあっても RULE_START より後のコミットが触ったファイルに絞る"
+        },
+        {
+          "severity": "中",
+          "file": "templates/scripts/check-cross-review.mjs",
+          "line": 183,
+          "reason": "judge() が全履歴の .cross-review/*.json の problems と notes を合算するため、過去に全員使えずの記録（本 PR の .cross-review/20261223-b33ec21b.json 等）が1件あるだけで以後の全リリースで lint CHECK 43 が永久に warn になり、過去に壊れた記録が1件あれば無関係な後続 PR も全て赤になる（templates/diagnostics/check-cross-review.mjs:115 も同じ）。",
+          "handled": "直した: 範囲で変わった記録だけ数えるので、過去の全員使えずの記録の注意や壊れた記録は後の PR・リリースに効かない"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-pr-draft.mjs",
+          "line": 19,
+          "reason": "HAS_FIELDS が \\s(-f|-F|--field|--raw-field)\\s でフラグ直後の空白を必須にしているため gh api repos/o/r/pulls --field=title=t ... や -ftitle=t で非下書き PR が素通りし、42行目の /-X\\s+(GET|...)|--method\\s+(GET|...)/i も = や空白なしを拾わないため gh api --method=GET repos/o/r/pulls -f state=open の読み取り操作が誤って拒否される。",
+          "handled": "直した: HAS_FIELDS・DRAFT_FIELD・NOT_POST を --field=・-ftitle・--method=GET に対応。テスト追加"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 186,
+          "reason": "dispatch.brain_result_text(real, out) or out が応答空・パース失敗時に生ログ全体へフォールバックし、grok も標準出力全体を返すため、ログに含まれる依頼文（build_prompt() 67行目の「指摘なし」）や読込ファイル内容に NONE_RE が一致し、壊れた・未実行のレビューが status: \"ran\", findings: [] と誤判定されうる。",
+          "handled": "直した: 生ログへの退避をやめ brain_result_text だけ読む。NONE_RE は行全体の一致に"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 179,
+          "reason": "agy の成否判定に dispatch.agy_denied(out) の確認が無い（dispatch.py:1570 との差分）。ヘッドレス実行で git diff 等のツール実行が自動拒否されても agy は status: \"SUCCESS\" を返すため、差分を読めていないまま「指摘なし」と返答しても status: \"ran\" として通ってしまう。",
+          "handled": "直した: agy_denied を見て「使えず」にする"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 183,
+          "reason": "Codex の枠切れ判定で dispatch.codex_own_text(out, prompt) ではなく生ログ全体 out に CODEX_LIMIT_MARKS を当てて codex_remember_limit(out) に渡しているため、dispatch.py 等の該当文字列を含むファイルをレビューして別原因で rc != 0 になると codex-quota.json に誤った枠切れ記録が書かれる（dispatch.py:665 #339 の再発）。",
+          "handled": "直した: codex_own_text で Codex 自身の出力だけに枠切れの文を当てる"
+        },
+        {
+          "severity": "低",
+          "file": "templates/diagnostics/check-cross-review.mjs",
+          "line": 74,
+          "reason": "judgeRecord() が rec.fixedBy の存在を必須にしていないため、fixedBy が欠落・空文字の記録では fixer が null になり 83行目の同系統除外と C3 判定がスキップされる（templates/scripts/check-cross-review.mjs:74 も同じ）。",
+          "handled": "直した: judgeRecord で fixedBy 無しを C2 に。selftest 追加"
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 158,
+          "reason": "make_worktree() 内で git worktree add（139行目）の後に secrets is None（143行目）等で例外が出ると、run_reviewer() の wt が None のまま finally（193行目）に入り、作成した worktree が github/_worktrees/<リポ>/ に削除されず残る。",
+          "handled": "直した: 写しの場所を先に決め、finally で必ず消す"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 319,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-142547-review-codex.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "重大",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 161,
+          "reason": "鍵らしい追跡ファイルを作業ツリーから削除するだけで Git オブジェクトには残るため、依頼で許可している `git diff`・`git show` から `.env` や鍵の内容を読める。",
+          "handled": "直した: 鍵らしいファイルは両方の木から取り出さない別 git にした（neon 3 と同じ）"
+        },
+        {
+          "severity": "重大",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 127,
+          "reason": "neon は編集可能な `AGY_PREAMBLE` 付き、Grok は134行で `--always-approve` 付きで通常権限のまま起動され、193行は作業ツリーの status／HEAD しか検査しないため、共通 `.git`・ホーム・作業ツリー外の変更や外部送信を防げず「読むだけ」になっていない。",
+          "handled": "直した: 元リポを見せない別 git の写し・写しと元リポの ref/stash/status と remote 先頭の前後比較を足した。ホームなど外への書き込みは判定できず CLI の権限設定頼みと 24 §3 に明記（agy・grok に読むだけの切り替えが無いため）"
+        },
+        {
+          "severity": "高",
+          "file": "templates/diagnostics/check-cross-review.mjs",
+          "line": 112,
+          "reason": "全履歴の記録から `files` を無条件に合算し `reviewedSha`・`base` を現在のPR範囲と照合しないため、過去PRの記録だけで同じファイルの新しい変更もレビュー済みとして緑になる。",
+          "handled": "直した: neon 0 と同じ（範囲で変わった記録だけ数える）"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 239,
+          "reason": "`--fixed-by` が常に `claude` 既定なので、Codexなど別系統のAIが説明どおり省略して実行すると同じCodexをレビュー役に含め、記録と門も「別系統」と誤認する。",
+          "handled": "直した: --fixed-by を必須にした（既定値なし）"
+        },
+        {
+          "severity": "高",
+          "file": "templates/diagnostics/check-cross-review.mjs",
+          "line": 166,
+          "reason": "タグが存在する場合は `RULE_START` を適用せず最後のタグ以降をすべて対象にするため、2026-12-24より前の未レビュー変更までCHECK 43が要求して既存アプリのlintを誤って赤にする。",
+          "handled": "直した: neon 6 と同じ"
+        },
+        {
+          "severity": "高",
+          "file": "templates/diagnostics/check-cross-review.mjs",
+          "line": 190,
+          "reason": "`.git` が無ければskip、Git測定失敗は192行でwarnへ落とし、`lint-pre-submission`のwarningは終了コードを失敗にしないため、レビューを測れないリリースがCHECK 43を通過する。",
+          "handled": "直した: lint CHECK 43 は測れないとき fail。.git が無いときの skip と全員使えずの warn は残す（git の無い所では測れない・決まり7で使えるもので進めるため）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-pr-draft.mjs",
+          "line": 18,
+          "reason": "`gh` の直後に `pr create` がある形しか認識しないため、正規の `gh --repo owner/repo pr create` は下書き指定なしでも通過するうえ、22行の `draft=true` は本文やタイトル中の文字列でも下書きと誤認する。",
+          "handled": "直した: gh --repo/-R・gh.cmd を拾い、draft の指定は同じ命令の中の引用の外だけ見る。テスト追加"
+        }
+      ]
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 843,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261223-142547-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "重大",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 193,
+          "reason": "変えたかの判定が写しの `git status --porcelain` と `rev-parse HEAD` だけです。`git worktree add`（156行）は refs を本体と共有するので、`git update-ref` や `git stash`、写しの外への書き込みではこの2つは動きません。Grok は134行で `--always-approve`、Antigravity は127行で sandbox が無く、破っても `ran` のまま指摘が残ります。`block_outward` は環境変数だけで、push の前後は見ていません。",
+          "handled": "直した: neon 2 と同じ（写しは共有 .git を持たない別 git・ref と stash も比べる）"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 161,
+          "reason": "鍵らしい追跡ファイルは `os.remove` だけで、164行の `OSError` は無視してレビューを続けます。blob は残るので、依頼文66行が許している `git show HEAD:<path>` で中身を読めます。`test_cross_review.py` は `test -e .env.local` しか見ていません。",
+          "handled": "直した: neon 3 と同じ。test で git show HEAD:.env.local・rev-list --all を見る"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-pr-draft.mjs",
+          "line": 40,
+          "reason": "引数を分解せずコマンド全体を見ます。40行の `NOT_DRAFT_REASON=` が本文にあっても、41行の `\\s(--draft|-d)(\\s|$)` がタイトルや `echo --draft && gh pr create` にあっても `null` を返し、下書きでない `gh pr create` を通します。",
+          "handled": "直した: 区切りごとに判定し、本文の NOT_DRAFT_REASON や別の命令の --draft では通さない。テスト追加"
+        },
+        {
+          "severity": "高",
+          "file": "templates/diagnostics/no-regression-all.mjs",
+          "line": 37,
+          "reason": "`pull_request` の表に `check-cross-review.mjs` を足すと、`features.json` の behavior（covers にこのファイル）の probe 出力が変わります。`c31ea75..HEAD` のコミット文に `変えてよい:` が無く、PR 本文にも無ければ既存の `check-behavior-kept.mjs` が赤になります。",
+          "handled": "直した: PR 本文に「変えてよい: 触った機能の動きを直す前と後で比べる門…」を書いた（CI の check-behavior-kept は緑だった）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-pr-draft.mjs",
+          "line": 41,
+          "reason": "`gh pr create --draft=true` は `--draft` の直後が `=` なので許可側の `(\\s|$)` に当たらず、下書きなのに拒否します。",
+          "handled": "直した: --draft=true を下書きとして通す。テスト追加"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-pr-draft.mjs",
+          "line": 18,
+          "reason": "`GH_PR_CREATE` は `gh` と `gh.exe` だけで `gh.cmd pr create` に当たりません。19行の `GH_API_PULLS` は `[^;&|\\n]*` のため、改行を挟んだ `gh api` の pulls 作成にも当たらず通します。",
+          "handled": "直した: gh.cmd と行の継ぎ（\\改行）を拾う。テスト追加"
+        }
+      ]
+    }
+  ],
+  "note": "指摘は 204d852 以降で直した（各 handled）。ファイルの claude/hooks は記録を作った時の取り違え（./ の剥がし方）を .claude/hooks に直した"
+}
