@@ -13,6 +13,7 @@
   置換するプレースホルダ:
     {{appOpenOrigin}} = 開く用の住所 例: https://open.yukkuri-exosome.link（AASA・assetlinks の applinks 先。未設定なら '' でボタンを出さない）
     {{serviceId}}     = app-links.json の id 例: exosome
+    {{playPackageName}} = Android のパッケージ名（Android は開く用の住所を使わず intent:// で開く。ニコ生と同じ）
     data-page         = ページの種類（watch・article・profile・result など）
     data-content-id   = 中身の ID（無ければ空。アプリ側はこの path でその画面を開く）
 
@@ -41,7 +42,15 @@
   });
   var id = a.getAttribute('data-content-id');
   if (id) q.set('utm_content', id);
-  a.href = ORIGIN + location.pathname + '?' + q.toString();
+  var PKG = '{{playPackageName}}';
+  if (/Android/.test(ua) && /^[A-Za-z]\w*(\.[A-Za-z_]\w*)+$/.test(PKG)) {
+    // Android: ニコ生と同じく intent:// でアプリの同じ画面を開く。入っていなければ Google Play（出所の印つき）へ。
+    var play = 'https://play.google.com/store/apps/details?id=' + PKG + '&referrer=' + encodeURIComponent(q.toString());
+    a.href = 'intent://' + location.host + location.pathname + '?' + q.toString()
+      + '#Intent;scheme=https;package=' + PKG + ';S.browser_fallback_url=' + encodeURIComponent(play) + ';end';
+  } else {
+    a.href = ORIGIN + location.pathname + '?' + q.toString(); // iPhone: 別ドメインの開く用の住所（ユニバーサルリンク）
+  }
   a.hidden = false;
 })();
 </script>

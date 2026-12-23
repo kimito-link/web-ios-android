@@ -50,6 +50,23 @@ iPhone の Safari には `<meta name="apple-itunes-app">` の1行で純正バナ
 7. **新しいアプリを出したら**、[`templates/scripts/lib/app-links.json`](../../templates/scripts/lib/app-links.json) に1行足す
    （id・名前・直すリポ・Web の URL・ascAppId・playPackageName）。足すのも AI がやる。
 
+## 2.5 Web とアプリを行き来する（ニコ生の場面ごと）
+
+2026-12-23 りんく「課金以外にもWEBネイティブの切り替えUIXUX　ニコ生をみならったものをすべての全体にいれたい」。
+ニコ生の番組ページを iPhone・Android・PC の画面で開き、`.well-known` と行き先を確かめた形（KB §6.5）。**どの場面でも「見ていた中身」を見失わせない**のが芯。
+
+| 場面 | ニコ生がしていること | うちの決まり（金型） |
+|---|---|---|
+| 共有された URL を押す | `live.nicovideo.jp/.well-known/apple-app-site-association` に `/watch/lv*` などを書き、assetlinks も置く。入っていればアプリの同じ番組、無ければ Web | 中身のあるページのパスを AASA（`apple-app-site-association.example`）と assetlinks に書く。**JSON で返す**（Web の画面の HTML が 200 で返るのは置いていないのと同じ）。アプリ側はそのパスで同じ画面を開く |
+| Web のページで「アプリで開く」 | iPhone は別ドメイン `cas.nicovideo.jp/app/lv…`、Android は `intent://play/lv…;package=…;end`。入っていなければ App Store（`ct=app_lv…`）・Google Play | `app-open-button.html`（iPhone は開く用のサブドメイン、Android は intent://）。入っていない人には `app-open-fallback.html` |
+| iPhone の Safari のバナー | ページごとに `app-argument=nicocas://play/lv…`（その番組） | `app-switch-meta.html`。**トップ以外のページで app-argument をトップのままにしない** |
+| X などのアプリの中で押す | `al:*` と `twitter:app:*` をページごとに出す | 同じく `app-switch-meta.html` |
+| PC で見る | 「アプリで開く」は出さず、インストールの案内へ | PC ではボタンを出さない（金型がそうする） |
+| ログインしてから戻る | ログインの URL に `next_url=<今のページ>` | ログインの後は元のページへ戻す（ログインの決め方そのものは [26](26_WEB_APP_PARITY.md)） |
+
+- 止める仕組み: `check-app-link.mjs --registry` が、本番の AASA・assetlinks が JSON で自分のアプリを指しているか、Safari のバナーに app-argument があるかを見て warn にする（アプリ側のリリースが要るので赤にしない）。
+- アプリ側（ユニバーサルリンクの受け口・Associated Domains）はストアの審査を通るので、各アプリの次の版に入れる（Issue で渡す）。
+
 ## 3. 止める・知らせる仕組み（AI が自分で回す）
 
 | いつ | 何が | 何をする |

@@ -143,3 +143,27 @@ export function checkAppLinks({ label = 'このサービス', app, live = {}, fo
   }
   return { ...base, status: 'ok', detail: `${label}: ${okStores.join('・')} への導線あり${tail}` };
 }
+
+/**
+ * Web とアプリを行き来できるか(15番 §2.5、2026-12-23 ニコ生に倣う)。本番の .well-known と Safari バナーを見て warn だけ返す
+ * (直すにはアプリ側の版も要るので赤にしない)。
+ * @param {{ app: { ascAppId?: string|null, playPackageName?: string|null },
+ *   aasa?: { status: number, text: string }, assetlinks?: { status: number, text: string }, bannerContent?: string|null }} p
+ * @returns {string[]} 足りないことの説明(無ければ空)
+ */
+export function checkSwitchReadiness({ app, aasa, assetlinks, bannerContent }) {
+  const out = [];
+  const json = (r) => { try { return r && r.status === 200 ? JSON.parse(r.text) : null; } catch { return null; } };
+  if (app?.ascAppId && aasa) {
+    const j = json(aasa);
+    const details = j?.applinks?.details ?? [];
+    if (!details.length) out.push(aasa.status === 200 && !j ? 'apple-app-site-association が JSON でない(Web の画面が返っている＝置いていないのと同じ)' : 'apple-app-site-association が無い(共有された URL を押してもアプリが開かない)');
+  }
+  if (app?.playPackageName && assetlinks) {
+    const j = json(assetlinks);
+    const pkgs = Array.isArray(j) ? j.map((x) => x?.target?.package_name) : [];
+    if (!pkgs.includes(app.playPackageName)) out.push(Array.isArray(j) ? `assetlinks.json に ${app.playPackageName} が無い` : (assetlinks.status === 200 ? 'assetlinks.json が JSON でない(Web の画面が返っている)' : 'assetlinks.json が無い(Android でリンクからアプリが開かない)'));
+  }
+  if (app?.ascAppId && bannerContent && !/app-argument=/.test(bannerContent)) out.push('Safari のバナーに app-argument が無い(「開く」で見ていた中身に着かない)');
+  return out;
+}

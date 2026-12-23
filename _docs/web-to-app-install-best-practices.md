@@ -100,7 +100,8 @@ Web とネイティブの両方を長く続けているサービスの実物。i
   「アプリインストール済みでアプリ起動できない場合」の説明を横に置いている。
 - どちらのページにも `apple-itunes-app` は無かった（このキットでは Safari バナーは置く。置いても Web を邪魔しないため）。
 - 真似しないこと: ニコ動はスマホブラウザ版の視聴を止めてアプリへ寄せた時期がある（今回の実測は海外からの表示で、その案内が出た）。Web で見たい人を追い返すので、このキットでは採らない。
-→ 決まりは [15番 §2 の4](../docs/ai-rules/15_APP_LINK_FROM_WEB.md)。金型は `templates/web/app-open-button.html`・`app-open-fallback.html`。
+- 追加で確かめたこと（同日）: PC の番組ページは `apple-itunes-app` に `app-argument=nicocas://play/lv…`、`al:*`・`twitter:app:*` をページごとに出す。Android の「アプリで開く」は `intent://play/lv…#Intent;scheme=nicocas;package=jp.co.dwango.nicocas;end`。iPhone の `cas.nicovideo.jp/app/lv…` はアプリが無いと App Store へ 302（`ct=app_lv…`）。`live.nicovideo.jp` と `sp.live.nicovideo.jp` の AASA は `/watch/lv*` などを指す。ログインは `next_url` で元の番組へ戻す。
+→ 決まりは [15番 §2 の4・§2.5](../docs/ai-rules/15_APP_LINK_FROM_WEB.md)。金型は `templates/web/app-open-button.html`・`app-open-fallback.html`。
 
 ## 7. 計測（未解決・要追加調査）
 

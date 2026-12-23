@@ -116,3 +116,24 @@ describe("出所の印と、開いただけで飛ばす書き方", () => {
     expect(checkAppLinks({ app, live, found: { ...base, tagged: true } }).status).toBe("ok");
   });
 });
+
+// 2026-12-23 りんく「WEBネイティブの切り替えUIXUX ニコ生をみならったものをすべての全体に」(15番 §2.5)
+import { checkSwitchReadiness } from "./app-link-check.mjs";
+describe("checkSwitchReadiness", () => {
+  const ok = { status: 200, text: JSON.stringify({ applinks: { details: [{ appID: "T.x", paths: ["/watch/*"] }] } }) };
+  const al = { status: 200, text: JSON.stringify([{ target: { namespace: "android_app", package_name: app.playPackageName } }]) };
+  it("そろっていれば空", () => {
+    expect(checkSwitchReadiness({ app, aasa: ok, assetlinks: al, bannerContent: "app-id=6775201794, app-argument=https://x/" })).toEqual([]);
+  });
+  it("Web の画面が 200 で返る AASA は「JSON でない」、404 は「無い」", () => {
+    const html = { status: 200, text: "<!doctype html><html>" };
+    const r = checkSwitchReadiness({ app, aasa: html, assetlinks: { status: 404, text: "" }, bannerContent: "app-id=6775201794" });
+    expect(r[0]).toMatch(/JSON でない/);
+    expect(r[1]).toMatch(/assetlinks.json が無い/);
+    expect(r[2]).toMatch(/app-argument/);
+  });
+  it("assetlinks に自分のパッケージが無ければ言う", () => {
+    const other = { status: 200, text: JSON.stringify([{ target: { package_name: "com.other" } }]) };
+    expect(checkSwitchReadiness({ app, aasa: ok, assetlinks: other })[0]).toMatch(/com.kimito.link.yukkuriexosome が無い/);
+  });
+});

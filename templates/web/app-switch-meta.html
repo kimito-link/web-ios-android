@@ -1,0 +1,19 @@
+<!--
+  ページごとの「アプリに切り替える」ための <head> の部品（中身のあるページに置く）。
+  2026-12-23 りんく「WEBネイティブの切り替えUIXUX ニコ生をみならったものをすべての全体にいれたい」。決まり: docs/ai-rules/15_APP_LINK_FROM_WEB.md §2.5
+  ニコ生の番組ページ（live.nicovideo.jp/watch/lv…）は、ページごとに次の3つを出している（2026-12-23 に確かめた）:
+    - apple-itunes-app の app-argument を「その番組」にする → iPhone の Safari のバナーの「開く」で同じ番組がアプリで開く
+    - al:*（App Links）と twitter:app:* → X などのアプリ内でリンクを押した人もアプリの同じ画面へ
+    - og:url を正規の URL にする → 共有された URL がどの端末でも同じ中身を指す
+  置換: {{ascAppId}} {{appName}} {{playPackageName}}、{{pageUrl}} = そのページの正規の https URL（クエリを付けない）
+  ★トップ以外のページで app-argument をトップの URL のままにしない（バナーの「開く」でアプリのトップに飛ばされ、見ていた中身を見失う）。
+-->
+<meta name="apple-itunes-app" content="app-id={{ascAppId}}, app-argument={{pageUrl}}">
+<meta property="og:url" content="{{pageUrl}}">
+<meta property="al:ios:app_store_id" content="{{ascAppId}}">
+<meta property="al:ios:app_name" content="{{appName}}">
+<meta property="al:ios:url" content="{{pageUrl}}">
+<meta property="al:android:package" content="{{playPackageName}}">
+<meta property="al:android:app_name" content="{{appName}}">
+<meta property="al:android:url" content="{{pageUrl}}">
+<meta property="al:web:url" content="{{pageUrl}}">
