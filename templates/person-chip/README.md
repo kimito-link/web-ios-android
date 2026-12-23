@@ -2,7 +2,7 @@
 
 正本のルール: [`docs/ai-rules/25_PERSON_DISPLAY.md`](../../docs/ai-rules/25_PERSON_DISPLAY.md)。
 
-- `person-link.mjs` … `kimitoProfileHref`・`personCard({...})`・`formatFollowers`・`DEMO_PEOPLE`・`DEMO_BADGE`・`isDemoUsername`、プロフィールページ用の `xProfileHref(username, shell)`・`detectShell()`
+- `person-link.mjs` … `kimitoProfileHref`・`fetchKimitoPages`（公開ページの有無をまとめて聞く）・`personCard({...})`・`formatFollowers`・`DEMO_PEOPLE`・`DEMO_BADGE`・`isDemoUsername`、プロフィールページ用の `xProfileHref(username, shell)`・`detectShell()`
 - `person-link.test.mjs` … `npx vitest run templates/person-chip/person-link.test.mjs`
 
 ## 入れ方（AI がやる。アプリごとに1回）

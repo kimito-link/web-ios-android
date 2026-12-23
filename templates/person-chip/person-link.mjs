@@ -114,3 +114,27 @@ export function personCard({
   if (demo && !isDemoUsername(handle)) card.missing.push('demoPerson');
   return card;
 }
+
+/** 公開ページがあるかを聞く口（kimito.link。GET ?u=a,b,c → { pages: { a: true, b: false } }。名前は小文字・50人まで・CORS は *）。 */
+export const KIMITO_PAGE_LOOKUP_URL = `${KIMITO_LINK_ORIGIN}/api/public-page/exists`;
+
+/**
+ * kimito.link の公開ページがあるかをまとめて聞く（一覧なら出す人の名前で1回だけ呼ぶ）。答え: Map<小文字の名前, boolean>。
+ * 聞けなかった名前は Map に入らない（＝分からない。personCard には hasKimitoPage: false として渡し、アプリの中のプロフィールへ）。
+ * ★X は呼ばない（kimito.link 側は Clerk の登録と公開設定だけを見る）。
+ */
+export async function fetchKimitoPages(usernames, fetchImpl = globalThis.fetch) {
+  const names = [...new Set((usernames ?? []).map(normalizeXUsername).filter(Boolean).map((u) => u.toLowerCase()))];
+  const out = new Map();
+  for (let i = 0; i < names.length; i += 50) {
+    const chunk = names.slice(i, i + 50);
+    try {
+      const res = await fetchImpl(`${KIMITO_PAGE_LOOKUP_URL}?u=${chunk.map(encodeURIComponent).join(',')}`);
+      if (!res?.ok) continue;
+      const body = await res.json();
+      const pages = body && typeof body.pages === 'object' ? body.pages : {};
+      for (const n of chunk) if (typeof pages[n] === 'boolean') out.set(n, pages[n]);
+    } catch { /* 聞けなければ分からないまま */ }
+  }
+  return out;
+}
