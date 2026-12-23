@@ -8,19 +8,35 @@
 //   GitHub の検査は原則1回で済ませる。文章だけでは守られないので、事実で拾える「下書きでない PR の作成」を拒否する。
 // 使い方: .claude/settings.json の PreToolUse(matcher: Bash|PowerShell と GitHub MCP の PR 作成) に配線する。他プロジェクトには hooks-relay で届く。
 // 抜け道: 下書きでなく出す理由があるときだけ、コマンドに NOT_DRAFT_REASON="<理由>" を付ける(付けた事実はコマンド履歴に残る)。
-// 判定しないこと: --input <ファイル> で本文を渡す作成(中身を読まない)・変数に隠した draft・PR を出した後の push の回数。
+// 判定しないこと: --input <ファイル> で本文を渡す作成(中身を読まない)・変数や bash -c "…" に隠した作成・PR を出した後の push の回数。
 // I/O: 標準入力(JSON)で tool_name, tool_input を受け取り、該当すれば PreToolUse の deny を返す。読めなければ止めない(fail-open)。
 
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readStdin } from './lib/transcript-reads.mjs';
 
-const GH_PR_CREATE = /\bgh(\.exe)?\s+pr\s+create\b/i;
-// gh api の PR 作成: repos/<o>/<r>/pulls で終わる道（pulls/123/... は別の操作）に、本文の欄（-f/-F/--field/--raw-field）を付けたもの
-const GH_API_PULLS = /\bgh(\.exe)?\s+api\b[^;&|\n]*\brepos\/[^/\s"']+\/[^/\s"']+\/pulls(?=["'\s]|$)/i;
-const HAS_FIELDS = /\s(-f|-F|--field|--raw-field)\s/;
-const DRAFT_TRUE = /\bdraft=true\b|"draft"\s*:\s*true/i;
-const ESCAPE = /\bNOT_DRAFT_REASON=("[^"]{4,}"|'[^']{4,}'|\S{4,})/;
+// gh の前に付くリポ指定（gh --repo o/r pr create・gh -R o/r api …）と gh.exe・gh.cmd も拾う
+const GH = String.raw`\bgh(?:\.exe|\.cmd)?(?:\s+(?:-R|--repo)(?:\s+|=)\S+)*\s+`;
+const GH_PR_CREATE = new RegExp(`${GH}pr\\s+create\\b`, 'i');
+// gh api の PR 作成: repos/<o>/<r>/pulls で終わる道（pulls/123/... は別の操作）に、本文の欄（-f/-F/--field/--raw-field。-ftitle=… のくっつけ書きも）を付けたもの
+const GH_API_PULLS = new RegExp(`${GH}api\\b[^;&|\\n]*\\brepos\\/[^/\\s]+\\/[^/\\s]+\\/pulls(?=\\s|$)`, 'i');
+const HAS_FIELDS = /\s(?:-[fF]|--(?:raw-)?field\b)/;
+const DRAFT_FIELD = /(?:\s-[fF]\s*|\s--(?:raw-)?field(?:\s+|=))draft=true\b/i;
+const DRAFT_FLAG = /\s(?:--draft(?:=true)?|-d)(?=\s|$)/;
+const NOT_POST = /\s(?:-X|--method)(?:\s+|=)?(?:GET|PATCH|PUT|DELETE)\b/i;
+// 抜け道は「コマンドの区切りの頭に置いた環境変数」だけ（本文や引用の中に書いた文字では通さない）
+const ESCAPE = /(?:^|[;&|\n(]\s*)(?:env\s+)?NOT_DRAFT_REASON=(?:"[^"\n]{4,}"|'[^'\n]{4,}'|[^\s;&|]{4,})/;
+
+/**
+ * 判定用に命令の形だけを残す: 行の継ぎ（\改行）をつなぎ、heredoc の中身を消し、引用は「空白を含むもの（本文・説明）」だけ空にする。
+ * 空白の無い引用（"repos/o/r/pulls"・'draft=true'）は中身を残す。本文に「gh pr create」と書いただけで止めないため。
+ */
+export function shape(cmd) {
+  let s = String(cmd ?? '').replace(/\\\r?\n/g, ' ');
+  s = s.replace(/<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n[\s\S]*?\n\s*\2\b/g, '<<HEREDOC');
+  s = s.replace(/"((?:\\.|[^"\\])*)"|'([^']*)'/g, (m, d, q) => { const v = d ?? q; return /\s/.test(v) ? '""' : v; });
+  return s;
+}
 
 const REASON =
   'PR を下書き（draft）でなく出そうとしています。止めました。\n' +
@@ -37,12 +53,13 @@ export function decide(toolName, toolInput) {
     return input.draft === true || input.draft === 'true' ? null : REASON;
   }
   if (toolName !== 'Bash' && toolName !== 'PowerShell') return null;
-  const command = typeof input.command === 'string' ? input.command : '';
-  if (ESCAPE.test(command)) return null;
-  if (GH_PR_CREATE.test(command)) return /\s(--draft|-d)(\s|$)/.test(command) ? null : REASON;
+  const raw = typeof input.command === 'string' ? input.command : '';
+  if (ESCAPE.test(raw.replace(/\\\r?\n/g, ' '))) return null;
+  const command = shape(raw);
+  if (GH_PR_CREATE.test(command)) return DRAFT_FLAG.test(command) ? null : REASON;
   if (GH_API_PULLS.test(command) && HAS_FIELDS.test(command)) {
-    if (/-X\s+(GET|PATCH|PUT|DELETE)\b|--method\s+(GET|PATCH|PUT|DELETE)\b/i.test(command)) return null;
-    return DRAFT_TRUE.test(command) ? null : REASON;
+    if (NOT_POST.test(command)) return null;
+    return DRAFT_FIELD.test(command) ? null : REASON;
   }
   return null;
 }

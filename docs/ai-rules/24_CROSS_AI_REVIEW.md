@@ -41,9 +41,11 @@ python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直
 
 | 守り | どうやって |
 |---|---|
-| ファイルを変えさせない | Codex は `--sandbox read-only`。Antigravity・Grok には読むだけの切り替えが無いので、終わった後に写しの `git status` と HEAD を比べ、変わっていたら **violated** にして指摘を数えない（写しは捨てる・元のリポは触られない） |
-| push させない | `dispatch.block_outward`（push 先の差し替え・gh 等に無効なトークン） |
-| 鍵・.env を渡さない | 写しは git の管理下のファイルだけ（.env は入らない）。鍵らしい名前の管理下ファイルは走らせる前に写しから消す（判定は `check-secrets-not-tracked.mjs`、判定できなければ走らせない）。KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない |
+| 元のリポを見せない | 写しは worktree ではなく、直す前（base）と直した後（sha）の2つの木だけを `git archive` で取り出した**別の git**（remote なし・元の `.git` を持ち込まない）。元のリポの履歴や他のブランチは写しから見えない |
+| ファイルを変えさせない | Codex は `--sandbox read-only`。Antigravity・Grok には読むだけの切り替えが無いので、走らせる前と後で**写しと元のリポの両方**の status・ref・stash を比べ、変わっていたら **violated** にして指摘を数えない（写しは捨てる） |
+| push させない | `dispatch.block_outward`（push 先の差し替え・gh 等に無効なトークン）に加え、走らせる前と後の remote の先頭を比べ、ここから push されていたら violated |
+| 鍵・.env を渡さない | 鍵らしい名前のファイル（判定は `check-secrets-not-tracked.mjs`、判定できなければ走らせない）は2つの木のどちらからも取り出さないので、写しのファイルにも git の中身（`git show`・全 blob）にも無い。KEY/TOKEN/SECRET/PASSWORD を含む環境変数と `GIT_CONFIG_*` は渡さない |
+| ★判定しないこと | 写しと元のリポの外への書き込み（ホームのファイル・別のフォルダ）。CLI 自体の権限設定に頼る。中身に鍵を書いた普通の名前のファイルも名前では分からない（それは `check-secrets-not-tracked` と push 前の検査の役目） |
 
 ## 4. 指摘の扱い（決まり4・5・7）
 
@@ -70,8 +72,8 @@ GitHub は下書きの PR をマージさせないので、マージの前には
 
 | いつ | 検査 | 赤にする条件 |
 |---|---|---|
-| PR（全リポの必須チェック no-regression） | `templates/diagnostics/check-cross-review.mjs --base origin/main` | C1 変わったコードのファイルがどの記録にも無い／C2 レビュー役0人・「使えず」に理由なし／C3 直した AI と同じ系統だけ／C4 指摘に「直した／見送り: 理由」が無い |
-| 出す前（各アプリのリリース前の確認項目） | `lint-pre-submission` CHECK 43（`templates/scripts/check-cross-review.mjs`＝意図的な写し・PAIRS で一致を見る） | 前のタグから（無ければ 2026-12-24 以降）変わったコードについて、上と同じ |
+| PR（全リポの必須チェック no-regression） | `templates/diagnostics/check-cross-review.mjs --base origin/main` | C1 変わったコードのファイルが、同じ範囲で足した・変えた記録のどれにも無い（前の PR の記録は数えない）／C2 レビュー役0人・直した AI（fixedBy）なし・「使えず」に理由なし／C3 直した AI と同じ系統だけ／C4 指摘に「直した／見送り: 理由」が無い |
+| 出す前（各アプリのリリース前の確認項目） | `lint-pre-submission` CHECK 43（`templates/scripts/check-cross-review.mjs`＝意図的な写し・PAIRS で一致を見る） | 前のタグから（無ければ 2026-12-24 以降）変わったコードについて、上と同じ（2026-12-24 より前のコミットだけが触ったファイルは見ない）。git が読めず測れないときも赤（測れないまま出さない） |
 
 判定しないこと: レビューが本当に行われたか・指摘をコードで確かめたか・レビューの質（形だけを見る。中身は直した AI の責任）。
 

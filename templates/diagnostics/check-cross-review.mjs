@@ -13,7 +13,8 @@
  *      （PR は base...HEAD の差分のファイル、出す前は前のタグからの差分のファイル（タグが無ければ 2026-12-24 以降のコミットが触った今もあるファイル）。
  *       レビュー後に指摘を直したコミットは、見たファイルの中なら入っている扱い。新しいファイルを足したら頼み直す。
  *       ファイル単位で見るので、squash でマージしても記録は効く）
- *   C2 記録の中身がおかしい: レビュー役が0人／「使えず」に理由が無い／状態が ran・unavailable・violated 以外
+ *   C2 記録の中身がおかしい: レビュー役が0人／直した AI (fixedBy) が無い／「使えず」に理由が無い／状態が ran・unavailable・violated 以外
+ *   ★数える記録は、見る範囲で足された・変えられた .cross-review/*.json だけ（前の PR の記録で今回の直しが緑にならないように）
  *   C3 直した AI と同じ系統の AI だけがレビューした（fixedBy と同じ系統の ran は数えない）
  *   C4 指摘に対応が書かれていない（handled が「直した: …」か「見送り: <理由>」で始まらない。決まり4「直さないものは理由を残す」）
  *   注意（赤にしない）: 使えたレビュー役が1つも無い＝決まり7（どれが使えなかったかを報告に書き、使えるもので進める）
@@ -70,6 +71,7 @@ export function judgeRecord(rec, file = '') {
   const reviewers = Array.isArray(rec?.reviewers) ? rec.reviewers : [];
   if (!rec || !rec.reviewedSha) problems.push({ id: 'C2', msg: `${where}: reviewedSha が無い` });
   if (!reviewers.length) problems.push({ id: 'C2', msg: `${where}: レビュー役が1つも書かれていない` });
+  if (!rec?.fixedBy || !String(rec.fixedBy).trim()) problems.push({ id: 'C2', msg: `${where}: 直した AI (fixedBy) が無い（同じ系統かを見られない）。cross_review.py --fixed-by <直した AI> で頼み直す` });
   const fixer = rec?.fixedBy ? family(rec.fixedBy) : null;
   const ran = [];
   const sameAsFixer = [];
@@ -109,7 +111,8 @@ export function judge({ files = [], records = [] }) {
   const code = [...new Set(files.filter(isCodeFile))];
   if (!code.length) return { exit: EXIT.PASS, problems, notes: ['コードの変更なし（文書・生成物・記録だけ）'], checked: 0 };
   const reviewed = new Set();
-  for (const { file, rec } of records) {
+  const changed = new Set(files);
+  for (const { file, rec } of records.filter((x) => changed.has(x.file))) {
     const r = judgeRecord(rec, file);
     problems.push(...r.problems);
     notes.push(...r.notes);
@@ -164,8 +167,10 @@ export function run({ root = '.', base } = {}) {
     else {
       // 出す前: 前のタグがあればタグからの差分。無ければ RULE_START より後のコミットが触った、今もあるファイル
       const tag = lastTag(root);
-      files = tag ? git(root, ['diff', '--name-only', '-M', `${tag}...HEAD`]).split('\n').map((l) => l.trim()).filter(Boolean)
-        : touchedSince(root, null).filter((f) => existsSync(join(root, f)));
+      // どちらも RULE_START より後のコミットが触ったものに絞る（決まりが入る前の直しは見ない）
+      const touched = new Set(touchedSince(root, tag ? `${tag}..HEAD` : null));
+      files = (tag ? git(root, ['diff', '--name-only', '-M', `${tag}...HEAD`]).split('\n').map((l) => l.trim()).filter(Boolean)
+        : [...touched].filter((f) => existsSync(join(root, f)))).filter((f) => touched.has(f));
     }
     records = readRecords(root);
   } catch (e) {
@@ -189,7 +194,7 @@ export function crossReviewReport(root) {
   const guideline = '別の AI のレビュー（docs/ai-rules/24_CROSS_AI_REVIEW.md）';
   if (!existsSync(join(root, '.git'))) return { name: NAME, status: 'skip', guideline, detail: 'git のリポではない' };
   const r = run({ root });
-  if (r.exit === EXIT.INCONCLUSIVE) return { name: NAME, status: 'warn', guideline, detail: r.text };
+  if (r.exit === EXIT.INCONCLUSIVE) return { name: NAME, status: 'fail', guideline, detail: `${r.text}（測れないまま出さない）` };
   const res = r.result;
   if (res.exit === EXIT.PASS) {
     const warn = res.notes.find((n) => n.includes('使えたレビュー役が無い'));
@@ -207,12 +212,14 @@ export function runSelftest() {
   ], ...o });
   const R = (r) => [{ file: '.cross-review/a.json', rec: r }];
   const ids = (r) => r.problems.map((p) => p.id);
-  const c1 = ['src/login.ts'];
+  const c1 = ['src/login.ts', '.cross-review/a.json']; // 記録も同じ範囲で足された
   const cases = [
     ['文書だけは見ない', () => judge({ files: ['docs/a.md'] }).exit === EXIT.PASS],
     ['記録ファイルだけのコミットは見ない', () => judge({ files: ['.cross-review/a.json'] }).exit === EXIT.PASS],
     ['C1 記録が無いコードの変更は赤', () => ids(judge({ files: c1 })).includes('C1')],
     ['記録の files に入っている変更は緑', () => judge({ files: c1, records: R(rec()) }).exit === EXIT.PASS],
+    ['C1 範囲で変わっていない (前の PR の) 記録は数えない', () => ids(judge({ files: c1, records: [{ file: '.cross-review/old.json', rec: rec() }] })).includes('C1')],
+    ['C2 直した AI が無い記録は赤', () => ids(judge({ files: c1, records: R(rec({ fixedBy: '' })) })).includes('C2')],
     ['C1 見ていないファイルを足したのは赤', () => ids(judge({ files: ['src/login.ts', 'src/pay.ts'], records: R(rec()) })).includes('C1')],
     ['C1 記録の中身がおかしければ、その記録のファイルも見ていない扱い', () => ids(judge({ files: c1, records: R(rec({ reviewers: [] })) })).includes('C1')],
     ['C2 使えずに理由が無いのは赤', () => ids(judge({ files: c1, records: R(rec({ reviewers: [{ name: 'neon', status: 'unavailable' }] })) })).includes('C2')],

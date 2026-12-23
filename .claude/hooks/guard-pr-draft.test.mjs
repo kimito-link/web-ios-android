@@ -30,6 +30,29 @@ describe('guard-pr-draft', () => {
     expect(decide('mcp__github__create_pull_request', { title: 't', draft: false })).toMatch(/下書き/);
     expect(decide('mcp__github__create_pull_request', { title: 't', draft: true })).toBeNull();
   });
+  it('引用・heredoc の中に書いただけの「gh pr create」では止めない', () => {
+    expect(B('git commit -m "gh pr create を止める hook"')).toBeNull();
+    expect(B("cat <<'EOF' > a.md\ngh pr create --title t\nEOF")).toBeNull();
+    expect(B('gh api repos/o/r/issues/3/comments -f body="gh api repos/o/r/pulls -f title=t"')).toBeNull();
+  });
+  it('書き方を変えた作成も拾う（gh --repo・gh.cmd・行の継ぎ・くっつけ書き・引用した道）', () => {
+    expect(B('gh --repo o/r pr create --title t')).toMatch(/下書き/);
+    expect(B('gh.cmd pr create --title t')).toMatch(/下書き/);
+    expect(B('gh api repos/o/r/pulls \\\n  -f title=t -f head=h')).toMatch(/下書き/);
+    expect(B('gh api "repos/o/r/pulls" -ftitle=t -fhead=h')).toMatch(/下書き/);
+    expect(B('gh api repos/o/r/pulls --field=title=t --method=POST')).toMatch(/下書き/);
+  });
+  it('書き方を変えた下書き指定も通す', () => {
+    expect(B('gh pr create --draft=true --title t')).toBeNull();
+    expect(B('gh api repos/o/r/pulls -f title=t -F "draft=true"')).toBeNull();
+    expect(B('gh api repos/o/r/pulls --field=title=t --field=draft=true')).toBeNull();
+    expect(B('gh api repos/o/r/pulls -ftitle=t -Fdraft=true')).toBeNull();
+    expect(B('gh api --method=GET repos/o/r/pulls -f state=open')).toBeNull();
+  });
+  it('NOT_DRAFT_REASON は区切りの頭の環境変数だけ（本文の中では通さない）', () => {
+    expect(B('gh api repos/o/r/pulls -f title=t -f body="NOT_DRAFT_REASON=急ぎです"')).toMatch(/下書き/);
+    expect(B('cd x && NOT_DRAFT_REASON="本番が止まっている" gh pr create --title t')).toBeNull();
+  });
   it('関係ないコマンドは止めない', () => {
     expect(B('git push -u origin claude/a')).toBeNull();
     expect(decide('Read', { file_path: 'a' })).toBeNull();

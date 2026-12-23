@@ -46,20 +46,27 @@ class ReadOnly(unittest.TestCase):
 
         def command(name, prompt, wt):
             if name == "grok":
-                return ["sh", "-c", "test -e .env.local && echo LEAK; echo '[高] src/login.ts:1 — 戻り先を見ていない'"], "fake"
+                # 写しのファイルにも git の中身 (git show・全 blob) にも鍵が無いこと。元のリポの .git は見えないこと
+                return ["sh", "-c", "test -e .env.local && echo LEAK; git show HEAD:.env.local 2>/dev/null && echo LEAK; "
+                        "git show HEAD~1:.env.local 2>/dev/null && echo LEAK; git rev-list --all --objects | grep -q env.local && echo LEAK; "
+                        "echo '[高] src/login.ts:1 — 戻り先を見ていない'"], "fake"
+            if name == "neon":  # ファイルは変えず ref だけ動かす (共有 .git を動かす型)
+                return ["sh", "-c", "git tag sneaky; echo 指摘なし"], "fake"
             return ["sh", "-c", "echo x > src/login.ts; echo 指摘なし"], "fake"
         cr.command = command
-        self.assertEqual(cr.main(["--cwd", self.repo, "--what", "w", "--why", "y", "--reviewers", "grok,codex,opus"]), 0)
+        self.assertEqual(cr.main(["--cwd", self.repo, "--what", "w", "--why", "y", "--fixed-by", "claude", "--reviewers", "grok,codex,neon,opus"]), 0)
         rec_dir = os.path.join(self.repo, ".cross-review")
         rec = json.load(open(os.path.join(rec_dir, os.listdir(rec_dir)[0]), encoding="utf-8"))
         by = {r["name"]: r for r in rec["reviewers"]}
         self.assertEqual(by["grok"]["status"], "ran")
         self.assertEqual(by["grok"]["findings"][0]["file"], "src/login.ts")
         self.assertEqual(by["codex"]["status"], "violated")
+        self.assertEqual(by["neon"]["status"], "violated", by["neon"])  # ref を動かしても見つける
         self.assertIn("同じ系統", by["opus"]["reason"])  # 直したのは Claude なので Claude 系は頼まない
         self.assertNotIn("LEAK", open(by["grok"]["log"], encoding="utf-8").read())
         self.assertEqual(open(os.path.join(self.repo, "src", "login.ts")).read(), "export const a = 1\n")  # 元のリポは無傷
         self.assertEqual(os.listdir(os.path.join(self.root, "_worktrees", "app")), [])  # 使い捨ての写しは片づく
+        self.assertEqual(subprocess.run(["git", "-C", self.repo, "tag"], capture_output=True, text=True).stdout, "")  # 元のリポの ref は無傷
 
 
 if __name__ == "__main__":
