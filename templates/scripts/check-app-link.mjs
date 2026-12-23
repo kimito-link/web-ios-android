@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkAppLinks, extractStoreLinks, findAppLinksInSources, storeIdsFromConfig } from './lib/app-link-check.mjs';
+import { checkAppLinks, checkSwitchReadiness, extractStoreLinks, findAppLinksInSources, storeIdsFromConfig } from './lib/app-link-check.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REGISTRY_PATH = path.join(__dirname, 'lib', 'app-links.json');
@@ -130,8 +130,9 @@ async function makeRenderer() {
   };
 }
 
-export async function registryReport({ registry, offline = false, getHtml }) {
+export async function registryReport({ registry, offline = false, getHtml, getWellKnown }) {
   const results = [];
+  const bannerOf = {};
   for (const s of registry.services ?? []) {
     const app = { ascAppId: s.ascAppId ?? null, playPackageName: s.playPackageName ?? null };
     const live = await lookupLive(app, { offline });
@@ -144,6 +145,7 @@ export async function registryReport({ registry, offline = false, getHtml }) {
         continue;
       }
       const f = extractStoreLinks(html);
+      bannerOf[url] = (String(html).match(/name=["']apple-itunes-app["'][^>]*content=["']([^"']+)["']/) || String(html).match(/content=["']([^"']*app-id=[^"']+)["'][^>]*name=["']apple-itunes-app["']/) || [])[1] ?? null;
       const r = checkAppLinks({
         label: `${s.name} ${url}`,
         app,
@@ -157,6 +159,17 @@ export async function registryReport({ registry, offline = false, getHtml }) {
         },
       });
       results.push({ service: s.id, url, repo: s.repo, ...r });
+    }
+    // Web とアプリを行き来できるか(15番 §2.5)。サービスの最初の Web の住所で .well-known を見る
+    if (getWellKnown && s.web?.[0]) {
+      const origin = new URL(s.web[0]).origin;
+      const [aasa, assetlinks] = await Promise.all([
+        getWellKnown(`${origin}/.well-known/apple-app-site-association`),
+        getWellKnown(`${origin}/.well-known/assetlinks.json`),
+      ]);
+      const html0 = bannerOf[s.web[0]] ?? null;
+      const gaps = checkSwitchReadiness({ app, aasa, assetlinks, bannerContent: html0 });
+      if (gaps.length) results.push({ service: s.id, url: origin, repo: s.repo, status: 'warn', name: 'app-switch', missing: gaps, detail: `${s.name} ${origin}: Web とアプリの行き来 — ${gaps.join('／')}(15番 §2.5)` });
     }
   }
   return results;
@@ -175,7 +188,10 @@ async function main() {
     try { registry = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf8')); } catch (e) { console.error(`一覧が読めない: ${e.message}`); return 2; }
     const renderer = await makeRenderer();
     let results;
-    try { results = await registryReport({ registry, offline, getHtml: renderer.get }); } finally { await renderer.close(); }
+    const getWellKnown = offline ? null : async (u) => {
+      try { const r = await fetch(u, { redirect: 'follow', signal: AbortSignal.timeout(15000) }); return { status: r.status, text: await r.text() }; } catch { return { status: 0, text: '' }; }
+    };
+    try { results = await registryReport({ registry, offline, getHtml: renderer.get, getWellKnown }); } finally { await renderer.close(); }
     console.log(`(ページの読み方: ${renderer.kind})`);
     for (const r of results) console.log(`${MARK[r.status]} ${r.detail}${r.status === 'fail' ? `  [直す場所: ${r.repo}]` : ''}`);
     if (jsonOut) fs.writeFileSync(jsonOut, `${JSON.stringify(results, null, 2)}\n`);

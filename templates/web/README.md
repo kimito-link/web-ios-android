@@ -13,6 +13,7 @@
 | `app-download.css` | バッジ・カードのスタイル（見える高さを48pxにそろえる。Google の PNG は余白込みで72px） | `{{primaryColor}}` / `{{accentColor}}` を置換 |
 | `app-open-button.html` | 中身のあるページ用の「アプリで開く」（スマホだけ・操作の並びに小さく・開く用のサブドメインへ・出所の印付き。ニコ生に倣う） | `{{appOpenOrigin}}` / `{{serviceId}}`、`data-page` / `data-content-id` |
 | `app-open-fallback.html` | 開く用の住所でアプリが入っていない人が見るページ（その端末のストア1つと「Web のまま見る」。自動で飛ばさない） | `app-download-section.html` と同じ＋`{{appName}}` / `{{helpUrl}}` |
+| `app-switch-meta.html` | 中身のあるページの `<head>`: その中身を指す apple-itunes-app の app-argument・al:*・og:url（ニコ生の番組ページと同じ。15番 §2.5） | `{{ascAppId}}` / `{{appName}}` / `{{playPackageName}}` / `{{pageUrl}}` |
 | `fetch-store-badges.mjs` | 公式の日本語バッジ（Apple SVG / Google PNG）を公式ソースから取得 | 無改変（出力先だけ引数で指定可） |
 
 ## 使い方
