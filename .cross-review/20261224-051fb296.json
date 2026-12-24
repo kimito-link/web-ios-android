@@ -25,21 +25,21 @@
           "file": "docs/ai-rules/25_PERSON_DISPLAY.md",
           "line": 26,
           "reason": "自分の札の押す先が「自分の kimito.link のページ」のまま残っている。23行は `inAppProfileHref` が先で、`templates/person-chip/person-link.mjs:140` の `href` も `inApp ?? kimitoPersonHref`。`isSelf` は 143行の `createPage` だけで `href` を変えない。この文どおりにするとヘッダーとマイページだけサービスの人のページを飛ばす。",
-          "handled": ""
+          "handled": "直した: 自分の札もまずそのサービスの自分のページ（kimito.link 自身では自分の kimito.link のページ）と書き直した"
         },
         {
           "severity": "中",
           "file": "docs/ai-rules/25_PERSON_DISPLAY.md",
           "line": 63,
           "reason": "「直すこと」が「札は kimito.link のページ（無ければ Voice の声の主ページ）」。75行は「一覧は先に `/order` へ。そこに kimito.link のプロフィール」。同じ決まりの中で Voice の押す順が逆になっている。",
-          "handled": ""
+          "handled": "直した: Voice の行を「札は声の主ページ、そこから kimito.link（声の主ページが無い見本の3人は kimito.link）」にした。4 の棚卸しは 12-23 夕の記録で 5 が正、と注記"
         },
         {
           "severity": "低",
           "file": "docs/ai-rules/25_PERSON_DISPLAY.md",
           "line": 25,
           "reason": "公開ページの照会に失敗したときの行き先が「アプリの中のプロフィールへ」とのみ書いてある。`hasKimitoPage` が false で `inAppProfileHref` が無いとき、`person-link.mjs:140` の `href` は `kimitoPersonHref`（`https://kimito.link/x-user/<名前>/`）になる。",
-          "handled": ""
+          "handled": "直した: 聞けないときは kimitoHref が /x-user/、href はサービスの人のページ（無ければ /x-user/）と実装どおりに書いた"
         }
       ]
     }

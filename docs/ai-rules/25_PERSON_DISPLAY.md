@@ -4,6 +4,7 @@
 > なぜ要るか: りんくの指示（2026-12-23）。最初の版は「押すと、その人のアカウントに直接飛べるようにする」。同日夕の更新版で「押すと、その人の kimito.link のプロフィールページを開く。X などへは、そのページから飛ぶ。いきなり X へは飛ばさない」に変わり、見本（デモ）の人の決まりが足された。12-24 にさらに「サイトごとのオリジナルなページがある場合は、そのページを挟んだ上で」「全部その固有のプロフィールページを用意しておいて、その後に、そこから kimito.link に飛べるように」「全部 kimito.link シリーズで統一」に変わった（2 と 3）。
 > 金型: [`templates/person-chip/`](../../templates/person-chip/README.md)／止める検査: `lint-pre-submission` の **CHECK 44**（[`check-person-display.mjs`](../../templates/scripts/check-person-display.mjs)）。
 > 番号 24 は「直しを別の AI にレビューさせる」。
+> 4 の棚卸しは 12-23 夕の版の記録。12-24 からの行き先は 5 の棚卸しが正。
 
 ## 1. 決まり（りんくの原文どおり）
 
@@ -22,8 +23,8 @@
 読み方（AI が決めた細目）:
 - 行き先の順（12-24）: ① そのサービスの人のページ（`inAppProfileHref`）→ ② 無ければ kimito.link のプロフィール `https://kimito.link/x-user/<小文字の名前>/`（`kimitoPersonHref`。公開ページがあればそこへ回り、無ければ kimito.link の中のプロフィール）→ ③ どちらも無い・ゲスト・退会は押せない。
 - サービスの人のページには、4つ（アイコン・名前・@ID・フォロワー数）と「kimito.link のプロフィール」（`personCard().kimitoHref`）を必ず出す。X の @ID が分かる人なら全員に出す（公開ページの有無で出し分けない）。X へのボタンはサービスの人のページに置かず、kimito.link のページから。
-- kimito.link のプロフィールページは `https://kimito.link/<X のユーザー名を小文字>`（kimitolink-linktree の `app/(public)/[username]`）。ページがあるか（`hasKimitoPage`）は、kimito.link の `GET /api/public-page/exists?u=a,b,c`（Clerk の登録と公開設定だけを見る・X は呼ばない・50人まで・CORS は *）を部品の `fetchKimitoPages()` で一覧ごとに1回聞いて決める（2026-12-23 追加、kimitolink-linktree#681）。聞けなければ無い扱い（アプリの中のプロフィールへ）。
-- 自分の札（ヘッダー・マイページ）も同じ4つを出す。押す先は自分の kimito.link のページ。無ければ「kimito.link でページを作る」を出す（押したら作る画面へ行くだけ）。
+- kimito.link のプロフィールページは `https://kimito.link/<X のユーザー名を小文字>`（kimitolink-linktree の `app/(public)/[username]`）。ページがあるか（`hasKimitoPage`）は、kimito.link の `GET /api/public-page/exists?u=a,b,c`（Clerk の登録と公開設定だけを見る・X は呼ばない・50人まで・CORS は *）を部品の `fetchKimitoPages()` で一覧ごとに1回聞いて決める（2026-12-23 追加、kimitolink-linktree#681）。聞けなければ無い扱い（`kimitoHref` は `/x-user/` になる。押した先 `href` はページの有無に関わらずサービスの人のページ、それも無ければ `/x-user/`）。
+- 自分の札（ヘッダー・マイページ）も同じ4つを出す。押す先はほかの人と同じく、まずそのサービスの自分のページ（kimito.link 自身では自分の kimito.link のページ）。kimito.link のページが無ければ、本人にだけ「kimito.link でページを作る」を出す（押したら作る画面へ行くだけ）。
 - 公開ページが無い人のアプリの中のプロフィール画面は、アイコン・名前・@ID・フォロワー数に、取れていれば bio を出す。本人にだけ `KIMITO_PAGE_PITCH`（見出し「詳しい内容は kimito.link のページで」と作るメリット4行）と「kimito.link でページを作る」（`KIMITO_CREATE_PAGE_HREF`）を添える（2026-12-23 りんく「使うメリットもちゃんと入れて」）。
 - 「フォロワー 0人」は、取れた数が 0 のときだけ。取れていないのに 0・「—」・作った数を出さない。
 - 見本の3人は X に実在するアカウント（@yukkurilink・@yukkurikonta・@yukkuritanunee）で、kimito.link のページもある（2026-12-23 に 200 を確かめた）。見本にフォロワー数を書き込まない。本物の数を取れたときだけ出し、取れなければ「フォロワー未取得」。
@@ -60,8 +61,8 @@
 | アプリ | 今（最初の版で X へ直接にしていた所） | 直すこと |
 |---|---|---|
 | kimito.link（linktree） | 分析の「フォローしてくれた人」が X へ直行（`components/dashboard/XProfileRowLink.tsx`） | 札は kimito.link のページ／ダッシュボード内の表示へ。公開プロフィールページ（`app/(public)/[username]`）に `profile-page` の印を付け、そこから X へ |
-| Voice | トップの「声を頼める人」（`services/heroOwners.js`）・依頼ページ（`services/orderPage.js`）が X へ直行 | 札は kimito.link のページ（無ければ Voice の声の主ページ） |
-| すれ違ひ | すれ違った相手・近くの人が X へ（#272） | 札はアプリ内のプロフィール（無ければ）／kimito.link のページ |
+| Voice | トップの「声を頼める人」（`services/heroOwners.js`）・依頼ページ（`services/orderPage.js`）が X へ直行 | 札は Voice の声の主ページ（12-24 から。そこから kimito.link。見本の3人のように声の主ページが無い人は kimito.link） |
+| すれ違ひ | すれ違った相手・近くの人が X へ（#272） | 札は足あとのページ（12-24 から。そこから kimito.link） |
 | 動員ちゃれんじ | 動員のプロジェクトが #427 で X へ直行にした | 同じ。動員のプロジェクトへ Issue で渡す |
 | エクソソーム・リバースハック・返信秘書・追憶 | X の人の表示は自分のアカウントだけ／別の配信サービスの人 | 自分の札に4つと kimito.link のページ。追憶は配信サービスの人なので対象外 |
 
