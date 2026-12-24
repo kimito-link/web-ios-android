@@ -75,6 +75,15 @@
         "playPackageName": { "type": "string" },
         "appleTeamId": { "type": ["string", "null"] },
         "appleProviderToken": { "type": ["string", "null"], "description": "App Store Connect campaign link pt= (one per developer account). Web store links use it with ct= so installs from the web are counted (15_APP_LINK_FROM_WEB §2.5)" },
+        "appPitch": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "description": "Web から見せるアプリの得(15_APP_LINK_FROM_WEB §2 の8)。見出し1つと利点2つまで。そのアプリで本当にできることだけ",
+          "properties": {
+            "headline": { "type": ["string", "null"], "maxLength": 30 },
+            "points": { "type": "array", "maxItems": 2, "items": { "type": "string", "maxLength": 40 } }
+          }
+        },
         "playDeveloperId": { "type": ["string", "null"] },
         "primaryCategory": { "type": "string", "enum": ["BUSINESS", "PRODUCTIVITY", "LIFESTYLE", "UTILITIES", "FINANCE", "EDUCATION", "HEALTH_AND_FITNESS", "ENTERTAINMENT", "SOCIAL_NETWORKING"] },
         "iosPublished": { "type": "boolean", "description": "App Store に公開済みか。★ローカル申告であり正本ではない（正本は ASC / iTunes Lookup。食い違いは lint CHECK 30 が見る）" },

@@ -1,0 +1,41 @@
+{
+  "reviewedSha": "2af2776e90ec7055cdd90e3e6e50089e3ac87b30",
+  "base": "e23e2da6f7a0c5580f6877b005f5408ab97d82a1",
+  "at": "2026-12-24T13:07:10+00:00",
+  "fixedBy": "claude",
+  "what": "ニコ動のアプリ訴求を15番・金型・検査に",
+  "why": "りんく 2026-12-24 ウェブ版とアプリ版の訴求を全体設計に",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261224-77f4a26b.json",
+    "_docs/web-to-app-install-best-practices.md",
+    "app.config.json",
+    "app.config.schema.json",
+    "docs/ai-rules/15_APP_LINK_FROM_WEB.md",
+    "templates/scripts/check-app-link.mjs",
+    "templates/scripts/lib/app-link-check.mjs",
+    "templates/scripts/lib/app-link-check.test.mjs",
+    "templates/web/README.md",
+    "templates/web/app-download.css",
+    "templates/web/app-open-fallback.html",
+    "templates/web/app-pitch-sheet.html"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

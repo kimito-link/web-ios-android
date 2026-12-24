@@ -167,3 +167,24 @@ export function checkSwitchReadiness({ app, aasa, assetlinks, bannerContent }) {
   if (app?.ascAppId && bannerContent && !/app-argument=/.test(bannerContent)) out.push('Safari のバナーに app-argument が無い(「開く」で見ていた中身に着かない)');
   return out;
 }
+
+/**
+ * 開いてすぐ、アプリの案内や窓が画面をふさいでいないか(15番 §2 の8)。
+ * ニコ動のスマホ Web は動画ページを開くと中央に「アプリを利用する」の窓を出すが、Google は
+ * アプリの案内も「中身を隠す窓」として避けるよう言っている(小さな帯を使う)。だから出し方は真似しない。
+ * @param {{ area: number, dialog?: boolean, app?: boolean, text?: string }[]} items 開いて少し待った時点で見えている、画面に固定された要素
+ *   area = 画面に見えている面積、dialog = <dialog open>・role=dialog・aria-modal、app = 中にストアへのリンクか「アプリ」の文字
+ * @param {number} viewportArea 画面の面積
+ * @param {number} [limit=0.3] これ以上の割合をふさいだら赤
+ * @returns {null | { ratio: number, text: string }} ふさいでいなければ null
+ */
+export function judgeCoverOnLoad(items, viewportArea, limit = 0.3) {
+  if (!(viewportArea > 0)) return null;
+  let worst = null;
+  for (const it of items ?? []) {
+    if (!(it?.dialog || it?.app)) continue; // ヘッダー・アプリの外枠など、窓でもアプリの案内でもない固定要素は見ない
+    const ratio = Math.min(1, (it.area ?? 0) / viewportArea);
+    if (ratio >= limit && (!worst || ratio > worst.ratio)) worst = { ratio: Math.round(ratio * 100) / 100, text: String(it.text ?? '').slice(0, 60) };
+  }
+  return worst;
+}

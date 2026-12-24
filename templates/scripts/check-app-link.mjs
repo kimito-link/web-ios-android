@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkAppLinks, checkSwitchReadiness, extractStoreLinks, findAppLinksInSources, storeIdsFromConfig } from './lib/app-link-check.mjs';
+import { checkAppLinks, checkSwitchReadiness, extractStoreLinks, findAppLinksInSources, judgeCoverOnLoad, storeIdsFromConfig } from './lib/app-link-check.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REGISTRY_PATH = path.join(__dirname, 'lib', 'app-links.json');
@@ -100,12 +100,31 @@ export async function appLinkReport(root, { offline = false, configPath } = {}) 
   return { ...r, where };
 }
 
+/** ページの中で走らせる: 画面に固定された要素のうち、見えている面積が大きいものを集める。 */
+const COVER_PROBE = () => {
+  const vw = innerWidth, vh = innerHeight, out = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(el);
+    if (cs.position !== 'fixed' && !(el.tagName === 'DIALOG' && el.open)) continue;
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+    const r = el.getBoundingClientRect();
+    const w = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)), h = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+    if (w * h < vw * vh * 0.1) continue;
+    const dialog = (el.tagName === 'DIALOG' && el.open) || /^(dialog|alertdialog)$/.test(el.getAttribute('role') || '') || el.getAttribute('aria-modal') === 'true'
+      || !!el.querySelector('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]');
+    const text = (el.innerText || '').replace(/\s+/g, ' ').trim();
+    const app = !!el.querySelector('a[href*="apps.apple.com"],a[href*="play.google.com"]') || (/アプリ/.test(text) && text.length < 400);
+    out.push({ area: w * h, dialog, app, text });
+  }
+  return { viewportArea: vw * vh, items: out };
+};
+
 /** 本番ページの HTML を取る。Playwright があれば描いてから。 */
 async function makeRenderer() {
-  let chromium = null;
-  try { ({ chromium } = await import('playwright')); } catch {
+  let chromium = null, devices = {};
+  try { ({ chromium, devices } = await import('playwright')); } catch {
     // ESM の import は NODE_PATH を見ない。CommonJS の探し方(NODE_PATH・全体に入れたもの)でもう一度探す
-    try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 無ければ素の HTML */ }
+    try { ({ chromium, devices } = createRequire(import.meta.url)('playwright')); } catch { /* 無ければ素の HTML */ }
   }
   if (!chromium) {
     return {
@@ -116,6 +135,7 @@ async function makeRenderer() {
   }
   const browser = await chromium.launch();
   const ctx = await browser.newContext();
+  const mobile = await browser.newContext({ ...(devices?.['iPhone 13'] ?? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }) });
   return {
     kind: 'playwright',
     get: async (url) => {
@@ -126,11 +146,20 @@ async function makeRenderer() {
         return await page.content();
       } finally { await page.close(); }
     },
+    // スマホの画面で開き、2秒待った時点で窓やアプリの案内が画面をふさいでいないかを測る(15番 §2 の8)
+    cover: async (url) => {
+      const page = await mobile.newPage();
+      try {
+        await page.goto(url, { waitUntil: 'load', timeout: 45000 });
+        await page.waitForTimeout(2000);
+        return await page.evaluate(COVER_PROBE);
+      } finally { await page.close(); }
+    },
     close: () => browser.close(),
   };
 }
 
-export async function registryReport({ registry, offline = false, getHtml, getWellKnown }) {
+export async function registryReport({ registry, offline = false, getHtml, getWellKnown, getCover }) {
   const results = [];
   const bannerOf = {};
   for (const s of registry.services ?? []) {
@@ -159,6 +188,12 @@ export async function registryReport({ registry, offline = false, getHtml, getWe
         },
       });
       results.push({ service: s.id, url, repo: s.repo, ...r });
+      if (getCover) {
+        const probe = await getCover(url).catch(() => null);
+        const hit = probe && judgeCoverOnLoad(probe.items, probe.viewportArea);
+        if (hit) results.push({ service: s.id, url, repo: s.repo, status: 'fail', name: 'no-cover-on-load', missing: ['no-cover-on-load'],
+          detail: `${s.name} ${url}: 開いてすぐ画面の${Math.round(hit.ratio * 100)}%をふさぐ窓がある「${hit.text}」(15番 §2 の8。下から出る小さな案内か上の帯にする)` });
+      }
     }
     // Web とアプリを行き来できるか(15番 §2.5)。サービスの最初の Web の住所で .well-known を見る
     if (getWellKnown && s.web?.[0]) {
@@ -191,7 +226,7 @@ async function main() {
     const getWellKnown = offline ? null : async (u) => {
       try { const r = await fetch(u, { redirect: 'follow', signal: AbortSignal.timeout(15000) }); return { status: r.status, text: await r.text() }; } catch { return { status: 0, text: '' }; }
     };
-    try { results = await registryReport({ registry, offline, getHtml: renderer.get, getWellKnown }); } finally { await renderer.close(); }
+    try { results = await registryReport({ registry, offline, getHtml: renderer.get, getWellKnown, getCover: renderer.cover }); } finally { await renderer.close(); }
     console.log(`(ページの読み方: ${renderer.kind})`);
     for (const r of results) console.log(`${MARK[r.status]} ${r.detail}${r.status === 'fail' ? `  [直す場所: ${r.repo}]` : ''}`);
     if (jsonOut) fs.writeFileSync(jsonOut, `${JSON.stringify(results, null, 2)}\n`);
