@@ -25,7 +25,7 @@
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
       ],
       "triggers": {
-        "command": ["git\\s+push", "gh\\s+(pr\\s+merge|api\\s+.*-X\\s*(PUT|POST|PATCH|DELETE))", "deploy", "wrangler", "vercel\\s+--prod"]
+        "command": ["git\\s+push", "gh\\s+(pr\\s+merge|api\\s+.*-X\\s*(PUT|POST|PATCH|DELETE))", "\\bdeploy\\b", "wrangler", "vercel\\s+--prod"]
       }
     },
     {
@@ -114,7 +114,7 @@
       "triggers": {
         "prompt": ["ストア", "App Store", "Google Play", "Play Console", "審査", "提出"],
         "path": ["store-assets/", "store-listing", "fastlane/"],
-        "command": ["eas\\s+submit", "fastlane", "store"]
+        "command": ["eas\\s+submit", "fastlane"]
       }
     },
     {
@@ -140,7 +140,7 @@
         { "kind": "lint", "path": "templates/scripts/check-app-link.mjs", "mode": "gate" }
       ],
       "triggers": {
-        "prompt": ["LP", "ランディング", "サイト", "導線", "バッジ"],
+        "prompt": ["\\bLP\\b", "ランディング", "サイト", "導線", "バッジ"],
         "path": ["(^|/)(site|web|public|app)/.*\\.(html|tsx|jsx|astro|vue)$"]
       }
     },
@@ -225,7 +225,7 @@
         { "kind": "lint", "path": "templates/scripts/check-play-trader.mjs", "mode": "gate" }
       ],
       "triggers": {
-        "prompt": ["Play", "Google Play", "事業者", "Android"],
+        "prompt": ["Google Play", "事業者", "Android"],
         "path": ["app\\.config\\.json$", "store-assets/"]
       }
     },
@@ -434,7 +434,7 @@
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
       ],
       "triggers": {
-        "prompt": ["鍵", "キー", "トークン", "APIキー", "secret", "シークレット", "パスワード", "発行", "連絡しないと"]
+        "prompt": ["鍵", "APIキー", "API キー", "トークン", "APIキー", "secret", "シークレット", "パスワード", "発行", "連絡しないと"]
       }
     },
     {
@@ -461,7 +461,7 @@
         { "kind": "ci", "path": "templates/diagnostics/check-ai-slop.mjs", "mode": "gate" }
       ],
       "triggers": {
-        "prompt": ["LP", "ランディング", "デザイン", "見た目", "文言", "コピー", "SNS", "投稿文", "SEO"],
+        "prompt": ["\\bLP\\b", "ランディング", "デザイン", "見た目", "文言", "コピー(文|ライト|を書)", "キャッチコピー", "SNS", "投稿文", "SEO"],
         "path": ["\\.(html|css|scss|tsx|jsx|vue|astro)$"]
       }
     },
@@ -502,7 +502,7 @@
         { "kind": "diagnostic", "path": "scripts/free-resources.mjs", "mode": "gate" }
       ],
       "triggers": {
-        "prompt": ["無料", "API", "LLM", "GPU", "モデル", "枠"]
+        "prompt": ["無料", "\\bAPI\\b", "LLM", "GPU", "モデル", "枠"]
       }
     },
     {

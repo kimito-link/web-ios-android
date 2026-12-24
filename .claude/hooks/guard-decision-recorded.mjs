@@ -30,6 +30,18 @@ export const RECORD_PATH_RE = /(decisions\.json|(^|[\\/])CLAUDE\.md|(^|[\\/])AGE
 export const MEMORY_TOOL_RE = /^mcp__memory__memory_(write|append|str_replace)$/;
 export const DECLARED_RE = /(記録済み|記録不要)\s*[:：]\s*\S/;
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+// Bash で決まりの置き場所へ「書いた」か。名前が出てくるだけ（rg … CLAUDE.md 2>&1・git commit -m "…CLAUDE.md"）では数えない
+// （2026-12-24 別AIレビュー grok の指摘）。書き込み先として置き場所が来る形だけを見る。
+const REC = String.raw`[^\s'"]*(decisions\.json|CLAUDE\.md|AGENTS\.md|MEMORY\.md|docs[\\/]ai-rules[\\/][^\s'"]*|[\\/]memory[\\/][^\s'"]*)`;
+export const BASH_WRITE_RES = [
+  new RegExp(String.raw`(^|[^0-9&])>>?\s*['"]?` + REC, 'i'), // > file・>> file（2>&1 は除く）
+  new RegExp(String.raw`\btee\s+(-a\s+)?['"]?` + REC, 'i'),
+  new RegExp(String.raw`\bsed\s+-i\S*\s+(?:-e\s+)?(?:'[^']*'|"[^"]*"|\S+)\s+['"]?` + REC, 'i'),
+  new RegExp(String.raw`\b(Set-Content|Out-File|Add-Content)\b[^|;]*` + REC, 'i'),
+  new RegExp(String.raw`open\(\s*['"]` + REC + String.raw`['"]\s*,\s*['"][wa]`, 'i'), // python open(..., 'w')
+  new RegExp(String.raw`(writeFileSync|appendFileSync|writeFile)\(\s*['"\`]` + REC, 'i'),
+];
+export const bashWritesRecord = (cmd) => BASH_WRITE_RES.some((re) => re.test(cmd));
 
 /** 人が打った発言の本文（tool_result だけの user 行・compact の要約は null）。 */
 export function humanText(entry) {
@@ -66,7 +78,7 @@ export function judge(entries, lastAssistantMessage = '') {
       const inp = b.input || {};
       if (MEMORY_TOOL_RE.test(b.name)) return { block: false };
       if (EDIT_TOOLS.has(b.name) && RECORD_PATH_RE.test(String(inp.file_path || inp.notebook_path || ''))) return { block: false };
-      if (b.name === 'Bash' && RECORD_PATH_RE.test(String(inp.command || '')) && /(>|tee|sed\s+-i|Set-Content|Out-File|Add-Content|writeFile|json\.dump|apply_patch|git\s+commit)/.test(String(inp.command || ''))) return { block: false };
+      if (b.name === 'Bash' && bashWritesRecord(String(inp.command || ''))) return { block: false };
       // 返事そのもの（スレッドの post_message 等）に宣言を書いた場合
       if (typeof inp.text === 'string' && DECLARED_RE.test(inp.text)) return { block: false };
     }

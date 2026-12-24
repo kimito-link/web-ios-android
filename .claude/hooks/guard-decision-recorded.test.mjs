@@ -35,9 +35,12 @@ describe('guard-decision-recorded（2026-12-24 忘れの指摘24件のうち11�
     expect(judge([p, use('mcp__memory__memory_write', { path: '/channel_private/x.md' }), toolResult()]).block).toBe(false);
     expect(judge([p, use('Write', { file_path: 'C:\\Users\\info\\.claude\\projects\\x\\memory\\rule.md' })]).block).toBe(false);
     expect(judge([p, use('Bash', { command: "python3 - <<'E'\njson.dump(d, open('decisions.json','w'))\nE" })]).block).toBe(false);
+    expect(judge([p, use('Bash', { command: 'cat >> ~/.claude/projects/x/memory/rule.md <<EOF\n決まり\nEOF' })]).block).toBe(false);
+    expect(judge([p, use('Bash', { command: "sed -i 's/a/b/' decisions.json" })]).block).toBe(false);
   });
-  it('★読んだだけ（cat decisions.json）では通さない', () => {
-    expect(judge([user('全体設定にして'), use('Bash', { command: 'cat decisions.json' }), toolResult(), said('読みました')]).block).toBe(true);
+  it('★読んだだけ・名前が出るだけでは通さない（grok の指摘）', () => {
+    for (const command of ['cat decisions.json', 'rg 人の表示 CLAUDE.md 2>&1', 'git commit -m "CLAUDE.md を直す"', 'grep -n x decisions.json > /tmp/out.txt'])
+      expect(judge([user('全体設定にして'), use('Bash', { command }), toolResult(), said('読みました')]).block, command).toBe(true);
   });
   it('「記録不要: 理由」「記録済み: 場所」を返事に書けば通す（スレッドの post_message の本文でもよい）', () => {
     expect(judge([user('毎回これやって'), said('やりました。\n記録不要: 今回だけの作業の言い回し')]).block).toBe(false);
