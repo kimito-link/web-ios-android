@@ -1,0 +1,25 @@
+{
+  "reviewedSha": "b09c088c1c1e8ece495fc7096b18489044574eed",
+  "base": "1a82252a4881f206ed19cb97e0aeefbdf5395677",
+  "at": "2026-12-24T02:14:28+00:00",
+  "fixedBy": "claude",
+  "what": "cross_review.py が記録に書くログをファイル名だけにし、テストを dispatch.RUNS と組み合わせて開くよう直した",
+  "why": "記録は各リポに commit されるので PC の絶対パスを書かない",
+  "focus": "test_cross_review.py の変更が正しいか",
+  "files": [
+    ".cross-review/20261224-58af6473.json",
+    "docs/ai-workflows/tools/cross_review.py",
+    "docs/ai-workflows/tools/test_cross_review.py"
+  ],
+  "reviewers": [
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 195,
+      "log": "20261224-111110-review-grok.log",
+      "status": "ran",
+      "findings": []
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
