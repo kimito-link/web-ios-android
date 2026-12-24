@@ -1,0 +1,36 @@
+{
+  "reviewedSha": "ed342d455b3fa5fff3fa4e5f740b6db892016ba6",
+  "base": "1a82252a4881f206ed19cb97e0aeefbdf5395677",
+  "at": "2026-12-24T01:27:28+00:00",
+  "fixedBy": "grok",
+  "what": "hook の中継が main の hook を読むようにする（本体の作業ブランチに左右されない）",
+  "why": "Issue kimito-link/web-ios-android#452 の自動実装（job-runner）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/tools/job-runner.py",
+    "docs/ai-workflows/tools/test_job_runner_mirror.py",
+    "handoff.md",
+    "templates/hooks-relay/README.md"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 128h03m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 4,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261224-102719-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "直した AI (grok) と同じ系統なので頼まない"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
