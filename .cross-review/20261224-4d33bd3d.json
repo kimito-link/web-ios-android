@@ -39,7 +39,7 @@
           "file": ".claude/hooks/guard-done-claim.mjs",
           "line": 236,
           "reason": "Stop で `realAfterEdit` が真だと `judgeDoneClaim` を呼ばない。119行の `realAfterEdit` は最後の `isCodeEdit` より後に実地道具が1回でもあれば真で、50行の `REAL_BASH_RE` は `Start-Process` や `github.com` 以外の URL を実地にする。161行の `isRelevant`（変えたファイル名か報告したホストに関係するか）は評価されず、206行で (A)(C) も `return null` になる。無関係な `Start-Process` や別ホストへの curl の後の「直しました」が通る。",
-          "handled": "直した: Stop の完了の判定と (A)〜(C) の「確かめた」扱いを realAfterEdit && isRelevant（変えたもの・報告の URL に関係する実地）にした。テスト: 関係ない chrome の後の推量は (C) で止まる"
+          "handled": "直した: (A)〜(C) の「確かめた」扱いを realAfterEdit && isRelevant（変えたもの・報告の URL に関係する実地）にした（テスト: 関係ない chrome の後の推量は (C) で止まる）。Stop の完了の判定の入口には足さない: 会社PCの記録14日で再生したら、テスト用の別ホストで確かめた返事まで止め、新しく止めた8件中7件が誤りだった。関係の判定は judgeDoneClaim の中（isRelevant）で従来どおり見る"
         },
         {
           "severity": "高",

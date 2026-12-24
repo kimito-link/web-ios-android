@@ -126,6 +126,7 @@ const HOST_RE = /https?:\/\/([\w.-]+\.[a-z]{2,})/gi;
 export function isRelevant(text, scan) {
   if (!scan?.edited) return true;
   const names = scan.editedNames || [];
+  if (!names.length) return true; // 変えたファイルの名前が取れない（短すぎる名前など）ときは関係を問わない（再生で「変えたもの（）」で止めていた）
   const reportHosts = [...String(text || '').matchAll(HOST_RE)].map((m) => m[1].toLowerCase());
   return (scan.realTexts || []).some((t) => {
     if (names.some((n) => t.includes(n))) return true;
@@ -201,7 +202,7 @@ export function judgeUnverified(text, scan) {
   if (!HANDOFF_OK_RE.test(text)) {
     for (const s of ss) {
       const m = s.match(HAND_VERIFY_RE);
-      if (!m || NEG_AFTER_RE.test(s.slice(m.index + m[0].length)) || /(しまいました|しました|してよい|よろしい)/.test(s.slice(m.index + m[0].length))) continue; // 過去のお詫び・戻せない操作の承認
+      if (!m || NEG_AFTER_RE.test(s.slice(m.index + m[0].length)) || /(しまいました|しました|してよい|よろしい)/.test(s.slice(m.index + m[0].length)) || /(USB|抜き差し|ケーブル|マージしてよい|許可)/.test(s)) continue; // 過去のお詫び・戻せない操作の承認・物の抜き差し
       if (checked && /(確かめ|確認し)ました/.test(text) && !/(実機|スマホ|反映|普段の Chrome)/.test(s)) continue; // 自分で確かめた後の「試してみてください」
       return `(B) 「${s.slice(0, 50)}」と確かめを人に回している。AI が自分で試して、見えたものを書く（本当に人しかできないなら「人に頼む理由: …」を一行）`;
     }
@@ -236,7 +237,8 @@ const ADVICE =
 export function judgeAll(text, scan, stop) {
   // Stop は、このターンにコードを変えたときだけ完了の判定をする（文面の中の「完了しました」・相談の返事を拾わない）
   // さらに Stop は、変えた後に実際の場所を触っていれば言い回しは問わない（「〜で引けることを確認」など書き方が多様で、言い回しの判定は誤りが多かった）
-  const done = stop && (!scan?.editedThisTurn || (scan.realAfterEdit && isRelevant(text, scan))) ? null : judgeDoneClaim(text, scan);
+  // 関係の判定（isRelevant）は judgeDoneClaim の中で見る。ここで足すと、テスト用の別ホストで確かめた返事まで止めた（再生で新しく止めた8件中7件が誤り）
+  const done = stop && (!scan?.editedThisTurn || scan.realAfterEdit) ? null : judgeDoneClaim(text, scan);
   return { done, why: done ? '試さず完了と報告しようとしている: ' + done : judgeUnverified(text, scan) };
 }
 
