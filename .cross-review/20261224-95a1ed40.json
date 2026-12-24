@@ -1,0 +1,37 @@
+{
+  "reviewedSha": "95a1ed40aec09b77e54b11c3a86160dcff237da6",
+  "base": "cd31ecfcea3c9a994d438987d225709bf42365fc",
+  "at": "2026-12-24T14:21:53+00:00",
+  "fixedBy": "claude",
+  "what": "check-real-verification に R6（ユーザー目線の行）を足し、check-human-handoff に「使い方が変わる」の理由タグを足した",
+  "why": "りんくの全アプリ共通の決まり「ユーザー目線の点検」を PR の門で止めるため",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".claude/hooks/check-human-handoff.mjs",
+    ".claude/hooks/check-human-handoff.test.mjs",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "decisions.json",
+    "docs/ai-rules/28_USER_WALKTHROUGH.md",
+    "docs/ai-rules/README.md",
+    "templates/diagnostics/check-real-verification.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
