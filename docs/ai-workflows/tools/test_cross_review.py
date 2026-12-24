@@ -63,7 +63,8 @@ class ReadOnly(unittest.TestCase):
         self.assertEqual(by["codex"]["status"], "violated")
         self.assertEqual(by["neon"]["status"], "violated", by["neon"])  # ref を動かしても見つける
         self.assertIn("同じ系統", by["opus"]["reason"])  # 直したのは Claude なので Claude 系は頼まない
-        self.assertNotIn("LEAK", open(by["grok"]["log"], encoding="utf-8").read())
+        self.assertFalse(os.path.isabs(by["grok"]["log"]))  # 記録は各リポに commit されるので PC の絶対パスを書かない
+        self.assertNotIn("LEAK", open(os.path.join(cr.dispatch.RUNS, by["grok"]["log"]), encoding="utf-8").read())
         self.assertEqual(open(os.path.join(self.repo, "src", "login.ts")).read(), "export const a = 1\n")  # 元のリポは無傷
         self.assertEqual(os.listdir(os.path.join(self.root, "_worktrees", "app")), [])  # 使い捨ての写しは片づく
         self.assertEqual(subprocess.run(["git", "-C", self.repo, "tag"], capture_output=True, text=True).stdout, "")  # 元のリポの ref は無傷
