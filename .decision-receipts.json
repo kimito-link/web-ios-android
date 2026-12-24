@@ -932,6 +932,16 @@
         "templates/video-check/muse-review.mjs",
         "templates/video-check/muse-review.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-24T08:03:02.600Z",
+      "responsibility": "block-surface-fix-reports-root-cause-only",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": ".claude/hooks/guard-done-claim.mjs",
+      "scopePaths": [
+        ".claude/hooks/guard-root-cause.mjs",
+        ".claude/hooks/guard-root-cause.test.mjs"
+      ]
     }
   ]
 }

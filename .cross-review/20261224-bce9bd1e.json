@@ -1,0 +1,110 @@
+{
+  "reviewedSha": "bce9bd1e16d828f99e7c7c639b750e8f864e2998",
+  "base": "a5bcc43cb1f00b773e09dda7b8a9d21593bb43c8",
+  "at": "2026-12-24T09:14:52+00:00",
+  "fixedBy": "claude",
+  "what": "表面的な直しで終えるのを止める hook guard-root-cause（返事・選択肢カードの PreToolUse と Stop）と decisions.json の root-cause-only",
+  "why": "りんく『すぐに表面的解決ににげて根本解決しないほうこうにもっていくののやめてほしい』。根本解決の決まりが台帳に無く hook にも乗っていなかった",
+  "focus": "誤検知（止めすぎ）・すり抜け・fail-open・Stop で無限に止めないか",
+  "files": [
+    ".claude/hooks/guard-root-cause.mjs",
+    ".claude/hooks/guard-root-cause.test.mjs",
+    ".claude/settings.json",
+    ".decision-receipts.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "decisions.json",
+    "docs/ai-rules/01_CORE_RULES.md",
+    "docs/ai-rules/27_ROOT_CAUSE_ONLY.md",
+    "docs/ai-rules/README.md",
+    "docs/claude-md/09-ai-guidelines.md"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 120h25m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 5,
+      "log": "20261224-180518-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 571,
+      "log": "20261224-180518-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "重大",
+          "file": ".claude/hooks/guard-root-cause.mjs",
+          "line": 65,
+          "reason": "`hit` は同一文に `NEG_RE`（40行の「止め」「しない」「\\bno\\b」「\\bnot\\b」）があると `SURFACE_RE` の一致を捨てる。choice は118行の `JSON.stringify` が改行のない1文字列で、文の区切りは56行の `。！？!?` だけなので、質問の `？` のあとにある選択肢が1文にまとまる。「検査の数え方を合わせる」と「変更しない」（または「skip the test」と「No」）が同じ文だと surface は null になる。報告も「タイムアウトを延ばして…を止めて回避しました。」のように1文に「止め」があると、(b) の拒否に入らず37行の完了語も無ければ null で通る。",
+          "handled": "直した: 否定は当たった語のすぐ後ろ（日本語）・すぐ前（英語）だけを見る NEG_AFTER_RE/NEG_BEFORE_RE に変え、選択肢は stringsOf で1行ずつに分けた。「止めて…回避しました」「変更しない」の隣の選択肢もテストで止まる"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-root-cause.mjs",
+          "line": 105,
+          "reason": "`lastPrompt` は `humanText` が非 null の行で `ownWords` の戻りを即 return する。`ownWords`（decision-triggers.mjs:26-37）は `<task-notification>` や human の無い `<relay>` だと `''` を返す。その空文字で走査が終わり、より前の「直して」は81行の `DEFECT_RE` に渡らない。プロンプト空と同じになり (b)〜(d) は通る。",
+          "handled": "直した: lastPrompt は ownWords が空（通知・本人の言葉の無い relay）の行を飛ばして前の本人の発言を見る。テスト追加"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-root-cause.mjs",
+          "line": 76,
+          "reason": "`EXEMPT_RE` は `sentences()` を通さず生テキスト全体に当たり、一致すると choice も含めて即 null。82・83・87・91行の `CAUSE_RE`・`TEMP_DECLARED_RE`・`ISSUE_RE`・`PREVENT_RE` も生テキスト。50–54行が検出側だけ除くコードブロックと引用行の「根本不要: <」「原因: 」「再発防止: 」「#1」で、「直しました」や応急の文が通る。",
+          "handled": "直した: prose() でコードブロック・引用を外した本文だけに EXEMPT・原因・再発防止・Issue を当てる。選ぶ道具では 根本不要: を効かせない"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-root-cause.mjs",
+          "line": 36,
+          "reason": "`SURFACE_RE` に「とりあえず」「ひとまず」「様子見」「無効化します／した」が含まれる。78行は `kind==='choice'` のときプロンプトを見ずにこの一致だけで拒否する（`AskUserQuestion`・`request_decision`・`post_widget`）。83行は「原因:」と「再発防止:」があっても `TEMP_DECLARED_RE` と `ISSUE_RE` が両方無いと拒否する。",
+          "handled": "見送り: 選択肢に「とりあえず」「様子見」を出すのを止めるのは決まり3そのもの（応急の案を人に選ばせない）。応急の言い回しは原因があっても「一時対応」＋#Issue を要るようにしたのも決まり4（一時対応は本番が止まっているときだけ・根本の Issue を同時に）のとおり"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-root-cause.mjs",
+          "line": 37,
+          "reason": "`FIX_CLAIM_RE` は「直しました」「修正しました」「I fixed」「Fixed」などに限られる。先頭12行が止める形として書いた「入れました」や、「直した」「修正した」は一致しない。`SURFACE_RE` にも `UNKNOWN_CAUSE_RE` にも当たらなければ null で通る。",
+          "handled": "直した: 「直した。」「修正した。」「解消した。」「直った。」を足した。「入れました」は機能を足す報告にも使い、再生で誤検知が増えるので数えない（見送り）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-root-cause.mjs",
+          "line": 46,
+          "reason": "`DEFECT_RE` の「直して」「なおして」に語境界が無く、「見直して」「みなおして」に一致する。81行が真になるとそのターンの「直しました」「修正しました」は87行で「原因:」と「再発防止:」が無いと拒否される。",
+          "handled": "直した: 「見直して」「みなおして」を除く（直前が 見・み の 直して/なおして は当てない）。テスト追加"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-root-cause.mjs",
+          "line": 90,
+          "reason": "未知原因と完了報告は `skipNegated: false`。38行の「別に調べる必要」は後ろが「ありません」でも「あります」でも一致する。「別に調べる必要はありません」で `#` 番号が無い報告は拒否される。86行の「直しました」も否定の文を除外しない。",
+          "handled": "直した: 「別に調べる必要があ(る|ります)」に絞った。「直しました」の否定は「直していません」で当たらないのでそのまま"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/guard-root-cause.mjs",
+          "line": 41,
+          "reason": "`CAUSE_RE` の `Cause` は語境界なしで `i` 付き。「because:」に含まれる `cause:` が82行の `hasCause` を真にする。",
+          "handled": "直した: Cause の前に英字が無いときだけ（because: で当たらない）。テスト追加"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/guard-root-cause.mjs",
+          "line": 44,
+          "reason": "`ISSUE_RE` の `#\\d+` は「#540」以外に「#1」や「&#39;」の「#39」にも一致する。91行はこの一致だけで未知原因の拒否をやめる。",
+          "handled": "直した: Issue は 2桁以上の #番号で、前が & や英数字でないときだけ（&#39; や #1 で通さない）。テスト追加"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
