@@ -1,0 +1,48 @@
+{
+  "reviewedSha": "051fb29667987d29358985043fbcc9863e1807cc",
+  "base": "a5bcc43cb1f00b773e09dda7b8a9d21593bb43c8",
+  "at": "2026-12-24T10:15:37+00:00",
+  "fixedBy": "claude",
+  "what": "人の表示の決まり25と personCard(): href はサービスの人のページを先に、無ければ kimito.link/x-user/。kimitoHref を追加し、サービスの人のページに置く kimito.link への行き先にした",
+  "why": "12-24 りんく「全部その固有のプロフィールページを用意しておいて、その後に、そこから kimito.link に飛べるように」「kimito.link シリーズで統一」",
+  "focus": "人を押した先の行き先 (サービスの人のページを先に・そこから kimito.link)、ゲストや退会者を押せない形にしているか、取れていないフォロワー数を作っていないか、アプリの殻の中で料金のある外部ページへ飛ばしていないか (App Store 3.1.1)、ログイン・支払い・アプリの画面に Web 版用の作りが残っていないか",
+  "files": [
+    "docs/ai-rules/25_PERSON_DISPLAY.md",
+    "templates/person-chip/README.md",
+    "templates/person-chip/person-link.mjs",
+    "templates/person-chip/person-link.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 532,
+      "log": "20261224-190643-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-rules/25_PERSON_DISPLAY.md",
+          "line": 26,
+          "reason": "自分の札の押す先が「自分の kimito.link のページ」のまま残っている。23行は `inAppProfileHref` が先で、`templates/person-chip/person-link.mjs:140` の `href` も `inApp ?? kimitoPersonHref`。`isSelf` は 143行の `createPage` だけで `href` を変えない。この文どおりにするとヘッダーとマイページだけサービスの人のページを飛ばす。",
+          "handled": ""
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-rules/25_PERSON_DISPLAY.md",
+          "line": 63,
+          "reason": "「直すこと」が「札は kimito.link のページ（無ければ Voice の声の主ページ）」。75行は「一覧は先に `/order` へ。そこに kimito.link のプロフィール」。同じ決まりの中で Voice の押す順が逆になっている。",
+          "handled": ""
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-rules/25_PERSON_DISPLAY.md",
+          "line": 25,
+          "reason": "公開ページの照会に失敗したときの行き先が「アプリの中のプロフィールへ」とのみ書いてある。`hasKimitoPage` が false で `inAppProfileHref` が無いとき、`person-link.mjs:140` の `href` は `kimitoPersonHref`（`https://kimito.link/x-user/<名前>/`）になる。",
+          "handled": ""
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
