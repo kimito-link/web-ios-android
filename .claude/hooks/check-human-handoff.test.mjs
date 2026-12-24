@@ -118,6 +118,11 @@ describe("人に確認を求めない（2026-11-16 りんく「全体設定と�
     expect(decision(run(post("進めてよいですか。確認が要る理由: 念のため")))).toBe("deny");
     expect(decision(run(post("本番DBを消してよいですか。確認が要る理由: 消す操作（本番DBの削除）")))).toBeUndefined();
   });
+  it("使い方が変わる直しは、おすすめ付きで聞いてよい（2026-12-24 りんく、28_USER_WALKTHROUGH）", () => {
+    const card = (reason) => run({ tool_name: "mcp__hearthbot__request_decision", tool_input: { question: "取り消しの入口をマイページへ移しますか", reason, options: [{ label: "移す", consequence: "入口が上に出る" }, { label: "今のまま", consequence: "3画面奥のまま" }] } });
+    expect(decision(card("確認が要る理由: 使い方が変わる（取り消しの入口の場所）"))).toBeUndefined();
+    expect(decision(card("見た目の好み"))).toBe("deny");
+  });
 });
 
 describe("人に渡すコマンドには場所を入れる（08 §3.7、2026-11-16 りんく「ディレクトリの位置も必ずいれる」）", () => {

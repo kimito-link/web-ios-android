@@ -108,6 +108,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - [`docs/ai-rules/25_PERSON_DISPLAY.md`](docs/ai-rules/25_PERSON_DISPLAY.md) — 25. 人の表示
 - [`docs/ai-rules/26_WEB_APP_PARITY.md`](docs/ai-rules/26_WEB_APP_PARITY.md) — 26. Web とアプリの両立
 - [`docs/ai-rules/27_ROOT_CAUSE_ONLY.md`](docs/ai-rules/27_ROOT_CAUSE_ONLY.md) — 根本から直す
+- [`docs/ai-rules/28_USER_WALKTHROUGH.md`](docs/ai-rules/28_USER_WALKTHROUGH.md) — 28. ユーザー目線の点検（全アプリ共通）
 
 ### 進め方（`docs/ai-workflows/`）
 
