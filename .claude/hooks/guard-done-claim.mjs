@@ -47,14 +47,14 @@ const REAL_TOOL_NAMES = new Set(['WebFetch', 'mcp__hearthbot__start_remote_contr
 // 本番の状態を読む道具（ログ・デプロイ・本番の URL）
 const REAL_TOOL_SUFFIX_RE = /__(web_fetch_vercel_url|get_runtime_logs|get_runtime_errors|get-logs|list_logs|get_deployment|execute|http-requests)$/;
 // Bash で実際の場所を動かした形跡（GitHub への API は数えない＝CI の緑は実地ではない）
-export const REAL_BASH_RE = /\b(curl|wget|playwright|chromium|appium|adb|emulator|lighthouse|wrangler\s+tail)\b|https?:\/\/(?!(api\.)?github\.com)[\w.-]+\.[a-z]{2,}/i;
+export const REAL_BASH_RE = /\b(curl|wget|playwright|chromium|appium|adb|emulator|lighthouse|wrangler\s+tail|Invoke-WebRequest|Start-Process)\b|verify[:-]extension|https?:\/\/(?!(api\.)?github\.com)[\w.-]+\.[a-z]{2,}/i;
 
 export function isRealToolUse(u) {
   if (!u || typeof u.name !== 'string') return false;
   if (REAL_TOOL_NAMES.has(u.name)) return true;
   if (REAL_TOOL_PREFIXES.some((p) => u.name.startsWith(p))) return true;
   if (REAL_TOOL_SUFFIX_RE.test(u.name)) return true;
-  if (u.name === 'Bash' && typeof u.input?.command === 'string') return REAL_BASH_RE.test(u.input.command);
+  if ((u.name === 'Bash' || u.name === 'PowerShell') && typeof u.input?.command === 'string') return REAL_BASH_RE.test(u.input.command);
   return false;
 }
 
@@ -73,11 +73,17 @@ const SUB_EVIDENCE_RE = /^\s*[-*]?\s*実地\s*[:：].*(→|->)/m;
 export function scanEvidence(entries) {
   let lastEdit = -1;
   let lastReal = -1;
+  let lastHuman = -1; // このターンの始まり（本人の発言・wake）
   let i = 0;
   const edited = new Set();
   let realTexts = []; // 最後のコード編集より後の実地の入力（関係あるものを確かめたかを見る）
   for (const e of entries || []) {
     const content = e && e.message ? e.message.content : null;
+    if (e?.type === 'user' && !e.isMeta && !e.isCompactSummary && (typeof content === 'string' || (Array.isArray(content) && !content.some((b) => b?.type === 'tool_result') && content.some((b) => b?.type === 'text')))) {
+      i++;
+      lastHuman = i;
+      continue;
+    }
     if (!Array.isArray(content)) continue;
     for (const b of content) {
       i++;
@@ -106,7 +112,7 @@ export function scanEvidence(entries) {
       }
     }
   }
-  return { edited: lastEdit >= 0, realAfterEdit: lastReal > lastEdit, realAny: lastReal >= 0, editedNames: [...edited], realTexts };
+  return { edited: lastEdit >= 0, editedThisTurn: lastEdit > lastHuman, realAfterEdit: lastReal > lastEdit, realAny: lastReal >= 0, editedNames: [...edited], realTexts };
 }
 
 const HOST_RE = /https?:\/\/([\w.-]+\.[a-z]{2,})/gi;
@@ -161,17 +167,23 @@ export const HAND_VERIFY_RE = /((試し|確かめ|確認し)て(みて)?(くだ�
 export const HANDOFF_OK_RE = /人に頼む理由\s*[:：]\s*\S/;
 export const GUESS_RE = /(はずです|はずだ|はず(?=[。、]|$)|見込みです|と思います|と思われます|おそらく|たぶん|多分)/;
 export const STATE_RE = /(動|出ま|出る|出て|表示|反映|直|通り|通る|変わ|届|入っ|効|消え|戻)/;
-export const DONE_CHECK_RE = /(確かめ|確認し|試し|実測|動かし|撮っ|開いて|叩い|確認済み|動作確認)[^。\n]{0,8}(ました|た(?=[。、\s]|$)|済み|です)/;
+export const DONE_CHECK_RE = /(確かめ|確認し|試し|実測|動かし|撮っ|叩い)(ました|てあります)|確認済み|動作確認(しました|済み)/;
+export const REASON_RE = /(ため|ので|から|できな|でき(ませ|ず)|弾か|拒否|権限|理由|切れて)/;
 
 /** 確かめずに言っていないか。null=通す、文字列=拒否の理由。scan=null は会話ログが読めない（C・D は見ない）。 */
 export function judgeUnverified(text, scan) {
+  // このターンに何かを変えたとき（コードの編集）だけ (A)〜(C) を見る。会社PCの記録14日9,550ターンで、ターンを問わず当てると
+  // 31.7% を止めた（文面づくり・相談・できない理由の正直な報告まで）。変えたのに確かめずに伝えるのが本人の言う形。
+  if (!scan) return null; // 会話ログが読めない（fail-open）
   const ss = sentences(text);
+  if (!scan.editedThisTurn) return judgeFalseCheck(ss, scan);
   const pendingOk = PENDING_OK_RE.test(text);
   for (const s of ss) {
     const m = s.match(ADMIT_RE);
     if (!m || /未確認\s*[:：]/.test(s) && PENDING_OK_RE.test(s)) continue;
     if (/(言わない|書かない|報告しない|完了と|完了に|のに)/.test(s.slice(m.index + m[0].length, m.index + m[0].length + 12))) continue; // 決まりの説明
     if (pendingOk && /未確認/.test(m[0])) continue;
+    if (REASON_RE.test(s)) continue; // 試せない理由を書いている
     return `(A) 「${s.slice(0, 50)}」と確かめないまま報告を締めている。先に実際の場所で試す（会社PCは Remote Control・画面は Chrome／内蔵ブラウザ・本番は curl／Playwright）。どうしても試せないなら「未確認: <何を>（試せない理由: <試した AI の道とだめだった理由> ／ #Issue）」の形で書く`;
   }
   if (!HANDOFF_OK_RE.test(text)) {
@@ -181,8 +193,8 @@ export function judgeUnverified(text, scan) {
       return `(B) 「${s.slice(0, 50)}」と確かめを人に回している。AI が自分で試して、見えたものを書く（本当に人しかできないなら「人に頼む理由: …」を一行）`;
     }
   }
-  if (scan) {
-    const verified = scan.edited ? scan.realAfterEdit : scan.realAny;
+  {
+    const verified = scan.realAfterEdit;
     if (!verified) {
       for (const s of ss) {
         const g = s.match(GUESS_RE);
@@ -190,12 +202,16 @@ export function judgeUnverified(text, scan) {
         return `(C) 「${s.slice(0, 50)}」と推量で状態を言っているが、${scan.edited ? '最後のコード編集より後に' : 'このセッションで'}実際の場所で確かめた形跡が無い。試して見えたことを書くか、「未確認: …（試せない理由）」と書く`;
       }
     }
-    if (!scan.realAny) {
-      for (const s of ss) {
-        if (DONE_CHECK_RE.test(s) && REAL_PLACE_RE.test(s) && !TEST_ONLY_RE.test(s)) {
-          return `(D) 「${s.slice(0, 50)}」と実際の場所で確かめたと書いているが、このセッションに実地の道具（Chrome・内蔵ブラウザ・Remote Control・curl・Playwright など）を使った形跡が1つも無い`;
-        }
-      }
+  }
+  return judgeFalseCheck(ss, scan);
+}
+
+/** (D) 実地の道具を1つも使っていないのに「本番で確かめました／確認済み」と書く。 */
+function judgeFalseCheck(ss, scan) {
+  if (scan.realAny) return null;
+  for (const s of ss) {
+    if (DONE_CHECK_RE.test(s) && REAL_PLACE_RE.test(s) && !TEST_ONLY_RE.test(s)) {
+      return `(D) 「${s.slice(0, 50)}」と実際の場所で確かめたと書いているが、このセッションに実地の道具（Chrome・内蔵ブラウザ・Remote Control・curl・Playwright など）を使った形跡が1つも無い`;
     }
   }
   return null;
@@ -234,7 +250,8 @@ export function main(raw = readStdin(), env = process.env) {
     const entries = readTranscriptEntries(input.transcript_path);
     scan = entries.length ? scanEvidence(entries) : null; // 読めない・空なら形跡の条件は外す（fail-open）
   }
-  const done = judgeDoneClaim(x.text, scan);
+  // Stop（会社PCの最後の返事）は、このターンにコードを変えたときだけ完了の判定をする（文面の中の「完了しました」を拾わない）
+  const done = x.stop && !scan?.editedThisTurn ? null : judgeDoneClaim(x.text, scan);
   const why = done ? '試さず完了と報告しようとしている: ' + done : judgeUnverified(x.text, scan);
   if (!why) return null;
   try {

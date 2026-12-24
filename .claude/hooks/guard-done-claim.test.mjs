@@ -101,16 +101,16 @@ describe('guard-done-claim', () => {
   // 2026-12-24 りんく「確かめていませんでしたとないようにする」: 会社PCの記録で拾った実例の形
   describe('確かめずに伝える（judgeUnverified）', () => {
     it('(A) 「確かめていません」で締めるのは止め、理由つきの未確認は通す', () => {
-      expect(judgeUnverified('入れ替えました。新しい版で起動したかは確かめていません。', S())).toMatch(/^\(A\)/);
-      expect(judgeUnverified('メディアキーを送りましたが、止まったかは確かめていません。', S())).toMatch(/^\(A\)/);
-      expect(judgeUnverified('未確認: 文字起こしの速さ（試せない理由: PC が切れている。#540 で AI が測る）', S())).toBeNull();
-      expect(judgeUnverified('試していないものを完了と言わない決まりです。', S())).toBeNull();
+      expect(judgeUnverified('入れ替えました。新しい版で起動したかは確かめていません。', S(edit))).toMatch(/^\(A\)/);
+      expect(judgeUnverified('未確認: 文字起こしの速さ（試せない理由: PC が切れている。#540 で AI が測る）', S(edit))).toBeNull();
+      expect(judgeUnverified('Google に弾かれたので画面は確かめていません。', S(edit))).toBeNull();
+      expect(judgeUnverified('試していないものを完了と言わない決まりです。', S(edit))).toBeNull();
     });
     it('(B) 確かめを人に回すのは止め、人に頼む理由があれば通す', () => {
-      expect(judgeUnverified('マイページ → 設定 を試して、うまくいかない段階があれば教えてください。', S())).toMatch(/^\(B\)/);
-      expect(judgeUnverified('アイコンが動かなくなったかを見ていただけると確認になります。', S())).toMatch(/^\(B\)/);
-      expect(judgeUnverified('実機で確認されますか。', S())).toMatch(/^\(B\)/);
-      expect(judgeUnverified('X アカウントを2つ使って試してください。人に頼む理由: 2つ目の X アカウントは本人しか持っていない', S())).toBeNull();
+      expect(judgeUnverified('マイページ → 設定 を試して、うまくいかない段階があれば教えてください。', S(edit))).toMatch(/^\(B\)/);
+      expect(judgeUnverified('アイコンが動かなくなったかを見ていただけると確認になります。', S(edit))).toMatch(/^\(B\)/);
+      expect(judgeUnverified('実機で確認されますか。', S(edit))).toMatch(/^\(B\)/);
+      expect(judgeUnverified('X アカウントを2つ使って試してください。人に頼む理由: 2つ目の X アカウントは本人しか持っていない', S(edit))).toBeNull();
     });
     it('(C) 推量で状態を言うのは、直した後の実地が無ければ止める', () => {
       expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', S(edit))).toMatch(/^\(C\)/);
@@ -122,7 +122,13 @@ describe('guard-done-claim', () => {
       expect(judgeUnverified('通常ログインの1タップも本番で無傷を確認済みです。', S(edit, chrome))).toBeNull();
     });
     it('コードブロック・引用の中は見ない', () => {
-      expect(judgeUnverified('例:\n```\n確かめていません\n```\n> 試してください', S())).toBeNull();
+      expect(judgeUnverified('例:\n```\n確かめていません\n```\n> 試してください', S(edit))).toBeNull();
+    });
+    it('このターンにコードを変えていなければ (A)〜(C) は見ない（文面づくり・相談の返事を止めない）', () => {
+      const human = { type: 'user', message: { content: [{ type: 'text', text: 'ココナラの出品文を作って' }] } };
+      expect(judgeUnverified('仕様は確かめていません。ヘルプで確認してください。', S(edit, human))).toBeNull();
+      expect(judgeUnverified('仕様は確かめていません。', S(human, edit))).toMatch(/^\(A\)/);
+      expect(judgeUnverified('仕様は確かめていません。', null)).toBeNull();
     });
   });
 
