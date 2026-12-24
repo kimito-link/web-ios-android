@@ -25,7 +25,7 @@
 import { pathToFileURL } from 'node:url';
 import { readStdin, readTranscriptEntries } from './lib/transcript-reads.mjs';
 import { REAL_PLACE_RE, TEST_ONLY_RE } from '../../templates/diagnostics/check-real-verification.mjs';
-import { sentences, NEG_AFTER_RE } from './guard-root-cause.mjs';
+import { sentences, prose, NEG_AFTER_RE } from './guard-root-cause.mjs';
 import { recordOutcome } from './lib/record-outcome.mjs';
 
 export const WATCHED_TOOLS = new Set(['mcp__hearthbot__post_message', 'mcp__hearthbot__edit_message']);
@@ -64,6 +64,8 @@ export function isCodeEdit(u) {
   const f = String(u.input?.file_path || u.input?.notebook_path || '');
   return !/\.(md|txt)$/i.test(f) || /(^|[\\/])(CLAUDE|AGENTS|SKILL)\.md$/.test(f);
 }
+// 会社PCの再生（12/24）で、使用量の json・ルールや調査メモの md を書いたターンまで「変えた」に数えて止めていたので、動くものに絞る
+export const RUNNABLE_RE = /\.(m?js|cjs|ts|tsx|jsx|py|sh|ps1|bat|cmd|html?|css|vue|svelte|go|rs|swift|kts?|java|rb|php|sql|ya?ml|toml)$|(^|[\\/])(package|settings|vercel|manifest|app|eas|wrangler)\.json$/i;
 const SUB_EVIDENCE_RE = /^\s*[-*]?\s*実地\s*[:：].*(→|->)/m;
 
 /**
@@ -74,6 +76,7 @@ export function scanEvidence(entries) {
   let lastEdit = -1;
   let lastReal = -1;
   let lastHuman = -1; // このターンの始まり（本人の発言・wake）
+  let lastRunEdit = -1; // 動くもの（プログラム・設定）の編集。記録の json・メモの md は数えない
   let i = 0;
   const edited = new Set();
   let realTexts = []; // 最後のコード編集より後の実地の入力（関係あるものを確かめたかを見る）
@@ -91,6 +94,7 @@ export function scanEvidence(entries) {
         const u = { name: b.name, input: b.input || {} };
         if (isCodeEdit(u)) {
           lastEdit = i;
+          if (RUNNABLE_RE.test(String(u.input.file_path || u.input.notebook_path || ''))) lastRunEdit = i;
           realTexts = [];
           const base = String(u.input.file_path || u.input.notebook_path || '').split(/[\\/]/).pop().replace(/\.(test|spec)\.[^.]+$/, '').replace(/\.[^.]+$/, '');
           if (base.length >= 3) edited.add(base);
@@ -112,7 +116,7 @@ export function scanEvidence(entries) {
       }
     }
   }
-  return { edited: lastEdit >= 0, editedThisTurn: lastEdit > lastHuman, realAfterEdit: lastReal > lastEdit, realAny: lastReal >= 0, editedNames: [...edited], realTexts };
+  return { edited: lastEdit >= 0, editedThisTurn: lastRunEdit > lastHuman, realAfterEdit: lastReal > lastEdit, realAny: lastReal >= 0, editedNames: [...edited], realTexts };
 }
 
 const HOST_RE = /https?:\/\/([\w.-]+\.[a-z]{2,})/gi;
@@ -128,13 +132,23 @@ export function isRelevant(text, scan) {
   });
 }
 
+const DOMAIN_RE = /[\w-]+\.(com|jp|link|app|dev|net|io|org)\b|\s\/[a-z][\w/-]*/i;
+/** 完了の言い回し（「〜とは言いません」のような否定・引用・コードの中は数えない）。 */
+function doneHit(t) {
+  for (const s of sentences(t)) {
+    const m = DONE_RE.exec(s);
+    if (m && !NEG_AFTER_RE.test(s.slice(m.index + m[0].length))) return m;
+  }
+  return null;
+}
+
 /** 報告文と会話ログの形跡から判定。null=通す、文字列=拒否の理由。scan=null は会話ログが読めない（形跡の条件は外す）。 */
 export function judgeDoneClaim(text, scan) {
   const t = String(text || '');
-  const m = DONE_RE.exec(t) || (scan?.edited ? PR_LINK_RE.exec(t) : null);
+  const m = doneHit(t) || (scan?.edited ? PR_LINK_RE.exec(prose(t)) : null);
   if (!m) return null;
   if (PENDING_RE.test(t)) return null;
-  const claimsReal = t.split(/[。\n]/).some((s) => CLAIM_RE.test(s) && REAL_PLACE_RE.test(s));
+  const claimsReal = t.split(/[。\n]/).some((s) => (CLAIM_RE.test(s) || /(で確認|実機確認|確認済)/.test(s)) && (REAL_PLACE_RE.test(s) || DOMAIN_RE.test(s)));
   if (!claimsReal) {
     return `完了の報告（「${m[0].slice(0, 40)}」）なのに、どこで動かして何が見えたかが書かれていない`;
   }
@@ -163,6 +177,7 @@ export function judgeDoneClaim(text, scan) {
 //   （「確認済み」と書くのに実地の形跡が無い、は上の judgeDoneClaim が完了の報告で見る。返事全体に当てると Vercel・Railway の MCP や DB への問い合わせで
 //    確かめた返事まで止めた＝再生で8件中8件が誤りだったので入れない）
 export const ADMIT_RE = /((確かめ|確認し|試し|見|測っ|動かし|撮っ|開い|叩い)て(い)?(ません|ない(?!よう|ように|と)|なかった)|未確認(です|でした|のまま|(?=[。、]|$))|\b(didn'?t|did not|haven'?t|have not) (yet )?(verif|test|check|tr(y|ied)|confirm))/i;
+export const REACHABLE_RE = /(本番|反映|画面|表示|URL|https?:|起動|動(く|い|か)|サイト|ページ|アプリ|拡張|ブラウザ|Chrome|開いて|届(く|い))/i;
 export const PENDING_OK_RE = /未確認\s*[:：][^\n]*(理由|#\d{2,}|issues\/\d+)/;
 export const HAND_VERIFY_RE = /((試し|確かめ|確認し)て(みて)?(ください|下さい|いただけ|もらえ|ほしい|欲しい)|見ていただけると確認|確認されますか|試されますか|確認をお願い|(結果|どうなったか|動いたか)を?(教えて|知らせて)|(試し|確かめ|見)て[、,][^。]{0,30}(教えて|知らせて)(ください|下さい|ほしい|もらえ|いただけ))/;
 export const HANDOFF_OK_RE = /人に頼む理由\s*[:：]\s*\S/;
@@ -180,7 +195,8 @@ export function judgeUnverified(text, scan) {
   const pendingOk = PENDING_OK_RE.test(text);
   for (const s of ss) {
     const m = s.match(ADMIT_RE);
-    if (!m || /未確認\s*[:：]/.test(s) && PENDING_OK_RE.test(s)) continue;
+    if (!m || /未確認\s*[:：]/.test(s)) continue; // 決めた書式で正直に書いた
+    if (!REACHABLE_RE.test(s)) continue; // AI が今すぐ見に行ける所（本番・画面・URL…）の話だけ止める（測った範囲を正直に書いた返事は止めない）
     if (/(言わない|書かない|報告しない|完了と|完了に|のに)/.test(s.slice(m.index + m[0].length, m.index + m[0].length + 12))) continue; // 決まりの説明
     if (pendingOk && /未確認/.test(m[0])) continue;
     if (REASON_RE.test(s)) continue; // 試せない理由を書いている

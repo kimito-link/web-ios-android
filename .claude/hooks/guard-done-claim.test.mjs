@@ -117,6 +117,10 @@ describe('guard-done-claim', () => {
       expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', S(edit, chrome))).toBeNull();
       expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', null)).toBeNull();
     });
+    it('「〜とは言いません」の中の完了語は数えない・「ブラウザで確認」は確かめた書き方に数える', () => {
+      expect(judgeDoneClaim('「これで直りました」とは言いません。速報を取って比べます。', S(edit))).toBeNull();
+      expect(judgeDoneClaim('直しました。両方をブラウザで確認、サーバーエラーなし。', S(edit, use('mcp__claude-in-chrome__navigate', { url: 'https://x.example.com/billing' })))).toBeNull();
+    });
     it('理由つきの失敗の報告・案の説明は止めない（再生で誤りだった形）', () => {
       expect(judgeUnverified('管理者権限の PowerShell が要って止まったので、画面は確かめていません。', S(edit))).toBeNull();
       expect(judgeUnverified('向け先を変えるだけで原理的に通るはずです。', S(edit))).toBeNull();
@@ -127,7 +131,10 @@ describe('guard-done-claim', () => {
     it('このターンにコードを変えていなければ (A)〜(C) は見ない（文面づくり・相談の返事を止めない）', () => {
       const human = { type: 'user', message: { content: [{ type: 'text', text: 'ココナラの出品文を作って' }] } };
       expect(judgeUnverified('仕様は確かめていません。ヘルプで確認してください。', S(edit, human))).toBeNull();
-      expect(judgeUnverified('仕様は確かめていません。', S(human, edit))).toMatch(/^\(A\)/);
+      expect(judgeUnverified('本番への反映はまだ確認していません。', S(human, edit))).toMatch(/^\(A\)/);
+      expect(judgeUnverified('本番への反映はまだ確認していません。', S(human, use('Write', { file_path: '/r/_scratch/usage-now.json' })))).toBeNull();
+      expect(judgeUnverified('1周（72秒）全体は見ていません。', S(human, edit))).toBeNull();
+      expect(judgeUnverified('未確認: 実画面は見ていません', S(human, edit))).toBeNull();
       expect(judgeUnverified('仕様は確かめていません。', null)).toBeNull();
     });
   });
