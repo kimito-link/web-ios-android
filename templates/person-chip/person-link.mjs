@@ -1,9 +1,9 @@
 // 人の表示（アイコン・名前・@ID・フォロワー数）と、押した先の決まった作り方。
-// ルール本文: docs/ai-rules/25_PERSON_DISPLAY.md（りんく 2026-12-23 更新版「押すと、その人の kimito.link のプロフィールページを開く。
-//   X などへは、そのページから飛ぶ。いきなり X へは飛ばさない」）。
+// ルール本文: docs/ai-rules/25_PERSON_DISPLAY.md（りんく 2026-12-24 更新版「全部その固有のプロフィールページを用意しておいて
+//   その後に、そこから kimito.link に飛べるように」。押す → そのサービスの人のページ → kimito.link のプロフィール → X）。
 // ★各リポはこのファイルをコピーして1か所だけに置き、先頭に `person-link: canonical` の印を残す。
 //   X のプロフィールの URL はこのファイルの中だけで組む（check-person-display.mjs が、ほかの場所で組むと赤にする）。
-//   xProfileHref は kimito.link のプロフィールページ（`person-link: profile-page` の印の画面）の「X で見る」だけで使う。
+//   xProfileHref はプロフィールページ（`person-link: profile-page` の印の画面）だけで使う。
 // person-link: canonical
 
 export const KIMITO_LINK_ORIGIN = 'https://kimito.link';
@@ -18,6 +18,16 @@ export function normalizeXUsername(raw) {
 export function kimitoProfileHref(rawSlug) {
   const u = normalizeXUsername(rawSlug);
   return u ? `${KIMITO_LINK_ORIGIN}/${encodeURIComponent(u.toLowerCase())}` : null;
+}
+
+/**
+ * その人の kimito.link のプロフィール（https://kimito.link/x-user/<名前>/）。名前が正しくなければ null。
+ * 公開ページがある人はそこへ回り、無い人は kimito.link の中のプロフィール（X の保存だけ読む）が出る。
+ * ページがあるか聞かなくても使える。サービスの人のページの「kimito.link のプロフィール」はこれ。
+ */
+export function kimitoPersonHref(rawUsername) {
+  const u = normalizeXUsername(rawUsername);
+  return u ? `${KIMITO_LINK_ORIGIN}/x-user/${encodeURIComponent(u.toLowerCase())}/` : null;
 }
 
 /**
@@ -98,7 +108,10 @@ export const KIMITO_PAGE_PITCH = Object.freeze({
  * 1人分の札に出すもの。
  * status: 'member'（ふつう）・'guest'（ログインしていない人）・'deleted'（退会した人）。
  *   guest・deleted は押せない形（href なし）で、@ID と画像を出さない。
- * 押した先: kimito.link の公開ページがあれば（hasKimitoPage）そこ。無ければ inAppProfileHref（アプリの中のプロフィール画面）。
+ * 押した先（href）: まず inAppProfileHref（そのサービスの中のその人のページ。すれ違ひなら足あとのページ）。
+ *   サービスにその人のページが無い人（利用者でない・X の @ID だけ分かる）は kimito.link のプロフィール（kimitoPersonHref）。
+ *   kimito.link 自身では inAppProfileHref に kimito.link のページを渡す。
+ * kimitoHref: サービスの人のページに置く「kimito.link のプロフィール」の行き先（公開ページがあればそこ、無ければ /x-user/）。
  * createPage: 本人（isSelf）で kimito.link のページがまだ無いときだけ true。画面は「kimito.link でページを作る」を出す
  *   （押したら作る画面へ。本人の操作なしにページを作らない・公開しない）。
  * bio: X の自己紹介（取れたときだけ。アプリの中のプロフィール画面に出す。作らない）。
@@ -111,7 +124,7 @@ export function personCard({
   if (status === 'guest' || status === 'deleted') {
     const label = status === 'guest' ? 'ゲスト' : '退会したユーザー';
     return {
-      iconUrl: null, name: label, handleLabel: null, followersLabel: null, bio: null, href: null,
+      iconUrl: null, name: label, handleLabel: null, followersLabel: null, bio: null, href: null, kimitoHref: null,
       clickable: false, createPage: false, demoBadge: null, ariaLabel: label, missing: [],
     };
   }
@@ -124,8 +137,9 @@ export function personCard({
     handleLabel: handle ? `@${handle}` : null,
     followersLabel: formatFollowers(followers),
     bio: typeof bio === 'string' && bio.trim() ? bio.trim() : null,
-    href: kimito ?? inApp,
-    clickable: !!(kimito ?? inApp),
+    href: inApp ?? kimitoPersonHref(handle),
+    clickable: !!(inApp ?? kimitoPersonHref(handle)),
+    kimitoHref: kimito ?? kimitoPersonHref(handle),
     createPage: !!isSelf && !kimito,
     demoBadge: demo ? DEMO_BADGE : null,
   };
