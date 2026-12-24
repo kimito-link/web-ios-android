@@ -236,6 +236,12 @@ if (ci > 0 && process.argv[ci + 1] && fs.existsSync(process.argv[ci + 1])) {
   const bl = parseBlack(err(["-v", "info", "-i", mp4, "-vf", "blackdetect=d=0.5:pix_th=0.10", "-an", "-f", "null", "-"]), dur);
   check("black", "黒い画面が0.5秒以上続かない", bl.length === 0,
     bl.length ? bl.slice(0, 3).map(([a, b]) => `${a.toFixed(1)}〜${b.toFixed(1)}s`).join(", ") : "なし");
+  // ★2026-12-24 追加: 絵が抜けて黒地にキャラと字幕だけが乗った画面。上の検査は「画面の98%が黒」でしか鳴らないので見落とした
+  // （スシモン動画 64〜66秒、Muse の指摘で発覚）。画面の85%以上が黒い状態が1.5秒以上で NG。
+  // 1.5秒にしたのは、わざと暗いターミナル画面が最長1.4秒だった rh-sites-demo v6b を誤検知しないため（12/24 実測）。
+  const nb = parseBlack(err(["-v", "info", "-i", mp4, "-vf", "blackdetect=d=1.5:pix_th=0.10:pic_th=0.85", "-an", "-f", "null", "-"]), dur);
+  check("near-black", "絵が抜けた黒地（画面の85%以上が黒）が1.5秒以上続かない", nb.length === 0,
+    nb.length ? nb.slice(0, 3).map(([a, b]) => `${a.toFixed(1)}〜${b.toFixed(1)}s`).join(", ") : "なし");
   // 止まった画面（8秒以上まったく動かない）
   const fr = parseFreeze(err(["-v", "info", "-i", mp4, "-vf", "freezedetect=n=0.001:d=8", "-an", "-f", "null", "-"]), dur);
   check("freeze", "8秒以上止まった画面がない", fr.length === 0,

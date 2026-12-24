@@ -922,6 +922,16 @@
         "templates/scripts/check-auth-parity.mjs",
         "templates/scripts/lib/auth-parity-check.mjs"
       ]
+    },
+    {
+      "at": "2026-12-24T02:56:38.653Z",
+      "responsibility": "pre-post-video-visual-review-by-muse",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/video-check/check-video.mjs",
+      "scopePaths": [
+        "templates/video-check/muse-review.mjs",
+        "templates/video-check/muse-review.test.mjs"
+      ]
     }
   ]
 }

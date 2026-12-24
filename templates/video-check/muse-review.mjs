@@ -1,0 +1,144 @@
+/**
+ * 投稿前の動画を Muse（Meta Muse Ember 1.1）に見せ、「見ないと分からないこと」だけを秒数つきで返させる。
+ * 正本: web-ios-android/templates/video-check/muse-review.mjs（ouenmovie/bin へは写し）。
+ *
+ *   node muse-review.mjs <mp4> --pay [--title "<タイトル案>"] [--desc <説明欄.txt>] [--script <台本・テロップ>] [--out <review.json>]
+ *
+ * 分担（2026-12-24 りんく「動画系のチェックは muse がよさげ」）:
+ *   - 黒い画面・止まった画面・音量・音割れ・尺・字幕の速さ … check-video.mjs（機械・無料）。先にこちらを通す
+ *   - ぼやけ・写り込み・テロップと絵のずれ・読み取れる QR や個人情報・見せたい物が見えていない … このスクリプト（Muse）
+ *   AI は結果の JSON を1回読むだけ。フレームを1枚ずつ見ない。
+ *
+ * ★お金: Muse の API は 2026-12-16 で無料期間が終わり有料（$0.07 入力 / $0.35 出力・100万トークンあたり）。
+ *   だから --pay が無いと送らない（終了コード 4）。1回の実費は応答の usage.cost を円にして必ず表示する。
+ * ★送り先: OpenRouter の meta/muse-ember-1.1（中身は Azure）。Meta の有料の通常モードは「学習に使わない」と明記
+ *   （dev.meta.ai/docs/pricing-rate-limits）。無料版・Contributor モード（学習に使う）には送らない＝モデル名の ":free" を拒否する。
+ * ★送る前に 480px 幅・音声つきの軽い写しを作る（顔や画面の文字は読める大きさ。元の mp4 は触らない）。
+ *
+ * 終了コード: 0＝指摘なし／1＝指摘あり（review.json を読んで直す）／2＝使い方の誤り／3＝送れなかった・読めなかった／4＝--pay なし
+ */
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const DEFAULT_MODEL = "meta/muse-ember-1.1";
+export const USD_JPY = 155; // 表示用の目安。請求は OpenRouter の usage.cost（ドル）が正
+
+export const KINDS = ["ぼやけ", "写り込み", "テロップと絵のずれ", "読み取れる情報", "見せたい物が見えない", "黒・空白", "その他"];
+
+/** Muse への頼み文。check-video が測る項目は返させない（重複を払わない）。 */
+export function buildPrompt({ title = "", desc = "", script = "" } = {}) {
+  return [
+    "あなたは縦型ショート動画の投稿前チェック係です。添付の動画を最初から最後まで見て、投稿前に直すべき所だけを返してください。",
+    "見る観点:",
+    "1. ぼやけ・ピンぼけで、写っている文字や物が読み取れないカット",
+    "2. 写り込み（掃除用品・ゴミ・生活感のある物・お客さんや通行人の顔・関係ない看板）",
+    "3. テロップや声の内容と、そのとき映っている絵が合っていない所",
+    "4. 読み取れてしまう QR コード・電話番号・車のナンバー・個人名・画面の個人情報",
+    "5. 見せたい物（料理の柄・メニュー・看板など）が裏側や端しか写っていないカット",
+    "6. 絵が無く黒地や無地に字幕だけが乗っている所",
+    "黒い画面・音量・字幕の速さ・尺は別の機械検査で測っているので、6以外は書かないでください。",
+    "直し方は「替えるカットの例」か「何秒に短くするか」まで具体的に書いてください。問題が無いカットは書かないでください。",
+    title ? `タイトル案: ${title}（動画の中身と合っていなければ other で指摘）` : "",
+    desc ? `説明欄の下書き:\n${desc}` : "",
+    script ? `台本・テロップ（秒数つきなら参考に）:\n${script}` : "",
+    "出力は JSON だけ。形式: {\"issues\":[{\"start\":秒,\"end\":秒,\"kind\":\"" + KINDS.join("|") + "\",\"what\":\"何が問題か\",\"fix\":\"どう直すか\"}]}",
+    "指摘が無ければ {\"issues\":[]}。",
+  ].filter(Boolean).join("\n");
+}
+
+/** Muse の返事（前後に文章や ```json が付くことがある）から issues を取り出す。読めなければ null（合格にしない）。 */
+export function parseReview(text) {
+  const s = String(text ?? "");
+  const m = s.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  let o;
+  try { o = JSON.parse(m[0]); } catch { return null; }
+  if (!o || !Array.isArray(o.issues)) return null;
+  return o.issues
+    .filter((x) => x && typeof x === "object")
+    .map((x) => ({
+      start: Number(x.start), end: Number(x.end),
+      kind: KINDS.includes(x.kind) ? x.kind : "その他",
+      what: String(x.what ?? ""), fix: String(x.fix ?? ""),
+    }))
+    .sort((a, b) => (a.start || 0) - (b.start || 0));
+}
+
+/** 有料モデル以外（無料版・学習に使われる版）を送り先にしない。 */
+export function refuseModel(model) {
+  if (/:free$/.test(model)) return `無料版 ${model} は送った動画が学習に使われうるので使わない`;
+  if (!/^meta\/muse-/.test(model)) return `Muse 以外のモデル ${model} はこのスクリプトでは使わない`;
+  return null;
+}
+
+export function costLine(usage) {
+  const usd = Number(usage?.cost);
+  if (!Number.isFinite(usd)) return "費用: 応答に usage.cost が無かった（OpenRouter の Activity で確認）";
+  return `費用: $${usd.toFixed(5)}（約${(usd * USD_JPY).toFixed(2)}円）・入力${usage.prompt_tokens ?? "?"}・出力${usage.completion_tokens ?? "?"}トークン`;
+}
+
+function arg(name) {
+  const i = process.argv.indexOf(name);
+  return i > 0 ? process.argv[i + 1] : undefined;
+}
+const readMaybe = (p) => (p && fs.existsSync(p) ? fs.readFileSync(p, "utf8") : p || "");
+
+async function main() {
+  const mp4 = process.argv[2];
+  if (!mp4 || !fs.existsSync(mp4)) { console.error("使い方: node muse-review.mjs <mp4> --pay [--title ..] [--desc ..] [--script ..] [--out ..]"); return 2; }
+  const model = arg("--model") || DEFAULT_MODEL;
+  const bad = refuseModel(model);
+  if (bad) { console.error("★" + bad); return 2; }
+  if (!process.argv.includes("--pay")) {
+    console.error("★Muse の API は有料（1本あたり数円以下の見込み）。りんくの OK を取ってから --pay を付けて走らせる。");
+    return 4;
+  }
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) { console.error("★OPENROUTER_API_KEY が無い（会社PCの環境変数にある）"); return 3; }
+
+  // 軽い写し（480px 幅・コマ数は元のまま・音声 AAC 64k）。元の mp4 は触らない
+  const tmp = path.join(os.tmpdir(), `muse-review-${process.pid}.mp4`);
+  const ff = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", mp4, "-vf", "scale=480:-2", "-c:v", "libx264", "-crf", "30", "-preset", "veryfast",
+    "-c:a", "aac", "-b:a", "64k", tmp], { encoding: "utf8" });
+  if (ff.status !== 0) { console.error("★軽い写しを作れなかった: " + ff.stderr); return 3; }
+  const b64 = fs.readFileSync(tmp).toString("base64");
+  fs.rmSync(tmp, { force: true });
+
+  const prompt = buildPrompt({ title: arg("--title"), desc: readMaybe(arg("--desc")), script: readMaybe(arg("--script")) });
+  const body = {
+    model,
+    provider: { data_collection: "deny" }, // 学習・保存をする提供元には回さない
+    usage: { include: true },
+    messages: [{ role: "user", content: [
+      { type: "text", text: prompt },
+      { type: "video_url", video_url: { url: `data:video/mp4;base64,${b64}` } },
+    ] }],
+    max_tokens: 4000,
+  };
+  let res, j;
+  try {
+    res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    j = await res.json();
+  } catch (e) { console.error("★送れなかった: " + e.message); return 3; }
+  if (!res.ok) { console.error(`★Muse が断った (${res.status}): ${JSON.stringify(j?.error ?? j).slice(0, 400)}`); return 3; }
+  console.log(costLine(j.usage));
+  const text = j.choices?.[0]?.message?.content ?? "";
+  const issues = parseReview(text);
+  if (!issues) { console.error("★返事を JSON として読めなかった（合格扱いにしない）:\n" + String(text).slice(0, 800)); return 3; }
+
+  const out = arg("--out") || mp4.replace(/\.mp4$/i, "") + ".muse-review.json";
+  fs.writeFileSync(out, JSON.stringify({ video: path.basename(mp4), model, at: new Date().toISOString(), usage: j.usage, issues }, null, 2));
+  if (!issues.length) { console.log("[OK] Muse の指摘なし → " + out); return 0; }
+  for (const x of issues) console.log(`  ★${x.start}〜${x.end}s [${x.kind}] ${x.what} → ${x.fix}`);
+  console.log(`\n[NG] 指摘 ${issues.length} 件 → ${out}`);
+  return 1;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  main().then((c) => process.exit(c));
+}
