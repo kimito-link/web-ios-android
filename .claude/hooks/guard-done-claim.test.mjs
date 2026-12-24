@@ -117,9 +117,9 @@ describe('guard-done-claim', () => {
       expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', S(edit, chrome))).toBeNull();
       expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', null)).toBeNull();
     });
-    it('(D) 実地の道具を使わずに「本番で確認済み」は止める', () => {
-      expect(judgeUnverified('通常ログインの1タップも本番で無傷を確認済みです。', S(edit, vitest))).toMatch(/^\(D\)/);
-      expect(judgeUnverified('通常ログインの1タップも本番で無傷を確認済みです。', S(edit, chrome))).toBeNull();
+    it('理由つきの失敗の報告・案の説明は止めない（再生で誤りだった形）', () => {
+      expect(judgeUnverified('管理者権限の PowerShell が要って止まったので、画面は確かめていません。', S(edit))).toBeNull();
+      expect(judgeUnverified('向け先を変えるだけで原理的に通るはずです。', S(edit))).toBeNull();
     });
     it('コードブロック・引用の中は見ない', () => {
       expect(judgeUnverified('例:\n```\n確かめていません\n```\n> 試してください', S(edit))).toBeNull();

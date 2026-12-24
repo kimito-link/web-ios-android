@@ -160,15 +160,15 @@ export function judgeDoneClaim(text, scan) {
 //   (A) 「確かめていません／未確認です」で報告を締める → 先に試す。試せないなら「未確認: <何を>（試せない理由: … ／ #Issue）」
 //   (B) 確かめを人に回す（試してください・見ていただけると・確認されますか・結果を教えて）→ AI が試す。「人に頼む理由:」があれば通す
 //   (C) 推量で状態を言う（〜はずです・〜と思います＋動く／出る／反映…）のに、最後のコード編集より後の実地の形跡が無い
-//   (D) 「本番で確かめました／確認済み」と書くのに、このセッションに実地の道具の形跡が1つも無い
+//   （「確認済み」と書くのに実地の形跡が無い、は上の judgeDoneClaim が完了の報告で見る。返事全体に当てると Vercel・Railway の MCP や DB への問い合わせで
+//    確かめた返事まで止めた＝再生で8件中8件が誤りだったので入れない）
 export const ADMIT_RE = /((確かめ|確認し|試し|見|測っ|動かし|撮っ|開い|叩い)て(い)?(ません|ない(?!よう|ように|と)|なかった)|未確認(です|でした|のまま|(?=[。、]|$))|\b(didn'?t|did not|haven'?t|have not) (yet )?(verif|test|check|tr(y|ied)|confirm))/i;
 export const PENDING_OK_RE = /未確認\s*[:：][^\n]*(理由|#\d{2,}|issues\/\d+)/;
 export const HAND_VERIFY_RE = /((試し|確かめ|確認し)て(みて)?(ください|下さい|いただけ|もらえ|ほしい|欲しい)|見ていただけると確認|確認されますか|試されますか|確認をお願い|(結果|どうなったか|動いたか)を?(教えて|知らせて)|(試し|確かめ|見)て[、,][^。]{0,30}(教えて|知らせて)(ください|下さい|ほしい|もらえ|いただけ))/;
 export const HANDOFF_OK_RE = /人に頼む理由\s*[:：]\s*\S/;
 export const GUESS_RE = /(はずです|はずだ|はず(?=[。、]|$)|見込みです|と思います|と思われます|おそらく|たぶん|多分)/;
 export const STATE_RE = /(動|出ま|出る|出て|表示|反映|直|通り|通る|変わ|届|入っ|効|消え|戻)/;
-export const DONE_CHECK_RE = /(確かめ|確認し|試し|実測|動かし|撮っ|叩い)(ました|てあります)|確認済み|動作確認(しました|済み)/;
-export const REASON_RE = /(ため|ので|から|できな|でき(ませ|ず)|弾か|拒否|権限|理由|切れて)/;
+export const REASON_RE = /(ため|ので|から|できな|でき(ませ|ず)|弾か|拒否|権限|理由|切れて|止められ|止まっ|約束|失敗|直って(い)?ません|\bbecause\b|\bblocked\b|\bdenied\b|\bnever\b)/i;
 
 /** 確かめずに言っていないか。null=通す、文字列=拒否の理由。scan=null は会話ログが読めない（C・D は見ない）。 */
 export function judgeUnverified(text, scan) {
@@ -176,7 +176,7 @@ export function judgeUnverified(text, scan) {
   // 31.7% を止めた（文面づくり・相談・できない理由の正直な報告まで）。変えたのに確かめずに伝えるのが本人の言う形。
   if (!scan) return null; // 会話ログが読めない（fail-open）
   const ss = sentences(text);
-  if (!scan.editedThisTurn) return judgeFalseCheck(ss, scan);
+  if (!scan.editedThisTurn) return null;
   const pendingOk = PENDING_OK_RE.test(text);
   for (const s of ss) {
     const m = s.match(ADMIT_RE);
@@ -198,20 +198,9 @@ export function judgeUnverified(text, scan) {
     if (!verified) {
       for (const s of ss) {
         const g = s.match(GUESS_RE);
-        if (!g || !STATE_RE.test(s) || /未確認\s*[:：]/.test(s)) continue;
+        if (!g || !STATE_RE.test(s) || /(未確認|見立て|原理的に)/.test(s)) continue;
         return `(C) 「${s.slice(0, 50)}」と推量で状態を言っているが、${scan.edited ? '最後のコード編集より後に' : 'このセッションで'}実際の場所で確かめた形跡が無い。試して見えたことを書くか、「未確認: …（試せない理由）」と書く`;
       }
-    }
-  }
-  return judgeFalseCheck(ss, scan);
-}
-
-/** (D) 実地の道具を1つも使っていないのに「本番で確かめました／確認済み」と書く。 */
-function judgeFalseCheck(ss, scan) {
-  if (scan.realAny) return null;
-  for (const s of ss) {
-    if (DONE_CHECK_RE.test(s) && REAL_PLACE_RE.test(s) && !TEST_ONLY_RE.test(s)) {
-      return `(D) 「${s.slice(0, 50)}」と実際の場所で確かめたと書いているが、このセッションに実地の道具（Chrome・内蔵ブラウザ・Remote Control・curl・Playwright など）を使った形跡が1つも無い`;
     }
   }
   return null;
@@ -223,6 +212,13 @@ const ADVICE =
   '人が使って分かりやすいかも画面を見て一言で書く。' +
   '(2) 報告に「<どこで何をした> → <何が見えた>」を書く。' +
   '(3) どうしても今は試せない（PC が切れている等）なら、完了と言わずに「未確認: <何を>（試せない理由: … ／ #Issue で AI が確かめる）」と正直に書いて送り直す。';
+
+/** hook の判定の全体（再生でも同じものを使う）。stop=会社PCの最後の返事。 */
+export function judgeAll(text, scan, stop) {
+  // Stop は、このターンにコードを変えたときだけ完了の判定をする（文面の中の「完了しました」・相談の返事を拾わない）
+  const done = stop && !scan?.editedThisTurn ? null : judgeDoneClaim(text, scan);
+  return { done, why: done ? '試さず完了と報告しようとしている: ' + done : judgeUnverified(text, scan) };
+}
 
 /** 入力から判定する文を取り出す。対象外は null。Stop は会社PCの Claude Code の最後の返事（一度止めた後は通す）。 */
 export function extract(input) {
@@ -250,9 +246,7 @@ export function main(raw = readStdin(), env = process.env) {
     const entries = readTranscriptEntries(input.transcript_path);
     scan = entries.length ? scanEvidence(entries) : null; // 読めない・空なら形跡の条件は外す（fail-open）
   }
-  // Stop（会社PCの最後の返事）は、このターンにコードを変えたときだけ完了の判定をする（文面の中の「完了しました」を拾わない）
-  const done = x.stop && !scan?.editedThisTurn ? null : judgeDoneClaim(x.text, scan);
-  const why = done ? '試さず完了と報告しようとしている: ' + done : judgeUnverified(x.text, scan);
+  const { why, done } = judgeAll(x.text, scan, x.stop);
   if (!why) return null;
   try {
     recordOutcome({ ...input, tool_use_id: input.tool_use_id || `stop-${x.text.length}` }, { hook: 'guard-done-claim', decision: 'deny', reasonCategory: done ? 'done-unverified' : why.slice(1, 2) });
