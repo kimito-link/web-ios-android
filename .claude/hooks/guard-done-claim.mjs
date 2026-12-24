@@ -22,8 +22,11 @@
 //   書いた確認が十分かは意味判断なので見ない。会話ログが読めないときは (b) の形跡の条件だけ外す（fail-open）。
 // 無効化: 環境変数 DONE_CLAIM_CHECK_OFF=1。
 
+import { pathToFileURL } from 'node:url';
 import { readStdin, readTranscriptEntries } from './lib/transcript-reads.mjs';
 import { REAL_PLACE_RE, TEST_ONLY_RE } from '../../templates/diagnostics/check-real-verification.mjs';
+import { sentences, NEG_AFTER_RE } from './guard-root-cause.mjs';
+import { recordOutcome } from './lib/record-outcome.mjs';
 
 export const WATCHED_TOOLS = new Set(['mcp__hearthbot__post_message', 'mcp__hearthbot__edit_message']);
 
@@ -141,38 +144,118 @@ export function judgeDoneClaim(text, scan) {
   return null;
 }
 
-function main() {
-  if (process.env.DONE_CLAIM_CHECK_OFF === '1') process.exit(0);
+// ---- 確かめずに言う（2026-12-24 りんく「全体設定で 確かめていませんでしたとないようにするようにしてください」） ----
+// 会社PCの会話記録30日で、AI が「確かめていません／見ていませんでした／試していませんでした」と言った返事が154件あった。
+// 上の完了の判定をすり抜けた理由は2つ:
+//   ①この hook はスレッドの返事（hearthbot）しか見ておらず、会社PCの Claude Code の最後の返事（Stop）を一度も見ていなかった。
+//   ②完了の言い回し（完了しました・直しました…）しか見ておらず、「今この通り出ます」「〜はずです」「試して教えてください」
+//     「確かめていません」のような、確かめずに状態を言う・確かめを人に回す・確かめないまま報告を締める形を素通ししていた。
+// 判定（形だけ。コードブロック・引用行は見ない）:
+//   (A) 「確かめていません／未確認です」で報告を締める → 先に試す。試せないなら「未確認: <何を>（試せない理由: … ／ #Issue）」
+//   (B) 確かめを人に回す（試してください・見ていただけると・確認されますか・結果を教えて）→ AI が試す。「人に頼む理由:」があれば通す
+//   (C) 推量で状態を言う（〜はずです・〜と思います＋動く／出る／反映…）のに、最後のコード編集より後の実地の形跡が無い
+//   (D) 「本番で確かめました／確認済み」と書くのに、このセッションに実地の道具の形跡が1つも無い
+export const ADMIT_RE = /((確かめ|確認し|試し|見|測っ|動かし|撮っ|開い|叩い)て(い)?(ません|ない(?!よう|ように|と)|なかった)|未確認(です|でした|のまま|(?=[。、]|$))|\b(didn'?t|did not|haven'?t|have not) (yet )?(verif|test|check|tr(y|ied)|confirm))/i;
+export const PENDING_OK_RE = /未確認\s*[:：][^\n]*(理由|#\d{2,}|issues\/\d+)/;
+export const HAND_VERIFY_RE = /((試|確かめ|確認し|見)て(みて)?(ください|下さい|いただけ|もらえ|ほしい|欲しい)|見ていただけると|確認されますか|試されますか|確認をお願い|(結果|どうなったか|動いたか)を?(教えて|知らせて))/;
+export const HANDOFF_OK_RE = /人に頼む理由\s*[:：]\s*\S/;
+export const GUESS_RE = /(はずです|はずだ|はず(?=[。、]|$)|見込みです|と思います|と思われます|おそらく|たぶん|多分)/;
+export const STATE_RE = /(動|出ま|出る|出て|表示|反映|直|通り|通る|変わ|届|入っ|効|消え|戻)/;
+export const DONE_CHECK_RE = /(確かめ|確認し|試し|実測|動かし|撮っ|開いて|叩い|確認済み|動作確認)[^。\n]{0,8}(ました|た(?=[。、\s]|$)|済み|です)/;
+
+/** 確かめずに言っていないか。null=通す、文字列=拒否の理由。scan=null は会話ログが読めない（C・D は見ない）。 */
+export function judgeUnverified(text, scan) {
+  const ss = sentences(text);
+  const pendingOk = PENDING_OK_RE.test(text);
+  for (const s of ss) {
+    const m = s.match(ADMIT_RE);
+    if (!m || /未確認\s*[:：]/.test(s) && PENDING_OK_RE.test(s)) continue;
+    if (/(言わない|書かない|報告しない|完了と|完了に|のに)/.test(s.slice(m.index + m[0].length, m.index + m[0].length + 12))) continue; // 決まりの説明
+    if (pendingOk && /未確認/.test(m[0])) continue;
+    return `(A) 「${s.slice(0, 50)}」と確かめないまま報告を締めている。先に実際の場所で試す（会社PCは Remote Control・画面は Chrome／内蔵ブラウザ・本番は curl／Playwright）。どうしても試せないなら「未確認: <何を>（試せない理由: <試した AI の道とだめだった理由> ／ #Issue）」の形で書く`;
+  }
+  if (!HANDOFF_OK_RE.test(text)) {
+    for (const s of ss) {
+      const m = s.match(HAND_VERIFY_RE);
+      if (!m || NEG_AFTER_RE.test(s.slice(m.index + m[0].length))) continue;
+      return `(B) 「${s.slice(0, 50)}」と確かめを人に回している。AI が自分で試して、見えたものを書く（本当に人しかできないなら「人に頼む理由: …」を一行）`;
+    }
+  }
+  if (scan) {
+    const verified = scan.edited ? scan.realAfterEdit : scan.realAny;
+    if (!verified) {
+      for (const s of ss) {
+        const g = s.match(GUESS_RE);
+        if (!g || !STATE_RE.test(s) || /未確認\s*[:：]/.test(s)) continue;
+        return `(C) 「${s.slice(0, 50)}」と推量で状態を言っているが、${scan.edited ? '最後のコード編集より後に' : 'このセッションで'}実際の場所で確かめた形跡が無い。試して見えたことを書くか、「未確認: …（試せない理由）」と書く`;
+      }
+    }
+    if (!scan.realAny) {
+      for (const s of ss) {
+        if (DONE_CHECK_RE.test(s) && REAL_PLACE_RE.test(s) && !TEST_ONLY_RE.test(s)) {
+          return `(D) 「${s.slice(0, 50)}」と実際の場所で確かめたと書いているが、このセッションに実地の道具（Chrome・内蔵ブラウザ・Remote Control・curl・Playwright など）を使った形跡が1つも無い`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+const ADVICE =
+  'docs/claude-md/11-verification-rules.md「完了の前に実地で試す」（2026-12-07 りんく「ちゃんとやったら裏どりしてできているかかくにんして」、2026-12-24「確かめていませんでしたとないようにする」）: ' +
+  '(1) 実際の場所で動かす（本番の URL・会社PC は Remote Control・画面は Chrome／内蔵ブラウザ／computer use・アプリは Playwright／Appium）。' +
+  '人が使って分かりやすいかも画面を見て一言で書く。' +
+  '(2) 報告に「<どこで何をした> → <何が見えた>」を書く。' +
+  '(3) どうしても今は試せない（PC が切れている等）なら、完了と言わずに「未確認: <何を>（試せない理由: … ／ #Issue で AI が確かめる）」と正直に書いて送り直す。';
+
+/** 入力から判定する文を取り出す。対象外は null。Stop は会社PCの Claude Code の最後の返事（一度止めた後は通す）。 */
+export function extract(input) {
+  if (input?.hook_event_name === 'Stop' || (input && 'last_assistant_message' in input && !input.tool_name)) {
+    if (input.stop_hook_active) return null;
+    return { text: String(input.last_assistant_message || ''), stop: true };
+  }
+  if (!WATCHED_TOOLS.has(input?.tool_name)) return null;
+  const text = input.tool_input?.text;
+  return typeof text === 'string' ? { text, stop: false } : null;
+}
+
+export function main(raw = readStdin(), env = process.env) {
+  if (env.DONE_CLAIM_CHECK_OFF === '1') return null;
   let input;
   try {
-    input = JSON.parse(readStdin() || '{}');
+    input = JSON.parse(raw || '{}');
   } catch {
-    process.exit(0);
+    return null;
   }
-  if (!WATCHED_TOOLS.has(input.tool_name)) process.exit(0);
-  const text = input.tool_input?.text;
-  if (typeof text !== 'string') process.exit(0);
+  const x = extract(input);
+  if (!x || !x.text.trim()) return null;
   let scan = null;
   if (input.transcript_path) {
     const entries = readTranscriptEntries(input.transcript_path);
     scan = entries.length ? scanEvidence(entries) : null; // 読めない・空なら形跡の条件は外す（fail-open）
   }
-  const why = judgeDoneClaim(text, scan);
-  if (!why) process.exit(0);
-  process.stdout.write(JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'deny',
-      permissionDecisionReason:
-        '試さず完了と報告しようとしているので止めました: ' + why + '。' +
-        'docs/claude-md/11-verification-rules.md「完了の前に実地で試す」（2026-12-07 りんく「ちゃんとやったら裏どりしてできているかかくにんして」）: ' +
-        '(1) 実際の場所で動かす（本番の URL・会社PC は Remote Control・画面は Chrome／内蔵ブラウザ／computer use・アプリは Playwright／Appium）。' +
-        '人が使って分かりやすいかも画面を見て一言で書く。' +
-        '(2) 報告に「<どこで何をした> → <何が見えた>」を書く。' +
-        '(3) どうしても今は試せない（PC が切れている等）なら、完了と言わずに「未確認: <何を>（#Issue で AI が確かめる）」と正直に書いて送り直す。',
-    },
-  }));
-  process.exit(0);
+  const done = judgeDoneClaim(x.text, scan);
+  const why = done ? '試さず完了と報告しようとしている: ' + done : judgeUnverified(x.text, scan);
+  if (!why) return null;
+  try {
+    recordOutcome({ ...input, tool_use_id: input.tool_use_id || `stop-${x.text.length}` }, { hook: 'guard-done-claim', decision: 'deny', reasonCategory: done ? 'done-unverified' : why.slice(1, 2) });
+  } catch {
+    // 記録できなくても判定は続ける
+  }
+  return { stop: x.stop, reason: '確かめずに伝えようとしているので止めました: ' + why + '。' + ADVICE };
 }
 
-if (process.argv[1]?.endsWith('guard-done-claim.mjs')) main();
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  let r = null;
+  try {
+    r = main();
+  } catch {
+    // fail-open
+  }
+  if (r && r.stop) {
+    process.stderr.write(r.reason + '\n');
+    process.exit(2);
+  }
+  if (r) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: r.reason } }));
+  process.exit(0);
+}
