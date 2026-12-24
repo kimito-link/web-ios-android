@@ -50,7 +50,7 @@
         { "kind": "diagnostic", "path": "templates/diagnostics/check-human-script-no-wait.mjs", "mode": "gate" }
       ],
       "triggers": {
-        "prompt": ["手作業", "貼って", "押して", "手順書", "人の手"]
+        "prompt": ["手作業", "貼って", "押して", "手順書", "人の手", "やらせ", "させないで", "再読み込み", "pull", "手動", "人に(頼|たの|させ)"]
       }
     },
     {
@@ -183,7 +183,7 @@
         { "kind": "diagnostic", "path": "templates/diagnostics/check-features-alive.mjs", "mode": "gate" }
       ],
       "triggers": {
-        "prompt": ["直して", "修正", "作り直", "書き直", "リファクタ", "消して", "削除"],
+        "prompt": ["直して", "修正", "作り直", "書き直", "リファクタ", "消して", "削除", "壊", "元から動いて", "消えた", "なくなった"],
         "command": ["git\\s+commit", "git\\s+rm\\b"]
       }
     },
@@ -309,7 +309,7 @@
         { "kind": "lint", "path": "templates/scripts/check-person-display.mjs", "mode": "gate" }
       ],
       "triggers": {
-        "prompt": ["フォロワー", "アイコン", "プロフィール", "ユーザー一覧", "参加者", "人を出", "ランキング", "@ID", "x\\.com", "Xへ"],
+        "prompt": ["フォロワ", "アイコン", "プロフィール", "ユーザー一覧", "参加者", "人を出", "ランキング", "@ID", "x\\.com", "Xへ", "フォローワ", "サムネ", "アカウント名"],
         "path": ["(person|profile|avatar|user-?card|member|follower|ranking|participant)"]
       }
     },
@@ -434,7 +434,7 @@
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
       ],
       "triggers": {
-        "prompt": ["鍵", "キー", "トークン", "APIキー", "secret", "シークレット", "パスワード"]
+        "prompt": ["鍵", "キー", "トークン", "APIキー", "secret", "シークレット", "パスワード", "発行", "連絡しないと"]
       }
     },
     {

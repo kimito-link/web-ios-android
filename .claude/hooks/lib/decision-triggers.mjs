@@ -19,6 +19,24 @@ import { fileURLToPath } from 'node:url';
 export const KIT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const LEDGER_PATH = join(KIT_ROOT, 'decisions.json');
 
+// スレッドの wake・司令塔の relay は、本人の言葉が <message … from="human"> と <cited author="user"> の中にだけある。
+// 外側（スレッド名・司令塔の説明・hook の説明文）で拾うと誤検知になる（2026-12-24 会社PCの再生で block 12件中5件がこれ）。
+const HUMAN_MSG_RE = /<message\b[^>]*\bfrom="human"[^>]*>([\s\S]*?)<\/message>/g;
+const CITED_RE = /<cited\b[^>]*\bauthor="user"[^>]*>([\s\S]*?)<\/cited>/g;
+const WRAPPED_RE = /<(wake|coordinator-relay|relay|cross-session-message|task-notification)\b/;
+// compact の後の要約（本人の引用を含む）は本人の新しい発言ではない
+const SUMMARY_RE = /^\s*This session is being continued from a previous conversation/;
+
+/** 本人の言葉だけを取り出す（純関数）。包みの中に本人の言葉が無ければ ''。 */
+export function ownWords(text) {
+  if (typeof text !== 'string') return '';
+  if (SUMMARY_RE.test(text)) return '';
+  if (!WRAPPED_RE.test(text)) return text;
+  const parts = [];
+  for (const re of [HUMAN_MSG_RE, CITED_RE]) for (const m of text.matchAll(re)) parts.push(m[1]);
+  return parts.join('\n');
+}
+
 /** 台帳を読む。読めなければ空（fail-open）。 */
 export function loadDecisions(path = process.env.DECISIONS_LEDGER_PATH || LEDGER_PATH) {
   try {

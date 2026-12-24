@@ -16,7 +16,10 @@ describe('guard-decision-recorded（2026-12-24 忘れの指摘24件のうち11�
   it('本人の決まり・忘れの指摘の言い回しを拾う', () => {
     for (const t of ['これも全体設定に', 'おぼえてない　100年後安心できる設計で', 'なんどもいいますが', '今後はこうして', 'その話わすれた？', 'おなじことくりかえして対処療法ではないですか？'])
       expect(STANDING_RE.test(t), t).toBe(true);
-    for (const t of ['PR をマージして', 'ログイン画面を直して', 'また明日']) expect(STANDING_RE.test(t), t).toBe(false);
+    // 2026-12-24 会社PCの再生で拾えなかった本物の言い回し
+    for (const t of ['何度同じこと言わせるの？', 'URLだすルールまもってない', '元から動いていたものを壊すというるーるもやぶっている', 'ディスク容量の警告がまたでた', 'またチカチカが再発してる', 'いちどなおったはず'])
+      expect(STANDING_RE.test(t), t).toBe(true);
+    for (const t of ['PR をマージして', 'ログイン画面を直して', 'また明日', 'またね']) expect(STANDING_RE.test(t), t).toBe(false);
   });
   it('★決まりを言われたのにどこにも書かずに終えると止める', () => {
     const r = judge([user('人を出すときは押すと kimito.link へ。全体設定に'), said('直しました')]);
@@ -46,6 +49,19 @@ describe('guard-decision-recorded（2026-12-24 忘れの指摘24件のうち11�
   });
   it('貼り付けた長い資料の奥の言葉では止めない（先頭600字だけ見る）', () => {
     expect(judge([user('この引き継ぎを読んで\n' + 'あ'.repeat(700) + '今後は')]).block).toBe(false);
+  });
+  it('★スレッドの wake・relay は本人の言葉の枠の中だけを見る（外側のスレッド名・説明文では止めない）', () => {
+    const relayOnly = '<coordinator-relay><relay from="coordinator"><note>スレッド「管理者の確認を毎回出さない」が終わりました</note></relay></coordinator-relay>';
+    expect(judge([user(relayOnly), said('了解')]).block).toBe(false);
+    const cited = '<coordinator-relay><relay><cited author="user" name="りんく">これも全体設定に</cited><note>お願いします</note></relay></coordinator-relay>';
+    expect(judge([user(cited), said('了解')]).block).toBe(true);
+    const wake = '<wake reason="mention"><project><thread><message trigger="true" from="human" trust="principal">なんどもいいますが</message></thread></project><system-note>Thread state: 毎回</system-note></wake>';
+    expect(judge([user(wake)]).block).toBe(true);
+    expect(judge([user('<wake reason="x"><system-note>今後は</system-note></wake>')]).block).toBe(false);
+  });
+  it('compact の後の要約は本人の発言に数えない', () => {
+    expect(judge([user('This session is being continued from a previous conversation. 本人「全体設定に」')]).block).toBe(false);
+    expect(judge([{ ...user('全体設定に'), isCompactSummary: true }]).block).toBe(false);
   });
   it('実際の起動: 止めるときは exit 2 と理由、stop_hook_active なら通す', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gdr-'));

@@ -21,16 +21,19 @@
 import { pathToFileURL } from 'node:url';
 import { readStdin, readTranscriptEntries } from './lib/transcript-reads.mjs';
 import { recordOutcome } from './lib/record-outcome.mjs';
+import { ownWords } from './lib/decision-triggers.mjs';
 
-export const STANDING_RE = /(全体設定|全体設計|全体ルール|共通ルール|全アプリ共通|全部のアプリ|今後は|これからは|次からは|毎回|二度と|ルールに|ルール化|決まりに|決まりとして|覚えておいて|おぼえて|おぼえてない|覚えてない|忘れ|わすれ|何度も|なんども|前にも言|前もいっ|前も言|言ったのに|いったのに|いったよね|言ったよね|おなじこと|同じこと(を)?(くりかえ|繰り返))/;
+export { ownWords };
+
+export const STANDING_RE = /(全体設定|全体設計|全体ルール|共通ルール|全アプリ共通|全部のアプリ|今後は|これからは|次からは|毎回|二度と|ルールに|ルール化|ルール(を)?(まも|守)|るーる|決まりに|決まりとして|(まも|守)ってない|やぶって|破って|覚えておいて|おぼえて|おぼえてない|覚えてない|忘れ|わすれ|何度も|なんども|何度(同じ|おなじ|言|いっ|いわ)|なんど(同じ|おなじ|言|いっ|いわ)|前にも言|前もいっ|前も言|言ったのに|いったのに|いったよね|言ったよね|おなじこと|同じこと(を)?(くりかえ|繰り返)|再発|(なお|直)ったはず|(なお|直)したはず|また.{0,24}(でた|出た|でて|出て|はしる|走る|この状態|同じ|おなじ|ちかちか|チカチカ))/;
 export const RECORD_PATH_RE = /(decisions\.json|(^|[\\/])CLAUDE\.md|(^|[\\/])AGENTS\.md|docs[\\/]ai-rules[\\/]|MEMORY\.md|[\\/]memory[\\/])/i;
 export const MEMORY_TOOL_RE = /^mcp__memory__memory_(write|append|str_replace)$/;
 export const DECLARED_RE = /(記録済み|記録不要)\s*[:：]\s*\S/;
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-/** 人が打った発言の本文（tool_result だけの user 行は null）。 */
+/** 人が打った発言の本文（tool_result だけの user 行・compact の要約は null）。 */
 export function humanText(entry) {
-  if (!entry || entry.type !== 'user' || entry.isMeta) return null;
+  if (!entry || entry.type !== 'user' || entry.isMeta || entry.isCompactSummary) return null;
   const c = entry.message && entry.message.content;
   if (typeof c === 'string') return c;
   if (!Array.isArray(c)) return null;
@@ -47,8 +50,9 @@ export function judge(entries, lastAssistantMessage = '') {
   let i = entries.length - 1;
   for (; i >= 0; i--) if (humanText(entries[i]) !== null) break;
   if (i < 0) return { block: false };
-  const prompt = humanText(entries[i]);
+  const prompt = ownWords(humanText(entries[i]));
   // 貼り付けられた長い資料（引き継ぎ文など）は本人の決まりの発言とは限らないので、先頭だけを見る
+  // （600字の外にだけ言葉があった167件のうち本人の言葉は4件で、4件とも貼り付けた資料だった。2026-12-24 実測）
   const head = prompt.slice(0, 600);
   if (!STANDING_RE.test(head)) return { block: false };
   if (DECLARED_RE.test(lastAssistantMessage || '')) return { block: false };

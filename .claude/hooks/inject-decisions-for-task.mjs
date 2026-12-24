@@ -14,7 +14,7 @@
 
 import { pathToFileURL } from 'node:url';
 import { readStdin } from './lib/transcript-reads.mjs';
-import { loadDecisions, matchDecisions, decisionLine } from './lib/decision-triggers.mjs';
+import { loadDecisions, matchDecisions, decisionLine, ownWords } from './lib/decision-triggers.mjs';
 import { firstTime, forgetSession } from './lib/notice-once.mjs';
 
 export const HOOK = 'inject-decisions-for-task';
@@ -24,7 +24,7 @@ const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 /** 入力から当てる材料を取り出す（純関数）。 */
 export function contextOf(input) {
   const ev = input?.hook_event_name;
-  if (ev === 'UserPromptSubmit') return { prompt: typeof input.prompt === 'string' ? input.prompt : '' };
+  if (ev === 'UserPromptSubmit') return { prompt: ownWords(typeof input.prompt === 'string' ? input.prompt : '') }; // relay の外側の文では当てない
   if (ev === 'PreToolUse') {
     const ti = input.tool_input || {};
     if (EDIT_TOOLS.has(input.tool_name)) return { path: ti.file_path || ti.notebook_path || '' };
