@@ -1,0 +1,111 @@
+{
+  "reviewedSha": "4d33bd3dedf77809c2ca0154054b5a0962d01af6",
+  "base": "6a5d3b60c2feb43522d01706a25b21ef3a4058c1",
+  "at": "2026-12-24T09:50:43+00:00",
+  "fixedBy": "claude",
+  "what": "完了 hook guard-done-claim を会社PCの最後の返事(Stop)にも当て、このターンに動くものを変えたのに確かめずに伝える形((A)確かめていませんで締める (B)確かめを人に回す (C)推量で状態を言う)を止める",
+  "why": "りんく「確かめていませんでしたとないようにする」。会社PC30日で「確かめていません」154件、hook がスレッドの返事・完了の言い回ししか見ていなかった",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".claude/hooks/guard-done-claim.mjs",
+    ".claude/hooks/guard-done-claim.test.mjs",
+    ".claude/settings.json",
+    "decisions.json",
+    "docs/claude-md/11-verification-rules.md"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 119h48m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 4,
+      "log": "20261224-184209-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 511,
+      "log": "20261224-184209-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 236,
+          "reason": "Stop で `realAfterEdit` が真だと `judgeDoneClaim` を呼ばない。119行の `realAfterEdit` は最後の `isCodeEdit` より後に実地道具が1回でもあれば真で、50行の `REAL_BASH_RE` は `Start-Process` や `github.com` 以外の URL を実地にする。161行の `isRelevant`（変えたファイル名か報告したホストに関係するか）は評価されず、206行で (A)(C) も `return null` になる。無関係な `Start-Process` や別ホストへの curl の後の「直しました」が通る。",
+          "handled": "直した: Stop の完了の判定と (A)〜(C) の「確かめた」扱いを realAfterEdit && isRelevant（変えたもの・報告の URL に関係する実地）にした。テスト: 関係ない chrome の後の推量は (C) で止まる"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 211,
+          "reason": "(A) は180行の `REACHABLE_RE`（本番・画面・表示・URL・起動・動・アプリ等）に当たる文だけ止める。`ログイン後の戻り先は確かめていません。` も `セッションの切れ方は見ていません。` も `二重の請求は確かめていません。` も `ADMIT_RE` には当たるが、この語が無く continue して通る。",
+          "handled": "見送り: 会社PCの記録14日の再生で、場所の語を問わず (A) を当てると130件中ほとんどが測った範囲を正直に書いた報告で誤りだった（8件中6件）。見に行ける所の語に絞るのは意図。挙げられた例は「動くものを変えたターン」なら (C)・完了の判定・PR 本文の実地の門で別に見る"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 214,
+          "reason": "186行の `REASON_RE` の `失敗` が文にあれば (A) を continue する。`決済の失敗時の表示は確かめていません。` は `ADMIT_RE` と `REACHABLE_RE` の `表示` に当たるが、`失敗` があるため拒否されない。",
+          "handled": "直した: REASON_RE の「失敗」を「失敗し(た|て|まし)」（AI の試みが失敗した理由）に絞った"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 217,
+          "reason": "(C) は184行の `GUESS_RE`（はずです・と思います・おそらく・たぶん・多分）が無い文を continue する。171行が止めたいと書いた「今この通り出ます」も「本番に反映されました。」も、33行の `DONE_RE`（`反映しました`・`直しました`）に無く、実地が無くても `judgeAll` は null を返す。",
+          "handled": "直した: DONE_RE に「反映されました／反映されています」を足した（テストあり）。「今この通り出ます」のような言い切りは言い回しが多様で、再生で誤りが多かったため言い回しでは足さない"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 119,
+          "reason": "`editedThisTurn` は68行の `RUNNABLE_RE` の `lastRunEdit` だけを見るが、`realAfterEdit` は `lastReal > lastEdit` で、95–98行の `isCodeEdit` は `decisions.json` や `CLAUDE.md` でも `lastEdit` を進め `realTexts` を空にする。動くファイルを確かめた後に `decisions.json` を書くと `realAfterEdit` が偽になり、158行で「実地が最後のコード編集より前」になる。同じ Stop の guard-decision-recorded.mjs:32 は `decisions.json` への Edit/Write を通り条件にしている。",
+          "handled": "直した: isCodeEdit から decisions.json・.decision-receipts.json・.cross-review/ を外した（テスト: 確かめた後に decisions.json を書いても通る）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 61,
+          "reason": "`CODE_EDIT_TOOLS` に `MultiEdit` が無い。`lastRunEdit` が進まないので196行で `judgeUnverified` が null、236行の `!editedThisTurn` で Stop の `judgeDoneClaim` も null になる。.claude/settings.json:615 と guard-decision-recorded.mjs:32 は `MultiEdit` を編集に数えている。",
+          "handled": "直した: CODE_EDIT_TOOLS に MultiEdit を足した"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 103,
+          "reason": "`runsEdited` は `Bash` だけ。57行は `PowerShell` を `REAL_BASH_RE` に当たるときだけ実地にする。`node src/billing.mjs` は50行の正規表現に当たらない。guard-console-window.mjs:55 はツール名 `PowerShell` のコマンドを `input.command` から読む。",
+          "handled": "直した: runsEdited と isRealToolUse で PowerShell も見るようにした"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 186,
+          "reason": "`から` が部分一致で、`わからない` は `から` を含む。214行で (A) を continue するので、`画面はわからないし確かめていません。` は `ADMIT_RE` と `画面` に当たっても通る。",
+          "handled": "直した: 「から」を (?<!わ)から[、,。です] にした（テスト: 例の文は (A) で止まる）"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 185,
+          "reason": "`STATE_RE` の `通り` は部分一致で、217行は `GUESS_RE` と両方当たれば (C)。`その通りだと思います。` は `と思います` と `通り` に当たり、このターンの動く編集の後に実地が無いと Stop が exit 2 になる。",
+          "handled": "直した: 「通り」を「通り(ます|ました)」にした（テスト: 例の文は止めない）"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/guard-done-claim.mjs",
+          "line": 269,
+          "reason": "`recordOutcome` に `hook: 'guard-done-claim'` と、完了以外は `why.slice(1, 2)`（`A`・`B`・`C`）を渡す。outcome-ledger-core.mjs:32 の `HOOKS` にこの hook が無く、53行の `REASON_CATEGORY_RE` は `^[a-z]` なので大文字1文字は `makeRecord` が invalid にして記録しない。",
+          "handled": "直した: 理由カテゴリを unverified-a/b/c の小文字にした。HOOKS への追加は outcome-ledger-core.mjs がこのレビューの範囲外なので #540 で直す（guard-root-cause も同じく未記録）"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)。記録は会社PCの cross_review.py が作ったもの（PC 側の commit 0dfc0d9）を、クラウド側で handled を書いて置いた"
+}

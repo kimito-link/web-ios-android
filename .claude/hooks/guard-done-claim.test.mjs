@@ -114,7 +114,8 @@ describe('guard-done-claim', () => {
     });
     it('(C) 推量で状態を言うのは、直した後の実地が無ければ止める', () => {
       expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', S(edit))).toMatch(/^\(C\)/);
-      expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', S(edit, chrome))).toBeNull();
+      expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', S(edit, use('mcp__claude-in-chrome__navigate', { url: 'https://x.example.com/billing' })))).toBeNull();
+      expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', S(edit, chrome))).toMatch(/^\(C\)/); // 関係の無い所を触っただけ
       expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', null)).toBeNull();
     });
     it('「〜とは言いません」の中の完了語は数えない・「ブラウザで確認」は確かめた書き方に数える', () => {
@@ -122,7 +123,11 @@ describe('guard-done-claim', () => {
       expect(judgeDoneClaim('直しました。両方をブラウザで確認、サーバーエラーなし。', S(edit, use('mcp__claude-in-chrome__navigate', { url: 'https://x.example.com/billing' })))).toBeNull();
     });
     it('変えた後に実際の場所を触っていれば・過去のお詫び・承認の確認は止めない', () => {
-      expect(judgeUnverified('実際の拡張で結果が返ることを確かめました。試してみてください。', S(edit, chrome))).toBeNull();
+      expect(judgeUnverified('実際の拡張で結果が返ることを確かめました。試してみてください。', S(edit, use('mcp__claude-in-chrome__navigate', { url: 'https://x.example.com/billing' })))).toBeNull();
+      expect(judgeUnverified('画面はわからないし確かめていません。', S(edit))).toMatch(/^\(A\)/);
+      expect(judgeUnverified('その通りだと思います。', S(edit))).toBeNull();
+      expect(judgeDoneClaim('本番に反映されました。', S(edit))).toMatch(/どこで動かして/);
+      expect(judgeUnverified('本番を見ました。', S(edit, use('Bash', { command: 'curl -s https://x.example.com/billing' }), use('Write', { file_path: '/r/decisions.json' })))).toBeNull();
       expect(judgeUnverified('今日は何度も同じ確認をお願いしてしまいました。', S(edit))).toBeNull();
       expect(judgeUnverified('開いていないサービスは「未確認」と表示されます。', S(edit))).toBeNull();
     });

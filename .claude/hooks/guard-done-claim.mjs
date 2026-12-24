@@ -30,7 +30,7 @@ import { recordOutcome } from './lib/record-outcome.mjs';
 
 export const WATCHED_TOOLS = new Set(['mcp__hearthbot__post_message', 'mcp__hearthbot__edit_message']);
 
-export const DONE_RE = /(マージしました|マージ済みです|マージ済み。|完了しました|完了です|仕上がりました|入れました|直しました|直りました|できました|反映しました|対応しました|終わりました)/;
+export const DONE_RE = /(マージしました|マージ済みです|マージ済み。|完了しました|完了です|仕上がりました|入れました|直しました|直りました|できました|反映しました|反映されました|反映されています|対応しました|終わりました)/;
 export const PR_LINK_RE = /github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/;
 export const PENDING_RE = /未確認\s*[:：]\s*\S/;
 export const CLAIM_RE = /(確かめ|確認し|試し|実測|動かし|走らせ|撮っ|開いて|叩い|再現)/;
@@ -58,10 +58,12 @@ export function isRealToolUse(u) {
   return false;
 }
 
-const CODE_EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
+const CODE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 export function isCodeEdit(u) {
   if (!u || !CODE_EDIT_TOOLS.has(u.name)) return false;
   const f = String(u.input?.file_path || u.input?.notebook_path || '');
+  // 決まり・記録の台帳は「動くもの」でない（確かめた後に decisions.json へ書くと「実地が編集より前」になっていた。別AIレビュー grok）
+  if (/(^|[\\/])(decisions|\.decision-receipts)\.json$|(^|[\\/])\.cross-review[\\/]/.test(f)) return false;
   return !/\.(md|txt)$/i.test(f) || /(^|[\\/])(CLAUDE|AGENTS|SKILL)\.md$/.test(f);
 }
 // 会社PCの再生（12/24）で、使用量の json・ルールや調査メモの md を書いたターンまで「変えた」に数えて止めていたので、動くものに絞る
@@ -100,7 +102,7 @@ export function scanEvidence(entries) {
           if (base.length >= 3) edited.add(base);
         }
         // 変えたスクリプトそのものを走らせた（テストの道具でなく）のも実地に数える（12/7 会社PCで確かめて足した）
-        const runsEdited = u.name === 'Bash' && typeof u.input.command === 'string' && !TEST_ONLY_RE.test(u.input.command) &&
+        const runsEdited = (u.name === 'Bash' || u.name === 'PowerShell') && typeof u.input.command === 'string' && !TEST_ONLY_RE.test(u.input.command) &&
           [...edited].some((n) => u.input.command.includes(n));
         if (isRealToolUse(u) || runsEdited) {
           lastReal = i;
@@ -182,8 +184,8 @@ export const PENDING_OK_RE = /未確認\s*[:：][^\n]*(理由|#\d{2,}|issues\/\d
 export const HAND_VERIFY_RE = /((試し|確かめ|確認し)て(みて)?(ください|下さい|いただけ|もらえ|ほしい|欲しい)|見ていただけると確認|確認されますか|試されますか|確認をお願い|(結果|どうなったか|動いたか)を?(教えて|知らせて)|(試し|確かめ|見)て[、,][^。]{0,30}(教えて|知らせて)(ください|下さい|ほしい|もらえ|いただけ))/;
 export const HANDOFF_OK_RE = /人に頼む理由\s*[:：]\s*\S/;
 export const GUESS_RE = /(はずです|はずだ|はず(?=[。、]|$)|見込みです|と思います|と思われます|おそらく|たぶん|多分)/;
-export const STATE_RE = /(動|出ま|出る|出て|表示|反映|直|通り|通る|変わ|届|入っ|効|消え|戻)/;
-export const REASON_RE = /(ため|ので|から|できな|でき(ませ|ず)|弾か|拒否|権限|理由|切れて|止められ|止まっ|約束|失敗|直って(い)?ません|\bbecause\b|\bblocked\b|\bdenied\b|\bnever\b)/i;
+export const STATE_RE = /(動|出ま|出る|出て|表示|反映|直|通り(ます|ました)|通る|変わ|届|入っ|効|消え|戻)/;
+export const REASON_RE = /(ため|ので|(?<!わ)から[、,。です]|できな|でき(ませ|ず)|弾か|拒否|権限|理由|切れて|止められ|止まっ|約束|失敗し(た|て|まし)|直って(い)?ません|\bbecause\b|\bblocked\b|\bdenied\b|\bnever\b)/i;
 
 /** 確かめずに言っていないか。null=通す、文字列=拒否の理由。scan=null は会話ログが読めない（C・D は見ない）。 */
 export function judgeUnverified(text, scan) {
@@ -194,16 +196,17 @@ export function judgeUnverified(text, scan) {
   // 形の芯: このターンに動くもの（プログラム・設定）を変え、その後に実際の場所を1度も触っていない。言い回しだけで当てると
   // 再生で止めた返事の4分の3が誤り（確かめた後の「試してみて」・測った範囲の正直な報告・製品の画面の文）だった。
   if (!scan.editedThisTurn) return null;
+  const checked = scan.realAfterEdit && isRelevant(text, scan); // 変えた後に、変えたもの・報告の URL に関係する実際の場所を触った
   // (B) 確かめを人に回すのは、変えた後に何かを触っていても止める（再生で、確かめを回す返事は変えた後の実地の有無と関係なく8件中7件が正しい止めだった）
   if (!HANDOFF_OK_RE.test(text)) {
     for (const s of ss) {
       const m = s.match(HAND_VERIFY_RE);
       if (!m || NEG_AFTER_RE.test(s.slice(m.index + m[0].length)) || /(しまいました|しました|してよい|よろしい)/.test(s.slice(m.index + m[0].length))) continue; // 過去のお詫び・戻せない操作の承認
-      if (scan.realAfterEdit && /(確かめ|確認し)ました/.test(text) && !/(実機|スマホ|反映|普段の Chrome)/.test(s)) continue; // 自分で確かめた後の「試してみてください」
+      if (checked && /(確かめ|確認し)ました/.test(text) && !/(実機|スマホ|反映|普段の Chrome)/.test(s)) continue; // 自分で確かめた後の「試してみてください」
       return `(B) 「${s.slice(0, 50)}」と確かめを人に回している。AI が自分で試して、見えたものを書く（本当に人しかできないなら「人に頼む理由: …」を一行）`;
     }
   }
-  if (scan.realAfterEdit) return null;
+  if (checked) return null;
   const pendingOk = PENDING_OK_RE.test(text);
   for (const s of ss) {
     const m = s.match(ADMIT_RE);
@@ -233,7 +236,7 @@ const ADVICE =
 export function judgeAll(text, scan, stop) {
   // Stop は、このターンにコードを変えたときだけ完了の判定をする（文面の中の「完了しました」・相談の返事を拾わない）
   // さらに Stop は、変えた後に実際の場所を触っていれば言い回しは問わない（「〜で引けることを確認」など書き方が多様で、言い回しの判定は誤りが多かった）
-  const done = stop && (!scan?.editedThisTurn || scan.realAfterEdit) ? null : judgeDoneClaim(text, scan);
+  const done = stop && (!scan?.editedThisTurn || (scan.realAfterEdit && isRelevant(text, scan))) ? null : judgeDoneClaim(text, scan);
   return { done, why: done ? '試さず完了と報告しようとしている: ' + done : judgeUnverified(text, scan) };
 }
 
@@ -266,7 +269,7 @@ export function main(raw = readStdin(), env = process.env) {
   const { why, done } = judgeAll(x.text, scan, x.stop);
   if (!why) return null;
   try {
-    recordOutcome({ ...input, tool_use_id: input.tool_use_id || `stop-${x.text.length}` }, { hook: 'guard-done-claim', decision: 'deny', reasonCategory: done ? 'done-unverified' : why.slice(1, 2) });
+    recordOutcome({ ...input, tool_use_id: input.tool_use_id || `stop-${x.text.length}` }, { hook: 'guard-done-claim', decision: 'deny', reasonCategory: done ? 'done-unverified' : `unverified-${why.slice(1, 2).toLowerCase()}` });
   } catch {
     // 記録できなくても判定は続ける
   }
