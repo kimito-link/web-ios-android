@@ -1,4 +1,6 @@
-"""署名鍵が無い PC で、手元の index の中身を GitHub 側で commit する（GitHub が署名する commit になる）。
+"""署名鍵が無い PC で、手元の index の中身を GitHub 側で commit する。
+この commit 自体は署名なし（Git Data API は利用者のトークンでは署名しない）。main は署名を必須にしておらず、
+main に入るのは GitHub が作って署名する squash merge の commit なので、手元の署名を外すより筋が良い。
 
 なぜ要るか（2026-12-24 ノートPC BESTTRUST-NOTE）: global の git 設定が commit.gpgsign=true で、鍵ファイル
 (user.signingkey) はこの PC に無い。#454 の決定は「鍵は持ってこない・署名も外さない・このPCのコミットは gh api で入れる」。
