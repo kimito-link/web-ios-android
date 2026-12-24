@@ -111,3 +111,33 @@ class ReadOnly(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CopyOnWindowsPC(unittest.TestCase):
+    """2026-12-24 会社PC (#525): 開けないファイル1つ・前の回の残りで、レビュー役が全部「起動できなかった」になった。"""
+
+    def test_unreadable_files_are_picked_from_git_add_errors(self):
+        err = ('error: open("packages/core/src/fileAnalysis/report.test.ts"): Permission denied\n'
+               "error: unable to index file 'packages/core/src/fileAnalysis/report.test.ts'\n"
+               'error: open("a/b.ts"): Invalid argument\n'
+               "fatal: adding files failed\n")
+        self.assertEqual(cr._unreadable_from(err), ["a/b.ts", "packages/core/src/fileAnalysis/report.test.ts"])
+        self.assertEqual(cr._unreadable_from("fatal: not a git repository\n"), [])
+
+    def test_leftover_folder_that_cannot_be_removed_gets_another_name(self):
+        d = tempfile.mkdtemp()
+        try:
+            left = os.path.join(d, "review-7742ee34-grok")
+            os.makedirs(left)
+            real_rmtree = cr.shutil.rmtree
+            cr.shutil.rmtree = lambda *a, **k: None  # 使用中で消せない
+            try:
+                got = cr._fresh_dir(left)
+            finally:
+                cr.shutil.rmtree = real_rmtree
+            self.assertNotEqual(got, left)
+            self.assertTrue(got.startswith(left + "-"))
+            self.assertTrue(os.path.isdir(got) and not os.listdir(got))
+            self.assertEqual(cr._fresh_dir(os.path.join(d, "new")), os.path.join(d, "new"))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)

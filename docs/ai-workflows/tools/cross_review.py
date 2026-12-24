@@ -168,11 +168,49 @@ def _extract(cwd, sha, dest, skip):
         t.extractall(dest, members=members, filter="data") if sys.version_info >= (3, 12) else t.extractall(dest, members=members)
 
 
-def make_copy(cwd, base, sha, name, path):
-    """直す前 (base) と後 (sha) の木だけを持つ別の git を path に作る。鍵らしいファイルは両方から除く。"""
+UNREADABLE_RE = re.compile(r'^error: open\("(.+?)"\): (?:Permission denied|Invalid argument|Operation not permitted)', re.M)
+
+
+def _unreadable_from(stderr):
+    """git add --ignore-errors の stderr から、読めずに入れられなかったファイルを拾う。"""
+    return sorted(set(UNREADABLE_RE.findall(stderr or "")))
+
+
+def _add_all(path):
+    """写しの全部を git に入れる。読めないファイル (ウイルス対策が掴んだ・同期中) は飛ばして名前を返す。
+
+    2026-12-24 会社PC: malwarecheck.site の不審ファイル分析のテスト (report.test.ts・staticChecks.test.ts) を取り出した直後に
+    開けなくなり (Permission denied)、git add -A が丸ごと落ちて codex・grok が「起動できなかった」になった (web-ios-android#525)。
+    1つのファイルのせいでレビュー全体を止めない。飛ばしたファイルは結果に残し、依頼文にも書く。
+    """
+    r = dispatch.win_subprocess.run(["git", "-C", path, "add", "-A", "--ignore-errors"], capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace")
+    unreadable = _unreadable_from(r.stderr)
+    if r.returncode != 0 and not unreadable:
+        raise RuntimeError("git add -A: %s" % r.stderr.strip()[:300])
+    return unreadable
+
+
+def _fresh_dir(path):
+    """空の置き場を作って、その場所を返す。前の回の写しが消せずに残っていたら (使用中)、別の名前にする。
+
+    2026-12-24 会社PC: 前の回が残した review-<sha8>-grok を rmtree(ignore_errors) で消せず、
+    os.makedirs が WinError 183 (既にある) で落ちた (#525)。
+    """
     if os.path.exists(path):
         shutil.rmtree(path, ignore_errors=True)
-    os.makedirs(path)
+    if os.path.exists(path):
+        path = "%s-%s" % (path, time.strftime("%Y%m%d%H%M%S"))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def make_copy(cwd, base, sha, name, path):
+    """直す前 (base) と後 (sha) の木だけを持つ別の git を作る。鍵らしいファイルは両方から除く。
+
+    返り値: (作った場所, 除いた鍵らしいファイル, 読めずに入れられなかったファイル)。
+    """
+    path = _fresh_dir(path)
     tracked = set(git(cwd, "ls-tree", "-r", "--name-only", base).splitlines()) | set(git(cwd, "ls-tree", "-r", "--name-only", sha).splitlines())
     secrets = dispatch.secret_like(sorted(p for p in tracked if p))
     if secrets is None:
@@ -181,16 +219,16 @@ def make_copy(cwd, base, sha, name, path):
     ident = ["-c", "user.name=cross-review", "-c", "user.email=cross-review@localhost", "-c", "commit.gpgsign=false"]
     git(path, "init", "-q")
     _extract(cwd, base, path, skip)
-    git(path, "add", "-A")
+    unreadable = set(_add_all(path))
     git(path, *ident, "commit", "-q", "--allow-empty", "--no-verify", "-m", "直す前 (base %s)" % base[:8])
     for entry in os.listdir(path):
         if entry != ".git":
             full = os.path.join(path, entry)
             shutil.rmtree(full) if os.path.isdir(full) and not os.path.islink(full) else os.remove(full)
     _extract(cwd, sha, path, skip)
-    git(path, "add", "-A")
+    unreadable |= set(_add_all(path))
     git(path, *ident, "commit", "-q", "--allow-empty", "--no-verify", "-m", "直した後 (%s)" % sha[:8])
-    return sorted(skip)
+    return path, sorted(skip), sorted(unreadable)
 
 
 def snapshot(repo):
@@ -233,8 +271,11 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
     if reason:
         return {"name": name, "status": "unavailable", "reason": reason}
     copy = os.path.join(worktree_root(cwd), "review-%s-%s" % (sha[:8], name))
+    unreadable = []
     try:
-        make_copy(cwd, base, sha, name, copy)
+        copy, _, unreadable = make_copy(cwd, base, sha, name, copy)
+        if unreadable:
+            prompt += "\n\n次のファイルはこの PC で開けなかったため写しに入っていません (中身は見られない。無いことを指摘しない): %s" % ", ".join(unreadable)
         before = (snapshot(copy), snapshot_origin(cwd))
         heads_before = dispatch.remote_heads(cwd)
         cmd, model = command(name, prompt, copy)
@@ -274,7 +315,7 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         if not findings and not said_none:
             return {**info, "status": "unavailable", "reason": "答えが決まった形 ([重さ] ファイル:行 — 理由 / 指摘なし) で返らなかった",
                     "raw": (text or out)[-1500:]}
-        return {**info, "status": "ran", "findings": findings}
+        return {**info, "status": "ran", "findings": findings, **({"unreadable": unreadable} if unreadable else {})}
     except Exception as e:  # 1つの役の失敗で全体を止めない (決まり7: 使えるもので進める)
         return {"name": name, "status": "unavailable", "reason": "起動できなかった: %s" % str(e)[:200]}
     finally:
