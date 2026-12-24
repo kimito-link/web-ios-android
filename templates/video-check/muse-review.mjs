@@ -2,7 +2,7 @@
  * 投稿前の動画を Muse（Meta Muse Ember 1.1）に見せ、「見ないと分からないこと」だけを秒数つきで返させる。
  * 正本: web-ios-android/templates/video-check/muse-review.mjs（ouenmovie/bin へは写し）。
  *
- *   node muse-review.mjs <mp4> --pay [--title "<タイトル案>"] [--desc <説明欄.txt>] [--script <台本・テロップ>] [--out <review.json>]
+ *   node muse-review.mjs <mp4> (--pay | --public) [--title "<タイトル案>"] [--desc <説明欄.txt>] [--script <台本・テロップ>] [--out <review.json>]
  *
  * 分担（2026-12-24 りんく「動画系のチェックは muse がよさげ」）:
  *   - 黒い画面・止まった画面・音量・音割れ・尺・字幕の速さ … check-video.mjs（機械・無料）。先にこちらを通す
@@ -13,9 +13,11 @@
  *   だから --pay が無いと送らない（終了コード 4）。1回の実費は応答の usage.cost を円にして必ず表示する。
  * ★送り先: OpenRouter の meta/muse-ember-1.1（中身は Azure）。Meta の有料の通常モードは「学習に使わない」と明記
  *   （dev.meta.ai/docs/pricing-rate-limits）。無料版・Contributor モード（学習に使う）には送らない＝モデル名の ":free" を拒否する。
+ * ★機密でない動画（グルメ・お店の応援など公開する物）は --public: 無料で動画を受けるモデル（PUBLIC_MODELS）を順に試す。
+ *   学習に使われうるが、りんくの決め（2026-12-24）で公開する動画ならよい。機密の動画（未公開の画面・お客さんの情報など）は --pay の Muse。
  * ★送る前に 480px 幅・音声つきの軽い写しを作る（顔や画面の文字は読める大きさ。元の mp4 は触らない）。
  *
- * 終了コード: 0＝指摘なし／1＝指摘あり（review.json を読んで直す）／2＝使い方の誤り／3＝送れなかった・読めなかった／4＝--pay なし
+ * 終了コード: 0＝指摘なし／1＝指摘あり（review.json を読んで直す）／2＝使い方の誤り／3＝送れなかった・読めなかった／4＝--pay も --public も無い
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -24,6 +26,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULT_MODEL = "meta/muse-ember-1.1";
+// 機密でない動画（グルメ・お店の応援など、どうせ公開する物）用の無料の経路。送った動画が学習に使われてもよい物だけ。
+// 2026-12-24 りんく「べつに機密性の高い動画のときだけでいいかと」「グルメ動画とかそんなに機密性たかくない」。
+// 無料で動画を受ける Muse は無い（OpenRouter の :free は 12/16 に消えた）ので、無料で動画を受けるモデルを順に試す。
+export const PUBLIC_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"];
 export const USD_JPY = 155; // 表示用の目安。請求は OpenRouter の usage.cost（ドル）が正
 
 export const KINDS = ["ぼやけ", "写り込み", "テロップと絵のずれ", "読み取れる情報", "見せたい物が見えない", "黒・空白", "その他"];
@@ -68,8 +74,9 @@ export function parseReview(text) {
 }
 
 /** 有料モデル以外（無料版・学習に使われる版）を送り先にしない。 */
-export function refuseModel(model) {
-  if (/:free$/.test(model)) return `無料版 ${model} は送った動画が学習に使われうるので使わない`;
+export function refuseModel(model, { isPublic = false } = {}) {
+  if (isPublic) return /:free$/.test(model) ? null : `--public は無料の経路だけ（${model} は有料なので --public を外して --pay で送る）`;
+  if (/:free$/.test(model)) return `無料版 ${model} は送った動画が学習に使われうるので、機密の動画には使わない（公開してよい動画なら --public）`;
   if (!/^meta\/muse-/.test(model)) return `Muse 以外のモデル ${model} はこのスクリプトでは使わない`;
   return null;
 }
@@ -88,12 +95,12 @@ const readMaybe = (p) => (p && fs.existsSync(p) ? fs.readFileSync(p, "utf8") : p
 
 async function main() {
   const mp4 = process.argv[2];
-  if (!mp4 || !fs.existsSync(mp4)) { console.error("使い方: node muse-review.mjs <mp4> --pay [--title ..] [--desc ..] [--script ..] [--out ..]"); return 2; }
-  const model = arg("--model") || DEFAULT_MODEL;
-  const bad = refuseModel(model);
-  if (bad) { console.error("★" + bad); return 2; }
-  if (!process.argv.includes("--pay")) {
-    console.error("★Muse の API は有料（1本あたり数円以下の見込み）。りんくの OK を取ってから --pay を付けて走らせる。");
+  if (!mp4 || !fs.existsSync(mp4)) { console.error("使い方: node muse-review.mjs <mp4> (--pay | --public) [--title ..] [--desc ..] [--script ..] [--out ..]"); return 2; }
+  const isPublic = process.argv.includes("--public");
+  const models = arg("--model") ? [arg("--model")] : isPublic ? PUBLIC_MODELS : [DEFAULT_MODEL];
+  for (const m of models) { const bad = refuseModel(m, { isPublic }); if (bad) { console.error("★" + bad); return 2; } }
+  if (!isPublic && !process.argv.includes("--pay")) {
+    console.error("★Muse の API は有料（1本数円以下の見込み・OpenRouter は動画に残高$1以上が要る）。機密の動画はりんくの OK を取って --pay、公開する普通の動画は --public（無料）で走らせる。");
     return 4;
   }
   const key = process.env.OPENROUTER_API_KEY;
@@ -108,9 +115,11 @@ async function main() {
   fs.rmSync(tmp, { force: true });
 
   const prompt = buildPrompt({ title: arg("--title"), desc: readMaybe(arg("--desc")), script: readMaybe(arg("--script")) });
+  let res, j, model;
+  for (model of models) {
   const body = {
     model,
-    provider: { data_collection: "deny" }, // 学習・保存をする提供元には回さない
+    ...(isPublic ? {} : { provider: { data_collection: "deny" } }), // 機密の動画は学習・保存をする提供元に回さない
     usage: { include: true },
     messages: [{ role: "user", content: [
       { type: "text", text: prompt },
@@ -118,14 +127,17 @@ async function main() {
     ] }],
     max_tokens: 4000,
   };
-  let res, j;
   try {
     res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     j = await res.json();
-  } catch (e) { console.error("★送れなかった: " + e.message); return 3; }
-  if (!res.ok) { console.error(`★Muse が断った (${res.status}): ${JSON.stringify(j?.error ?? j).slice(0, 400)}`); return 3; }
+  } catch (e) { console.error(`★${model} に送れなかった: ${e.message}`); res = null; continue; }
+  if (res.ok) break;
+  console.error(`★${model} が断った (${res.status}): ${JSON.stringify(j?.error ?? j).slice(0, 400)}`);
+  }
+  if (!res?.ok) return 3;
+  console.log("見たモデル: " + model);
   console.log(costLine(j.usage));
   const text = j.choices?.[0]?.message?.content ?? "";
   const issues = parseReview(text);

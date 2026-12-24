@@ -23,6 +23,10 @@ describe('refuseModel', () => {
   it('無料版は断る', () => expect(refuseModel('meta/muse-ember-1.1:free')).toMatch(/学習/));
   it('Muse 以外は断る', () => expect(refuseModel('google/gemma-4-31b-it')).toMatch(/Muse 以外/));
   it('有料の Muse は通す', () => expect(refuseModel('meta/muse-ember-1.1')).toBeNull());
+  it('--public は無料の経路だけ通す（公開してよい動画）', () => {
+    expect(refuseModel('google/gemma-4-31b-it:free', { isPublic: true })).toBeNull();
+    expect(refuseModel('meta/muse-ember-1.1', { isPublic: true })).toMatch(/有料/);
+  });
 });
 
 describe('buildPrompt', () => {
