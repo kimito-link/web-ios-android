@@ -1,0 +1,34 @@
+{
+  "reviewedSha": "69c4b38eac718147818a09e0753feb42506339c6",
+  "base": "ecc49fcfcf50bc6a1695cda9dbf5173efc027c43",
+  "at": "2026-12-24T20:56:54+00:00",
+  "fixedBy": "claude",
+  "what": "job-runner: 前回失敗の agy/issue-N 枝と worktree を退けてから再挑戦。free 全滅時に local(会社PC GPU) を試す",
+  "why": "#474 が2回目に touched branches で必ず失敗した",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/tools/job-runner.py",
+    "docs/ai-workflows/tools/test_job_runner_retry.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 4,
+      "log": "20261225-055649-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
