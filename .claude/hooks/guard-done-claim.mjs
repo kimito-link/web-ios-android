@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PreToolUse ガード（拒否・fail-open）: 「完了しました／マージしました／直しました」と人に報告する前に、
+// PreToolUse ＋ Stop ガード（拒否・fail-open）: 「完了しました／マージしました／直しました」と人に報告する前、また確かめずに状態を伝える前（下の judgeUnverified）に、
 // このセッションで実際の場所（本番・PC・画面・ブラウザ）を動かして確かめた形跡があるかを見る。
 // 正本: docs/claude-md/11-verification-rules.md「完了の前に実地で試す」。CI 側の門は templates/diagnostics/check-real-verification.mjs。
 //
