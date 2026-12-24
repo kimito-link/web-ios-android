@@ -238,15 +238,35 @@ describe('押したリセットの後と、2倍の期間（2026-12-24 りんく�
   });
   it('usedAt を書き忘れても、history の下がりで数え直す', () => {
     expect(budgetMode(usage, now, { promos: plan.promos }).level).toBe('strict');
-    expect(restartOf(null, usage, Date.parse('2026-12-20T07:00:00Z'), now)).toBe(Date.parse('2026-12-23T23:21:47.823Z'));
+    expect(restartOf(null, usage, Date.parse('2026-12-20T07:00:00Z'), now)).toEqual({ t: Date.parse('2026-12-23T19:24:36.687Z'), base: 0 });
+  });
+  it('リセット後の点がまだ history に無くても、今の値の下がりで数え直す（grok の指摘）', () => {
+    const u = { ...usage, history: [{ t: '2026-12-23T19:24:36.687Z', weekly: 92 }] };
+    const m = budgetMode(u, now, { promos: plan.promos });
+    expect(m.level).not.toBe('normal');
+    expect(m.pace).toBe('danger');
+  });
+  it('リセット直後の少しの%だけで danger にしない（起点の%から数える）', () => {
+    const u = { updatedAt: '2026-12-23T23:30:00.000Z', history: [{ t: '2026-12-23T19:24:36.687Z', weekly: 92 }], current: { windows: { weekly: { percentUsed: 4, resetsAt: '2026-12-27T07:00:00.000Z' } } } };
+    const m = budgetMode(u, Date.parse('2026-12-23T23:40:00.000Z'), {});
+    expect(m.level).toBe('normal');
   });
   it('2倍の時間は半分に数える', () => {
     expect(workMs(Date.parse('2027-01-03T07:00:00Z'), Date.parse('2027-01-04T03:00:00Z'), plan.promos)).toBe(11.5 * 3600000);
     expect(workMs(0, 3600000, [])).toBe(3600000);
+    // 重なっても半分より小さくしない
+    const twice = [...plan.promos, plan.promos[0]];
+    expect(workMs(Date.parse('2026-12-29T00:00:00Z'), Date.parse('2026-12-29T02:00:00Z'), twice)).toBe(3600000);
   });
   it('1/3 16:00 JST に始まる週は、頭の2倍の時間を見て見込みを甘くしない', () => {
     const u = { updatedAt: '2027-01-04T03:00:00Z', current: { windows: { weekly: { percentUsed: 15, resetsAt: '2027-01-10T07:00:00.000Z' } } } };
     const t = Date.parse('2027-01-04T03:00:00Z');
+    expect(Date.parse(budgetMode(u, t, plan).hitAt)).toBeLessThan(Date.parse(budgetMode(u, t, {}).hitAt));
+  });
+  it('2倍の途中で見ても、終わった後は通常の速さで減ると見込む', () => {
+    const u = { updatedAt: '2027-01-03T20:00:00Z', current: { windows: { weekly: { percentUsed: 10, resetsAt: '2027-01-10T07:00:00.000Z' } } } };
+    const t = Date.parse('2027-01-03T20:00:00Z');
+    // 今の倍率（2倍）を週末まで続けると見込むと、2倍なしの直線と同じ時刻になる。それより早いこと
     expect(Date.parse(budgetMode(u, t, plan).hitAt)).toBeLessThan(Date.parse(budgetMode(u, t, {}).hitAt));
   });
   it('期間を丸ごと含む週は、2倍があっても見込みは変わらない', () => {

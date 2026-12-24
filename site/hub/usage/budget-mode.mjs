@@ -76,23 +76,36 @@ export function freeResetsLeft(plan, nowMs, usage = null) {
 }
 
 /**
- * 週の途中から数え直すべき時刻（押した無料リセット）。usedAt か、history で週%が RESET_DROP_PT 以上下がった最初の点。
+ * 週の途中から数え直すべき時刻と、その時の週%（押した無料リセット）。usedAt か、history＋今の値で、それまでの最大から
+ * 週%が RESET_DROP_PT 以上下がった所（freeResetsLeft と同じ見方）。起点は {時刻, その時の%}。
  * 2026-12-24: 12/24 朝にリセットを押した後、20時間で 4%→43%（1日約47%）使い、12/26 朝に尽きる見込みだったのに、
  * 週の頭から数えた経過（64%）と比べていたため「ふつう・安全」と出ていた。リセット後は、そこからの時間で割る。
- * 複数あれば一番遅い時刻（締める側）。
+ * 複数あれば一番遅い時刻（締める側）。無ければ {t: 週の頭, base: 0}。
  */
 export function restartOf(plan, usage, windowStartMs, nowMs) {
-  const c = [];
-  for (const r of Array.isArray(plan?.freeResets) ? plan.freeResets : []) {
-    const t = Date.parse(r?.usedAt);
-    if (t > windowStartMs && t <= nowMs) c.push(t);
-  }
   const pts = (Array.isArray(usage?.history) ? usage.history : [])
     .map((h) => ({ t: Date.parse(h?.t), w: h?.weekly }))
-    .filter((h) => h.t > windowStartMs && h.t <= nowMs && typeof h.w === 'number')
-    .sort((a, b) => a.t - b.t);
-  for (let i = 1; i < pts.length; i++) if (pts[i - 1].w - pts[i].w >= RESET_DROP_PT) c.push(pts[i].t);
-  return c.length ? Math.max(...c) : windowStartMs;
+    .filter((h) => h.t > windowStartMs && h.t <= nowMs && typeof h.w === 'number');
+  const cur = usage?.current?.windows?.weekly?.percentUsed;
+  if (typeof cur === 'number') pts.push({ t: Math.min(nowMs, Date.parse(usage.updatedAt) || nowMs), w: cur });
+  pts.sort((x, y) => x.t - y.t);
+  let best = { t: windowStartMs, base: 0 };
+  for (const r of Array.isArray(plan?.freeResets) ? plan.freeResets : []) {
+    const t = Date.parse(r?.usedAt);
+    if (t > windowStartMs && t <= nowMs && t > best.t) best = { t, base: 0 };
+  }
+  // 押したのは「下がる前の最後の点」と「下がった点」の間。前の点の時刻に0%から始めたと見る
+  // （下がった点の時刻と%を起点にすると、今の値でしか下がりが見えないときに経過がほぼ0になって何も言えない）
+  let peak = -Infinity;
+  let prevT = windowStartMs;
+  for (const p of pts) {
+    if (peak - p.w >= RESET_DROP_PT) {
+      if (prevT > best.t) best = { t: prevT, base: 0 };
+      peak = p.w;
+    } else peak = Math.max(peak, p.w);
+    prevT = p.t;
+  }
+  return best;
 }
 
 /**
@@ -103,12 +116,17 @@ export function restartOf(plan, usage, windowStartMs, nowMs) {
  * 頭の17時間だけ半分で、そこを見て「ゆっくり」と見込むと 1/4 以降の速さを半分に見誤る。時間を「通常換算の時間」で数えて直す。
  */
 export function workMs(fromMs, toMs, promos) {
-  let ms = Math.max(0, toMs - fromMs);
-  for (const p of Array.isArray(promos) ? promos : []) {
-    const f = Number(p?.factor);
-    const a = Math.max(fromMs, Date.parse(p?.start));
-    const b = Math.min(toMs, Date.parse(p?.end));
-    if (f > 1 && b > a) ms -= (b - a) * (1 - 1 / f);
+  if (!(toMs > fromMs)) return 0;
+  const list = (Array.isArray(promos) ? promos : [])
+    .map((p) => ({ a: Date.parse(p?.start), b: Date.parse(p?.end), f: Number(p?.factor) }))
+    .filter((p) => p.f > 1 && p.b > p.a);
+  // 期間が重なっても足し引きしない（重なった時間は一番大きい倍率だけ）
+  const cuts = [...new Set([fromMs, toMs, ...list.flatMap((p) => [p.a, p.b]).filter((t) => t > fromMs && t < toMs)])].sort((x, y) => x - y);
+  let ms = 0;
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const mid = (cuts[i] + cuts[i + 1]) / 2;
+    const f = Math.max(1, ...list.filter((p) => p.a <= mid && mid < p.b).map((p) => p.f));
+    ms += (cuts[i + 1] - cuts[i]) / f;
   }
   return ms;
 }
@@ -162,17 +180,21 @@ export function budgetMode(usage, nowMs, plan = null) {
   const effPct = pct / capacity;
   // 経過は「数え直した時刻（無料リセット）から」「2倍の時間は半分に数えた」通常換算の割合（restartOf・workMs）
   const resetsAtMs = Date.parse(weeklyWin.resetsAt);
-  const startMs = restartOf(plan, usage, resetsAtMs - WINDOW_MS.weekly, nowMs);
+  const { t: startMs, base: startPct } = restartOf(plan, usage, resetsAtMs - WINDOW_MS.weekly, nowMs);
   const promos = plan?.promos;
   const past = workMs(startMs, nowMs, promos);
   const total = past + workMs(nowMs, resetsAtMs, promos);
-  const elapsedPct = total > 0 ? Math.min(100, (past / total) * 100) : 100;
-  const ratio = elapsedPct >= 1 ? effPct / elapsedPct : null;
-  const projectedHitAt = ratio && effPct > 0 && past > 0 ? atWork(nowMs, (past * (100 - effPct)) / effPct, promos, resetsAtMs) : null;
+  const share = total > 0 ? Math.min(1, past / total) : 1;
+  // 起点の%（startPct）から 100×枠数 まで直線に使うのが「ちょうどのペース」
+  const startEff = startPct / capacity;
+  const expectedPct = startEff + (100 - startEff) * share;
+  const ratio = expectedPct >= 1 ? effPct / expectedPct : null;
+  const usedSince = effPct - startEff;
+  const projectedHitAt = usedSince > 0 && past > 0 ? atWork(nowMs, (past * (100 - effPct)) / usedSince, promos, resetsAtMs) : null;
   const hitIso = projectedHitAt === null ? null : new Date(Math.round(projectedHitAt)).toISOString();
   const pace = ratio === null || ratio <= 0.9 || hitIso === null ? "safe" : ratio <= 1.2 ? "watch" : "danger";
   const byPct = effPct >= WEEKLY_STEPS.empty ? 3 : effPct >= WEEKLY_STEPS.strict ? 2 : effPct >= WEEKLY_STEPS.save ? 1 : 0;
-  const ahead = effPct - elapsedPct;
+  const ahead = effPct - expectedPct;
   const byAhead = ahead >= AHEAD_STEPS.empty ? 3 : ahead >= AHEAD_STEPS.strict ? 2 : ahead >= AHEAD_STEPS.save ? 1 : 0;
   const byRaw = base.freeResets && pct >= WEEKLY_STEPS.empty ? 2 : 0;
   const i = Math.max(byPct, byAhead, byRaw);
