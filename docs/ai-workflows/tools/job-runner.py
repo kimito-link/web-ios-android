@@ -395,6 +395,88 @@ def mark_checkout_kept(here=None):
         return False
 
 
+# ---- Keep the hooks mirror on origin/main (2026-12-24, #452) ----
+# The relay reads hooks from a detached worktree when web-ios-android-relay.json says {"mirror": true}.
+# That worktree (github/_worktrees/web-ios-android/main-latest) is created by install.mjs --main-mirror.
+# The relay itself refreshes it once a day, in the background, so a hook is not made to wait. An idle
+# runner already wakes every 10 minutes, so the same "no jobs" moment also brings the mirror onto
+# origin/main once an hour. A missing file, mirror:false, or a root that is not a checkout does nothing
+# (fail-open: the relay then falls back to its older search order).
+HOOKS_MIRROR_REFRESH_SEC = 3600
+HOOKS_MIRROR_STAMP = "web-ios-android-relay.job-fetched"
+
+
+def default_relay_json_path():
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    return os.path.join(base, "hooks", "web-ios-android-relay.json")
+
+
+def hooks_mirror_record(path):
+    """Absolute root from relay.json when it is a mirror, else None (missing, broken, or not a mirror)."""
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            side = json.load(fh)
+    except (OSError, ValueError, TypeError):
+        return None
+    if not isinstance(side, dict) or side.get("mirror") is not True:
+        return None
+    root = side.get("root")
+    if not isinstance(root, str) or not root.strip():
+        return None
+    return root
+
+
+def hooks_mirror_stamp(path):
+    return os.path.join(os.path.dirname(os.path.abspath(path)), HOOKS_MIRROR_STAMP)
+
+
+def hooks_mirror_due(path, now=None):
+    """True when relay.json names a mirror checkout that has not been refreshed within the last hour."""
+    root = hooks_mirror_record(path)
+    if not root:
+        return False
+    gitmeta = os.path.join(root, ".git")
+    if not (os.path.isdir(gitmeta) or os.path.isfile(gitmeta)):
+        return False
+    now = time.time() if now is None else now
+    try:
+        if now - os.path.getmtime(hooks_mirror_stamp(path)) < HOOKS_MIRROR_REFRESH_SEC:
+            return False
+    except OSError:
+        pass
+    return True
+
+
+def refresh_hooks_mirror(path=None, now=None, git_run=None):
+    """If relay.json is a mirror and the last refresh is older than an hour, run
+    `git -C <root> fetch origin main` and `git -C <root> checkout --detach origin/main`.
+    Returns True only when both commands succeeded. A missing or broken root does nothing."""
+    path = path or default_relay_json_path()
+    if not hooks_mirror_due(path, now=now):
+        return False
+    root = hooks_mirror_record(path)
+    run = git_run or (lambda cwd, *args: git(cwd, *args, timeout=180)[0] == 0)
+    try:
+        fetch_ok = bool(run(root, "fetch", "origin", "main"))
+        checkout_ok = bool(run(root, "checkout", "--detach", "origin/main"))
+    except Exception:
+        return False
+    if not (fetch_ok and checkout_ok):
+        return False
+    stamp = hooks_mirror_stamp(path)
+    try:
+        parent = os.path.dirname(stamp)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(stamp, "w", encoding="utf-8") as fh:
+            fh.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
+        if now is not None:
+            os.utime(stamp, (now, now))
+    except OSError:
+        pass
+    return True
+
+
 def default_job_brain(meta):
     """Brain for a job file that names none. 2026-12-15 PC logs: the old default "grok" sent 72 runs (12/01-12/15) to a
     Grok Build balance that answered 402, while 21 free models were passing the probe. A job with verify: goes to auto
@@ -796,6 +878,8 @@ def main():
         probed = start_spent_probe()
         if probed:
             print("spent balance due for a try (%s); started dispatch.py --probe-spent in the background" % ", ".join(probed))
+        if refresh_hooks_mirror():
+            print("hooks mirror older than an hour; fetched origin/main and detached onto it")
         print("no jobs")
         return 0
     name = files[0]

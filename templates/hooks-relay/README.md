@@ -62,7 +62,7 @@ node templates/hooks-relay/install.mjs --main-mirror
 
 - `github/_worktrees/web-ios-android/main-latest` に `origin/main` の切り離した worktree を作り（あれば `git fetch origin main` → `git checkout --detach origin/main`）、`.keep-worktree` を置いて disk-janitor の片づけから外す。
 - 記録（`web-ios-android-relay.json`）に `{"root": "<main-latest>", "mirror": true}` を書く。relay はこの root を作業フォルダの祖先より先に見る（環境変数 `WEB_IOS_ANDROID_DIR` はその前のまま）。root が無い・壊れているときは今までの順に戻る（fail-open）。`--main-mirror` を付けずに走らせ直しても、mirror の記録は外さない。
-- 鮮度: relay が1日1回、裏で `git fetch origin main` → `git checkout --detach origin/main` を起動する（印は relay の隣の `web-ios-android-relay.mirror-fetched`。hook は待たせない）。止めるときは `WIA_RELAY_NO_REFRESH=1`。決定は「SessionStart で」だったが、relay 経由の SessionStart hook が無いので、どのイベントでも印で1日1回にしぼる。
+- 鮮度: relay が1日1回、裏で `git fetch origin main` → `git checkout --detach origin/main` を起動する（印は relay の隣の `web-ios-android-relay.mirror-fetched`。hook は待たせない）。止めるときは `WIA_RELAY_NO_REFRESH=1`。決定は「SessionStart で」だったが、relay 経由の SessionStart hook が無いので、どのイベントでも印で1日1回にしぼる。手が空いた job-runner（`no jobs` の直前。free の probe と同じ場所）も、記録が mirror なら1時間に1回 `git -C <root> fetch origin main` と `git -C <root> checkout --detach origin/main` を行う（印は relay.json の隣の `web-ios-android-relay.job-fetched`。root が無い・壊れているときは何もしない）。
 - origin/main をキャッシュへ展開する案（#293）は採らなかった: hook が `lib/` を相対 import するので worktree の方が単純で壊れにくい（#335 の決定3）。
 - 書きかけの hook を他プロジェクトで試すときは `WEB_IOS_ANDROID_DIR=<作業中の checkout>`。
 - クラウドは `~/.claude/web-ios-android` が main の浅い clone なので付けない。
