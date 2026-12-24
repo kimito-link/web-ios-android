@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { judgeDoneClaim, isRealToolUse, scanEvidence } from './guard-done-claim.mjs';
+import { judgeDoneClaim, judgeUnverified, isRealToolUse, scanEvidence } from './guard-done-claim.mjs';
 
 const HOOK = fileURLToPath(new URL('./guard-done-claim.mjs', import.meta.url));
 const use = (name, input = {}) => ({ message: { content: [{ type: 'tool_use', name, input }] } });
@@ -96,5 +96,44 @@ describe('guard-done-claim', () => {
       encoding: 'utf8',
     });
     expect(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+  });
+
+  // 2026-12-24 りんく「確かめていませんでしたとないようにする」: 会社PCの記録で拾った実例の形
+  describe('確かめずに伝える（judgeUnverified）', () => {
+    it('(A) 「確かめていません」で締めるのは止め、理由つきの未確認は通す', () => {
+      expect(judgeUnverified('入れ替えました。新しい版で起動したかは確かめていません。', S())).toMatch(/^\(A\)/);
+      expect(judgeUnverified('メディアキーを送りましたが、止まったかは確かめていません。', S())).toMatch(/^\(A\)/);
+      expect(judgeUnverified('未確認: 文字起こしの速さ（試せない理由: PC が切れている。#540 で AI が測る）', S())).toBeNull();
+      expect(judgeUnverified('試していないものを完了と言わない決まりです。', S())).toBeNull();
+    });
+    it('(B) 確かめを人に回すのは止め、人に頼む理由があれば通す', () => {
+      expect(judgeUnverified('マイページ → 設定 を試して、うまくいかない段階があれば教えてください。', S())).toMatch(/^\(B\)/);
+      expect(judgeUnverified('アイコンが動かなくなったかを見ていただけると確認になります。', S())).toMatch(/^\(B\)/);
+      expect(judgeUnverified('実機で確認されますか。', S())).toMatch(/^\(B\)/);
+      expect(judgeUnverified('X アカウントを2つ使って試してください。人に頼む理由: 2つ目の X アカウントは本人しか持っていない', S())).toBeNull();
+    });
+    it('(C) 推量で状態を言うのは、直した後の実地が無ければ止める', () => {
+      expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', S(edit))).toMatch(/^\(C\)/);
+      expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', S(edit, chrome))).toBeNull();
+      expect(judgeUnverified('常駐中のアプリは古い exe で動いたままのはずです。', null)).toBeNull();
+    });
+    it('(D) 実地の道具を使わずに「本番で確認済み」は止める', () => {
+      expect(judgeUnverified('通常ログインの1タップも本番で無傷を確認済みです。', S(edit, vitest))).toMatch(/^\(D\)/);
+      expect(judgeUnverified('通常ログインの1タップも本番で無傷を確認済みです。', S(edit, chrome))).toBeNull();
+    });
+    it('コードブロック・引用の中は見ない', () => {
+      expect(judgeUnverified('例:\n```\n確かめていません\n```\n> 試してください', S())).toBeNull();
+    });
+  });
+
+  it('Stop（会社PCの最後の返事）でも止める・一度止めた後は通す', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gdc-'));
+    const tp = join(dir, 't.jsonl');
+    writeFileSync(tp, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: '/r/a.mjs' } }] } }) + '\n');
+    const run = (extra) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'Stop', last_assistant_message: '直したので、反映されたはずです。', transcript_path: tp, ...extra }), encoding: 'utf8', env: { ...process.env, CLAUDE_HOOK_OUTCOMES_OFF: '1' } });
+    const r = run({});
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/確かめずに/);
+    expect(run({ stop_hook_active: true }).status).toBe(0);
   });
 });
