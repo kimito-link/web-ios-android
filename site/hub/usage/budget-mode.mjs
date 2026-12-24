@@ -12,10 +12,10 @@
  *   const mode = budgetMode(usageJson, Date.now());   // usageJson = usage.json の中身（読めなければ null）
  *   const text = budgetNotice(mode);                  // セッションに渡す数行の日本語
  *
- * 依存は usage-history.mjs（paceOf/statusOf/WINDOW_MS）だけ。fs/ネットワークは使わない。
+ * 依存は usage-history.mjs（WINDOW_MS）だけ。fs/ネットワークは使わない。
  * 振り分け先の順番そのものは dispatch.py の AUTO_CHAIN / TEXT_CHAIN が正本（ここに複製しない）。
  */
-import { WINDOW_MS, paceOf, statusOf } from "./usage-history.mjs";
+import { WINDOW_MS } from "./usage-history.mjs";
 
 /** 記録がこれより古ければ「止まっている」と知らせる（定期タスクは4時間ごと。2回分の取りこぼしまで許す）。 */
 export const STALE_MS = 12 * 60 * 60 * 1000;
@@ -76,6 +76,55 @@ export function freeResetsLeft(plan, nowMs, usage = null) {
 }
 
 /**
+ * 週の途中から数え直すべき時刻（押した無料リセット）。usedAt か、history で週%が RESET_DROP_PT 以上下がった最初の点。
+ * 2026-12-24: 12/24 朝にリセットを押した後、20時間で 4%→43%（1日約47%）使い、12/26 朝に尽きる見込みだったのに、
+ * 週の頭から数えた経過（64%）と比べていたため「ふつう・安全」と出ていた。リセット後は、そこからの時間で割る。
+ * 複数あれば一番遅い時刻（締める側）。
+ */
+export function restartOf(plan, usage, windowStartMs, nowMs) {
+  const c = [];
+  for (const r of Array.isArray(plan?.freeResets) ? plan.freeResets : []) {
+    const t = Date.parse(r?.usedAt);
+    if (t > windowStartMs && t <= nowMs) c.push(t);
+  }
+  const pts = (Array.isArray(usage?.history) ? usage.history : [])
+    .map((h) => ({ t: Date.parse(h?.t), w: h?.weekly }))
+    .filter((h) => h.t > windowStartMs && h.t <= nowMs && typeof h.w === 'number')
+    .sort((a, b) => a.t - b.t);
+  for (let i = 1; i < pts.length; i++) if (pts[i - 1].w - pts[i].w >= RESET_DROP_PT) c.push(pts[i].t);
+  return c.length ? Math.max(...c) : windowStartMs;
+}
+
+/**
+ * 使った量が時間あたりどれだけ%に効くかの重み（usage-plan.json の promos: {start, end, factor}）。
+ * 2026-12-24 公式 https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion :
+ * 12/21 11am PT〜1/3 4pm PT（＝1/4 9:00 JST）は5時間・週の枠に半分しか数えない。終わっても%は跳ねず、
+ * そこから通常の速さで増える。→ 期間を丸ごと含む週は直線の見込みのままでよいが、1/3 16:00 JST に始まる週は
+ * 頭の17時間だけ半分で、そこを見て「ゆっくり」と見込むと 1/4 以降の速さを半分に見誤る。時間を「通常換算の時間」で数えて直す。
+ */
+export function workMs(fromMs, toMs, promos) {
+  let ms = Math.max(0, toMs - fromMs);
+  for (const p of Array.isArray(promos) ? promos : []) {
+    const f = Number(p?.factor);
+    const a = Math.max(fromMs, Date.parse(p?.start));
+    const b = Math.min(toMs, Date.parse(p?.end));
+    if (f > 1 && b > a) ms -= (b - a) * (1 - 1 / f);
+  }
+  return ms;
+}
+
+/** workMs の逆: fromMs から通常換算で work ミリ秒使ったときの実時刻（上限 limitMs、届かなければ null）。1時間刻みで十分。 */
+function atWork(fromMs, work, promos, limitMs) {
+  const H = 3600000;
+  for (let t = fromMs; t < limitMs; t += H) {
+    const step = workMs(t, Math.min(t + H, limitMs), promos);
+    if (step >= work) return t + (work / step) * Math.min(H, limitMs - t);
+    work -= step;
+  }
+  return null;
+}
+
+/**
  * @param {{updatedAt?:string, current?:{windows?:object}}|null} usage usage.json の中身
  * @param {number} nowMs
  * @param {object|null} [plan] usage-plan.json の中身（無料リセットなど。読めなければ null）
@@ -110,23 +159,30 @@ export function budgetMode(usage, nowMs, plan = null) {
   const pct = weeklyWin.percentUsed;
   // 無料リセットが残っていれば、使える量は (1+回数) 枠分。段階・ペース・尽きる見込みは「全部の枠に対する%」で決める。
   const capacity = 1 + base.freeResets;
-  const effWin = { ...weeklyWin, percentUsed: pct / capacity };
-  const effPct = effWin.percentUsed;
-  const pace = statusOf(effWin, WINDOW_MS.weekly, nowMs);
+  const effPct = pct / capacity;
+  // 経過は「数え直した時刻（無料リセット）から」「2倍の時間は半分に数えた」通常換算の割合（restartOf・workMs）
+  const resetsAtMs = Date.parse(weeklyWin.resetsAt);
+  const startMs = restartOf(plan, usage, resetsAtMs - WINDOW_MS.weekly, nowMs);
+  const promos = plan?.promos;
+  const past = workMs(startMs, nowMs, promos);
+  const total = past + workMs(nowMs, resetsAtMs, promos);
+  const elapsedPct = total > 0 ? Math.min(100, (past / total) * 100) : 100;
+  const ratio = elapsedPct >= 1 ? effPct / elapsedPct : null;
+  const projectedHitAt = ratio && effPct > 0 && past > 0 ? atWork(nowMs, (past * (100 - effPct)) / effPct, promos, resetsAtMs) : null;
+  const hitIso = projectedHitAt === null ? null : new Date(Math.round(projectedHitAt)).toISOString();
+  const pace = ratio === null || ratio <= 0.9 || hitIso === null ? "safe" : ratio <= 1.2 ? "watch" : "danger";
   const byPct = effPct >= WEEKLY_STEPS.empty ? 3 : effPct >= WEEKLY_STEPS.strict ? 2 : effPct >= WEEKLY_STEPS.save ? 1 : 0;
-  const ahead = effPct - paceOf(effWin, WINDOW_MS.weekly, nowMs).elapsedPct;
+  const ahead = effPct - elapsedPct;
   const byAhead = ahead >= AHEAD_STEPS.empty ? 3 : ahead >= AHEAD_STEPS.strict ? 2 : ahead >= AHEAD_STEPS.save ? 1 : 0;
-  // ★リセットを押すまでは、今の枠は 100% で止まる。素の週%が 95% を超えたら、リセット込みでも「強い節約」より下げない。
   const byRaw = base.freeResets && pct >= WEEKLY_STEPS.empty ? 2 : 0;
   const i = Math.max(byPct, byAhead, byRaw);
 
   const f = fableWin && Date.parse(fableWin.resetsAt) > nowMs ? fableWin.percentUsed : 0;
   const fable = f >= FABLE_STEPS.off ? "off" : f >= FABLE_STEPS.limit ? "limit" : "ok";
-  const { projectedHitAt } = paceOf(effWin, WINDOW_MS.weekly, nowMs);
   const daysLeft = Math.max(0, (Date.parse(weeklyWin.resetsAt) - nowMs) / 86400000);
   // 日割り（2026-12-15 りんく「途中でまったくつかえないのはつらい」）: 残りを戻るまでの日数で割った、1日に使ってよい%。
   const perDay = daysLeft >= 0.5 ? Math.max(0, Math.floor((100 * capacity - pct) / daysLeft)) : null;
-  return { ...base, level: LEVELS[i], fable, pace, hitAt: projectedHitAt, perDay, rawPct: pct, countedResets: base.freeResets > 0 };
+  return { ...base, level: LEVELS[i], fable, pace, hitAt: hitIso, perDay, rawPct: pct, countedResets: base.freeResets > 0 };
 }
 
 const untilJst = (iso) => new Date(iso).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "numeric" });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetMode, budgetNotice, paceLine, brainsLine, freeResetsLeft } from "../../site/hub/usage/budget-mode.mjs";
+import { budgetMode, budgetNotice, paceLine, brainsLine, freeResetsLeft, restartOf, workMs } from "../../site/hub/usage/budget-mode.mjs";
 
 const NOW = Date.parse("2026-11-26T00:00:00.000Z");
 const RESET = "2026-11-29T06:59:59.744Z"; // 11/25 の実際の戻り時刻
@@ -211,5 +211,48 @@ describe('無料リセットを入れて段階を決める（2026-12-23 りん�
     const m = budgetMode(usage, Date.parse('2026-12-27T08:00:00Z'), plan);
     expect(m.countedResets).toBeFalsy();
     expect(budgetNotice(m)).not.toContain('無料リセット');
+  });
+});
+
+describe('押したリセットの後と、2倍の期間（2026-12-24 りんく「最適化して」）', () => {
+  const plan = {
+    freeResets: [{ expiresAt: '2026-12-25T07:59:00.000Z', usedAt: '2026-12-23T23:21:00.000Z' }],
+    promos: [{ start: '2026-12-21T19:00:00.000Z', end: '2027-01-04T00:00:00.000Z', factor: 2 }],
+  };
+  // 12/25 4:25 JST の実数: リセット後20時間で 4%→43%
+  const usage = {
+    updatedAt: '2026-12-24T19:25:00.000Z',
+    history: [
+      { t: '2026-12-23T19:24:36.687Z', weekly: 92 },
+      { t: '2026-12-23T23:21:47.823Z', weekly: 4 },
+      { t: '2026-12-24T15:22:21.576Z', weekly: 38 },
+    ],
+    current: { windows: { weekly: { percentUsed: 43, resetsAt: '2026-12-27T07:00:00.000Z' } } },
+  };
+  const now = Date.parse('2026-12-24T20:20:00.000Z');
+  it('リセットの後は、そこからの時間で見込む（週の頭からだと「ふつう・安全」に見えていた）', () => {
+    const m = budgetMode(usage, now, plan);
+    expect(m.level).toBe('strict');
+    expect(m.pace).toBe('danger');
+    expect(Date.parse(m.hitAt)).toBeLessThan(Date.parse('2026-12-26T03:00:00.000Z'));
+  });
+  it('usedAt を書き忘れても、history の下がりで数え直す', () => {
+    expect(budgetMode(usage, now, { promos: plan.promos }).level).toBe('strict');
+    expect(restartOf(null, usage, Date.parse('2026-12-20T07:00:00Z'), now)).toBe(Date.parse('2026-12-23T23:21:47.823Z'));
+  });
+  it('2倍の時間は半分に数える', () => {
+    expect(workMs(Date.parse('2027-01-03T07:00:00Z'), Date.parse('2027-01-04T03:00:00Z'), plan.promos)).toBe(11.5 * 3600000);
+    expect(workMs(0, 3600000, [])).toBe(3600000);
+  });
+  it('1/3 16:00 JST に始まる週は、頭の2倍の時間を見て見込みを甘くしない', () => {
+    const u = { updatedAt: '2027-01-04T03:00:00Z', current: { windows: { weekly: { percentUsed: 15, resetsAt: '2027-01-10T07:00:00.000Z' } } } };
+    const t = Date.parse('2027-01-04T03:00:00Z');
+    expect(Date.parse(budgetMode(u, t, plan).hitAt)).toBeLessThan(Date.parse(budgetMode(u, t, {}).hitAt));
+  });
+  it('期間を丸ごと含む週は、2倍があっても見込みは変わらない', () => {
+    const u = { updatedAt: '2026-12-29T07:00:00Z', current: { windows: { weekly: { percentUsed: 40, resetsAt: '2027-01-03T07:00:00.000Z' } } } };
+    const t = Date.parse('2026-12-29T07:00:00Z');
+    expect(budgetMode(u, t, plan).hitAt).toBe(budgetMode(u, t, {}).hitAt);
+    expect(budgetMode(u, t, plan).level).toBe(budgetMode(u, t, {}).level);
   });
 });
