@@ -282,6 +282,21 @@ def snapshot_origin(repo):
             git(repo, "symbolic-ref", "-q", "HEAD", check=False).strip(),
             refs)
 
+def snapshot_changes(before, after, limit=12):
+    """2つの写真の違いを短い行で返す (何が変わって violated になったかを記録に残す。#525 で理由が分からなかった)。"""
+    labels = (("写し", ("status", "ref", "stash")), ("元のリポ", ("status", "HEAD", "HEAD の名前", "ref")))
+    out = []
+    for (where, names), b, a in zip(labels, before, after):
+        for name, x, y in zip(names, b, a):
+            if x == y:
+                continue
+            xs = set(x if isinstance(x, list) else str(x).splitlines())
+            ys = set(y if isinstance(y, list) else str(y).splitlines())
+            out += ["%s の %s から消えた: %s" % (where, name, ln) for ln in sorted(xs - ys)]
+            out += ["%s の %s に増えた: %s" % (where, name, ln) for ln in sorted(ys - xs)]
+    return out[:limit]
+
+
 def run_reviewer(name, cwd, base, sha, prompt, timeout):
     reason = unavailable_reason(name)
     if reason:
@@ -311,8 +326,10 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
             out = f.read()
         real = dispatch.BRAIN_ALIASES.get(name, (name, None))[0]
         info = {"name": name, "model": model, "seconds": round(time.time() - t0), "log": log}
-        if (snapshot(copy), snapshot_origin(cwd)) != before:
-            return {**info, "status": "violated", "reason": "読むだけの約束を破って写しか元のリポのファイル・ref を変えた"}
+        after = (snapshot(copy), snapshot_origin(cwd))
+        if after != before:
+            return {**info, "status": "violated", "reason": "読むだけの約束を破って写しか元のリポのファイル・ref を変えた",
+                    "changed": snapshot_changes(before, after)}
         leaked = heads_before is not None and dispatch.pushed_from_here(heads_before, dispatch.remote_heads(cwd), cwd)
         if leaked:
             return {**info, "status": "violated", "reason": "push した (%s)" % ", ".join(leaked)}

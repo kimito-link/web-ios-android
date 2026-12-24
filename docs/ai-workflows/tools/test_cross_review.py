@@ -159,3 +159,11 @@ class CopyOnWindowsPC(unittest.TestCase):
             self.assertEqual(open(os.path.join(dest, "b.txt")).read(), "b.txt")
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+    def test_violation_says_what_changed(self):
+        before = (("", "refs/heads/x 1", ""), ("", "abc", "refs/heads/x", ["refs/heads/x 1"]))
+        after = (("?? .grok/session.json", "refs/heads/x 1", ""), ("", "abc", "refs/heads/x", ["refs/heads/x 1", "refs/heads/new 2"]))
+        got = cr.snapshot_changes(before, after)
+        self.assertIn("写し の status に増えた: ?? .grok/session.json", got)
+        self.assertIn("元のリポ の ref に増えた: refs/heads/new 2", got)
+        self.assertEqual(cr.snapshot_changes(before, before), [])
