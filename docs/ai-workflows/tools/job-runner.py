@@ -448,6 +448,13 @@ def branch_changes(before, after):
     return new, moved
 
 
+def drop_unmoved_new(before, after, base_sha):
+    """runner が先に作った枝が、頭脳の作業後も base のまま（commit 無し）なら「新しい枝」に数えない。"""
+    if not after or not base_sha or before is None:
+        return after
+    return {r: sha for r, sha in after.items() if r in before or sha != base_sha}
+
+
 def classify(rc, out, needs_commit, before, after):
     """Returns (ok, reason). Pure so it can be tested without running a brain."""
     if ALL_FAILED in out:
@@ -468,8 +475,11 @@ def classify(rc, out, needs_commit, before, after):
     return True, "dispatch exit 0 (no commit expected)"
 
 
-def make_worktree(cwd, name, base):
-    """Fresh detached worktree <parent>/_worktrees/<repo>/job-<stem> from base. Returns (path, error)."""
+def make_worktree(cwd, name, base, branch=None):
+    """Fresh worktree <parent>/_worktrees/<repo>/job-<stem> from base. Returns (path, error).
+    branch: Issue 仕事の決まった名前（agy/issue-<n>）。2026-12-24 ノートPC: #452・#482 は無料の頭脳が verify を通したのに
+    `git checkout -b` を打たず detached のまま終わり、dispatch が「work branch でないので commit しない」で捨てた。
+    頭脳に枝を作らせる前提をやめ、runner が先にその名前で worktree を作る（既にあれば従来どおり detached）。"""
     rc, top = git(cwd, "rev-parse", "--show-toplevel")
     if rc != 0:
         return None, "not a git repo"
@@ -480,7 +490,10 @@ def make_worktree(cwd, name, base):
         return None, "worktree folder already exists: %s (remove it or rename the job)" % path
     os.makedirs(os.path.dirname(path), exist_ok=True)
     git(cwd, "fetch", "-q", "origin", timeout=300)
-    rc, out = git(cwd, "worktree", "add", "--detach", path, base, timeout=300)
+    if branch and git(cwd, "rev-parse", "-q", "--verify", "refs/heads/" + branch)[0] != 0:
+        rc, out = git(cwd, "worktree", "add", "-b", branch, path, base, timeout=300)
+    else:
+        rc, out = git(cwd, "worktree", "add", "--detach", path, base, timeout=300)
     if rc != 0:
         return None, "git worktree add failed: %s" % out.strip()[-300:]
     copy_context_docs(top, path)
@@ -516,8 +529,11 @@ def drop_worktree_if_empty(cwd, path, base_sha):
     rc, status = git(path, "status", "--porcelain")
     rc2, head = git(path, "rev-parse", "HEAD")
     if rc == 0 and rc2 == 0 and not status.strip() and head.strip() == base_sha:
+        branch = git(path, "symbolic-ref", "-q", "--short", "HEAD")[1].strip()
         shutil.rmtree(os.path.join(path, CONTEXT_DIR), ignore_errors=True)
         git(cwd, "worktree", "remove", path)
+        if branch.startswith("agy/"):  # runner が作った空の枝も消す（次の挑戦で同じ名前を作れるように）
+            git(cwd, "branch", "-D", branch)
         return True
     return False
 
@@ -798,7 +814,7 @@ def main():
     workdir, wt_note, base_sha = cwd, "", ""
     if before is not None and (meta.get("isolate") or "yes").lower() != "no":
         base = meta.get("base") or "origin/main"
-        workdir, err = make_worktree(cwd, name, base)
+        workdir, err = make_worktree(cwd, name, base, branch=expected_branch(meta) if meta.get("issue") else None)
         if err:
             rc, out, workdir = -2, "runner could not prepare an isolated worktree: %s" % err, None
         else:
@@ -829,6 +845,7 @@ def main():
     after = branch_heads(cwd)
     if meta.get("issue"):
         before, after = own_refs(before), own_refs(after)
+    after = drop_unmoved_new(before, after, base_sha)
     ok, reason = classify(rc, out, needs_commit, before, after)
     pr_url = ""
     if meta.get("publish") == "draft-pr" and meta.get("issue"):
