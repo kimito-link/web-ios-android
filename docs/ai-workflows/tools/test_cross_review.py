@@ -141,3 +141,21 @@ class CopyOnWindowsPC(unittest.TestCase):
             self.assertEqual(cr._fresh_dir(os.path.join(d, "new")), os.path.join(d, "new"))
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+    def test_a_file_that_cannot_be_written_is_skipped_not_fatal(self):
+        d = tempfile.mkdtemp()
+        try:
+            repo, dest = os.path.join(d, "repo"), os.path.join(d, "dest")
+            os.makedirs(repo)
+            g(repo, "init", "-q")
+            for n in ("a.txt", "b.txt"):
+                with open(os.path.join(repo, n), "w") as f:
+                    f.write(n)
+            g(repo, "add", "-A")
+            g(repo, "commit", "-q", "-m", "x")
+            os.makedirs(os.path.join(dest, "a.txt", "busy"))  # a.txt の場所に消せない物がある (使用中の代わり)
+            failed = cr._extract(repo, "HEAD", dest, set())
+            self.assertEqual(failed, ["a.txt"])
+            self.assertEqual(open(os.path.join(dest, "b.txt")).read(), "b.txt")
+        finally:
+            shutil.rmtree(d, ignore_errors=True)

@@ -157,15 +157,24 @@ def worktree_root(cwd):
 
 
 def _extract(cwd, sha, dest, skip):
-    """git archive <sha> を dest に取り出す (skip のパスは入れない)。元の .git は写しに持ち込まない。"""
+    """git archive <sha> を dest に取り出す (skip のパスは入れない)。元の .git は写しに持ち込まない。
+
+    返り値: 書けなかったファイル (ウイルス対策が掴んでいる等)。1つのファイルのせいで全体を止めない (#525)。
+    """
     if not git(cwd, "ls-tree", "--name-only", sha).strip():
-        return  # 空の木 (最初のコミット) は git archive が tar の形で返らないので取り出す物が無いとする
+        return []  # 空の木 (最初のコミット) は git archive が tar の形で返らないので取り出す物が無いとする
     r = dispatch.win_subprocess.run(["git", "-C", cwd, "archive", "--format=tar", sha], capture_output=True)
     if r.returncode != 0:
         raise RuntimeError("git archive %s が失敗: %s" % (sha[:8], r.stderr.decode("utf-8", "replace")[:200]))
+    failed = []
     with tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:") as t:
         members = [m for m in t.getmembers() if m.name not in skip and (m.isfile() or m.isdir() or m.issym())]
-        t.extractall(dest, members=members, filter="data") if sys.version_info >= (3, 12) else t.extractall(dest, members=members)
+        for m in members:
+            try:
+                t.extract(m, dest, filter="data") if sys.version_info >= (3, 12) else t.extract(m, dest)
+            except OSError:
+                failed.append(m.name)
+    return failed
 
 
 UNREADABLE_RE = re.compile(r'^error: open\("(.+?)"\): (?:Permission denied|Invalid argument|Operation not permitted)', re.M)
@@ -218,14 +227,21 @@ def make_copy(cwd, base, sha, name, path):
     skip = set(secrets)
     ident = ["-c", "user.name=cross-review", "-c", "user.email=cross-review@localhost", "-c", "commit.gpgsign=false"]
     git(path, "init", "-q")
-    _extract(cwd, base, path, skip)
-    unreadable = set(_add_all(path))
+    unreadable = set(_extract(cwd, base, path, skip))
+    unreadable |= set(_add_all(path))
     git(path, *ident, "commit", "-q", "--allow-empty", "--no-verify", "-m", "直す前 (base %s)" % base[:8])
     for entry in os.listdir(path):
         if entry != ".git":
             full = os.path.join(path, entry)
-            shutil.rmtree(full) if os.path.isdir(full) and not os.path.islink(full) else os.remove(full)
-    _extract(cwd, sha, path, skip)
+            if os.path.isdir(full) and not os.path.islink(full):
+                note = lambda f, p, e: unreadable.add(os.path.relpath(p, path).replace(os.sep, "/"))
+                shutil.rmtree(full, **({"onexc": note} if sys.version_info >= (3, 12) else {"onerror": note}))
+            else:
+                try:
+                    os.remove(full)
+                except OSError:
+                    unreadable.add(entry)
+    unreadable |= set(_extract(cwd, sha, path, skip))
     unreadable |= set(_add_all(path))
     git(path, *ident, "commit", "-q", "--allow-empty", "--no-verify", "-m", "直した後 (%s)" % sha[:8])
     return path, sorted(skip), sorted(unreadable)
