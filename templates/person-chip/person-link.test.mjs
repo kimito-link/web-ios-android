@@ -2,7 +2,7 @@
 // アプリへ写すときは import 先だけ直す。実行: npx vitest run templates/person-chip/person-link.test.mjs
 import { expect, test } from 'vitest';
 import {
-  DEMO_PEOPLE, FOLLOWERS_UNKNOWN, detectShell, formatFollowers, isDemoUsername, kimitoProfileHref,
+  DEMO_PEOPLE, FOLLOWERS_UNKNOWN, detectShell, formatFollowers, isDemoUsername, kimitoProfileHref, kimitoPersonHref,
   normalizeXUsername, personCard, xProfileHref, fetchKimitoPages, KIMITO_CREATE_PAGE_HREF, KIMITO_PAGE_PITCH,
 } from './person-link.mjs';
 
@@ -40,9 +40,22 @@ test('フォロワー数は取れていなければ「フォロワー未取得�
   expect(formatFollowers(-1)).toBe(FOLLOWERS_UNKNOWN);
 });
 
-test('押すと kimito.link のページ。X へは直接飛ばない', () => {
+test('kimito.link のプロフィールは /x-user/<小文字>/（ページの有無を聞かなくても使える）', () => {
+  expect(kimitoPersonHref('@YukkuriLink')).toBe('https://kimito.link/x-user/yukkurilink/');
+  expect(kimitoPersonHref('../evil')).toBe(null);
+});
+
+test('押すとまずサービスの人のページ。そこに置く kimito.link の行き先は kimitoHref（12-24 りんく）', () => {
+  const c = personCard({ name: 'A', username: 'Abc', inAppProfileHref: '/u/abc', hasKimitoPage: true });
+  expect(c.href).toBe('/u/abc');
+  expect(c.kimitoHref).toBe('https://kimito.link/abc');
+  const noPage = personCard({ name: 'A', username: 'Abc', inAppProfileHref: '/u/abc' });
+  expect(noPage.kimitoHref).toBe('https://kimito.link/x-user/abc/');
+});
+
+test('サービスにページが無い人は kimito.link のプロフィール。X へは直接飛ばない', () => {
   const c = personCard({ iconUrl: 'https://pbs.twimg.com/a.jpg', name: 'りんく', username: 'Kimito_Link', followers: 100, hasKimitoPage: true });
-  expect(c.href).toBe('https://kimito.link/kimito_link');
+  expect(c.href).toBe('https://kimito.link/x-user/kimito_link/');
   expect(c.href).not.toMatch(/x\.com|twitter/);
   expect(c.clickable).toBe(true);
   expect(c.missing).toEqual([]);
@@ -65,6 +78,7 @@ test('ゲスト・退会した人は押せず、@ID と画像を出さない', (
     const c = personCard({ iconUrl: 'https://pbs.twimg.com/a.jpg', name: 'X', username: 'abc', status, hasKimitoPage: true });
     expect(c.clickable).toBe(false);
     expect(c.href).toBe(null);
+    expect(c.kimitoHref).toBe(null);
     expect(c.handleLabel).toBe(null);
     expect(c.iconUrl).toBe(null);
   }
@@ -76,7 +90,7 @@ test('見本はゆっくり3人だけ。【デモ】を付け、ほかの人は 
   expect(isDemoUsername('taro_demo')).toBe(false);
   const ok = personCard({ ...DEMO_PEOPLE[0], iconUrl: '/img/rinku.png', demo: true });
   expect(ok.demoBadge).toBe('【デモ】');
-  expect(ok.href).toBe('https://kimito.link/yukkurilink');
+  expect(ok.href).toBe('https://kimito.link/x-user/yukkurilink/');
   expect(ok.missing).toEqual([]);
   const fake = personCard({ name: '山田', username: 'yamada_demo', iconUrl: '/a.png', inAppProfileHref: '/u/y', demo: true });
   expect(fake.missing).toContain('demoPerson');
