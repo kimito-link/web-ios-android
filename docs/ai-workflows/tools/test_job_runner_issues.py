@@ -5,7 +5,10 @@
 Claude の週枠が尽きかけているのに、Antigravity（定額の Gemini 枠）を使うたびに Claude の枠も減っていた。
 Issue のラベルだけを入口にし、取り込み・実行・push・下書きPR をスクリプトがやれば、Claude は最後の検品とマージだけになる。
 頭脳（Antigravity）は今までどおり push できない。push はスクリプトが、合否のコマンドが通ったときだけ行う。"""
-import importlib.util, os, unittest
+import importlib.util, os, sys, unittest
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import git_test_isolation  # noqa: E402  手元の git の署名設定などに左右されないように（#485）
+git_test_isolation.isolate()
 
 spec = importlib.util.spec_from_file_location("job_runner", os.path.join(os.path.dirname(__file__), "job-runner.py"))
 jr = importlib.util.module_from_spec(spec)
@@ -77,6 +80,45 @@ class Worktree(unittest.TestCase):
         # CLAUDE.md: worktree は github\_worktrees\<リポ名>\<作業名> に作る（直下に <リポ>-wt-* を作らない、2026-11-16）
         p = jr.worktree_path(os.path.join("gh", "line-bot"), "gh-x-1")
         self.assertEqual(p, os.path.join("gh", "_worktrees", "line-bot", "job-gh-x-1"))
+
+
+class RunnerMadeBranch(unittest.TestCase):
+    """2026-12-24 ノートPC: 頭脳が `git checkout -b` を打たないと、verify を通した作業でも捨てられていた (#452・#482)。"""
+
+    def _repo(self, tmp):
+        import subprocess
+        repo = os.path.join(tmp, "repo")
+        os.makedirs(repo)
+        run = lambda *a, cwd=repo: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+        run("init", "-q", "-b", "main")
+        run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base")
+        return repo, run
+
+    def test_issue_worktree_starts_on_the_expected_branch_and_a_commit_counts(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, run = self._repo(tmp)
+            before = jr.own_refs(jr.branch_heads(repo))
+            path, err = jr.make_worktree(repo, "gh-x-1.md", "main", branch="agy/issue-1")
+            self.assertIsNone(err)
+            base = jr.git(path, "rev-parse", "HEAD")[1].strip()
+            self.assertEqual(jr.git(path, "symbolic-ref", "--short", "HEAD")[1].strip(), "agy/issue-1")
+            # 何も commit しなければ「新しい枝」に数えない
+            after = jr.drop_unmoved_new(before, jr.own_refs(jr.branch_heads(repo)), base)
+            self.assertFalse(jr.classify(0, "", True, before, after)[0])
+            run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "work", cwd=path)
+            after = jr.drop_unmoved_new(before, jr.own_refs(jr.branch_heads(repo)), base)
+            self.assertEqual(jr.classify(0, "", True, before, after), (True, "commit on agy/issue-1"))
+
+    def test_an_empty_worktree_takes_its_branch_with_it(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, run = self._repo(tmp)
+            path, err = jr.make_worktree(repo, "gh-x-2.md", "main", branch="agy/issue-2")
+            self.assertIsNone(err)
+            base = jr.git(path, "rev-parse", "HEAD")[1].strip()
+            self.assertTrue(jr.drop_worktree_if_empty(repo, path, base))
+            self.assertNotIn("refs/heads/agy/issue-2", jr.branch_heads(repo))
 
 
 class Publish(unittest.TestCase):

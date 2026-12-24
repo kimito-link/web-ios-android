@@ -34,6 +34,7 @@ Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_
 import argparse, datetime, json, os, re, subprocess, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import win_subprocess  # child processes without a black console window (Issue #482)
+import gh_commit  # 署名鍵が無い PC では GitHub 側で commit する（#454・2026-12-24 ノートPC）
 import heavy_slot  # machine-wide slots + below-normal priority (2026-12-05: many sessions at once must not freeze the PC)
 
 RUNS = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "llm-proxy", "runs")
@@ -1909,6 +1910,16 @@ def commit_on_behalf(cwd, base_sha, brain, task):
         return "\n# NOT COMMITTED: only secret-like files changed (%s); left unstaged.\n" % ", ".join(secrets)
     subject = (task.strip().splitlines() or ["dispatch"])[0][:100]
     msg = "%s\n\n担当AI: %s（commit は dispatch が代行）\n" % (subject, brain)
+    if gh_commit.signing_key_missing(cwd):
+        # 署名する設定なのに鍵がこの PC に無い: 手元の commit は必ず落ちる。鍵は持ってこない・署名も外さない（#454）ので、
+        # 同じ index を GitHub 側で commit し、手元の枝をそこへ合わせる
+        sha, err = gh_commit.commit_via_api(cwd, branch, base_sha, msg)
+        if err:
+            return "\n# FAILED: COMMIT ON BEHALF - no signing key on this PC and the GitHub API commit failed: %s\n" % err[-800:]
+        note = "\n# committed on behalf of %s via the GitHub API (no signing key on this PC): %s on %s\n" % (brain, sha[:12], branch)
+        if secrets:
+            note += "# left out as secret-like: %s\n" % ", ".join(secrets)
+        return note
     rc, _, err = _git(cwd, "commit", "-q", "-F", "-", stdin=msg)
     if rc != 0:
         return "\n# FAILED: COMMIT ON BEHALF - git commit failed: %s\n" % err.strip()[-800:]

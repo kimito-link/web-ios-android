@@ -106,6 +106,38 @@ class CommitOnBehalf(Repo):
         self.assertEqual(git(self.d, "diff", "--cached", "--name-only"), "")  # nothing left staged
 
 
+class NoSigningKeyOnThisPC(Repo):
+    """署名する設定なのに鍵ファイルが無い PC（ノートPC・#454）: 手元の commit ではなく GitHub 側の commit に回す。"""
+
+    def test_goes_through_the_github_api_and_keeps_secrets_out(self):
+        self.write("src/new.py")
+        self.write(".env", "TOKEN=1\n")
+        calls = []
+
+        def fake(cwd, branch, base, msg):
+            _, staged, _ = dispatch._git(cwd, "diff", "--cached", "--name-only")
+            calls.append((branch, base, msg, staged.split()))
+            return "f" * 40, None
+        with mock.patch.object(dispatch.gh_commit, "signing_key_missing", return_value=True), \
+                mock.patch.object(dispatch.gh_commit, "commit_via_api", side_effect=fake):
+            note = dispatch.commit_on_behalf(self.d, self.base, "free", "Add it")
+        self.assertIn("via the GitHub API", note)
+        self.assertEqual(len(calls), 1)
+        branch, base, msg, staged = calls[0]
+        self.assertEqual((branch, base), ("codex/work", self.base))
+        self.assertIn("担当AI: free", msg)
+        self.assertEqual(staged, ["src/new.py"])  # .env は index に入れない
+        self.assertIn("left out as secret-like: .env", note)
+
+    def test_api_failure_is_a_failure(self):
+        self.write("src/new.py")
+        with mock.patch.object(dispatch.gh_commit, "signing_key_missing", return_value=True), \
+                mock.patch.object(dispatch.gh_commit, "commit_via_api", return_value=(None, "tree create failed")):
+            note = dispatch.commit_on_behalf(self.d, self.base, "free", "Add it")
+        self.assertIn("# FAILED: COMMIT ON BEHALF", note)
+        self.assertEqual(self.head(), self.base)
+
+
 class RunOne(Repo):
     """run_one end to end with a fake brain: writes a file, then prints the sandbox's index.lock refusal."""
 
