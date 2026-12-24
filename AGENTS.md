@@ -23,14 +23,12 @@
 
 - API・LLM・GPU は[共通手順](docs/ai-workflows/FREE-RESOURCES-HOWTO.md) と `node scripts/free-resources.mjs` で端末内から探す。無許可の送信・課金は禁止。
 - **何か**: AI 開発の総合ルール（`CLAUDE.md`＝正本）とストア申請・Web・拡張の自動化の金型（`templates/`）の横断基盤。
-- **仕事の受け方**: Claude が `docs/ai-workflows/tools/dispatch.py` であなたに渡す。前置き `[dispatch brief]` の
-  「Done means …」のコマンドが合否で、終わると dispatch が走らせる（テストを消す・skip を足す・CI を書き換えると失敗）。
-- **守らせ方**: `.claude/hooks/` は**あなたには効かない**。代わりに CI（`npm run verify`・`no-regression`）・
-  `templates/scripts/` の lint CHECK・`templates/diagnostics/` が赤にする。直したら関係する検査を自分で走らせる。
+- **仕事の受け方**: Claude が `dispatch.py` で渡す。`[dispatch brief]` の「Done means …」のコマンドが合否（テストを消す・skip・CI 書き換えは失敗）。
+- **守らせ方**: `.claude/hooks/` は効かない。CI（`npm run verify`・`no-regression`）と lint CHECK が赤にする。直したら検査を自分で走らせる。
 - **消してはいけない機能**: リポ直下の `features.json`。**進み具合と確定事項**: `handoff.md`。**本人が決めたこと**: `decisions.json`（下の台帳）。
 - **判断の軸**: 事業の数字（`docs/ai-rules/07`）→ 根本解決（`docs/ai-rules/27`）→ 人に聞かず決めて報告。
-- **定型の再利用**: 同じ機械作業を AI に投げない。先に `node scripts/lookup-script.mjs "<作業>"` で探す（`_docs/SCRIPT-REGISTRY-LOOP.md`）。
-- **検査のパス**: 本文の `scripts/check-*.mjs` は、ここでは `templates/scripts/` の下。
+- **定型の再利用**: 先に `node scripts/lookup-script.mjs "<作業>"` で既存の道具を探す。
+- **検査のパス**: 本文の `scripts/check-*.mjs` は `templates/scripts/` の下。
 
 ## いつも守ること（Claude Code の hook はあなたには効かないので、ここで止める）
 
@@ -64,8 +62,8 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 
 - 画面・LP・文言: `21_NO_AI_SLOP.md` からデザインスキルへ。方向は自分で決めて報告（ブランド規定が勝つ）。
 - ストア・商標・Play・EU・導線・Vercel: 地図の 10・14・18・19・15・16。J-PlatPat は検索スクリプトを作らない（ロボット禁止）。
-- 他の AI ツールの設定（`GEMINI.md` など）: `templates/agents-config/` で置く。
-- PC のアプリを見る・触る: 人にスクショを頼まず `agent-desktop` で自分で見て押して確かめる（地図の AGENT-DESKTOP-HOWTO）。
+- 他の AI の設定（`GEMINI.md` など）: `templates/agents-config/`。
+- PC のアプリ: 人にスクショを頼まず `agent-desktop` で自分で確かめる（AGENT-DESKTOP-HOWTO）。
 
 ## 終わったら
 
@@ -182,6 +180,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - `cross-ai-review`: コードを直したら本番に出す前に、別の AI に読むだけでレビューさせる（呼び出しは cross_…（CI check-cross-review・lint check-cross-review）
 - `pr-draft-first`: PR は下書きで出し、まとめて push、準備完了で検査1回。落ちた検査は直して回す（Claude の hook）
 - `person-display-x-link`: 人の札はアイコン・名前・@ID・フォロワー数をセットで出し、押すと kimito.link のプ…（lint check-person-display）
+- `user-walkthrough`: 新しい機能・画面を作ったとき・ストアに出す前・ユーザーから指摘が来たときは、3つの立場（初めて来…（CI check-real-verification）
 - `web-app-auth-parity`: Web とアプリを出すサービスは、ログイン中かをサーバーの「自分は誰？」1本で決める。Platf…（lint check-auth-parity）
 - `delegate-volume-work`: 本物の Claude は考える・判断する・検品する。量のある手作業は dispatch.py で…（機械では止められない）
 - `programs-for-fixed-work`: 決まった処理はスクリプトに残し、AI は判断が要る所だけ見る。画面は文字で読み、大きな出力は絞っ…（機械では止められない）
