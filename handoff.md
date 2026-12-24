@@ -9,6 +9,19 @@
 
 # Handoff — web-ios-android（AI開発総合ルール正本＋ストア申請自動化キット）
 
+## 最新作業: hook の写しを job-runner が1時間に1回 origin/main に合わせる（2026-12-24, #452）
+
+STATUS: 作業ブランチ `agy/issue-452`。push していない。
+WORKED_BY: Grok 4.7
+ROOT_CAUSE: relay は mirror（main-latest）を作業フォルダの祖先より先に読む実装が 158ca3d で入っていた。鮮度は relay の1日1回だけで、手が空いた job-runner からは更新していなかった。
+決定: フォルダ名は `hooks-main` に変えず `main-latest` のまま（158ca3d が #452 の中身として出荷済み。改名すると記録済みの root と既存テストがずれる）。足したのは job-runner の1時間更新。
+FILES_CHANGED: docs/ai-workflows/tools/job-runner.py; docs/ai-workflows/tools/test_job_runner_mirror.py; templates/hooks-relay/README.md; handoff.md
+TESTS_RUN: `npx --yes vitest@5 run templates/hooks-relay/hooks-relay.test.mjs` → 49 passed。`python -m unittest discover -s docs/ai-workflows/tools -p test_job_runner*.py` → 46 passed。
+TEST_RESULT: 緑。mirror の一時 git リポで fetch と checkout --detach を確認。1時間以内は再実行しない。mirror でない・root が無い・壊れた JSON は git を呼ばない。
+REMAINING_RISKS: この PC の `~/.claude/hooks/web-ios-android-relay.json` が mirror でなければ、runner は何もしない（fail-open）。relay の1日1回更新と同時に git が重なると、片方は失敗して次の空きでやり直す。
+NEXT_ACTION: dispatch が検査のあと push する。`node templates/hooks-relay/install.mjs --main-mirror` は各 PC で未実行なら、記録が mirror になるまでこの更新は走らない。
+
+
 ## ★ 引き継ぎ帳
 
 - 2026-12-20 プロジェクト（Claude）｜Codex の無料リソース共通化を検品して統合。dispatch の auto が従量課金の glm へ自動で移らないようにした。Windows の verify 赤5件のうち自リポの3件（behavior-kept の $変数・diagnosis-shell のパス・github 直下の2フォルダ）を直した。残り: 他リポとの割れ（配布先の未登録36件・ouenmovie の check-video）と公開ダッシュボードの鮮度（hub:page 再生成）。Antigravity は Google アカウントの確認待ちで動かない（agy -p が「Verify your account」）。Colab/Flow/AI Pro の残高は未確認（内蔵ブラウザが Google 未ログイン）。
