@@ -37,7 +37,6 @@
 - **人に確認を求めず決めて進め、報告する**。OK 待ちはお金・消す・戻せない操作だけ。押す・貼る・見る・スクショを人に頼まない（`docs/ai-rules/08`）。渡す文は返事に書く。
 - **直すのは頼まれた所だけ**。`消してよい: 名前（理由）` をコミット文か PR 本文に書かずに、機能・テスト・ファイルを消さない（`docs/ai-rules/11`）。
 - **テストを消さない・弱めない・`.skip` で止めない。直したら必ず走らせる**。赤のまま進めない・報告しない。`--no-verify` 等で門を迂回しない。
-- **根本原因を直す**。症状を消すだけの応急処置を出さない・人に選ばせない。直したら「原因:」「再発防止:」を書く（`docs/ai-rules/27_ROOT_CAUSE_ONLY.md`）。
 - **Web の公開は `templates/deploy-guard/` の本番との比較を通す**（迂回しない。消える公開を止める門）。
 - **PR 本文の最初に4行**: `担当AI:`／`目的:`／`状態:`／`次にすること:`。
 
@@ -72,7 +71,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 
 `handoff.md`（無ければ `templates/handoff/handoff.md.example` から）の
 `STATUS`・`FILES_CHANGED`・`TESTS_RUN`・`TEST_RESULT`・`REMAINING_RISKS`・`NEXT_ACTION`・`WORKED_BY`
-（例: `antigravity / Claude Opus 5.5`）を埋める。実行したコマンドと結果を書く（「動くはず」は不可）。
+を埋める。実行したコマンドと結果を書く（「動くはず」は不可）。
 
 <!-- agents-map:begin（自動生成。手で書き換えない。足したら: node templates/diagnostics/check-agents-md-map.mjs . --write） -->
 ## キットの地図（どこに何があるか・自動生成）
@@ -108,7 +107,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - [`docs/ai-rules/24_CROSS_AI_REVIEW.md`](docs/ai-rules/24_CROSS_AI_REVIEW.md) — 直した AI とは別の AI に、読むだけでレビューさせる
 - [`docs/ai-rules/25_PERSON_DISPLAY.md`](docs/ai-rules/25_PERSON_DISPLAY.md) — 25. 人の表示
 - [`docs/ai-rules/26_WEB_APP_PARITY.md`](docs/ai-rules/26_WEB_APP_PARITY.md) — 26. Web とアプリの両立
-- [`docs/ai-rules/27_ROOT_CAUSE_ONLY.md`](docs/ai-rules/27_ROOT_CAUSE_ONLY.md) — 27. 症状を消すだけの直しで終わらせない
+- [`docs/ai-rules/27_ROOT_CAUSE_ONLY.md`](docs/ai-rules/27_ROOT_CAUSE_ONLY.md) — 根本から直す
 
 ### 進め方（`docs/ai-workflows/`）
 
@@ -198,5 +197,6 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - `free-resources`: 各AIが共通の入口で無料API・ローカルLLM・契約内特典を探す。既定は端末内。追加料金や送信許…（free-resources）
 - `behavior-kept`: 触った機能は、決まった入力で動かして見えたもの（features.json の behavior…（CI check-behavior-kept・CI check-features-alive）
 - `record-standing-decisions`: 本人が決まりを言った・忘れを指摘したターンは、decisions.json か memory に…（check-decisions-enforced）
+- `root-cause-only`: 原因を突き止めて直し「原因:」「再発防止:」を書く。応急の案を人に選ばせない（Claude の hook）
 
 <!-- agents-map:end -->
