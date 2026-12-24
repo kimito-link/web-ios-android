@@ -32,6 +32,10 @@
  *      画面を見た `実地:` の行（画面・スクショ・Playwright・Appium・エミュレータ・ブラウザ）か `未確認:` が無い、
  *      または `分かりやすさ: <初めて見た人が何を分かり、次に何を押すか>` の行に、差分にある画面の文言の引用「…」が無い
  *   R5 `状態:` の行が「実行中・確かめ中・確認中」のまま（確かめ終わる前にマージしない）
+ *   R6 画面のファイルが変わり画面を `実地:` で見たのに、`ユーザー目線: <立場・幅> → <見えたこと>` の行が無い、
+ *      行に「スマホ」と「PC」の両方の幅が無い、または新しい画面のファイルを足したのに3つの立場
+ *      （初めて来た人・中心になって使う人・2回目以降の人）が全部は出ていない
+ *      （2026-12-24 りんく「作った人の目ではなく、初めて使う人になりきって、始めから終わりまで通しで使う」。正本 docs/ai-rules/28_USER_WALKTHROUGH.md）
  *   W1（週1の実行）ラベル verify-pending の Issue が 7 日を超えて開いている
  *
  * ■ ★この検査が判定しないこと（過信を防ぐ）
@@ -121,6 +125,26 @@ export const SCREEN_SEEN_RE = /(画面|スクショ|スクリーンショット|
 export const EVIDENCE_LINE_RE = /^\s*[-*>]?\s*実地\s*[:：]\s*(.*)$/gm;
 export const PENDING_LINE_RE = /^\s*[-*>]?\s*未確認\s*[:：]\s*(.*)$/gm;
 export const CLARITY_LINE_RE = /^\s*[-*>]?\s*分かりやすさ\s*[:：]\s*(.*)$/gm;
+// R6 ユーザー目線（28_USER_WALKTHROUGH.md）
+export const WALKTHROUGH_LINE_RE = /^\s*[-*>]?\s*ユーザー目線\s*[:：]\s*(.*)$/gm;
+// ★幅と立場は「→」より前（<立場・幅>）だけで数える。数字だけの幅は (390)・390px・幅390 の形のときだけ数える
+//   （#404 や #1280 のような Issue 番号・「→」の後の文で緑にしない。2026-12-24 別AIレビュー grok の指摘）
+const WIDTH_NUM = (n) => `(?:[(（]\\s*(?:${n})\\s*(?:px)?\\s*[)）]|幅\\s*(?:${n})|(?<![#\\d])(?:${n})\\s*px\\b)`;
+export const WIDTH_SP_RE = new RegExp(`(スマホ|スマートフォン|iPhone|Android|モバイル|${WIDTH_NUM('3[2-9]\\d|4\\d\\d')})`, 'i');
+export const WIDTH_PC_RE = new RegExp(`(\\bPC\\b|パソコン|デスクトップ|${WIDTH_NUM('1\\d{3}|2\\d{3}')})`, 'i');
+// 立場は「〜人」まで書いたときだけ数える（「画面の中心」「初めて押した」「前の画面に戻ってきた」では数えない）
+export const PERSONAS = Object.freeze([
+  ['初めて来た人', /(初めて[^・、。,→]{0,6}人|はじめて[^・、。,→]{0,6}人|初見の?人|新規(の人|ユーザー|利用者)|SNS\s*の?リンクから来た)/],
+  ['中心になって使う人', /(中心[^・、。,→]{0,8}人|主に使う人|作る人|投稿する人|告知する人|主催者?|オーナー)/],
+  ['2回目以降の人', /([2２二]\s*回目[^・、。,→]{0,6}人|再訪(者|の人)|戻ってきた人|リピーター|続きから使う人)/],
+]);
+/** 「ユーザー目線:」の行の「→」より前（立場・幅を書く所）だけを返す。 */
+export function walkHead(line) {
+  const m = ARROW_RE.exec(line);
+  return m ? line.slice(0, m.index) : line;
+}
+// 足した画面のうち、3つの立場を求めるのは画面そのもの（スタイルシートだけの追加は除く）
+export const NEW_SCREEN_SKIP_RE = /\.(css|scss|sass|less)$/i;
 export const ISSUE_REF_RE = /(#\d+|[\w.-]+\/[\w.-]+#\d+|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+)/;
 export const STATE_RUNNING_RE = /^\s*[-*>]?\s*状態\s*[:：][^\n]*(実行中|確かめ中|確認中|測定中|待っている最中)/m;
 
@@ -191,7 +215,7 @@ export function isStalePending(i, now = Date.now()) {
   return !Number.isFinite(t) || now - t > STALE_PENDING_MS;
 }
 
-export function judge({ files, text, uiAdded = [], openPending = null, now = Date.now(), jsUiWithText = [] }) {
+export function judge({ files, text, uiAdded = [], openPending = null, now = Date.now(), jsUiWithText = [], addedFiles = [] }) {
   const problems = [];
   const behavior = files.filter((f) => (!DOC_ONLY_RE.test(f) || BEHAVIOR_DOC_RE.test(f)) && !GENERATED_RE.test(f));
   if (behavior.length === 0) return { exit: EXIT.PASS, problems, note: `文書か生成物だけの変更（${files.length}ファイル）なので実地の確認は求めない` };
@@ -237,6 +261,20 @@ export function judge({ files, text, uiAdded = [], openPending = null, now = Dat
     if (clarity.length === 0) problems.push({ id: 'R4', msg: '画面が変わったのに `分かりやすさ: <初めて見た人が何を分かり、次に何を押すか>` の行が無い' });
     else if (hasVisibleText(uiAdded) && !quoted.some((q) => addedText.includes(q))) problems.push({ id: 'R4', msg: '`分かりやすさ:` の行に、差分で足した画面の文言（ボタン名・見出し）の引用「…」が無い。作文でなく実際の画面の言葉で書く' });
   }
+  if (ui.length && goodEvidence.some((e) => SCREEN_SEEN_RE.test(e))) {
+    const walk = collect(WALKTHROUGH_LINE_RE, text);
+    const all = walk.map(walkHead).join('\n');
+    if (walk.length === 0) problems.push({ id: 'R6', msg: '画面が変わったのに `ユーザー目線: <立場・幅> → <見えたこと>` の行が無い。初めて使う人になりきって、スマホと PC の幅で通しで使った結果を書く（正本 docs/ai-rules/28_USER_WALKTHROUGH.md）' });
+    else {
+      if (!walk.some((w) => ARROW_RE.test(w))) problems.push({ id: 'R6', msg: '`ユーザー目線:` に「→ 見えたこと（迷った所・直した所・問題なし）」が無い' });
+      if (!WIDTH_SP_RE.test(all) || !WIDTH_PC_RE.test(all)) problems.push({ id: 'R6', msg: '`ユーザー目線:` にスマホと PC の両方の幅が無い（例: スマホ(390)と PC(1280)）' });
+      const newUi = addedFiles.filter((f) => ui.includes(f) && !NEW_SCREEN_SKIP_RE.test(f));
+      if (newUi.length) {
+        const miss = PERSONAS.filter(([, re]) => !re.test(all)).map(([n]) => n);
+        if (miss.length) problems.push({ id: 'R6', msg: `新しい画面（${newUi.slice(0, 2).join(', ')}）を足したのに、\`ユーザー目線:\` に ${miss.join('・')} の立場が無い。3つの立場で通しで使う` });
+      }
+    }
+  }
   if (STATE_RUNNING_RE.test(text)) {
     problems.push({ id: 'R5', msg: '`状態:` が「実行中・確かめ中・確認中」のまま。確かめ終えて結果を `実地:` に書いてからマージする' });
   }
@@ -251,6 +289,7 @@ export function formatReport(r) {
   lines.push('    実地: 会社PCで Remote Control から <コマンド> を走らせた → <見えた結果>');
   lines.push('    未確認: <何を>（PC が切れていた。#123 で AI が確かめる）');
   lines.push('    分かりやすさ: 初めて来た人は「<差分にある見出し>」で何か分かり、「<ボタン名>」を押す（画面が変わったとき）');
+  lines.push('    ユーザー目線: スマホ(390)と PC(1280)で、初めて来た人・中心の人・2回目の人として通しで使った → <迷った所と直したこと>（画面が変わったとき）');
   lines.push('  正本: docs/claude-md/11-verification-rules.md「完了の前に実地で試す」');
   return lines.join('\n');
 }
@@ -288,10 +327,12 @@ export async function run(o) {
   let text = '';
   let uiAdded = [];
   let jsUiWithText = [];
+  let addedFiles = [];
   try {
     const base = resolveBase(root, o.base);
     files = git(root, ['diff', '--name-only', '-M', `${base}...HEAD`]).split('\n').map((s) => s.trim()).filter(Boolean);
     text += git(root, ['log', '--format=%B', `${base}..HEAD`]);
+    addedFiles = git(root, ['diff', '--name-only', '--diff-filter=A', `${base}...HEAD`]).split('\n').map((s) => s.trim()).filter(Boolean);
     const diffFiles = parseUnifiedDiff(git(root, ['diff', '-M', '--unified=0', '--no-color', `${base}...HEAD`]));
     uiAdded = diffFiles.filter((f) => UI_FILE_RE.test(f.path) && !GENERATED_DOC_UI_RE.test(f.path)).flatMap((f) => f.added || []);
     uiAdded = uiAdded.concat(diffFiles.filter((f) => JS_UI_FILE_RE.test(f.path) && !JS_UI_SKIP_RE.test(f.path))
@@ -304,7 +345,7 @@ export async function run(o) {
   if (o.bodyFile) text += '\n' + readFileSync(o.bodyFile, 'utf8');
   const openPending = PENDING_LINE_RE.test(text) ? await fetchOpenPending() : null;
   PENDING_LINE_RE.lastIndex = 0;
-  const r = judge({ files, text, uiAdded, openPending, jsUiWithText });
+  const r = judge({ files, text, uiAdded, openPending, jsUiWithText, addedFiles });
   return { exit: r.exit, text: formatReport(r), result: r };
 }
 
@@ -339,20 +380,30 @@ export function runSelftest() {
     ['R4 画面が変わったのに画面を見ていないのは赤', () => ids(J(['site/index.html'], '実地: curl https://kimito-skill.link → 200')).includes('R4')],
     ['R4 分かりやすさが無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える')).includes('R4')],
     ['R4 分かりやすさが作文（画面の文言の引用なし）は赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える\n分かりやすさ: 初めての人にも分かりやすい', { uiAdded: ['<a>無料で始める</a>'] })).includes('R4')],
-    ['画面＋画面の文言を引いた分かりやすさは緑', () => J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える\n分かりやすさ: 初めて来た人は見出しで何か分かり、「無料で始める」を押す', { uiAdded: ['<a class="cta">無料で始める</a>'] }).exit === EXIT.PASS],
-    ['文言を足していない画面の変更は引用を求めない（width だけ・コメントだけ）', () => J(['components/Badge.tsx'], '実地: 会社PCの Chrome で本番の Badge を撮った → 表示 124x48 で前と同じ\n分かりやすさ: 文言は足していない。写真が早く出るだけ', { uiAdded: ['              width={124}', '  // スマホは2列。1行目の2枚を先に読む', '  priority={i < 2}'] }).exit === EXIT.PASS],
+    ['画面＋画面の文言を引いた分かりやすさは緑', () => J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える\n分かりやすさ: 初めて来た人は見出しで何か分かり、「無料で始める」を押す\nユーザー目線: スマホ(390)と PC(1280)で初めて来た人として通しで使った → 迷わない', { uiAdded: ['<a class="cta">無料で始める</a>'] }).exit === EXIT.PASS],
+    ['文言を足していない画面の変更は引用を求めない（width だけ・コメントだけ）', () => J(['components/Badge.tsx'], '実地: 会社PCの Chrome で本番の Badge を撮った → 表示 124x48 で前と同じ\n分かりやすさ: 文言は足していない。写真が早く出るだけ\nユーザー目線: スマホ(390)と PC(1280)で初めて来た人として通しで使った → 迷わない', { uiAdded: ['              width={124}', '  // スマホは2列。1行目の2枚を先に読む', '  priority={i < 2}'] }).exit === EXIT.PASS],
     ['R4 文言を足したのに引用が無いのは赤（コメントの外の日本語）', () => ids(J(['components/Badge.tsx'], '実地: 会社PCの Chrome で本番の画面を撮った → 見えた\n分かりやすさ: 文言は足していない', { uiAdded: ['  <p>今すぐ登録</p> // 説明'] })).includes('R4')],
     ['R4 英語の文言・alt を足したのに引用が無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見えた\n分かりやすさ: 文言は足していない', { uiAdded: ['<img alt="Get it on Google Play">'] })).includes('R4')],
     ['分かりやすさの行そのものは、文言なしの変更でも要る', () => ids(J(['components/Badge.tsx'], '実地: 会社PCの Chrome で本番の画面を撮った → 前と同じ', { uiAdded: ['width={124}'] })).includes('R4')],
-    ['JS の title に足した文言を引けば緑（拡張の持ち手）', () => J(['src/extension/venueMoveDrag.js', 'docs/layer-map.html'], '実地: headless の Chrome で会場の持ち手を引いた → 動いた（venueMoveDrag）\n分かりやすさ: 持ち手に「つかんで動かす（ダブルクリックで元の位置）」と出る', { uiAdded: jsVisibleStrings(["  grip.title = 'つかんで動かす（ダブルクリックで元の位置）';"]) }).exit === EXIT.PASS],
+    ['JS の title に足した文言を引けば緑（拡張の持ち手）', () => J(['src/extension/venueMoveDrag.js', 'docs/layer-map.html'], '実地: headless の Chrome で会場の持ち手を引いた → 動いた（venueMoveDrag）\n分かりやすさ: 持ち手に「つかんで動かす（ダブルクリックで元の位置）」と出る\nユーザー目線: スマホ(390)と PC(1280)で初めて来た人として通しで使った → 迷わない', { uiAdded: jsVisibleStrings(["  grip.title = 'つかんで動かす（ダブルクリックで元の位置）';"]) }).exit === EXIT.PASS],
     ['R4 JS の aria-label の文言を引かないのは赤', () => ids(J(['src/extension/venueGrip.js', 'site/index.html'], '実地: headless の Chrome で画面を撮った → 見えた\n分かりやすさ: 分かりやすい', { uiAdded: jsVisibleStrings(["  grip.setAttribute('aria-label', '会場を動かす');"]) })).includes('R4')],
-    ['JS の aria-label の文言を引けば緑', () => J(['src/extension/venueGrip.js', 'site/index.html'], '実地: headless の Chrome で venueGrip.js の画面を撮った → 見えた\n分かりやすさ: 「会場を動かす」持ち手で動かせる', { uiAdded: jsVisibleStrings(["  grip.setAttribute('aria-label', '会場を動かす');"]) }).exit === EXIT.PASS],
+    ['JS の aria-label の文言を引けば緑', () => J(['src/extension/venueGrip.js', 'site/index.html'], '実地: headless の Chrome で venueGrip.js の画面を撮った → 見えた\n分かりやすさ: 「会場を動かす」持ち手で動かせる\nユーザー目線: スマホ(390)と PC(1280)で初めて来た人として通しで使った → 迷わない', { uiAdded: jsVisibleStrings(["  grip.setAttribute('aria-label', '会場を動かす');"]) }).exit === EXIT.PASS],
     ['R4 JS の部品の label: の文言を引かないのは赤', () => ids(J(['src/extension/venueGrip.js', 'site/index.html'], '実地: Playwright で画面を撮った → 見えた\n分かりやすさ: 分かりやすい', { uiAdded: jsVisibleStrings(["  { label: 'ゆっくり上へ', id: 1 },"]) })).includes('R4')],
     ['JS のコメントだけの日本語は画面の文言に数えない', () => jsVisibleStrings(["  // grip.title = 'コメントの文言'", "  /* el.textContent = '説明' */"]).length === 0],
     ['JS の画面と関係ない文字列（保存の鍵など）は画面の文言に数えない', () => jsVisibleStrings(["  const KEY = 'nls_venue_move_pos';", "  console.log('debug');"]).length === 0],
     ['JS だけで画面の文言を足したら画面の変更として扱い、引用が無ければ R4 で赤', () => ids(J(['src/extension/venueGrip.js'], '実地: headless の Chrome で venueGrip.js の画面を撮った → 見えた\n分かりやすさ: 分かりやすい', { uiAdded: ['会場を動かす'], jsUiWithText: ['src/extension/venueGrip.js'] })).includes('R4')],
-    ['JS だけで画面の文言を足し、その文言を引けば緑', () => J(['src/extension/venueGrip.js'], '実地: headless の Chrome で venueGrip.js の画面を撮った → 見えた\n分かりやすさ: 「会場を動かす」持ち手で動かせる', { uiAdded: ['会場を動かす'], jsUiWithText: ['src/extension/venueGrip.js'] }).exit === EXIT.PASS],
+    ['JS だけで画面の文言を足し、その文言を引けば緑', () => J(['src/extension/venueGrip.js'], '実地: headless の Chrome で venueGrip.js の画面を撮った → 見えた\n分かりやすさ: 「会場を動かす」持ち手で動かせる\nユーザー目線: スマホ(390)と PC(1280)で初めて来た人として通しで使った → 迷わない', { uiAdded: ['会場を動かす'], jsUiWithText: ['src/extension/venueGrip.js'] }).exit === EXIT.PASS],
     ['自動で作る layer-map.html だけでは画面が変わった扱いにしない', () => !ids(J(['src/extension/venueGrip.js', 'docs/layer-map.html'], '実地: headless の Chrome で画面を撮った → 見えた')).includes('R4')],
+    ['R6 画面を見たのにユーザー目線の行が無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える\n分かりやすさ: 「無料で始める」を押す', { uiAdded: ['<a>無料で始める</a>'] })).includes('R6')],
+    ['R6 PC の幅だけは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見える\n分かりやすさ: 「無料で始める」を押す\nユーザー目線: PC(1280)で初めて来た人として使った → 迷わない', { uiAdded: ['<a>無料で始める</a>'] })).includes('R6')],
+    ['R6 結果の無いユーザー目線は赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見える\n分かりやすさ: 「無料で始める」を押す\nユーザー目線: スマホと PC で初めて来た人として使った', { uiAdded: ['<a>無料で始める</a>'] })).includes('R6')],
+    ['R6 新しい画面で立場が1つだけは赤', () => ids(J(['app/new.tsx'], '実地: Playwright で本番の new を撮った → 見える\n分かりやすさ: 「作る」を押す\nユーザー目線: スマホ(390)と PC(1280)で初めて来た人として使った → 迷わない', { uiAdded: ['<b>作る</b>'], addedFiles: ['app/new.tsx'] })).includes('R6')],
+    ['R6 新しい画面で3つの立場・2つの幅なら緑', () => J(['app/new.tsx'], '実地: Playwright で本番の new を撮った → 見える\n分かりやすさ: 「作る」を押す\nユーザー目線: スマホ(390)と PC(1280)で、初めて来た人・中心になって作る人・2回目の人（取り消し）として通しで使った → 取り消しの入口を足した', { uiAdded: ['<b>作る</b>'], addedFiles: ['app/new.tsx'] }).exit === EXIT.PASS],
+    ['R6 Issue 番号（#404・#1280）や「→」の後の言葉は幅に数えない', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見える\n分かりやすさ: 「無料で始める」を押す\nユーザー目線: 本番を開いた → #404 は無く #1280 で直した。スマホと PC でも同じ', { uiAdded: ['<a>無料で始める</a>'] })).includes('R6')],
+    ['R6 立場の名前が無い文（画面の中心・初めて押した・戻ってきた）は立場に数えない', () => ids(J(['app/new.tsx'], '実地: Playwright で本番の new を撮った → 見える\n分かりやすさ: 「作る」を押す\nユーザー目線: スマホ(390)と PC(1280)で、初めてボタンを押すと画面の中心に出た。前の画面に戻ってきた → 迷わない', { uiAdded: ['<b>作る</b>'], addedFiles: ['app/new.tsx'] })).includes('R6')],
+    ['R6 数字の幅は 480px・2560px も数える', () => J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見える\n分かりやすさ: 「無料で始める」を押す\nユーザー目線: 480px と 2560px で初めて来た人として通しで使った → 迷わない', { uiAdded: ['<a>無料で始める</a>'] }).exit === EXIT.PASS],
+    ['R6 スタイルシートだけを足したときは3つの立場を求めない', () => J(['site/new.css'], '実地: Playwright で本番の new.css を当てた画面を撮った → 見える\n分かりやすさ: 文言は足していない\nユーザー目線: スマホ(390)と PC(1280)で初めて来た人として通しで使った → 迷わない', { addedFiles: ['site/new.css'] }).exit === EXIT.PASS],
+    ['R6 未確認だけ（画面を見ていない）なら求めない', () => !ids(J(['ios/App/View.swift'], '未確認: 画面（実機が無い。#410）\n分かりやすさ: 文言は足していない')).includes('R6')],
     ['R5 状態が実行中のままは赤（#392 の形）', () => ids(J(['tools/runaway-guard.ps1'], '状態: 確認待ち（会社PCで SelfTest と DryRun を実行中）\n実地: 会社PCで runaway-guard -SelfTest → 22 件合格')).includes('R5')],
     ['状態: 確認待ち（チェック緑ならマージ）は赤にしない', () => !ids(J(['src/app.mjs'], '状態: 確認待ち（チェック緑ならマージ）\n実地: 会社PCで app を走らせた → 出た')).includes('R5')],
     ['箇条書きの記号つきでも読む', () => J(['src/api.mjs'], '- 実地: 本番の api を叩いた → 200 と 3 件').exit === EXIT.PASS],

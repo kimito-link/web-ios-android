@@ -96,12 +96,21 @@ export function findKeyAskWithoutMcp(texts) {
 }
 
 // 人に確認・許可・選択を求める文（2026-11-16 りんく「全体設定として人間に確認をもとめさせない」、CLAUDE.md 核の表）。
-// 止まってよいのは お金がかかる・消す・戻せない 操作だけ。その一行「確認が要る理由: …」があれば通す。
+// 止まってよいのは お金がかかる・消す・戻せない 操作と、今の利用者の使い方が変わる直し（おすすめを付けて）だけ。その一行「確認が要る理由: …」があれば通す。
 const CONFIRM_RE = /(と(一言|ひとこと)?(書いて|言って|返信して|返事して|伝えて)|(OK|ＯＫ|許可|承認|了承|ゴーサイン|返事|返答|ご判断|ご確認)を?(ください|下さい|お願い|いただけ|もらえ|ほしい)|(よろしい|いい|良い|大丈夫)(ですか|でしょうか)|(進めて|マージして|続けて|やって)(も)?(よい|いい|良い)(ですか|でしょうか)|どちら(に|が)(しますか|よいですか|いいですか)|どれ(に|が)(しますか|よいですか|いいですか)|ご指示(を|ください)|待っています|お待ちしています)/;
 // ★聞いてよい理由のタグはこの1か所だけ（2026-12-05）。check-ask-preceded-by-research.mjs もここから import する。
 //   （2026-12-05 まで「単独で写されるので lib に置けない」としていたが、setup.sh が浅い clone＋relay になり単独コピーは無くなった。
 //    使う側がこの hook と check-ask-preceded-by-research の2本だけなので、正本はこのままここに置く。）
-export const CONFIRM_REASON_RE = /確認が要る理由[:：]\s*\S*(お金|課金|費用|有料|契約|消す|削除|停止|戻せない|取り消せない|secret|シークレット|審査|提出|外への送信|投稿|自動の安全確認)/i;
+export const CONFIRM_REASON_RE = /確認が要る理由[:：]\s*\S*(お金|課金|費用|有料|契約|消す|削除|停止|戻せない|取り消せない|secret|シークレット|審査|提出|外への送信|投稿|自動の安全確認|使い方が変わる(?!わけ|ことは|のでは))/i;
+// ★2026-12-24 りんく「使い方が変わるものは、おすすめを付けて聞く」（docs/ai-rules/28_USER_WALKTHROUGH.md）: 今の利用者の手順・画面の場所が変わる直しだけ聞いてよい。
+//   この理由で聞くときは、おすすめ（推奨・Recommended）を必ず付ける。付いていなければ通さない（別AIレビュー grok の指摘）。
+export const RECOMMEND_RE = /(おすすめ|オススメ|お勧め|推奨|Recommended)/i;
+/** 確認が要る理由の一行で聞いてよいか。「使い方が変わる」だけが理由なら、おすすめも要る。 */
+export function hasConfirmReason(texts) {
+  const hits = texts.map((t) => CONFIRM_REASON_RE.exec(String(t || ''))).filter(Boolean);
+  if (hits.some((m) => m[1] !== '使い方が変わる')) return true;
+  return hits.length > 0 && texts.some((t) => RECOMMEND_RE.test(String(t || '')));
+}
 const ALWAYS_CONFIRM_TOOLS = new Set(['AskUserQuestion', 'mcp__hearthbot__request_decision']);
 
 /** 人に確認を求める文を見つけたら、その文を返す。選択肢カード・質問ツールは文が無くても確認とみなす。 */
@@ -188,7 +197,7 @@ export function findHandoffViolation({ toolName = '', texts = [], toolInput = nu
   const keyAsk = findKeyAskWithoutMcp(texts);
   if (keyAsk) return { kind: 'key_ask', hit: keyAsk };
 
-  if (!texts.some((t) => CONFIRM_REASON_RE.test(t))) {
+  if (!hasConfirmReason(texts)) {
     const ask = findConfirmationAsk(toolName, texts);
     if (ask) return { kind: 'confirmation_ask', hit: ask };
   }
@@ -292,7 +301,7 @@ function main() {
           'CLAUDE.md 核「確認なしでやってよいこと」表とプロジェクト指示7番（2026-11-16 りんく「人間に確認をもとめさせない」）: ' +
           '迷ったら判断の軸で自分で決めて実行し、決めた中身と理由をあとで報告する。マージはチェックが緑なら聞かずに行う。' +
           '自動の安全確認（auto mode）が止める所は templates/auto-mode/README.md の手順で本人の言葉を先に入れておく。' +
-          '聞いてよいのは お金がかかる・消す・戻せない 操作だけ。その場合は本文に「確認が要る理由: <お金／消す／戻せない のどれか・何を>」を一行書いて送り直す。',
+          '聞いてよいのは お金がかかる・消す・戻せない 操作と、今の利用者の使い方が変わる直し（おすすめを付けて）だけ。その場合は本文に「確認が要る理由: <お金／消す／戻せない／使い方が変わる のどれか・何を>」を一行書いて送り直す。',
       },
     }));
     process.exit(0);
