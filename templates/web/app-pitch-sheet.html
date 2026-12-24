@@ -1,0 +1,83 @@
+<!--
+  アプリの得を伝える、下から出る小さな案内の金型（スマホの Web だけ）
+  2026-12-24 りんく「ウェブ版とアプリ版の訴求は参考になるので、全体設計を参考にしてください」（ニコ動のスマホ Web の画面）。
+  決まり: docs/ai-rules/15_APP_LINK_FROM_WEB.md §2 の8
+
+  ニコ動から取ったもの:
+    - 見出しは「使う人の得」を1つ（ニコ動は「ニコ動アプリは会員登録が不要！」）。利点は2つまで。
+    - 主ボタン「アプリで開く」と同じ大きさの「Web で続ける」（横に並べて画面の下3割に収める）と右上の ×。入れたくない人はそのまま Web に残れる。
+    - 「アプリが入っているのに開かないとき」の説明へのリンク。
+  ニコ動から取らなかったもの:
+    - 開いてすぐ、画面の真ん中を覆う窓。Google は「アプリの案内も、中身を隠す窓は避けて、画面の一部だけの帯にする」と言っている
+      （https://developers.google.com/search/docs/appearance/avoid-intrusive-interstitials）。検索から来た人の離脱と順位に響く。
+      だからこの案内は「画面の下3割まで・後ろのページは触れる・最初のページでは出さない」。check-app-link.mjs --registry が、
+      開いて2秒で画面の3割以上をふさぐ窓やアプリの案内を赤にする。
+
+  出すとき（どれか）:
+    - 同じ訪問の2ページ目から（最初に開いたページでは出さない。検索から来た人がまず中身を見られる）
+    - data-app-pitch を付けた要素が押されたとき（通知を受け取る・履歴を残す など、アプリの方が良くできる操作。押したその場で出す）
+  出さないとき: PC・アプリの中（Capacitor・ホーム画面から開いた Web アプリ）・× か「Web で続ける」を押してから14日・同じ訪問で一度出したあと。
+
+  置換するプレースホルダ（app-download-section.html・app-open-button.html と同じ値）:
+    {{ascAppId}} {{playPackageName}} {{serviceId}} {{appleProviderToken}} {{appOpenOrigin}} {{appName}} {{helpUrl}}
+    {{pitchHeadline}} {{pitchPoint1}} {{pitchPoint2}} = 各リポの app.config.json の stores.appPitch（見出し30字・利点40字まで）。
+      ★そのアプリで本当にできることだけを書く（ストアの説明と食い違う得を書かない。ニコ動の「会員登録が不要」も実際にそう）。
+      見出しが空ならこの案内は出ない。
+-->
+<aside id="app-pitch" class="app-pitch" aria-label="{{appName}} のアプリ" hidden>
+  <button type="button" class="app-pitch__close" data-pitch-dismiss aria-label="閉じる">×</button>
+  <p class="app-pitch__title">{{pitchHeadline}}</p>
+  <ul class="app-pitch__points">
+    <li>{{pitchPoint1}}</li>
+    <li>{{pitchPoint2}}</li>
+  </ul>
+  <div class="app-pitch__actions">
+    <button type="button" class="app-pitch__secondary" data-pitch-dismiss>Web で続ける</button>
+    <a id="app-pitch-open" class="app-pitch__primary" href="#">アプリで開く</a>
+  </div>
+  <a id="app-pitch-help" class="app-pitch__help" href="{{helpUrl}}" hidden>アプリが入っているのに開かないとき</a>
+</aside>
+<script>
+(function () {
+  var box = document.getElementById('app-pitch');
+  if (!box) return;
+  var ASC_APP_ID = '{{ascAppId}}', PKG = '{{playPackageName}}', SERVICE_ID = '{{serviceId}}', PT = '{{appleProviderToken}}';
+  var ORIGIN = '{{appOpenOrigin}}'.replace(/\/$/, ''), HELP = '{{helpUrl}}';
+  var ua = navigator.userAgent || '';
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/.test(ua);
+  var inApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
+    || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var title = box.querySelector('.app-pitch__title');
+  if (!(isIOS || isAndroid) || inApp || !title.textContent.trim() || /\{\{/.test(title.textContent)) return;
+  box.querySelectorAll('.app-pitch__points li').forEach(function (li) { if (!li.textContent.trim() || /\{\{/.test(li.textContent)) li.remove(); });
+
+  var KEY = 'appPitchDismissedUntil:' + SERVICE_ID, VIEWS = 'appPitchViews:' + SERVICE_ID, SHOWN = 'appPitchShown:' + SERVICE_ID;
+  function get(store, k) { try { return store.getItem(k); } catch (e) { return null; } }
+  function set(store, k, v) { try { store.setItem(k, v); } catch (e) { /* 保存できない端末でも案内は出せる */ } }
+  if (Number(get(localStorage, KEY) || 0) > Date.now()) return;
+
+  // 押したときの行き先: iPhone は開く用の住所（入っていればアプリの同じ画面）、Android は intent://、どちらも無ければストア。出所の印を付ける
+  var src = (/^[a-z0-9_]+$/.test(SERVICE_ID) ? SERVICE_ID : 'site') + '_web';
+  var q = 'utm_source=' + src + '&utm_medium=sheet&utm_campaign=app_open';
+  var hasApple = /^\d{6,12}$/.test(ASC_APP_ID), hasPlay = /^[A-Za-z]\w*(\.[A-Za-z_]\w*)+$/.test(PKG);
+  var play = 'https://play.google.com/store/apps/details?id=' + PKG + '&referrer=' + encodeURIComponent(q);
+  var apple = 'https://apps.apple.com/jp/app/id' + ASC_APP_ID + '?' + (/^\d+$/.test(PT) ? 'pt=' + PT + '&' : '') + 'ct=' + (src + '_sheet').slice(0, 30) + '&mt=8';
+  var href = '';
+  if (isAndroid && hasPlay) href = 'intent://' + location.host + location.pathname + '?' + q + '#Intent;scheme=https;package=' + PKG + ';S.browser_fallback_url=' + encodeURIComponent(play) + ';end';
+  else if (isIOS && /^https:\/\//.test(ORIGIN)) href = ORIGIN + location.pathname + '?' + q;
+  else if (isIOS && hasApple) href = apple;
+  if (!href) return;
+  document.getElementById('app-pitch-open').href = href;
+  if (/^https:\/\//.test(HELP)) document.getElementById('app-pitch-help').hidden = false;
+
+  function show() { if (get(sessionStorage, SHOWN)) return; set(sessionStorage, SHOWN, '1'); box.hidden = false; }
+  box.querySelectorAll('[data-pitch-dismiss]').forEach(function (b) {
+    b.addEventListener('click', function () { box.hidden = true; set(localStorage, KEY, String(Date.now() + 14 * 864e5)); });
+  });
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-app-pitch]')) show(); });
+  var views = Number(get(sessionStorage, VIEWS) || 0) + 1;
+  set(sessionStorage, VIEWS, String(views));
+  if (views >= 2) setTimeout(show, 1500);
+})();
+</script>
