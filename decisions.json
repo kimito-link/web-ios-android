@@ -534,6 +534,20 @@
         "prompt": ["全体設定", "全体ルール", "今後は", "二度と", "忘れ", "わすれ", "何度も", "なんども"],
         "path": ["decisions\\.json$"]
       }
+    },
+    {
+      "id": "root-cause-only",
+      "date": "2026-11-23",
+      "quote": "全体設定として根本解決のみめざして 目先の解決はださないで（2026-12-24「すぐに表面的解決ににげて根本解決しないほうこうにもっていくののやめてほしい」）",
+      "rule": "原因を突き止めてから直す。直したら「原因:」「再発防止:」を書く。応急の案を人に選ばせない。一時対応は本番が止まっているときだけで「一時対応」＋根本の Issue #番号。原因不明で止まらない（残すなら #Issue）",
+      "source": "docs/ai-rules/27_ROOT_CAUSE_ONLY.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-root-cause.mjs", "mode": "deny" }
+      ],
+      "triggers": {
+        "prompt": ["直して", "なおして", "なおってない", "直ってない", "治って", "不具合", "バグ", "エラー", "落ちる", "動かない", "(検査|チェック|CI|テスト)が?赤", "失敗", "再発", "根本", "表面", "応急", "対処療法", "対症療法"],
+        "command": ["\\b(vitest|jest|pytest|playwright)\\b", "npm\\s+(run\\s+)?test", "gh\\s+run\\s+(view|rerun)", "actions/runs/\\d+/(rerun|logs)"]
+      }
     }
   ]
 }

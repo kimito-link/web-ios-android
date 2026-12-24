@@ -28,7 +28,7 @@
 - **守らせ方**: `.claude/hooks/` は**あなたには効かない**。代わりに CI（`npm run verify`・`no-regression`）・
   `templates/scripts/` の lint CHECK・`templates/diagnostics/` が赤にする。直したら関係する検査を自分で走らせる。
 - **消してはいけない機能**: リポ直下の `features.json`。**進み具合と確定事項**: `handoff.md`。**本人が決めたこと**: `decisions.json`（下の台帳）。
-- **判断の軸**: 事業の数字（`docs/ai-rules/07`）→ 根本解決（`docs/ai-rules/01` §2-1）→ 人に聞かず決めて報告。
+- **判断の軸**: 事業の数字（`docs/ai-rules/07`）→ 根本解決（`docs/ai-rules/27`）→ 人に聞かず決めて報告。
 - **定型の再利用**: 同じ機械作業を AI に投げない。先に `node scripts/lookup-script.mjs "<作業>"` で探す（`_docs/SCRIPT-REGISTRY-LOOP.md`）。
 - **検査のパス**: 本文の `scripts/check-*.mjs` は、ここでは `templates/scripts/` の下。
 
@@ -37,7 +37,7 @@
 - **人に確認を求めず決めて進め、報告する**。OK 待ちはお金・消す・戻せない操作だけ。押す・貼る・見る・スクショを人に頼まない（`docs/ai-rules/08`）。渡す文は返事に書く。
 - **直すのは頼まれた所だけ**。`消してよい: 名前（理由）` をコミット文か PR 本文に書かずに、機能・テスト・ファイルを消さない（`docs/ai-rules/11`）。
 - **テストを消さない・弱めない・`.skip` で止めない。直したら必ず走らせる**。赤のまま進めない・報告しない。`--no-verify` 等で門を迂回しない。
-- **根本原因を直す**。症状を消すだけの応急処置を出さない。
+- **根本原因を直す**。症状を消すだけの応急処置を出さない・人に選ばせない。直したら「原因:」「再発防止:」を書く（`docs/ai-rules/27_ROOT_CAUSE_ONLY.md`）。
 - **Web の公開は `templates/deploy-guard/` の本番との比較を通す**（迂回しない。消える公開を止める門）。
 - **PR 本文の最初に4行**: `担当AI:`／`目的:`／`状態:`／`次にすること:`。
 
@@ -82,7 +82,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 ### 決まり（`docs/ai-rules/`・番号順）
 
 - [`docs/ai-rules/00_START_HERE.md`](docs/ai-rules/00_START_HERE.md) — AI 実装ルールセットの使い方（最短3ステップ）
-- [`docs/ai-rules/01_CORE_RULES.md`](docs/ai-rules/01_CORE_RULES.md) — 人間と AI の両方が守る共通基準（重複実装をしない・根本解決 §2-1）
+- [`docs/ai-rules/01_CORE_RULES.md`](docs/ai-rules/01_CORE_RULES.md) — 人間と AI の両方が守る共通基準（重複実装をしない・コード構成 §2-1）
 - [`docs/ai-rules/02_WORKFLOW.md`](docs/ai-rules/02_WORKFLOW.md) — 要件定義からデプロイ後の検証までの標準の流れ
 - [`docs/ai-rules/03_REVIEW_CHECKLIST.md`](docs/ai-rules/03_REVIEW_CHECKLIST.md) — 出す前のレビュー点検表
 - [`docs/ai-rules/04_SELF_VERIFICATION.md`](docs/ai-rules/04_SELF_VERIFICATION.md) — 04 自己検証できる製品を作る(計器の思想)
@@ -108,6 +108,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - [`docs/ai-rules/24_CROSS_AI_REVIEW.md`](docs/ai-rules/24_CROSS_AI_REVIEW.md) — 直した AI とは別の AI に、読むだけでレビューさせる
 - [`docs/ai-rules/25_PERSON_DISPLAY.md`](docs/ai-rules/25_PERSON_DISPLAY.md) — 25. 人の表示
 - [`docs/ai-rules/26_WEB_APP_PARITY.md`](docs/ai-rules/26_WEB_APP_PARITY.md) — 26. Web とアプリの両立
+- [`docs/ai-rules/27_ROOT_CAUSE_ONLY.md`](docs/ai-rules/27_ROOT_CAUSE_ONLY.md) — 27. 症状を消すだけの直しで終わらせない
 
 ### 進め方（`docs/ai-workflows/`）
 

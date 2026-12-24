@@ -514,6 +514,17 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision|mcp__hearthbot__post_widget|AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-root-cause.mjs\"",
+            "timeout": 10,
+            "statusMessage": "表面的な直しで終えていないかのチェック中..."
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -630,6 +641,11 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-decision-recorded.mjs\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-root-cause.mjs\"",
             "timeout": 10
           }
         ]

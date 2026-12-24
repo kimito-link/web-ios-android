@@ -71,6 +71,7 @@ project-root/
    X の URL は各リポの決まった部品1か所（`person-link: canonical`）だけで組む。金型は `templates/person-chip/`、点検は `check-person-display.mjs`（lint CHECK 44）
 25. ★**Web とアプリ（Expo・Capacitor・TWA）の両方で出すサービスは** `26_WEB_APP_PARITY.md`。ログイン中かはサーバーの「自分は誰？」1本で決め、`Platform.OS === 'web'`・`document.cookie`・`localStorage`・`window.Clerk` で決めない。分からないときはゲスト扱いにしない。
    アプリのログインは OS のログイン画面で行い戻りの印をアプリに入れる。金型は `templates/auth-state/`、点検は `check-auth-parity.mjs`（lint CHECK 45）
+26. ★**不具合・検査の赤・「なおってない」を直すときは** `27_ROOT_CAUSE_ONLY.md`。原因を突き止めてから直し、報告に「原因:」「再発防止:」。応急の案を人に選ばせない。一時対応は本番が止まっているときだけで根本の Issue を同時に。
 
 ## 固定のWebルール
 

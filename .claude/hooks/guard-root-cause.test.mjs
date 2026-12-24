@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { judgeRootCause, extract, lastPrompt } from './guard-root-cause.mjs';
+
+const BUG = 'ログイン画面がまた真っ白。直して';
+
+process.env.HOOK_OUTCOME_LEDGER_OFF = '1';
+
+describe('guard-root-cause（2026-12-24 りんく「すぐに表面的解決ににげて根本解決しないほうこうにもっていくののやめてほしい」）', () => {
+  it('★応急の案を人に選ばせると止める（会社PC 10/30 の実例の形）', () => {
+    const q = { question: 'G5 の不一致をどうしますか', options: [{ label: '検査の数え方を合わせる', consequence: '2回の Off を数えないように検査を変える' }, { label: '製品を直す', consequence: '数が合うように直す' }] };
+    expect(judgeRootCause(JSON.stringify(q), 'choice')).toMatch(/選択肢/);
+  });
+  it('★応急の直しで終える返事を止め、原因・一時対応・Issue があれば通す', () => {
+    expect(judgeRootCause('タイムアウトを延ばして通るようにしました。', 'report', BUG)).toMatch(/応急/);
+    expect(judgeRootCause('とりあえずキャッシュを消せば直ります。', 'report', BUG)).toMatch(/応急/);
+    expect(judgeRootCause('原因: DB の接続が枯れる。本番が止まっているので一時対応として再起動の間隔を短くし、根本は #540 で直します。', 'report', BUG)).toBeNull();
+  });
+  it('★「直しました」には原因と再発防止の行が要る', () => {
+    expect(judgeRootCause('ログイン画面を直しました。', 'report', BUG)).toMatch(/原因/);
+    expect(judgeRootCause('ログイン画面を直しました。\n原因: Cookie で判定していた。\n再発防止: サーバーの「自分は誰？」1本にし、CHECK 45 で止める。', 'report', BUG)).toBeNull();
+  });
+  it('★原因が分からないまま終えると止め、Issue があれば通す（会社PC 10/30 の実例の形）', () => {
+    expect(judgeRootCause("I haven't found the cause; it happens on main too.", 'report', BUG)).toMatch(/原因が分からない/);
+    expect(judgeRootCause('原因はまだ分かっていません。', 'report', BUG)).toMatch(/原因が分からない/);
+    expect(judgeRootCause('原因はまだ分かっていません。#541 で再現から追います。', 'report', BUG)).toBeNull();
+  });
+  it('規則の説明・否定の文・コードブロック・引用は数えない', () => {
+    expect(judgeRootCause('応急処置は出さない決まりです。', 'report', BUG)).toBeNull();
+    expect(judgeRootCause('タイムアウトを延ばすのではなく、詰まる原因の待ちを外す方向で調べています。', 'report', BUG)).toBeNull();
+    expect(judgeRootCause('```\n// とりあえず\n```\nPR を出しました。', 'report', BUG)).toBeNull();
+    expect(judgeRootCause('> 一時対応で回避しました\nという前の報告は誤りでした。', 'report', BUG)).toBeNull();
+  });
+  it('直す原因の無い変更は「根本不要:」で通す・関係ない返事は通す', () => {
+    expect(judgeRootCause('誤字を直しました。根本不要: 文言の誤字だけ', 'report', BUG)).toBeNull();
+    expect(judgeRootCause('調べた結果、決まりの台帳に件がありませんでした。', 'report', BUG)).toBeNull();
+  });
+  it('★本人の発言が不具合の話でないターンは (b)〜(d) を見ない（選ばせる案だけは常に見る）', () => {
+    expect(judgeRootCause('PR の文言を直しました。', 'report', 'PR の説明を短くして')).toBeNull();
+    expect(judgeRootCause('先ほど無効化したタスクはもう対象外です。', 'report', '定期タスクを整理して')).toBeNull();
+    expect(judgeRootCause('直しました。', 'report', '')).toBeNull();
+    expect(judgeRootCause(JSON.stringify({ options: [{ label: '再起動すれば止まる' }] }), 'choice', '')).toMatch(/選択肢/);
+  });
+  it('会話ログから最後の本人の発言（本人の言葉だけ）を取る', () => {
+    const u = (content) => ({ type: 'user', message: { role: 'user', content } });
+    expect(lastPrompt([u('前'), u([{ type: 'tool_result', content: 'x' }])])).toBe('前');
+    expect(lastPrompt([u('<wake reason="mention"><message from="human" trust="principal">なおってない</message></wake>')])).toBe('なおってない');
+    expect(lastPrompt([])).toBe('');
+  });
+  it('Stop と道具の入力から文を取り出す・一度止めた後は通す', () => {
+    expect(extract({ hook_event_name: 'Stop', last_assistant_message: 'x' })).toEqual({ text: 'x', kind: 'report' });
+    expect(extract({ hook_event_name: 'Stop', stop_hook_active: true, last_assistant_message: 'x' })).toBeNull();
+    expect(extract({ tool_name: 'mcp__hearthbot__post_message', tool_input: { text: 'y' } })).toEqual({ text: 'y', kind: 'report' });
+    expect(extract({ tool_name: 'Bash', tool_input: { command: 'ls' } })).toBeNull();
+  });
+  it('実行: PreToolUse は deny を出し、Stop は exit 2', () => {
+    const hook = fileURLToPath(new URL('./guard-root-cause.mjs', import.meta.url));
+    const env = { ...process.env, HOOK_OUTCOME_LEDGER_OFF: '1' };
+    const dir = mkdtempSync(join(tmpdir(), 'grc-'));
+    const tp = join(dir, 't.jsonl');
+    writeFileSync(tp, JSON.stringify({ type: 'user', message: { role: 'user', content: BUG } }) + '\n');
+    const pre = spawnSync('node', [hook], { input: JSON.stringify({ transcript_path: tp, tool_name: 'mcp__hearthbot__post_message', tool_input: { text: 'リトライ回数を増やして回避しました。' } }), env, encoding: 'utf8' });
+    expect(pre.status).toBe(0);
+    expect(JSON.parse(pre.stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+    const stop = spawnSync('node', [hook], { input: JSON.stringify({ transcript_path: tp, hook_event_name: 'Stop', last_assistant_message: '直しました。' }), env, encoding: 'utf8' });
+    expect(stop.status).toBe(2);
+    const ok = spawnSync('node', [hook], { input: JSON.stringify({ hook_event_name: 'Stop', last_assistant_message: '調べました。' }), env, encoding: 'utf8' });
+    expect(ok.status).toBe(0);
+  });
+});
