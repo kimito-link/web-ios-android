@@ -24,6 +24,7 @@
  *        台帳に無いまま緑だった。表に載る＝決まりなので、目印の有無ではなく行そのものを台帳と突き合わせる）
  *   5. 比較元にある id が消えたのに、コミット文／PR 本文に `消してよい: <id>（理由）` が無い
  *      （宣言の読み方は check-unrequested-removal.mjs の parseDeclarations を再利用）
+ *   6. 件に triggers（差し込む条件）か triggersNone（差し込まない理由）のどちらか一方が無い・正規表現が壊れている（2026-12-24）
  *
  * ■ 核の「日付つきの本人決定」と台帳の結び方（壊れにくさ優先）
  *   核の中で「YYYY-MM-DD（12字以内）本人|りんく」を見つけ、直後（指示・指定・決定のあと）に「…」があれば
@@ -140,6 +141,7 @@ export function problemsOf(e, fs) {
   const hasUn = typeof e.unenforced === 'string' && e.unenforced.trim().length > 0;
   if (enf.length === 0 && !hasUn) p.push(`${tag} ★止める検査（enforcedBy）も、止められない理由（unenforced）も無い`);
   if (enf.length > 0 && hasUn) p.push(`${tag} enforcedBy と unenforced の両方がある（止めているなら unenforced を消す。足りないなら enforcedBy を外して理由を書く）`);
+  p.push(...triggerProblemsOf(e, tag));
   for (const b of enf) {
     const where = `${tag} ${b && b.path}`;
     if (!b || !Object.hasOwn(KINDS, b.kind)) { p.push(`${where}: kind は ${Object.keys(KINDS).join('/')} のどれか`); continue; }
@@ -162,6 +164,32 @@ export function problemsOf(e, fs) {
       if (!has('templates/scripts/lint-pre-submission.mjs')) p.push(`${where}: lint-pre-submission.mjs から呼ばれていない`);
     }
   }
+  return p;
+}
+
+/**
+ * 6. 件に triggers（どの作業のとき差し込むか）か triggersNone（差し込まない理由）のどちらか一方が要る（2026-12-24）。
+ *   忘れの指摘24件のうち13件は「書いてあったのに、その作業のときに目の前に無かった」。hook inject-decisions-for-task が
+ *   triggers に当たった件だけを差し込むので、triggers の無い件は書いてあっても出てこない。
+ */
+export const TRIGGER_KEYS = Object.freeze(['prompt', 'path', 'command']);
+export function triggerProblemsOf(e, tag) {
+  const p = [];
+  const t = e.triggers;
+  const hasNone = typeof e.triggersNone === 'string' && e.triggersNone.trim().length > 0;
+  if (t === undefined && !hasNone) return [`${tag} ★triggers（どの言葉・ファイル・コマンドのとき差し込むか）も triggersNone（差し込まない理由）も無い＝書いてあっても作業のときに出てこない`];
+  if (t !== undefined && hasNone) return [`${tag} triggers と triggersNone の両方がある（どちらか一方）`];
+  if (t === undefined) return p;
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return [`${tag} triggers は { prompt, path, command } の object`];
+  let n = 0;
+  for (const [k, v] of Object.entries(t)) {
+    if (!TRIGGER_KEYS.includes(k)) { p.push(`${tag} triggers の ${k} は使えない（${TRIGGER_KEYS.join('/')} のどれか）`); continue; }
+    if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x)) { p.push(`${tag} triggers.${k} は空でない文字列の配列`); continue; }
+    for (const re of v) {
+      try { new RegExp(re, 'i'); n++; } catch { p.push(`${tag} triggers.${k} の正規表現が壊れている: ${re}`); }
+    }
+  }
+  if (n === 0 && p.length === 0) p.push(`${tag} triggers に1つも当てる条件が無い`);
   return p;
 }
 
@@ -292,7 +320,7 @@ export function runSelftest() {
   };
   const fs = { exists: (p) => Object.hasOwn(files, p), read: (p) => files[p] || '', workflows: () => ['.github/workflows/w.yml', '.github/workflows/nr.yml'] };
   const ok = (over = {}) => ({ id: 'd1', date: '2026-11-16', quote: '全体設定として人間に確認をもとめさせない', rule: 'r', source: 'CLAUDE.md',
-    enforcedBy: [{ kind: 'hook', path: '.claude/hooks/guard-x.mjs', mode: 'deny' }], ...over });
+    enforcedBy: [{ kind: 'hook', path: '.claude/hooks/guard-x.mjs', mode: 'deny' }], triggersNone: '返事の形', ...over });
   const L = (...d) => ({ schemaVersion: 1, decisions: d });
   const core = '…（2026-11-16 本人「人間に確認をもとめさせない」）。\n★★（2026-11-16 りんく指定）。';
   const un = (id) => ok({ id, enforcedBy: [], unenforced: '意味判断' });
@@ -326,6 +354,11 @@ export function runSelftest() {
     { name: '★本人印の無い作業別の表の行の正本が台帳に無ければ赤', ok: () => J({ ledger: L(ok()), coreText: table }).exit === EXIT.FAIL },
     { name: '作業別の表の行の正本を source で全部指せば緑', ok: () => J({ ledger: L(ok(), ok({ id: 'r18', source: 'docs/r/18.md' }), ok({ id: 'r19', source: 'docs/r/19.md' })), coreText: table }).exit === EXIT.PASS },
     { name: '★表の1行に正本が2つあり片方だけ台帳にあっても赤', ok: () => J({ ledger: L(ok(), ok({ id: 'r18', source: 'docs/r/18.md' })), coreText: table }).exit === EXIT.FAIL },
+    { name: '★triggers も triggersNone も無ければ赤', ok: () => J({ ledger: L(ok({ triggersNone: undefined })) }).exit === EXIT.FAIL },
+    { name: 'triggers（正しい正規表現）は緑', ok: () => J({ ledger: L(ok({ triggersNone: undefined, triggers: { prompt: ['ログイン'], path: ['(auth|login)'] } })) }).exit === EXIT.PASS },
+    { name: '★triggers と triggersNone の両方は赤', ok: () => J({ ledger: L(ok({ triggers: { prompt: ['x'] } })) }).exit === EXIT.FAIL },
+    { name: '★壊れた正規表現は赤', ok: () => J({ ledger: L(ok({ triggersNone: undefined, triggers: { path: ['(auth'] } })) }).exit === EXIT.FAIL },
+    { name: '★知らない鍵・空の triggers は赤', ok: () => J({ ledger: L(ok({ triggersNone: undefined, triggers: { tool: ['x'] } })) }).exit === EXIT.FAIL && J({ ledger: L(ok({ triggersNone: undefined, triggers: {} })) }).exit === EXIT.FAIL },
     { name: '「止める検査」の列が無い表は見ない', ok: () => J({ ledger: L(ok()), coreText: '| 種類 | 正本 |\n|---|---|\n| x | [a](docs/zz.md) |' }).exit === EXIT.PASS },
   ];
   const failed = cases.filter((c) => { try { return !c.ok(); } catch { return true; } });

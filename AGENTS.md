@@ -158,28 +158,28 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 
 人に聞かずに従う。全文と本人の言葉は台帳、細かい決まりは各 `source`。（ ）は赤にする検査。
 
-- `no-confirmation-ask`: お金・消す・戻せない以外で、人に確認・許可・選択を求めて止まらない（聞くなら「確認が要る理由: …（hook check-human-handoff）
-- `permission-table`: 確認なしでやってよいこと／OKが要ることは核の表で決める（赤いチェックのままマージしない・外向き…（hook guard-external-actions・hook check-human-handoff）
-- `merge-without-asking`: チェックが緑の PR は「マージして」の一言を待たずにマージする（「マージしてよいですか」と聞か…（hook check-human-handoff）
-- `no-human-hands`: 人に押す・貼る・読む・Enter・スクショを頼まない。頼むなら「人に頼む理由:」と塞ぐ手当てを書…（hook check-human-handoff・check-human-script-no-wait）
+- `no-confirmation-ask`: お金・消す・戻せない以外で、人に確認・許可・選択を求めて止まらない（聞くなら「確認が要る理由: …（Claude の hook）
+- `permission-table`: 確認なしでやってよいこと／OKが要ることは核の表で決める（赤いチェックのままマージしない・外向き…（Claude の hook）
+- `merge-without-asking`: チェックが緑の PR は「マージして」の一言を待たずにマージする（「マージしてよいですか」と聞か…（Claude の hook）
+- `no-human-hands`: 人に押す・貼る・読む・Enter・スクショを頼まない。頼むなら「人に頼む理由:」と塞ぐ手当てを書…（check-human-script-no-wait）
 - `docs-subject-is-ai`: 手順書・ルール・README の手順の主語は AI。人しかできない行だけ「人の手: <理由>」を…（check-docs-no-human-steps）
-- `no-human-verification`: テスト版を入れて見る・画面を開いて確かめる・スクショを送る、を人に頼まない。API・Playwr…（hook check-human-handoff）
-- `handoff-in-chat-not-file`: りんくに渡すもの（貼る文・手順・設定値・まとめ）はファイルにせずチャットのコードブロックで渡す（hook check-human-handoff）
-- `pasted-command-says-where`: 人に渡す貼り付け用のコマンドは1行目を cd "<フォルダ>" にし、PC とシェルを添える（hook check-human-handoff）
+- `no-human-verification`: テスト版を入れて見る・画面を開いて確かめる・スクショを送る、を人に頼まない。API・Playwr…（Claude の hook）
+- `handoff-in-chat-not-file`: りんくに渡すもの（貼る文・手順・設定値・まとめ）はファイルにせずチャットのコードブロックで渡す（Claude の hook）
+- `pasted-command-says-where`: 人に渡す貼り付け用のコマンドは1行目を cd "<フォルダ>" にし、PC とシェルを添える（Claude の hook）
 - `store-fields-fill-all`: ストアに出す前に任意の欄も全部埋める（スクショは明るい背景・短い見出し）（lint check-store-fields）
 - `trademark-check`: 名前を決めたらストアに出す前に J-PlatPat で第9類・第42類を調べて store-as…（lint check-trademark）
 - `app-link-from-web`: Web に公式バッジ・apple-itunes-app・出所の印。勝手に飛ばさない（lint check-app-link）
 - `vercel-build-cost`: Vercel はサイトが変わるときだけビルドする（ignoreCommand に vercel-…（check-vercel-build-skip）
-- `auto-debug-first`: 本番の不具合は機械が先に見つけ、直した後も同じ手順で AI が確かめる。「見てください」と人に頼…（hook check-human-handoff）
-- `no-regression`: AI の修正で元々動いていた機能を消さない。消すならコミット/PR に「消してよい: 名前（理由…（hook guard-unrequested-removal・CI no-regression・check-features-alive）
-- `fable-brain-only`: Fable 5.2 は計画・設計・判断の文章だけ。コード・設定の編集や読み回しは Opus／Co…（hook guard-fable-manual-work）
-- `worktree-location`: git worktree は github/_worktrees/<リポ名>/<作業名> に作る…（hook guard-scratch-clone）
+- `auto-debug-first`: 本番の不具合は機械が先に見つけ、直した後も同じ手順で AI が確かめる。「見てください」と人に頼…（Claude の hook）
+- `no-regression`: AI の修正で元々動いていた機能を消さない。消すならコミット/PR に「消してよい: 名前（理由…（CI no-regression・check-features-alive）
+- `fable-brain-only`: Fable 5.2 は計画・設計・判断の文章だけ。コード・設定の編集や読み回しは Opus／Co…（Claude の hook）
+- `worktree-location`: git worktree は github/_worktrees/<リポ名>/<作業名> に作る…（Claude の hook）
 - `play-trader-status`: Play の事業者申告を 2027-02-01 までに（組織アカウントは全アプリ事業者・全世界配…（lint check-play-trader）
 - `eu-product-liability`: EU の改正製造物責任指令に備える（依存の自動更新・データを無料で取り戻す道・productLi…（lint check-eu-pld）
 - `app-update-prompt`: iOS・Android・Chrome 拡張は、ストアで入手できるようになった新しい版を古い版の人…（lint check-app-update）
 - `notice-entry-bell`: お知らせの一覧があるアプリは、ログイン後の上のバーの右にベルをいつも出す（未読だけ赤い印・1回で…（lint check-notice-entry）
 - `cross-ai-review`: コードを直したら本番に出す前に、別の AI に読むだけでレビューさせる（呼び出しは cross_…（CI check-cross-review・lint check-cross-review）
-- `pr-draft-first`: PR は下書きで出し、まとめて push、準備完了で検査1回。落ちた検査は直して回す（hook guard-pr-draft）
+- `pr-draft-first`: PR は下書きで出し、まとめて push、準備完了で検査1回。落ちた検査は直して回す（Claude の hook）
 - `person-display-x-link`: 人の札はアイコン・名前・@ID・フォロワー数をセットで出し、押すと kimito.link のプ…（lint check-person-display）
 - `web-app-auth-parity`: Web とアプリを出すサービスは、ログイン中かをサーバーの「自分は誰？」1本で決める。Platf…（lint check-auth-parity）
 - `delegate-volume-work`: 本物の Claude は考える・判断する・検品する。量のある手作業は dispatch.py で…（機械では止められない）
@@ -187,14 +187,15 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - `opus-default-fable-plan`: 既定のモデルは claude-opus-5-5。深い設計のときだけ同じ会話で Fable に切り…（check-default-model）
 - `codex-balanced-use`: 自動（dispatch の auto）は Codex の枠切れを記録して戻るまで起動せず、使用率…（CI verify）
 - `pr-sweep`: 開いた PR は pr-sweep で5つに分けてから進める。「状態: 確認待ち」は「確認が要る…（CI verify）
-- `no-console-window-tasks`: Windows の定期タスクは窓を出さない。pwsh・powershell・cmd・node・p…（check-hidden-scheduled-tasks・hook guard-console-window）
-- `github-root-layout`: github 直下に置けるのはリポと決まった置き場だけ。AI の出力は _outputs/<種類…（hook guard-github-root・check-github-root）
-- `keys-via-mcp-not-human`: 鍵・トークンの値・置き場所・コピーを人に頼まない。先に MCP・コネクタで鍵の要らない道（Git…（hook check-human-handoff）
+- `no-console-window-tasks`: Windows の定期タスクは窓を出さない。pwsh・powershell・cmd・node・p…（check-hidden-scheduled-tasks）
+- `github-root-layout`: github 直下に置けるのはリポと決まった置き場だけ。AI の出力は _outputs/<種類…（check-github-root）
+- `keys-via-mcp-not-human`: 鍵・トークンの値・置き場所・コピーを人に頼まない。先に MCP・コネクタで鍵の要らない道（Git…（Claude の hook）
 - `growth-funnel-registry`: 全サービスの「来る→使い始める→払う→続ける→勧める」を成長の段の台帳(growth-funne…（CI verify）
 - `no-ai-slop`: AIスロップ（紫のグラデ・角丸＋片側線・絵文字の乱発・ポエム調・「〜を、〜。」・同じ文の繰り返し…（CI check-ai-slop）
-- `fit-window-before-screen-ops`: AI が画面を操作する前に、操作する窓を画面いっぱいに合わせる（Chrome は resize_…（hook guard-fit-window）
-- `verify-before-done`: 完了・マージと言う前に、実際の場所（本番・PC・画面）で動かし、人が使って分かりやすいかまで確か…（hook guard-done-claim・CI check-real-verification）
+- `fit-window-before-screen-ops`: AI が画面を操作する前に、操作する窓を画面いっぱいに合わせる（Chrome は resize_…（Claude の hook）
+- `verify-before-done`: 完了・マージと言う前に、実際の場所（本番・PC・画面）で動かし、人が使って分かりやすいかまで確か…（CI check-real-verification）
 - `free-resources`: 各AIが共通の入口で無料API・ローカルLLM・契約内特典を探す。既定は端末内。追加料金や送信許…（free-resources）
 - `behavior-kept`: 触った機能は、決まった入力で動かして見えたもの（features.json の behavior…（CI check-behavior-kept・CI check-features-alive）
+- `record-standing-decisions`: 本人が決まりを言った・忘れを指摘したターンは、decisions.json か memory に…（check-decisions-enforced）
 
 <!-- agents-map:end -->

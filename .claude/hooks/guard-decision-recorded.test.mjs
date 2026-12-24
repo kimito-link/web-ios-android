@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { judge, STANDING_RE } from './guard-decision-recorded.mjs';
+
+process.env.HOOK_OUTCOME_LEDGER_OFF = '1';
+const user = (text) => ({ type: 'user', message: { role: 'user', content: text } });
+const toolResult = () => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] } });
+const said = (text) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } });
+const use = (name, input) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'x', name, input }] } });
+
+describe('guard-decision-recorded（2026-12-24 忘れの指摘24件のうち11件が未記録）', () => {
+  it('本人の決まり・忘れの指摘の言い回しを拾う', () => {
+    for (const t of ['これも全体設定に', 'おぼえてない　100年後安心できる設計で', 'なんどもいいますが', '今後はこうして', 'その話わすれた？', 'おなじことくりかえして対処療法ではないですか？'])
+      expect(STANDING_RE.test(t), t).toBe(true);
+    for (const t of ['PR をマージして', 'ログイン画面を直して', 'また明日']) expect(STANDING_RE.test(t), t).toBe(false);
+  });
+  it('★決まりを言われたのにどこにも書かずに終えると止める', () => {
+    const r = judge([user('人を出すときは押すと kimito.link へ。全体設定に'), said('直しました')]);
+    expect(r.block).toBe(true);
+    expect(r.reason).toContain('記録不要');
+  });
+  it('関係ない発言では止めない', () => {
+    expect(judge([user('このバグ直して'), said('直しました')]).block).toBe(false);
+  });
+  it('decisions.json・memory・CLAUDE.md に書けば通す', () => {
+    const p = user('全体設定にして');
+    expect(judge([p, use('Edit', { file_path: '/r/decisions.json' }), toolResult(), said('済み')]).block).toBe(false);
+    expect(judge([p, use('mcp__memory__memory_write', { path: '/channel_private/x.md' }), toolResult()]).block).toBe(false);
+    expect(judge([p, use('Write', { file_path: 'C:\\Users\\info\\.claude\\projects\\x\\memory\\rule.md' })]).block).toBe(false);
+    expect(judge([p, use('Bash', { command: "python3 - <<'E'\njson.dump(d, open('decisions.json','w'))\nE" })]).block).toBe(false);
+  });
+  it('★読んだだけ（cat decisions.json）では通さない', () => {
+    expect(judge([user('全体設定にして'), use('Bash', { command: 'cat decisions.json' }), toolResult(), said('読みました')]).block).toBe(true);
+  });
+  it('「記録不要: 理由」「記録済み: 場所」を返事に書けば通す（スレッドの post_message の本文でもよい）', () => {
+    expect(judge([user('毎回これやって'), said('やりました。\n記録不要: 今回だけの作業の言い回し')]).block).toBe(false);
+    expect(judge([user('毎回これやって')], '記録済み: decisions.json の pr-sweep').block).toBe(false);
+    expect(judge([user('忘れてる'), use('mcp__hearthbot__post_message', { text: '直しました。\n記録済み: memory forgetting-2026-12-24' })]).block).toBe(false);
+  });
+  it('本人の発言より前の書き込みは数えない（そのターンで書く）', () => {
+    expect(judge([use('Edit', { file_path: 'decisions.json' }), toolResult(), user('全体設定に'), said('はい')]).block).toBe(true);
+  });
+  it('貼り付けた長い資料の奥の言葉では止めない（先頭600字だけ見る）', () => {
+    expect(judge([user('この引き継ぎを読んで\n' + 'あ'.repeat(700) + '今後は')]).block).toBe(false);
+  });
+  it('実際の起動: 止めるときは exit 2 と理由、stop_hook_active なら通す', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gdr-'));
+    const tp = join(dir, 't.jsonl');
+    writeFileSync(tp, [user('全体設定に'), said('はい')].map((e) => JSON.stringify(e)).join('\n'));
+    const hook = fileURLToPath(new URL('./guard-decision-recorded.mjs', import.meta.url));
+    const run = (extra) => spawnSync(process.execPath, [hook], { input: JSON.stringify({ hook_event_name: 'Stop', transcript_path: tp, session_id: 's', ...extra }), encoding: 'utf8', env: { ...process.env } });
+    const a = run({});
+    expect(a.status).toBe(2);
+    expect(a.stderr).toContain('決まりの記録漏れ');
+    expect(run({ stop_hook_active: true }).status).toBe(0);
+    expect(run({ transcript_path: join(dir, 'none.jsonl') }).status).toBe(0);
+  });
+});

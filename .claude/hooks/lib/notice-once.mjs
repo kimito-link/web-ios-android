@@ -28,3 +28,11 @@ export function firstTime(hook, sessionId, content, dir = process.env.NOTICE_ONC
   } catch {}
   return true;
 }
+
+/** このセッションで出した記録を忘れる（会話が要約されたあと、同じ知らせをもう一度出せるようにする。2026-12-24）。 */
+export function forgetSession(hook, sessionId, dir = process.env.NOTICE_ONCE_DIR || join(tmpdir(), 'notice-once')) {
+  const sid = String(sessionId || 'unknown').replace(/[^\w.-]/g, '_');
+  try {
+    writeFileSync(join(dir, `${hook}-${sid}.txt`), '');
+  } catch {}
+}
