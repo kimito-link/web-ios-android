@@ -337,7 +337,9 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         with open(log, encoding="utf-8", errors="replace") as f:
             out = f.read()
         real = dispatch.BRAIN_ALIASES.get(name, (name, None))[0]
-        info = {"name": name, "model": model, "seconds": round(time.time() - t0), "log": log}
+        # 記録 (.cross-review/*.json) は各リポに commit されるので、PC の絶対パスを書かない
+        # (2026-12-24 tsuioku #1931 で check-absolute-paths が赤)。ログの置き場所は dispatch.RUNS で決まっているのでファイル名だけ残す
+        info = {"name": name, "model": model, "seconds": round(time.time() - t0), "log": os.path.basename(log)}
         after = (snapshot(copy), snapshot_origin(cwd))
         if after != before:
             return {**info, "status": "violated", "reason": "読むだけの約束を破って写しか元のリポのファイル・ref を変えた",
