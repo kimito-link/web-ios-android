@@ -193,7 +193,17 @@ export function judgeUnverified(text, scan) {
   const ss = sentences(text);
   // 形の芯: このターンに動くもの（プログラム・設定）を変え、その後に実際の場所を1度も触っていない。言い回しだけで当てると
   // 再生で止めた返事の4分の3が誤り（確かめた後の「試してみて」・測った範囲の正直な報告・製品の画面の文）だった。
-  if (!scan.editedThisTurn || scan.realAfterEdit) return null;
+  if (!scan.editedThisTurn) return null;
+  // (B) 確かめを人に回すのは、変えた後に何かを触っていても止める（再生で、確かめを回す返事は変えた後の実地の有無と関係なく8件中7件が正しい止めだった）
+  if (!HANDOFF_OK_RE.test(text)) {
+    for (const s of ss) {
+      const m = s.match(HAND_VERIFY_RE);
+      if (!m || NEG_AFTER_RE.test(s.slice(m.index + m[0].length)) || /(しまいました|しました|してよい|よろしい)/.test(s.slice(m.index + m[0].length))) continue; // 過去のお詫び・戻せない操作の承認
+      if (scan.realAfterEdit && /(確かめ|確認し)ました/.test(text) && !/(実機|スマホ|反映|普段の Chrome)/.test(s)) continue; // 自分で確かめた後の「試してみてください」
+      return `(B) 「${s.slice(0, 50)}」と確かめを人に回している。AI が自分で試して、見えたものを書く（本当に人しかできないなら「人に頼む理由: …」を一行）`;
+    }
+  }
+  if (scan.realAfterEdit) return null;
   const pendingOk = PENDING_OK_RE.test(text);
   for (const s of ss) {
     const m = s.match(ADMIT_RE);
@@ -203,13 +213,6 @@ export function judgeUnverified(text, scan) {
     if (pendingOk && /未確認/.test(m[0])) continue;
     if (REASON_RE.test(s)) continue; // 試せない理由を書いている
     return `(A) 「${s.slice(0, 50)}」と確かめないまま報告を締めている。先に実際の場所で試す（会社PCは Remote Control・画面は Chrome／内蔵ブラウザ・本番は curl／Playwright）。どうしても試せないなら「未確認: <何を>（試せない理由: <試した AI の道とだめだった理由> ／ #Issue）」の形で書く`;
-  }
-  if (!HANDOFF_OK_RE.test(text)) {
-    for (const s of ss) {
-      const m = s.match(HAND_VERIFY_RE);
-      if (!m || NEG_AFTER_RE.test(s.slice(m.index + m[0].length)) || /(しまいました|しました|してよい|よろしい)/.test(s.slice(m.index + m[0].length))) continue; // 過去のお詫び・戻せない操作の承認
-      return `(B) 「${s.slice(0, 50)}」と確かめを人に回している。AI が自分で試して、見えたものを書く（本当に人しかできないなら「人に頼む理由: …」を一行）`;
-    }
   }
   for (const s of ss) {
     const g = s.match(GUESS_RE);
