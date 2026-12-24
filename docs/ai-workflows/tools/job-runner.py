@@ -582,6 +582,44 @@ def make_worktree(cwd, name, base, branch=None):
     return path, None
 
 
+def before_is_repo(cwd):
+    return git(cwd, "rev-parse", "--git-dir")[0] == 0
+
+
+def retire_stale_attempt(cwd, name, branch, stamp=None):
+    """前回の挑戦で残った agy/issue-<n> の枝と job- worktree を、消さずに脇へ退ける。Returns 退けたものの説明（無ければ []）。
+    なぜ: 2026-12-24 #474。1回目が失敗して作業途中の worktree と枝が残り（中身があるので drop_worktree_if_empty が残す）、
+    2回目は「既にある枝を動かした」で失敗した。退け先は agy-old/（own_refs が見る agy/ の外）なので次の判定に混ざらない。
+    origin に同じ枝がある（PR に出した）ときは触らない。"""
+    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
+    done = []
+    rc, top = git(cwd, "rev-parse", "--show-toplevel")
+    if rc != 0:
+        return done
+    top = os.path.normpath(top.strip().splitlines()[-1])
+    path = worktree_path(top, re.sub(r"[^A-Za-z0-9._-]", "-", name[:-3]))
+    if os.path.exists(path):
+        old = "%s-old-%s" % (path, stamp)
+        if git(cwd, "worktree", "move", path, old)[0] == 0 or (not os.path.exists(os.path.join(path, ".git")) and not os.rename(path, old)):
+            done.append("worktree -> %s" % old)
+    if branch and git(cwd, "rev-parse", "-q", "--verify", "refs/heads/" + branch)[0] == 0 \
+            and git(cwd, "rev-parse", "-q", "--verify", "refs/remotes/origin/" + branch)[0] != 0:
+        new = "agy-old/%s-%s" % (branch.split("/", 1)[-1], stamp)
+        if git(cwd, "branch", "-m", branch, new)[0] == 0:
+            done.append("branch %s -> %s" % (branch, new))
+    return done
+
+
+def brains_to_try(brain, allowed):
+    """この PC で順に試す頭脳。free が全滅したら、許されていれば local（Ollama。DISPATCH_OLLAMA_URL で会社PCの GPU を借りる）。
+    2026-12-25 ノートPC: 無料モデルだけで落ちた仕事を会社PCに回すと、そちらは grok から順に試して1時間止まった（#474）。
+    会社PCの GPU（qwen4:35b-a3b）は Tailscale 越しにノートPCから届き、たいてい空いている。"""
+    seq = [brain]
+    if brain == "free" and "local" in (allowed or ()):
+        seq.append("local")
+    return seq
+
+
 CONTEXT_DIR = ".job-context"
 
 
@@ -893,6 +931,7 @@ def main():
     brain = run_brain_here(meta.get("brain") or default_job_brain(meta), allowed_here)
     timeout = int(meta.get("timeout") or 3600)
     needs_commit = expects_commit(meta, task)
+    retired = retire_stale_attempt(cwd, name, expected_branch(meta)) if meta.get("issue") and before_is_repo(cwd) else []
     before = branch_heads(cwd)
     t0 = time.time()
     workdir, wt_note, base_sha = cwd, "", ""
@@ -911,20 +950,34 @@ def main():
                     "- 上で `_docs/...` を読めと書いてあってここに無いときは `.job-context/_docs/...` を読む（本体の最新の写し。読むだけで、書き換えない・コミットしない）。\n"
                     % (task, workdir, base))
     if workdir:
-        cmd = [sys.executable, DISPATCH, "--brain", brain, "--timeout", str(timeout), "--cwd", workdir]
-        if meta.get("verify"):
-            cmd += ["--verify", meta["verify"]]
-        if meta.get("issue"):
-            # ラベル agy を付けた人（りんく・Claude）が「合否はコマンドで決まる」と決めて verify: 行を書いた仕事。
-            # 本文に「レビュー」「検品」などの語があるだけで dispatch が Claude 行きにしないようにする（2026-12-02 PC 実走で誤判定）。
-            cmd += ["--delegate-anyway", "GitHub Issue %s labeled for Antigravity with a verify: line" % meta["issue"]]
-        cmd.append(task)
-        env = dict(os.environ, PYTHONIOENCODING="utf-8")
-        try:
-            p = win_subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout + 120)
-            rc, out = p.returncode, (p.stdout or "") + (p.stderr or "")
-        except subprocess.TimeoutExpired as e:
-            rc, out = -1, "runner timeout after %ss\n%s" % (timeout + 120, e.stdout if isinstance(e.stdout, str) else "")
+        earlier, prev = "", brain
+        for i, brain in enumerate(brains_to_try(brain, allowed_here)):
+            if i:
+                # 前の頭脳の経過は Issue のコメントに残す（全滅の印は外す: 判定は最後の頭脳の結果で行う）
+                earlier = "".join(ln + "\n" for ln in dispatch_summary(out, limit=50).splitlines() if ALL_FAILED not in ln)
+                earlier += "[dispatch] %s failed on this PC; trying %s next\n" % (prev, brain)
+                # 前の頭脳の書きかけを捨て、base から同じ worktree でやり直す（.job-context は除外設定なので残る）
+                git(workdir, "reset", "-q", "--hard", base_sha)
+                git(workdir, "clean", "-q", "-fd")
+                os.utime(run, None)
+            cmd = [sys.executable, DISPATCH, "--brain", brain, "--timeout", str(timeout), "--cwd", workdir]
+            if meta.get("verify"):
+                cmd += ["--verify", meta["verify"]]
+            if meta.get("issue"):
+                # ラベル agy を付けた人（りんく・Claude）が「合否はコマンドで決まる」と決めて verify: 行を書いた仕事。
+                # 本文に「レビュー」「検品」などの語があるだけで dispatch が Claude 行きにしないようにする（2026-12-02 PC 実走で誤判定）。
+                cmd += ["--delegate-anyway", "GitHub Issue %s labeled for Antigravity with a verify: line" % meta["issue"]]
+            cmd.append(task)
+            env = dict(os.environ, PYTHONIOENCODING="utf-8")
+            try:
+                p = win_subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout + 120)
+                rc, out = p.returncode, (p.stdout or "") + (p.stderr or "")
+            except subprocess.TimeoutExpired as e:
+                rc, out = -1, "runner timeout after %ss\n%s" % (timeout + 120, e.stdout if isinstance(e.stdout, str) else "")
+            out = earlier + out
+            prev = brain
+            if rc == 0 or rc == 3:
+                break
     sec = time.time() - t0
     after = branch_heads(cwd)
     if meta.get("issue"):
@@ -979,7 +1032,7 @@ def main():
     result = ["# result: %s" % name, "", "- status: %s (%s)" % (status, reason),
               "- finished: %s" % time.strftime("%Y-%m-%d %H:%M"), "- elapsed: %.0fs" % sec,
               "- brain: %s  cwd: %s" % (brain, cwd), "- worktree: %s" % (wt_note or "not isolated"),
-              "- dispatch exit: %s" % rc, "- expects commit: %s" % needs_commit]
+              "- dispatch exit: %s" % rc, "- retired earlier attempt: %s" % ("; ".join(retired) or "none"), "- expects commit: %s" % needs_commit]
     if pr_url:
         result.append("- pr: %s" % pr_url)
     result += ["", "## dispatch output", "```", out.strip(), "```",
