@@ -121,6 +121,11 @@ describe('guard-done-claim', () => {
       expect(judgeDoneClaim('「これで直りました」とは言いません。速報を取って比べます。', S(edit))).toBeNull();
       expect(judgeDoneClaim('直しました。両方をブラウザで確認、サーバーエラーなし。', S(edit, use('mcp__claude-in-chrome__navigate', { url: 'https://x.example.com/billing' })))).toBeNull();
     });
+    it('変えた後に実際の場所を触っていれば・過去のお詫び・承認の確認は止めない', () => {
+      expect(judgeUnverified('実際の拡張で結果が返ることを確かめました。試してみてください。', S(edit, chrome))).toBeNull();
+      expect(judgeUnverified('今日は何度も同じ確認をお願いしてしまいました。', S(edit))).toBeNull();
+      expect(judgeUnverified('開いていないサービスは「未確認」と表示されます。', S(edit))).toBeNull();
+    });
     it('理由つきの失敗の報告・案の説明は止めない（再生で誤りだった形）', () => {
       expect(judgeUnverified('管理者権限の PowerShell が要って止まったので、画面は確かめていません。', S(edit))).toBeNull();
       expect(judgeUnverified('向け先を変えるだけで原理的に通るはずです。', S(edit))).toBeNull();

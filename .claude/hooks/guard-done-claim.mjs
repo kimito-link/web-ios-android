@@ -191,11 +191,13 @@ export function judgeUnverified(text, scan) {
   // 31.7% を止めた（文面づくり・相談・できない理由の正直な報告まで）。変えたのに確かめずに伝えるのが本人の言う形。
   if (!scan) return null; // 会話ログが読めない（fail-open）
   const ss = sentences(text);
-  if (!scan.editedThisTurn) return null;
+  // 形の芯: このターンに動くもの（プログラム・設定）を変え、その後に実際の場所を1度も触っていない。言い回しだけで当てると
+  // 再生で止めた返事の4分の3が誤り（確かめた後の「試してみて」・測った範囲の正直な報告・製品の画面の文）だった。
+  if (!scan.editedThisTurn || scan.realAfterEdit) return null;
   const pendingOk = PENDING_OK_RE.test(text);
   for (const s of ss) {
     const m = s.match(ADMIT_RE);
-    if (!m || /未確認\s*[:：]/.test(s)) continue; // 決めた書式で正直に書いた
+    if (!m || /未確認\s*[:：]/.test(s) || /「[^」]*未確認[^」]*」/.test(s)) continue; // 決めた書式で正直に書いた・製品の画面の文
     if (!REACHABLE_RE.test(s)) continue; // AI が今すぐ見に行ける所（本番・画面・URL…）の話だけ止める（測った範囲を正直に書いた返事は止めない）
     if (/(言わない|書かない|報告しない|完了と|完了に|のに)/.test(s.slice(m.index + m[0].length, m.index + m[0].length + 12))) continue; // 決まりの説明
     if (pendingOk && /未確認/.test(m[0])) continue;
@@ -205,19 +207,14 @@ export function judgeUnverified(text, scan) {
   if (!HANDOFF_OK_RE.test(text)) {
     for (const s of ss) {
       const m = s.match(HAND_VERIFY_RE);
-      if (!m || NEG_AFTER_RE.test(s.slice(m.index + m[0].length))) continue;
+      if (!m || NEG_AFTER_RE.test(s.slice(m.index + m[0].length)) || /(しまいました|しました|してよい|よろしい)/.test(s.slice(m.index + m[0].length))) continue; // 過去のお詫び・戻せない操作の承認
       return `(B) 「${s.slice(0, 50)}」と確かめを人に回している。AI が自分で試して、見えたものを書く（本当に人しかできないなら「人に頼む理由: …」を一行）`;
     }
   }
-  {
-    const verified = scan.realAfterEdit;
-    if (!verified) {
-      for (const s of ss) {
-        const g = s.match(GUESS_RE);
-        if (!g || !STATE_RE.test(s) || /(未確認|見立て|原理的に)/.test(s)) continue;
-        return `(C) 「${s.slice(0, 50)}」と推量で状態を言っているが、${scan.edited ? '最後のコード編集より後に' : 'このセッションで'}実際の場所で確かめた形跡が無い。試して見えたことを書くか、「未確認: …（試せない理由）」と書く`;
-      }
-    }
+  for (const s of ss) {
+    const g = s.match(GUESS_RE);
+    if (!g || !STATE_RE.test(s) || /(未確認|見立て|原理的に|直すなら|するなら)/.test(s)) continue;
+    return `(C) 「${s.slice(0, 50)}」と推量で状態を言っているが、最後のコード編集より後に実際の場所で確かめた形跡が無い。試して見えたことを書くか、「未確認: …（試せない理由）」と書く`;
   }
   return null;
 }
@@ -232,7 +229,8 @@ const ADVICE =
 /** hook の判定の全体（再生でも同じものを使う）。stop=会社PCの最後の返事。 */
 export function judgeAll(text, scan, stop) {
   // Stop は、このターンにコードを変えたときだけ完了の判定をする（文面の中の「完了しました」・相談の返事を拾わない）
-  const done = stop && !scan?.editedThisTurn ? null : judgeDoneClaim(text, scan);
+  // さらに Stop は、変えた後に実際の場所を触っていれば言い回しは問わない（「〜で引けることを確認」など書き方が多様で、言い回しの判定は誤りが多かった）
+  const done = stop && (!scan?.editedThisTurn || scan.realAfterEdit) ? null : judgeDoneClaim(text, scan);
   return { done, why: done ? '試さず完了と報告しようとしている: ' + done : judgeUnverified(text, scan) };
 }
 
