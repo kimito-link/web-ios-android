@@ -4,18 +4,22 @@ import { buildPrompt, parseReview, refuseModel, costLine } from './muse-review.m
 
 describe('parseReview', () => {
   it('```json で囲まれた返事も読む・秒の順に並べる', () => {
-    const t = '確認しました。\n```json\n{"issues":[{"start":64,"end":66,"kind":"黒・空白","what":"黒地","fix":"改札の写真を入れる"},{"start":9,"end":11,"kind":"読み取れる情報","what":"QR","fix":"ぼかす"}]}\n```';
+    const t = '確認しました。\n```json\n{"scenes":[{"t":0,"seen":"a"},{"t":10,"seen":"b"},{"t":20,"seen":"c"}],"issues":[{"start":64,"end":66,"kind":"黒・空白","what":"黒地","fix":"改札の写真を入れる"},{"start":9,"end":11,"kind":"読み取れる情報","what":"QR","fix":"ぼかす"}]}\n```';
     const r = parseReview(t);
     expect(r.map((x) => x.start)).toEqual([9, 64]);
     expect(r[1].kind).toBe('黒・空白');
   });
   it('知らない種類は「その他」に寄せる', () =>
-    expect(parseReview('{"issues":[{"start":1,"end":2,"kind":"謎","what":"a","fix":"b"}]}')[0].kind).toBe('その他'));
-  it('指摘なしは空の配列', () => expect(parseReview('{"issues":[]}')).toEqual([]));
+    expect(parseReview('{"scenes":[{"t":0,"seen":"a"},{"t":10,"seen":"b"},{"t":20,"seen":"c"}],"issues":[{"start":1,"end":2,"kind":"謎","what":"a","fix":"b"}]}')[0].kind).toBe('その他'));
+  it('指摘なしは空の配列', () => expect(parseReview('{"scenes":[{"t":0,"seen":"a"},{"t":10,"seen":"b"},{"t":20,"seen":"c"}],"issues":[]}')).toEqual([]));
   it('読めない返事は null（合格にしない）', () => {
     expect(parseReview('問題ありません')).toBeNull();
     expect(parseReview('{"ok":true}')).toBeNull();
     expect(parseReview('{壊れた')).toBeNull();
+  });
+  it('見た証拠（scenes）が無い・少ない「指摘0件」は null（見ずに [] だけ返したのを合格にしない）', () => {
+    expect(parseReview('{"issues":[]}')).toBeNull();
+    expect(parseReview('{"scenes":[{"t":0,"seen":"a"}],"issues":[]}')).toBeNull();
   });
 });
 

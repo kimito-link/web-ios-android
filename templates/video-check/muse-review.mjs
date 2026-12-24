@@ -30,7 +30,8 @@ export const DEFAULT_MODEL = "meta/muse-ember-1.1";
 // 2026-12-24 りんく「べつに機密性の高い動画のときだけでいいかと」「グルメ動画とかそんなに機密性たかくない」。
 // 無料で動画を受ける Muse は無い（OpenRouter の :free は 12/16 に消えた）ので、無料で動画を受けるモデルを順に試す。
 // 先に Gemini API の無料枠（GEMINI_API_KEY・動画を直接受ける）。OpenRouter の :free は「動画は残高 $1 以上」で 402 になる（12/24 実測）ので後ろ。
-export const PUBLIC_MODELS = ["gemini:gemini-3.8-flash", "gemini:gemini-3.5-flash-lite", "nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"];
+// ★flash-lite は入れない: 12/24 スシモン動画で 64〜66秒の黒地すら拾わず「指摘0件」を4トークンで返した（見ていない）。
+export const PUBLIC_MODELS = ["gemini:gemini-3.8-flash", "nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"];
 export const USD_JPY = 155; // 表示用の目安。請求は OpenRouter の usage.cost（ドル）が正
 
 export const KINDS = ["ぼやけ", "写り込み", "テロップと絵のずれ", "読み取れる情報", "見せたい物が見えない", "黒・空白", "その他"];
@@ -51,12 +52,17 @@ export function buildPrompt({ title = "", desc = "", script = "" } = {}) {
     title ? `タイトル案: ${title}（動画の中身と合っていなければ other で指摘）` : "",
     desc ? `説明欄の下書き:\n${desc}` : "",
     script ? `台本・テロップ（秒数つきなら参考に）:\n${script}` : "",
-    "出力は JSON だけ。形式: {\"issues\":[{\"start\":秒,\"end\":秒,\"kind\":\"" + KINDS.join("|") + "\",\"what\":\"何が問題か\",\"fix\":\"どう直すか\"}]}",
-    "指摘が無ければ {\"issues\":[]}。",
+    "見た証拠として、動画を最初から最後まで約10秒おきに区切り、各区間で映っている物を scenes に1行ずつ書いてください（指摘の有無に関係なく必須）。",
+    "出力は JSON だけ。形式: {\"scenes\":[{\"t\":秒,\"seen\":\"映っている物\"}],\"issues\":[{\"start\":秒,\"end\":秒,\"kind\":\"" + KINDS.join("|") + "\",\"what\":\"何が問題か\",\"fix\":\"どう直すか\"}]}",
+    "指摘が無ければ issues は []（scenes は必ず書く）。",
   ].filter(Boolean).join("\n");
 }
 
-/** Muse の返事（前後に文章や ```json が付くことがある）から issues を取り出す。読めなければ null（合格にしない）。 */
+/** 見た証拠（scenes）が少なすぎる返事は「見ていない」として null にする最小数。 */
+export const MIN_SCENES = 3;
+
+/** Muse の返事（前後に文章や ```json が付くことがある）から issues を取り出す。
+ *  読めない・見た証拠（scenes）が MIN_SCENES 未満なら null（合格にしない。12/24 に flash-lite が見ずに [] だけ返した）。 */
 export function parseReview(text) {
   const s = String(text ?? "");
   const m = s.match(/\{[\s\S]*\}/);
@@ -64,6 +70,7 @@ export function parseReview(text) {
   let o;
   try { o = JSON.parse(m[0]); } catch { return null; }
   if (!o || !Array.isArray(o.issues)) return null;
+  if (!Array.isArray(o.scenes) || o.scenes.filter((x) => x && String(x.seen ?? "").trim()).length < MIN_SCENES) return null;
   return o.issues
     .filter((x) => x && typeof x === "object")
     .map((x) => ({
@@ -128,7 +135,7 @@ async function send(model, prompt, b64, isPublic) {
     if (!res.ok) return { ok: false, status: res.status, error: JSON.stringify(j?.error ?? j).slice(0, 400) };
     return { ok: true, text: j.choices?.[0]?.message?.content ?? "", usage: j.usage };
   } catch (e) {
-    return { ok: false, status: 0, error: e.message };
+    return { ok: false, status: 0, error: `${e.message}${e.cause ? "（" + (e.cause.code || e.cause.message || e.cause) + "）" : ""}` };
   }
 }
 
@@ -164,7 +171,7 @@ async function main() {
   console.log("見たモデル: " + model);
   console.log(model.startsWith("gemini:") || model.endsWith(":free") ? "費用: 無料の経路（0円）" : costLine(j.usage));
   const issues = parseReview(text);
-  if (!issues) { console.error("★返事を JSON として読めなかった（合格扱いにしない）:\n" + String(text).slice(0, 800)); return 3; }
+  if (!issues) { console.error("★返事を読めなかった、または見た証拠（scenes）が足りない（合格扱いにしない）:\n" + String(text).slice(0, 800)); return 3; }
 
   const out = arg("--out") || mp4.replace(/\.mp4$/i, "") + ".muse-review.json";
   fs.writeFileSync(out, JSON.stringify({ video: path.basename(mp4), model, at: new Date().toISOString(), usage: j.usage, issues }, null, 2));
