@@ -1,0 +1,38 @@
+{
+  "reviewedSha": "80d2a907c4c3473074d960800170dc8dd335fcbd",
+  "base": "6c81e6ce65e2ce1f06a64e4fd8bac0a780a6e6e1",
+  "at": "2026-12-24T00:50:11+00:00",
+  "fixedBy": "claude",
+  "what": "job-runner が Issue の作業場所を agy/issue-N の枝で作る。署名鍵の無い PC では commit 代行が Git Data API で commit する (gh_commit.py)",
+  "why": "ノートPCで検査合格の仕事が detached HEAD と鍵なしで commit できず捨てられていた",
+  "focus": "gh_commit.commit_via_api の木の作り方 (削除・実行属性・submodule)、既存枝を force せず早送りだけにしているか、手元の reset --mixed で未ステージの変更を消さないか、job-runner の枝の後片づけで他人の枝を消さないか",
+  "files": [
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/gh_commit.py",
+    "docs/ai-workflows/tools/job-runner.py",
+    "docs/ai-workflows/tools/test_dispatch_commit_on_behalf.py",
+    "docs/ai-workflows/tools/test_gh_commit.py",
+    "docs/ai-workflows/tools/test_job_runner_issues.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 4,
+      "log": "C:\\Users\\info\\AppData\\Local\\llm-proxy\\runs\\20261224-095005-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
