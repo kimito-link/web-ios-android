@@ -169,6 +169,18 @@ class CopyOnWindowsPC(unittest.TestCase):
         self.assertIn("元のリポ の ref に増えた: refs/heads/new 2", got)
         self.assertEqual(cr.snapshot_changes(before, before), [])
 
+    def test_tags_fetched_from_origin_are_not_a_violation(self):
+        copy = ("", "refs/heads/x 1", "")
+        before = (copy, ("", "abc", "refs/heads/x", ["refs/heads/x 1"]))
+        after = (copy, ("", "abc", "refs/heads/x", ["refs/heads/x 1", "refs/tags/known-good/1 t1", "refs/tags/made-here t2"]))
+        remote = {"refs/tags/known-good/1 t1", "refs/tags/made-here other"}
+        got = cr.drop_fetched_tags(before, after, remote)
+        self.assertEqual(got[1][3], ["refs/heads/x 1", "refs/tags/made-here t2"])  # 作った・sha 違いは残す
+        self.assertNotEqual(got, before)
+        only_fetched = (copy, ("", "abc", "refs/heads/x", ["refs/heads/x 1", "refs/tags/known-good/1 t1"]))
+        self.assertEqual(cr.drop_fetched_tags(before, only_fetched, remote), before)
+        self.assertNotEqual(cr.drop_fetched_tags(before, only_fetched, set()), before)  # origin が取れなければ許さない
+
     def test_read_only_git_objects_are_removed(self):
         d = tempfile.mkdtemp()
         try:

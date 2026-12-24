@@ -21,7 +21,7 @@
     だから git show でも鍵の中身は読めず、写しの中で ref を動かしても元のリポには届かない (2026-12-23 本番の初回で3役とも
     「worktree から消すだけでは git show で読める・共有の .git を動かせる」と指摘した)。
   - Codex は --sandbox read-only。Antigravity・Grok には読むだけの切り替えが無いので、走らせた後に写しの status・ref・stash と、
-    元のリポの status・HEAD・自分の ref (refs/remotes・stash・別の worktree のブランチは
+    元のリポの status・HEAD・自分の ref (refs/remotes・stash・別の worktree のブランチ・origin と同じ sha で取り込まれたタグは
     別のセッションが動かすので除く)・remote の先頭を前後で比べ、変わっていたら violated にして指摘を数えない。写しと元のリポの外への
     書き込みは見つけられない (限界。24番 §3)。push は block_outward で止め、KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない。
   - 追加の課金が要る頭脳 (dispatch の METERED_BRAINS・claude-api) は既定に入れない (決まり6)。名指ししても、その頭脳が従量なら止める。
@@ -294,6 +294,24 @@ def snapshot_origin(repo):
             git(repo, "symbolic-ref", "-q", "HEAD", check=False).strip(),
             refs)
 
+def remote_tags(repo):
+    """origin にあるタグ ("refs/tags/<名前> <sha>" の集合)。取れなければ空 (何も許さない側に倒す)。"""
+    out = git(repo, "ls-remote", "--tags", "origin", check=False)
+    return {"%s %s" % (ref, sha) for sha, _, ref in (ln.partition("	") for ln in out.splitlines())
+            if ref.startswith("refs/tags/") and not ref.endswith("^{}")}
+
+
+def drop_fetched_tags(before, after, remote):
+    """元のリポの ref に増えた行のうち、origin に同じ名前・同じ sha であるタグを after から外す。
+    別のセッションの git fetch がタグを取り込むと増える (2026-12-24 doin-challenge 4cfafc7c で known-good/* が12件増え、
+    grok の正しい指摘を violated で捨てた)。origin と同じ物を取り込むだけでは元のリポの中身は変わらない。
+    レビュー役が作ったタグ・動かしたタグは origin と sha が合わないので、今までどおり見つける。"""
+    (copy_a, (st, head, name, refs)) = after
+    old = set(before[1][3])
+    keep = [ln for ln in refs if ln in old or not ln.startswith("refs/tags/") or ln not in remote]
+    return (copy_a, (st, head, name, keep))
+
+
 def snapshot_changes(before, after, limit=12):
     """2つの写真の違いを短い行で返す (何が変わって violated になったかを記録に残す。#525 で理由が分からなかった)。"""
     labels = (("写し", ("status", "ref", "stash")), ("元のリポ", ("status", "HEAD", "HEAD の名前", "ref")))
@@ -341,6 +359,8 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         # (2026-12-24 tsuioku #1931 で check-absolute-paths が赤)。ログの置き場所は dispatch.RUNS で決まっているのでファイル名だけ残す
         info = {"name": name, "model": model, "seconds": round(time.time() - t0), "log": os.path.basename(log)}
         after = (snapshot(copy), snapshot_origin(cwd))
+        if after != before:
+            after = drop_fetched_tags(before, after, remote_tags(cwd))
         if after != before:
             return {**info, "status": "violated", "reason": "読むだけの約束を破って写しか元のリポのファイル・ref を変えた",
                     "changed": snapshot_changes(before, after)}
