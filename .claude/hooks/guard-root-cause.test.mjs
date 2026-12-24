@@ -45,6 +45,11 @@ describe('guard-root-cause（2026-12-24 りんく「すぐに表面的解決に�
     expect(judgeRootCause('直しました。', 'report', '')).toBeNull();
     expect(judgeRootCause(JSON.stringify({ options: [{ label: '再起動すれば止まる' }] }), 'choice', '')).toMatch(/選択肢/);
   });
+  it('再生の誤検知: 貼り付けの中の不具合語・毒の試験の「無効化すると落ちる」では止めない', () => {
+    expect(judgeRootCause('直しました。', 'report', '<pasted_content id="a">エラーが出る</pasted_content id="a">\nこれ要約して')).toBeNull();
+    expect(judgeRootCause('直しました。', 'report', '文字起こしです。' + 'あ'.repeat(700) + 'エラー')).toBeNull();
+    expect(judgeRootCause('型チェック0エラー。ブロック除外を無効化すると3件落ちることも確かめました。', 'report', BUG)).toBeNull();
+  });
   it('会話ログから最後の本人の発言（本人の言葉だけ）を取る', () => {
     const u = (content) => ({ type: 'user', message: { role: 'user', content } });
     expect(lastPrompt([u('前'), u([{ type: 'tool_result', content: 'x' }])])).toBe('前');

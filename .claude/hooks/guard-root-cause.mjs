@@ -17,6 +17,7 @@
 //   (a) 人に選ばせる道具（request_decision・AskUserQuestion）に応急の言い回し → 拒否（根本の直しを自分で選んで進める）
 //   (b)〜(d) は、このターンの本人の発言が不具合・直しの話（DEFECT_RE）のときだけ見る。
 //     全部の返事に当てると会社PCの14日・9,536ターンで669回（7%）止まり、半分は不具合と関係ない返事だった（2026-12-24 再生）。
+//     本人の発言は貼り付けを除いた頭600字だけ見る。毒の試験（「無効化すると3件落ちる」）は応急に数えない。
 //   (b) 返事に応急の言い回し → 「原因:」と「一時対応」＋根本を直す Issue（#番号）が無ければ拒否
 //   (c) 「直しました／修正しました」の報告 → 「原因:」と「再発防止:」が無ければ拒否
 //   (d) 「原因は分かっていません」等 → 調べ続ける。残すなら #Issue が無ければ拒否
@@ -37,7 +38,7 @@ export const SURFACE_RE = /(一時対応|暫定(対応|処置|策|的に)|応急
 export const FIX_CLAIM_RE = /(直しました|直りました|なおしました|修正しました|解消しました|治りました|対処しました|\bI fixed\b|\bFixed\b)/;
 export const UNKNOWN_CAUSE_RE = /(原因(は|が)?(まだ)?(分かって|わかって|見つかって|見つけて|特定(でき|して))(い)?(ません|ない)|原因不明|別に調べる必要|I haven't found the cause|needs its own investigation|cause (is )?(still )?unknown)/i;
 // 否定・規則の説明の文（「応急処置は出さない」）は数えない
-export const NEG_RE = /(出さない|出しません|しない|しません|させない|禁止|止め|拒否|避け|やめ|ではなく|でなく|\bnot\b|\bno\b|\bnever\b|\bdon't\b)/i;
+export const NEG_RE = /((すると|したら|して)[^。]{0,20}(落ち|赤|失敗|fail)|確認済み|出さない|出しません|しない|しません|させない|禁止|止め|拒否|避け|やめ|ではなく|でなく|\bnot\b|\bno\b|\bnever\b|\bdon't\b)/i;
 export const CAUSE_RE = /(原因|真因|根本原因|Root cause|Cause)\s*[:：]\s*\S/i;
 export const PREVENT_RE = /(再発防止|二度と起きない仕組み|Prevention)\s*[:：]\s*\S/i;
 export const TEMP_DECLARED_RE = /一時対応|temporary/i;
@@ -45,6 +46,14 @@ export const ISSUE_RE = /(#\d+|github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+)/;
 // 本人の発言が不具合・直しの話か（このターンの判定を (b)〜(d) まで広げるか）
 export const DEFECT_RE = /(直して|なおして|治して|直ってない|なおってない|治ってない|直らない|なおらない|不具合|バグ|エラー|おかしい|壊れ|こわれ|落ちる|落ちた|おちる|動かない|うごかない|表示されない|出てこない|消えた|きえた|真っ白|まっしろ|真っ黒|まっくろ|チカチカ|ちかちか|(検査|チェック|CI|テスト)が?赤|失敗|再発|根本|表面|応急|対処療法|対症療法|\bbug\b|\berror\b|\bbroken\b|\bcrash|\bfail)/i;
 export const EXEMPT_RE = /根本不要\s*[:：]\s*\S/;
+
+/**
+ * 本人の発言の頭だけ（貼り付けた資料・文字起こし・状態速報の本文で当てない）。
+ * 再生の誤検知（2026-12-24）: 動画の文字起こし・診断の貼り付けの中の「エラー」で当たっていた。
+ */
+export function promptHead(prompt) {
+  return String(prompt || '').replace(/<pasted_content[\s\S]*?<\/pasted_content[^>]*>/g, '').slice(0, 600);
+}
 
 /** コードブロック・引用行を外し、文に分ける。 */
 export function sentences(text) {
@@ -78,7 +87,7 @@ export function judgeRootCause(text, kind = 'report', prompt = '') {
   if (kind === 'choice' && surface) {
     return `人に選ばせる案に応急の直し（「${surface}」）が入っている。症状を消す案を選択肢に出さず、原因を直す方を自分で選んで進める`;
   }
-  if (!DEFECT_RE.test(String(prompt || ''))) return null;
+  if (!DEFECT_RE.test(promptHead(prompt))) return null;
   const hasCause = CAUSE_RE.test(t);
   if (surface && !(hasCause && TEMP_DECLARED_RE.test(t) && ISSUE_RE.test(t))) {
     return `応急の直し（「${surface}」）で終えようとしている。原因を突き止めて直す。本番が止まっていてどうしても今は一時対応しか無いときだけ、「原因: …」「一時対応」と根本を直す Issue（#番号）を書く`;
