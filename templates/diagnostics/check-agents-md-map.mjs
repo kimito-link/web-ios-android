@@ -74,7 +74,11 @@ export function decisionLines(root) {
   return list.filter((e) => e && typeof e.id === 'string' && typeof e.rule === 'string').map((e) => {
     const cps = [...e.rule.replace(/\s+/g, ' ').trim()];
     const rule = cps.length > RULE_MAX ? `${cps.slice(0, RULE_MAX).join('')}…` : cps.join('');
-    const enf = Array.isArray(e.enforcedBy) && e.enforcedBy.length ? e.enforcedBy.map(checkName).join('・') : '機械では止められない';
+    // hook の名前は載せない（Claude Code の hook は Claude 以外の AI に効かない。AGENTS.md の上限 24,000 バイトを
+    // 決定が増えるたびに食っていた。2026-12-24）。あなたにも効く CI・診断・lint だけを書き、hook だけの件は「Claude の hook」。
+    const by = Array.isArray(e.enforcedBy) ? e.enforcedBy : [];
+    const forYou = by.filter((b) => b?.kind !== 'hook').map(checkName);
+    const enf = forYou.length ? forYou.join('・') : by.length ? 'Claude の hook' : '機械では止められない';
     return `- \`${e.id}\`: ${rule}（${enf}）`;
   });
 }
@@ -151,8 +155,8 @@ function selftest() {
     cases.push(['決定が増えたら fail(毒)', judge(root).status === 'fail']);
     writeFileSync(join(root, 'AGENTS.md'), withMap(readFileSync(join(root, 'AGENTS.md'), 'utf8'), buildMap(root)));
     const withDec = readFileSync(join(root, 'AGENTS.md'), 'utf8');
-    cases.push(['決定の行が載り ok', judge(root).status === 'ok' && withDec.includes('- `d1`: 人に確認を求めない') && withDec.includes('（hook check-human-handoff）')]);
-    cases.push(['決まりは長ければ切る・止める検査が無い件はそう書く', withDec.includes('…（hook') && withDec.includes('- `d2`: 意味判断（機械では止められない）')]);
+    cases.push(['決定の行が載り ok', judge(root).status === 'ok' && withDec.includes('- `d1`: 人に確認を求めない') && withDec.includes('（Claude の hook）')]);
+    cases.push(['決まりは長ければ切る・止める検査が無い件はそう書く', withDec.includes('…（Claude の hook）') && withDec.includes('- `d2`: 意味判断（機械では止められない）')]);
     put('decisions.json', JSON.stringify({ decisions: [{ id: 'd1', rule: '言い換えた', enforcedBy: [] }] }));
     cases.push(['決まりを書き換えたら fail(毒)', judge(root).status === 'fail']);
     cases.push(['後ろが札だけなら前の名前', titleOf('# 会議ハーネス — コピペ用まとめ（正本）') === '会議ハーネス']);

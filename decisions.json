@@ -10,7 +10,8 @@
       "source": "CLAUDE.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggersNone": "返事・報告の形の決まり。check-human-handoff hook が送る直前にその場で中身を出して拒否するので、前もって差し込まない"
     },
     {
       "id": "permission-table",
@@ -22,7 +23,10 @@
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/guard-external-actions.mjs", "mode": "deny" },
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggers": {
+        "command": ["git\\s+push", "gh\\s+(pr\\s+merge|api\\s+.*-X\\s*(PUT|POST|PATCH|DELETE))", "\\bdeploy\\b", "wrangler", "vercel\\s+--prod"]
+      }
     },
     {
       "id": "merge-without-asking",
@@ -32,7 +36,8 @@
       "source": "CLAUDE.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggersNone": "返事・報告の形の決まり。check-human-handoff hook が送る直前にその場で中身を出して拒否するので、前もって差し込まない"
     },
     {
       "id": "no-human-hands",
@@ -43,7 +48,10 @@
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" },
         { "kind": "diagnostic", "path": "templates/diagnostics/check-human-script-no-wait.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["手作業", "貼って", "押して", "手順書", "人の手", "やらせ", "させないで", "再読み込み", "pull", "手動", "人に(頼|たの|させ)"]
+      }
     },
     {
       "id": "docs-subject-is-ai",
@@ -53,7 +61,10 @@
       "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
       "enforcedBy": [
         { "kind": "diagnostic", "path": "templates/diagnostics/check-docs-no-human-steps.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "path": ["README\\.md$", "docs/.*\\.md$", "HOWTO.*\\.md$"]
+      }
     },
     {
       "id": "no-human-verification",
@@ -63,7 +74,10 @@
       "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["確認して", "確かめて", "見てください", "テスト版", "スクショ"]
+      }
     },
     {
       "id": "handoff-in-chat-not-file",
@@ -73,7 +87,8 @@
       "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggersNone": "返事・報告の形の決まり。check-human-handoff hook が送る直前にその場で中身を出して拒否するので、前もって差し込まない"
     },
     {
       "id": "pasted-command-says-where",
@@ -84,7 +99,8 @@
       "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggersNone": "返事・報告の形の決まり。check-human-handoff hook が送る直前にその場で中身を出して拒否するので、前もって差し込まない"
     },
     {
       "id": "store-fields-fill-all",
@@ -94,7 +110,12 @@
       "source": "docs/ai-rules/10_STORE_FIELDS.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-store-fields.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["ストア", "App Store", "Google Play", "Play Console", "審査", "提出"],
+        "path": ["store-assets/", "store-listing", "fastlane/"],
+        "command": ["eas\\s+submit", "fastlane"]
+      }
     },
     {
       "id": "trademark-check",
@@ -104,7 +125,10 @@
       "source": "docs/ai-rules/14_TRADEMARK_CHECK.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-trademark.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["名前", "ネーミング", "商標", "アプリ名", "サービス名"]
+      }
     },
     {
       "id": "app-link-from-web",
@@ -114,7 +138,11 @@
       "source": "docs/ai-rules/15_APP_LINK_FROM_WEB.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-app-link.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["\\bLP\\b", "ランディング", "サイト", "導線", "バッジ"],
+        "path": ["(^|/)(site|web|public|app)/.*\\.(html|tsx|jsx|astro|vue)$"]
+      }
     },
     {
       "id": "vercel-build-cost",
@@ -124,7 +152,11 @@
       "source": "docs/ai-rules/16_VERCEL_BUILD_COST.md",
       "enforcedBy": [
         { "kind": "diagnostic", "path": "templates/diagnostics/check-vercel-build-skip.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["Vercel", "ビルド"],
+        "path": ["vercel\\.json$"]
+      }
     },
     {
       "id": "auto-debug-first",
@@ -134,7 +166,10 @@
       "source": "docs/ai-rules/17_AUTO_DEBUG.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["不具合", "バグ", "動かない", "壊れ", "エラー", "落ちる"]
+      }
     },
     {
       "id": "no-regression",
@@ -146,7 +181,11 @@
         { "kind": "hook", "path": ".claude/hooks/guard-unrequested-removal.mjs", "mode": "deny" },
         { "kind": "ci", "path": ".github/workflows/no-regression.yml", "mode": "gate" },
         { "kind": "diagnostic", "path": "templates/diagnostics/check-features-alive.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["直して", "修正", "作り直", "書き直", "リファクタ", "消して", "削除", "壊", "元から動いて", "消えた", "なくなった"],
+        "command": ["git\\s+commit", "git\\s+rm\\b"]
+      }
     },
     {
       "id": "fable-brain-only",
@@ -157,7 +196,10 @@
       "source": "docs/ai-workflows/FABLE-3STEP-HOWTO.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/guard-fable-manual-work.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["Fable", "fable"]
+      }
     },
     {
       "id": "worktree-location",
@@ -167,7 +209,10 @@
       "source": "templates/pc-janitor/README.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/guard-scratch-clone.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggers": {
+        "command": ["git\\s+(-C\\s+\\S+\\s+)?worktree\\s+add", "git\\s+clone"]
+      }
     },
     {
       "id": "play-trader-status",
@@ -178,7 +223,11 @@
       "source": "docs/ai-rules/18_PLAY_TRADER_STATUS.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-play-trader.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["Google Play", "事業者", "Android"],
+        "path": ["app\\.config\\.json$", "store-assets/"]
+      }
     },
     {
       "id": "eu-product-liability",
@@ -188,7 +237,11 @@
       "source": "docs/ai-rules/19_EU_PRODUCT_LIABILITY.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-eu-pld.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["EU", "利用規約", "規約", "製造物責任"],
+        "path": ["(terms|privacy|kiyaku)", "app\\.config\\.json$"]
+      }
     },
     {
       "id": "app-update-prompt",
@@ -198,7 +251,11 @@
       "source": "docs/ai-rules/22_APP_UPDATE_PROMPT.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-app-update.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["新しい版", "アップデート", "更新の案内", "バージョン", "リリース"],
+        "path": ["app\\.json$", "app\\.config\\.(js|ts|json)$", "manifest\\.json$", "build\\.gradle"]
+      }
     },
     {
       "id": "notice-entry-bell",
@@ -208,7 +265,11 @@
       "source": "docs/ai-rules/23_NOTICE_ENTRY.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-notice-entry.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["お知らせ", "通知", "ベル", "プッシュ"],
+        "path": ["(notice|notification|bell|inbox)"]
+      }
     },
     {
       "id": "cross-ai-review",
@@ -219,7 +280,11 @@
       "enforcedBy": [
         { "kind": "ci", "path": "templates/diagnostics/check-cross-review.mjs", "mode": "gate" },
         { "kind": "lint", "path": "templates/scripts/check-cross-review.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["直して", "修正", "バグ", "不具合", "本番"],
+        "command": ["gh\\s+pr\\s+(create|ready)", "pulls/\\d+/ccr/ready_for_review", "cross_review"]
+      }
     },
     {
       "id": "pr-draft-first",
@@ -229,7 +294,10 @@
       "source": "docs/ai-rules/24_CROSS_AI_REVIEW.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/guard-pr-draft.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggers": {
+        "command": ["gh\\s+pr\\s+create", "repos/[^ ]+/pulls\\b.*-X\\s*POST|-X\\s*POST\\s+repos/[^ ]+/pulls\\b", "git\\s+push"]
+      }
     },
     {
       "id": "person-display-x-link",
@@ -239,7 +307,11 @@
       "source": "docs/ai-rules/25_PERSON_DISPLAY.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-person-display.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["フォロワ", "アイコン", "プロフィール", "ユーザー一覧", "参加者", "人を出", "ランキング", "@ID", "x\\.com", "Xへ", "フォローワ", "サムネ", "アカウント名"],
+        "path": ["(person|profile|avatar|user-?card|member|follower|ranking|participant)"]
+      }
     },
     {
       "id": "web-app-auth-parity",
@@ -249,7 +321,11 @@
       "source": "docs/ai-rules/26_WEB_APP_PARITY.md",
       "enforcedBy": [
         { "kind": "lint", "path": "templates/scripts/check-auth-parity.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["ログイン", "サインイン", "認証", "ゲスト", "Clerk"],
+        "path": ["(auth|login|signin|session|clerk)"]
+      }
     },
     {
       "id": "delegate-volume-work",
@@ -258,7 +334,10 @@
       "quote": null,
       "rule": "本物の Claude は考える・判断する・検品する。量のある手作業は dispatch.py で他の頭脳へ投げる",
       "source": "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
-      "unenforced": "何が「量のある手作業」か・投げる費用が直しより高いかは作業ごとの意味判断で、ツール呼び出しの形からは決められない（Fable だけは guard-fable-manual-work が回数で拒否する）"
+      "unenforced": "何が「量のある手作業」か・投げる費用が直しより高いかは作業ごとの意味判断で、ツール呼び出しの形からは決められない（Fable だけは guard-fable-manual-work が回数で拒否する）",
+      "triggers": {
+        "prompt": ["全部のリポ", "全リポ", "一括", "大量", "まとめて全部"]
+      }
     },
     {
       "id": "programs-for-fixed-work",
@@ -266,7 +345,10 @@
       "quote": "全体設定に",
       "rule": "決まった処理はスクリプトに残し、AI は判断が要る所だけ見る。画面は文字で読み、大きな出力は絞ってから読む",
       "source": "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
-      "unenforced": "「決まった処理か」は意味判断。大きな出力は warn-large-tool-output が知らせるだけで、出力は呼び出しの後に分かるので前で拒否できない"
+      "unenforced": "「決まった処理か」は意味判断。大きな出力は warn-large-tool-output が知らせるだけで、出力は呼び出しの後に分かるので前で拒否できない",
+      "triggers": {
+        "prompt": ["毎回", "繰り返し", "何度も", "いつもの"]
+      }
     },
     {
       "id": "opus-default-fable-plan",
@@ -277,7 +359,11 @@
       "enforcedBy": [
         { "kind": "diagnostic", "path": "templates/diagnostics/check-default-model.mjs", "mode": "gate" }
       ],
-      "$comment": "止めるのは「起動時の既定が Opus で入るか」（.claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT）まで。いつ Fable に切り替えるかは設計の深さという意味判断で、機械では見ない"
+      "$comment": "止めるのは「起動時の既定が Opus で入るか」（.claude/settings.json の model・hooks-relay/install.mjs の MODEL_DEFAULT）まで。いつ Fable に切り替えるかは設計の深さという意味判断で、機械では見ない",
+      "triggers": {
+        "prompt": ["モデル", "Fable", "Opus"],
+        "path": ["settings\\.json$"]
+      }
     },
     {
       "id": "codex-balanced-use",
@@ -288,7 +374,11 @@
       "enforcedBy": [
         { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
       ],
-      "$comment": "verify.yml の「dispatch.py の単体テスト」が docs/ai-workflows/tools/test_dispatch_codex.py の CodexLimitRecord・CodexShareForRinku・CodexRunOne を走らせる。しきい値の数字そのものが妥当かは見ない（りんくの使い方で変わるので環境変数で変える）"
+      "$comment": "verify.yml の「dispatch.py の単体テスト」が docs/ai-workflows/tools/test_dispatch_codex.py の CodexLimitRecord・CodexShareForRinku・CodexRunOne を走らせる。しきい値の数字そのものが妥当かは見ない（りんくの使い方で変わるので環境変数で変える）",
+      "triggers": {
+        "prompt": ["Codex", "codex"],
+        "command": ["dispatch\\.py", "\\bcodex\\b"]
+      }
     },
     {
       "id": "pr-sweep",
@@ -299,7 +389,10 @@
       "enforcedBy": [
         { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
       ],
-      "$comment": "verify.yml の vitest が templates/scripts/lib/pr-sweep-core.test.mjs（分け方・理由なしの「状態: 確認待ち」を赤にする・30日超が増えたら赤）を走らせる。週1の見回り templates/pr-sweep/pr-sweep-watch.yml は workflows 権限のあるセッションが .github/workflows/ へ移すまで置いてあるだけ（Actions のトークンは workflow ファイルを書けない）。移したら enforcedBy をそちらに替える。分けた後に実際にマージ・閉じたかは見ない"
+      "$comment": "verify.yml の vitest が templates/scripts/lib/pr-sweep-core.test.mjs（分け方・理由なしの「状態: 確認待ち」を赤にする・30日超が増えたら赤）を走らせる。週1の見回り templates/pr-sweep/pr-sweep-watch.yml は workflows 権限のあるセッションが .github/workflows/ へ移すまで置いてあるだけ（Actions のトークンは workflow ファイルを書けない）。移したら enforcedBy をそちらに替える。分けた後に実際にマージ・閉じたかは見ない",
+      "triggers": {
+        "prompt": ["PR.*(片づけ|整理|溜ま|たま)", "開いたPR", "PRが(多|たくさん)"]
+      }
     },
     {
       "id": "no-console-window-tasks",
@@ -310,7 +403,12 @@
       "enforcedBy": [
         { "kind": "diagnostic", "path": "templates/diagnostics/check-hidden-scheduled-tasks.mjs", "mode": "gate" },
         { "kind": "hook", "path": ".claude/hooks/guard-console-window.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["定期タスク", "タスクスケジューラ", "常駐", "窓が出", "黒い画面"],
+        "command": ["schtasks", "Register-ScheduledTask"],
+        "path": ["\\.(ps1|cmd|bat)$"]
+      }
     },
     {
       "id": "github-root-layout",
@@ -321,7 +419,10 @@
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/guard-github-root.mjs", "mode": "deny" },
         { "kind": "diagnostic", "path": "templates/diagnostics/check-github-root.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "command": ["(mkdir|New-Item|git\\s+clone).*github[\\\\/][^\\\\/_]", "Resilio[\\\\/]github[\\\\/][^\\\\/]+$"]
+      }
     },
     {
       "id": "keys-via-mcp-not-human",
@@ -331,7 +432,10 @@
       "source": "docs/ai-rules/08_NO_HUMAN_HANDS.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/check-human-handoff.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["鍵", "APIキー", "API キー", "トークン", "APIキー", "secret", "シークレット", "パスワード", "発行", "連絡しないと"]
+      }
     },
     {
       "id": "growth-funnel-registry",
@@ -341,7 +445,11 @@
       "source": "docs/ai-rules/07_GROWTH_METRICS.md",
       "enforcedBy": [
         { "kind": "ci", "path": ".github/workflows/verify.yml", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["CVR", "LTV", "CPA", "集客", "売上", "成長", "ファネル", "計測"],
+        "path": ["growth-funnel\\.json$"]
+      }
     },
     {
       "id": "no-ai-slop",
@@ -351,7 +459,11 @@
       "source": "docs/ai-rules/21_NO_AI_SLOP.md",
       "enforcedBy": [
         { "kind": "ci", "path": "templates/diagnostics/check-ai-slop.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["\\bLP\\b", "ランディング", "デザイン", "見た目", "文言", "コピー(文|ライト|を書)", "キャッチコピー", "SNS", "投稿文", "SEO"],
+        "path": ["\\.(html|css|scss|tsx|jsx|vue|astro)$"]
+      }
     },
     {
       "id": "fit-window-before-screen-ops",
@@ -361,7 +473,10 @@
       "source": "docs/ai-rules/09_AI_TOOL_BROWSER_SAFETY.md",
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/guard-fit-window.mjs", "mode": "deny" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["画面を操作", "クリック", "PCアプリ", "computer use"]
+      }
     },
     {
       "id": "verify-before-done",
@@ -372,7 +487,10 @@
       "enforcedBy": [
         { "kind": "hook", "path": ".claude/hooks/guard-done-claim.mjs", "mode": "deny" },
         { "kind": "ci", "path": "templates/diagnostics/check-real-verification.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "command": ["git\\s+commit", "gh\\s+pr\\s+(create|merge)", "pulls/\\d+/merge"]
+      }
     },
     {
       "id": "free-resources",
@@ -382,7 +500,10 @@
       "source": "docs/ai-workflows/FREE-RESOURCES-HOWTO.md",
       "enforcedBy": [
         { "kind": "diagnostic", "path": "scripts/free-resources.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "prompt": ["無料", "\\bAPI\\b", "LLM", "GPU", "モデル", "枠"]
+      }
     },
     {
       "id": "behavior-kept",
@@ -393,7 +514,26 @@
       "enforcedBy": [
         { "kind": "ci", "path": "templates/diagnostics/check-behavior-kept.mjs", "mode": "gate" },
         { "kind": "ci", "path": "templates/diagnostics/check-features-alive.mjs", "mode": "gate" }
-      ]
+      ],
+      "triggers": {
+        "path": ["features\\.json$"],
+        "prompt": ["直して", "修正", "変えて", "作り直"]
+      }
+    },
+    {
+      "id": "record-standing-decisions",
+      "date": "2026-12-24",
+      "quote": "なんかわすれっぽいので調査して会議して改善して",
+      "rule": "本人が決まりを言った・忘れを指摘したターンは、decisions.json か memory に書いてから返事を終える（書かないなら「記録不要: 理由」）。台帳の各件には、どの作業のとき差し込むか（triggers）を付ける",
+      "source": "docs/ai-rules/11_NO_REGRESSION.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-decision-recorded.mjs", "mode": "deny" },
+        { "kind": "diagnostic", "path": "templates/diagnostics/check-decisions-enforced.mjs", "mode": "gate" }
+      ],
+      "triggers": {
+        "prompt": ["全体設定", "全体ルール", "今後は", "二度と", "忘れ", "わすれ", "何度も", "なんども"],
+        "path": ["decisions\\.json$"]
+      }
     }
   ]
 }

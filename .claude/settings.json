@@ -504,6 +504,16 @@
             "statusMessage": "PR を下書きで出すか確認中..."
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-decisions-for-task.mjs\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -556,6 +566,15 @@
             "statusMessage": "github 直下の散らかりを確認中..."
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-decisions-for-task.mjs\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -589,6 +608,29 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/nudge-delegate-verifiable.mjs\"",
             "timeout": 5,
             "statusMessage": "ほかの頭脳へ回せる手作業か確認中..."
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-decisions-for-task.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-decision-recorded.mjs\"",
+            "timeout": 10
           }
         ]
       }
