@@ -44,7 +44,7 @@
 |---|---|
 | 人は4点セット・kimito.link へ | [`25_PERSON_DISPLAY.md`](25_PERSON_DISPLAY.md)（lint CHECK 44） |
 | 本番で使って確かめる・「未確認」と書く | [`11-verification-rules.md`](../claude-md/11-verification-rules.md)「完了の前に実地で試す」（PR 本文の `実地:`・`未確認:`、hook `guard-done-claim`） |
-| 初めて見た人が次に何を押すか | 同じ門の R4 `分かりやすさ:` |
+| 初めて見た利用者が、次にどこを押せばよいか分かるか | 同じ門の R4 `分かりやすさ:` |
 | ストアに出す前 | [`10_STORE_FIELDS.md`](10_STORE_FIELDS.md) と一緒に通す |
 | AI が自分で見る（人に見てもらわない） | [`08_NO_HUMAN_HANDS.md`](08_NO_HUMAN_HANDS.md)（Playwright・Appium・エミュレータ・内蔵ブラウザ） |
 | ほかの人に見える投稿・登録をしない | CLAUDE.md の「確認なしでやってよいこと」表の最下段（外への送信・投稿） |
