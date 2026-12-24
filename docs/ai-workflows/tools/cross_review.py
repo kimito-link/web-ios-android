@@ -26,7 +26,7 @@
     書き込みは見つけられない (限界。24番 §3)。push は block_outward で止め、KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない。
   - 追加の課金が要る頭脳 (dispatch の METERED_BRAINS・claude-api) は既定に入れない (決まり6)。名指ししても、その頭脳が従量なら止める。
 """
-import argparse, concurrent.futures, datetime, io, json, os, re, shutil, subprocess, sys, tarfile, time
+import argparse, concurrent.futures, datetime, io, json, os, re, shutil, stat, subprocess, sys, tarfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -200,14 +200,26 @@ def _add_all(path):
     return unreadable
 
 
+def _rmtree(path):
+    """写しを消す。Windows では git の objects が読み取り専用で、shutil.rmtree が黙って残す (#525: .git\\objects だけが残り、
+    次の回が WinError 183 になった)。読み取り専用を外してからもう一度消す。それでも消せない物 (使用中) は残す。"""
+    def retry(func, p, _):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except OSError:
+            pass
+    if os.path.exists(path):
+        shutil.rmtree(path, **({"onexc": retry} if sys.version_info >= (3, 12) else {"onerror": retry}))
+
+
 def _fresh_dir(path):
     """空の置き場を作って、その場所を返す。前の回の写しが消せずに残っていたら (使用中)、別の名前にする。
 
     2026-12-24 会社PC: 前の回が残した review-<sha8>-grok を rmtree(ignore_errors) で消せず、
     os.makedirs が WinError 183 (既にある) で落ちた (#525)。
     """
-    if os.path.exists(path):
-        shutil.rmtree(path, ignore_errors=True)
+    _rmtree(path)
     if os.path.exists(path):
         path = "%s-%s" % (path, time.strftime("%Y%m%d%H%M%S"))
     os.makedirs(path, exist_ok=True)
@@ -352,7 +364,7 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
     except Exception as e:  # 1つの役の失敗で全体を止めない (決まり7: 使えるもので進める)
         return {"name": name, "status": "unavailable", "reason": "起動できなかった: %s" % str(e)[:200]}
     finally:
-        shutil.rmtree(copy, ignore_errors=True)
+        _rmtree(copy)
 
 
 def summary_line(reviewers):

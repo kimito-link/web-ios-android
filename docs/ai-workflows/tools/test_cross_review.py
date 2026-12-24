@@ -167,3 +167,17 @@ class CopyOnWindowsPC(unittest.TestCase):
         self.assertIn("写し の status に増えた: ?? .grok/session.json", got)
         self.assertIn("元のリポ の ref に増えた: refs/heads/new 2", got)
         self.assertEqual(cr.snapshot_changes(before, before), [])
+
+    def test_read_only_git_objects_are_removed(self):
+        d = tempfile.mkdtemp()
+        try:
+            obj = os.path.join(d, "copy", ".git", "objects", "ab")
+            os.makedirs(obj)
+            f = os.path.join(obj, "cdef")
+            open(f, "w").close()
+            os.chmod(f, 0o444)
+            cr._rmtree(os.path.join(d, "copy"))
+            self.assertFalse(os.path.exists(os.path.join(d, "copy")))
+            cr._rmtree(os.path.join(d, "none"))  # 無い場所でも落ちない
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
