@@ -1,0 +1,31 @@
+{
+  "reviewedSha": "37a6c12b2d6ab2bf2a25f0c2e98aee2990667164",
+  "base": "a1d361395043c99bb12d13b996bd54d2c892625c",
+  "at": "2026-12-24T00:38:17+00:00",
+  "fixedBy": "claude",
+  "what": "cross_review.py が開けないファイル・消せない写しで止まらないようにした",
+  "why": "#525 会社PCでレビュー役が全部使えずになった",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/tools/cross_review.py",
+    "docs/ai-workflows/tools/test_cross_review.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

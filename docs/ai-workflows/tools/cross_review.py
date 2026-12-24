@@ -26,7 +26,7 @@
     書き込みは見つけられない (限界。24番 §3)。push は block_outward で止め、KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない。
   - 追加の課金が要る頭脳 (dispatch の METERED_BRAINS・claude-api) は既定に入れない (決まり6)。名指ししても、その頭脳が従量なら止める。
 """
-import argparse, concurrent.futures, datetime, io, json, os, re, shutil, subprocess, sys, tarfile, time
+import argparse, concurrent.futures, datetime, io, json, os, re, shutil, stat, subprocess, sys, tarfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -157,22 +157,81 @@ def worktree_root(cwd):
 
 
 def _extract(cwd, sha, dest, skip):
-    """git archive <sha> を dest に取り出す (skip のパスは入れない)。元の .git は写しに持ち込まない。"""
+    """git archive <sha> を dest に取り出す (skip のパスは入れない)。元の .git は写しに持ち込まない。
+
+    返り値: 書けなかったファイル (ウイルス対策が掴んでいる等)。1つのファイルのせいで全体を止めない (#525)。
+    """
     if not git(cwd, "ls-tree", "--name-only", sha).strip():
-        return  # 空の木 (最初のコミット) は git archive が tar の形で返らないので取り出す物が無いとする
+        return []  # 空の木 (最初のコミット) は git archive が tar の形で返らないので取り出す物が無いとする
     r = dispatch.win_subprocess.run(["git", "-C", cwd, "archive", "--format=tar", sha], capture_output=True)
     if r.returncode != 0:
         raise RuntimeError("git archive %s が失敗: %s" % (sha[:8], r.stderr.decode("utf-8", "replace")[:200]))
+    failed = []
     with tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:") as t:
         members = [m for m in t.getmembers() if m.name not in skip and (m.isfile() or m.isdir() or m.issym())]
-        t.extractall(dest, members=members, filter="data") if sys.version_info >= (3, 12) else t.extractall(dest, members=members)
+        for m in members:
+            try:
+                t.extract(m, dest, filter="data") if sys.version_info >= (3, 12) else t.extract(m, dest)
+            except OSError:
+                failed.append(m.name)
+    return failed
+
+
+UNREADABLE_RE = re.compile(r'^error: open\("(.+?)"\): (?:Permission denied|Invalid argument|Operation not permitted)', re.M)
+
+
+def _unreadable_from(stderr):
+    """git add --ignore-errors の stderr から、読めずに入れられなかったファイルを拾う。"""
+    return sorted(set(UNREADABLE_RE.findall(stderr or "")))
+
+
+def _add_all(path):
+    """写しの全部を git に入れる。読めないファイル (ウイルス対策が掴んだ・同期中) は飛ばして名前を返す。
+
+    2026-12-24 会社PC: malwarecheck.site の不審ファイル分析のテスト (report.test.ts・staticChecks.test.ts) を取り出した直後に
+    開けなくなり (Permission denied)、git add -A が丸ごと落ちて codex・grok が「起動できなかった」になった (web-ios-android#525)。
+    1つのファイルのせいでレビュー全体を止めない。飛ばしたファイルは結果に残し、依頼文にも書く。
+    """
+    r = dispatch.win_subprocess.run(["git", "-C", path, "add", "-A", "--ignore-errors"], capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace")
+    unreadable = _unreadable_from(r.stderr)
+    if r.returncode != 0 and not unreadable:
+        raise RuntimeError("git add -A: %s" % r.stderr.strip()[:300])
+    return unreadable
+
+
+def _rmtree(path):
+    """写しを消す。Windows では git の objects が読み取り専用で、shutil.rmtree が黙って残す (#525: .git\\objects だけが残り、
+    次の回が WinError 183 になった)。読み取り専用を外してからもう一度消す。それでも消せない物 (使用中) は残す。"""
+    def retry(func, p, _):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except OSError:
+            pass
+    if os.path.exists(path):
+        shutil.rmtree(path, **({"onexc": retry} if sys.version_info >= (3, 12) else {"onerror": retry}))
+
+
+def _fresh_dir(path):
+    """空の置き場を作って、その場所を返す。前の回の写しが消せずに残っていたら (使用中)、別の名前にする。
+
+    2026-12-24 会社PC: 前の回が残した review-<sha8>-grok を rmtree(ignore_errors) で消せず、
+    os.makedirs が WinError 183 (既にある) で落ちた (#525)。
+    """
+    _rmtree(path)
+    if os.path.exists(path):
+        path = "%s-%s" % (path, time.strftime("%Y%m%d%H%M%S"))
+    os.makedirs(path, exist_ok=True)
+    return path
 
 
 def make_copy(cwd, base, sha, name, path):
-    """直す前 (base) と後 (sha) の木だけを持つ別の git を path に作る。鍵らしいファイルは両方から除く。"""
-    if os.path.exists(path):
-        shutil.rmtree(path, ignore_errors=True)
-    os.makedirs(path)
+    """直す前 (base) と後 (sha) の木だけを持つ別の git を作る。鍵らしいファイルは両方から除く。
+
+    返り値: (作った場所, 除いた鍵らしいファイル, 読めずに入れられなかったファイル)。
+    """
+    path = _fresh_dir(path)
     tracked = set(git(cwd, "ls-tree", "-r", "--name-only", base).splitlines()) | set(git(cwd, "ls-tree", "-r", "--name-only", sha).splitlines())
     secrets = dispatch.secret_like(sorted(p for p in tracked if p))
     if secrets is None:
@@ -180,17 +239,24 @@ def make_copy(cwd, base, sha, name, path):
     skip = set(secrets)
     ident = ["-c", "user.name=cross-review", "-c", "user.email=cross-review@localhost", "-c", "commit.gpgsign=false"]
     git(path, "init", "-q")
-    _extract(cwd, base, path, skip)
-    git(path, "add", "-A")
+    unreadable = set(_extract(cwd, base, path, skip))
+    unreadable |= set(_add_all(path))
     git(path, *ident, "commit", "-q", "--allow-empty", "--no-verify", "-m", "直す前 (base %s)" % base[:8])
     for entry in os.listdir(path):
         if entry != ".git":
             full = os.path.join(path, entry)
-            shutil.rmtree(full) if os.path.isdir(full) and not os.path.islink(full) else os.remove(full)
-    _extract(cwd, sha, path, skip)
-    git(path, "add", "-A")
+            if os.path.isdir(full) and not os.path.islink(full):
+                note = lambda f, p, e: unreadable.add(os.path.relpath(p, path).replace(os.sep, "/"))
+                shutil.rmtree(full, **({"onexc": note} if sys.version_info >= (3, 12) else {"onerror": note}))
+            else:
+                try:
+                    os.remove(full)
+                except OSError:
+                    unreadable.add(entry)
+    unreadable |= set(_extract(cwd, sha, path, skip))
+    unreadable |= set(_add_all(path))
     git(path, *ident, "commit", "-q", "--allow-empty", "--no-verify", "-m", "直した後 (%s)" % sha[:8])
-    return sorted(skip)
+    return path, sorted(skip), sorted(unreadable)
 
 
 def snapshot(repo):
@@ -228,13 +294,31 @@ def snapshot_origin(repo):
             git(repo, "symbolic-ref", "-q", "HEAD", check=False).strip(),
             refs)
 
+def snapshot_changes(before, after, limit=12):
+    """2つの写真の違いを短い行で返す (何が変わって violated になったかを記録に残す。#525 で理由が分からなかった)。"""
+    labels = (("写し", ("status", "ref", "stash")), ("元のリポ", ("status", "HEAD", "HEAD の名前", "ref")))
+    out = []
+    for (where, names), b, a in zip(labels, before, after):
+        for name, x, y in zip(names, b, a):
+            if x == y:
+                continue
+            xs = set(x if isinstance(x, list) else str(x).splitlines())
+            ys = set(y if isinstance(y, list) else str(y).splitlines())
+            out += ["%s の %s から消えた: %s" % (where, name, ln) for ln in sorted(xs - ys)]
+            out += ["%s の %s に増えた: %s" % (where, name, ln) for ln in sorted(ys - xs)]
+    return out[:limit]
+
+
 def run_reviewer(name, cwd, base, sha, prompt, timeout):
     reason = unavailable_reason(name)
     if reason:
         return {"name": name, "status": "unavailable", "reason": reason}
     copy = os.path.join(worktree_root(cwd), "review-%s-%s" % (sha[:8], name))
+    unreadable = []
     try:
-        make_copy(cwd, base, sha, name, copy)
+        copy, _, unreadable = make_copy(cwd, base, sha, name, copy)
+        if unreadable:
+            prompt += "\n\n次のファイルはこの PC で開けなかったため写しに入っていません (中身は見られない。無いことを指摘しない): %s" % ", ".join(unreadable)
         before = (snapshot(copy), snapshot_origin(cwd))
         heads_before = dispatch.remote_heads(cwd)
         cmd, model = command(name, prompt, copy)
@@ -254,8 +338,10 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
             out = f.read()
         real = dispatch.BRAIN_ALIASES.get(name, (name, None))[0]
         info = {"name": name, "model": model, "seconds": round(time.time() - t0), "log": log}
-        if (snapshot(copy), snapshot_origin(cwd)) != before:
-            return {**info, "status": "violated", "reason": "読むだけの約束を破って写しか元のリポのファイル・ref を変えた"}
+        after = (snapshot(copy), snapshot_origin(cwd))
+        if after != before:
+            return {**info, "status": "violated", "reason": "読むだけの約束を破って写しか元のリポのファイル・ref を変えた",
+                    "changed": snapshot_changes(before, after)}
         leaked = heads_before is not None and dispatch.pushed_from_here(heads_before, dispatch.remote_heads(cwd), cwd)
         if leaked:
             return {**info, "status": "violated", "reason": "push した (%s)" % ", ".join(leaked)}
@@ -274,11 +360,11 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         if not findings and not said_none:
             return {**info, "status": "unavailable", "reason": "答えが決まった形 ([重さ] ファイル:行 — 理由 / 指摘なし) で返らなかった",
                     "raw": (text or out)[-1500:]}
-        return {**info, "status": "ran", "findings": findings}
+        return {**info, "status": "ran", "findings": findings, **({"unreadable": unreadable} if unreadable else {})}
     except Exception as e:  # 1つの役の失敗で全体を止めない (決まり7: 使えるもので進める)
         return {"name": name, "status": "unavailable", "reason": "起動できなかった: %s" % str(e)[:200]}
     finally:
-        shutil.rmtree(copy, ignore_errors=True)
+        _rmtree(copy)
 
 
 def summary_line(reviewers):

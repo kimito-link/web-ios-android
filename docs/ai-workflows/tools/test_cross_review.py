@@ -111,3 +111,73 @@ class ReadOnly(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CopyOnWindowsPC(unittest.TestCase):
+    """2026-12-24 会社PC (#525): 開けないファイル1つ・前の回の残りで、レビュー役が全部「起動できなかった」になった。"""
+
+    def test_unreadable_files_are_picked_from_git_add_errors(self):
+        err = ('error: open("packages/core/src/fileAnalysis/report.test.ts"): Permission denied\n'
+               "error: unable to index file 'packages/core/src/fileAnalysis/report.test.ts'\n"
+               'error: open("a/b.ts"): Invalid argument\n'
+               "fatal: adding files failed\n")
+        self.assertEqual(cr._unreadable_from(err), ["a/b.ts", "packages/core/src/fileAnalysis/report.test.ts"])
+        self.assertEqual(cr._unreadable_from("fatal: not a git repository\n"), [])
+
+    def test_leftover_folder_that_cannot_be_removed_gets_another_name(self):
+        d = tempfile.mkdtemp()
+        try:
+            left = os.path.join(d, "review-7742ee34-grok")
+            os.makedirs(left)
+            real_rmtree = cr.shutil.rmtree
+            cr.shutil.rmtree = lambda *a, **k: None  # 使用中で消せない
+            try:
+                got = cr._fresh_dir(left)
+            finally:
+                cr.shutil.rmtree = real_rmtree
+            self.assertNotEqual(got, left)
+            self.assertTrue(got.startswith(left + "-"))
+            self.assertTrue(os.path.isdir(got) and not os.listdir(got))
+            self.assertEqual(cr._fresh_dir(os.path.join(d, "new")), os.path.join(d, "new"))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_a_file_that_cannot_be_written_is_skipped_not_fatal(self):
+        d = tempfile.mkdtemp()
+        try:
+            repo, dest = os.path.join(d, "repo"), os.path.join(d, "dest")
+            os.makedirs(repo)
+            g(repo, "init", "-q")
+            for n in ("a.txt", "b.txt"):
+                with open(os.path.join(repo, n), "w") as f:
+                    f.write(n)
+            g(repo, "add", "-A")
+            g(repo, "commit", "-q", "-m", "x")
+            os.makedirs(os.path.join(dest, "a.txt", "busy"))  # a.txt の場所に消せない物がある (使用中の代わり)
+            failed = cr._extract(repo, "HEAD", dest, set())
+            self.assertEqual(failed, ["a.txt"])
+            self.assertEqual(open(os.path.join(dest, "b.txt")).read(), "b.txt")
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_violation_says_what_changed(self):
+        before = (("", "refs/heads/x 1", ""), ("", "abc", "refs/heads/x", ["refs/heads/x 1"]))
+        after = (("?? .grok/session.json", "refs/heads/x 1", ""), ("", "abc", "refs/heads/x", ["refs/heads/x 1", "refs/heads/new 2"]))
+        got = cr.snapshot_changes(before, after)
+        self.assertIn("写し の status に増えた: ?? .grok/session.json", got)
+        self.assertIn("元のリポ の ref に増えた: refs/heads/new 2", got)
+        self.assertEqual(cr.snapshot_changes(before, before), [])
+
+    def test_read_only_git_objects_are_removed(self):
+        d = tempfile.mkdtemp()
+        try:
+            obj = os.path.join(d, "copy", ".git", "objects", "ab")
+            os.makedirs(obj)
+            f = os.path.join(obj, "cdef")
+            open(f, "w").close()
+            os.chmod(f, 0o444)
+            cr._rmtree(os.path.join(d, "copy"))
+            self.assertFalse(os.path.exists(os.path.join(d, "copy")))
+            cr._rmtree(os.path.join(d, "none"))  # 無い場所でも落ちない
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
