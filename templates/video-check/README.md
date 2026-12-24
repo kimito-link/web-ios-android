@@ -20,3 +20,4 @@
 - 送り先: OpenRouter の `meta/muse-ember-1.1`（提供元は Azure・`data_collection: deny`）。Meta の有料の通常モードは「学習に使わない」と明記。`:free` 版や Muse Code の Contributor モード（学習に使う）には送らない
 - 鍵: 会社PCの `OPENROUTER_API_KEY`。終了コード: 0＝指摘なし／1＝指摘あり／2＝使い方の誤り／3＝送れなかった・読めなかった（合格にしない）／4＝`--pay` なし
 - テスト: `npx vitest run templates/video-check/`（ネットにつながない）
+- ★合否には使わない（2026-12-24 りんく「足さない」）: 無料の Gemini 3.8-flash はスシモン動画で、人が Muse で得た6点のうち1点しか拾えなかった。今は `--public` の結果は参考の一覧にとどめ、投稿前の合否は check-video とまとめ画像1枚で決める。有料の Muse は OpenRouter の残高 $1 以上が要る（動画は :free でも同じ）
