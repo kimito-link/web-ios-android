@@ -1,0 +1,103 @@
+{
+  "reviewedSha": "8f3afc879a082f1acf174e196a5319dc71c8ce2f",
+  "base": "cd31ecfcea3c9a994d438987d225709bf42365fc",
+  "at": "2026-12-24T14:43:48+00:00",
+  "fixedBy": "claude",
+  "what": "check-real-verification に R6（ユーザー目線の行）を足し、check-human-handoff に「使い方が変わる」の理由タグを足した",
+  "why": "りんくの全アプリ共通の決まり「ユーザー目線の点検」を PR の門で止めるため",
+  "focus": "誤検知・見逃し（正規表現の幅・立場の語）、既存の R1〜R5 を壊していないか、理由タグを広げすぎていないか",
+  "files": [
+    ".claude/hooks/check-human-handoff.mjs",
+    ".claude/hooks/check-human-handoff.test.mjs",
+    ".cross-review/20261224-95a1ed40.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "decisions.json",
+    "docs/ai-rules/28_USER_WALKTHROUGH.md",
+    "docs/ai-rules/README.md",
+    "templates/diagnostics/check-real-verification.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 115h06m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 6,
+      "log": "20261224-232404-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 1017,
+      "log": "20261224-232404-review-grok.log",
+      "status": "violated",
+      "reason": "push した (refs/heads/claude/project-thread-irbu4w)",
+      "falsePositive": "violated は誤判定。PR のブランチに増えた 7086236 は grok ではなく別の Claude セッション（cloud, 14:24:34Z）の push。この PC の別作業の git fetch で同じ object store に入ったため、dispatch.pushed_from_here の cat-file -e が「手元にある＝ここから push」と数えた（git for-each-ref --contains 7086236 は refs/remotes だけ）。指摘はログから拾い、下に1件ずつ対応を書いた",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "templates/diagnostics/check-real-verification.mjs",
+          "line": 130,
+          "reason": "幅の数字が #404・#1280 のような Issue 番号や「→」の後の文に合い、スマホ／PC の語が無くても R6 が緑になる",
+          "handled": "直した: 幅と立場は「→」より前（walkHead）だけで数え、数字の幅は (390)・390px・幅390 の形だけ数える（# の直後は数えない）。selftest「Issue 番号や「→」の後の言葉は幅に数えない」"
+        },
+        {
+          "severity": "高",
+          "file": "templates/diagnostics/check-real-verification.mjs",
+          "line": 134,
+          "reason": "立場の判定が「中心」「作って」「初めて」「戻ってきた」の部分一致で、立場の名前が無い文でも3立場が揃う",
+          "handled": "直した: 立場は「〜人」まで書いたときだけ数える（初めて…人・中心…人・2回目…人／作る人・投稿する人・リピーター等）。selftest「立場の名前が無い文は立場に数えない」"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/check-human-handoff.mjs",
+          "line": 104,
+          "reason": "「使い方が変わる」の部分一致だけで通り、おすすめを条件にしていない。「使い方が変わるわけではない」も通る",
+          "handled": "直した: 否定（わけ・ことは・のでは）を除き、理由が「使い方が変わる」だけのときはおすすめ（推奨・Recommended）が無いと拒否する hasConfirmReason を足した。テスト2件追加"
+        },
+        {
+          "severity": "中",
+          "file": "templates/diagnostics/check-real-verification.mjs",
+          "line": 260,
+          "reason": "新しいスタイルシート（.css 等）を足しただけで3つの立場を求める",
+          "handled": "直した: 3つの立場を求める新しい画面から .css/.scss/.sass/.less を除いた（NEW_SCREEN_SKIP_RE）。selftest 追加"
+        },
+        {
+          "severity": "中",
+          "file": "decisions.json",
+          "line": 326,
+          "reason": "prompt の「指摘」「点検」が画面と関係ない指摘・点検でも差し込まれ、引用にある「分からない」は拾えない",
+          "handled": "直した: 「ユーザーから…指摘」「指摘が来」「(画面|使い勝手|導線)の点検」に絞り、「(分|わ)からない」にした（コードの指摘・サーバーの点検では出ないのを確かめた）"
+        },
+        {
+          "severity": "低",
+          "file": "templates/diagnostics/check-real-verification.mjs",
+          "line": 130,
+          "reason": "数字だけの幅は 320–439・1000–1999 だけで、480px・2560px を数えない",
+          "handled": "直した: スマホは 320–499、PC は 1000–2999 を数える。selftest「480px・2560px も数える」"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/check-human-handoff.mjs",
+          "line": 99,
+          "reason": "コメントが「お金・消す・戻せない だけ」のままで、正規表現・拒否文と食い違う",
+          "handled": "直した: コメントに「使い方が変わる直し（おすすめを付けて）」を足した"
+        },
+        {
+          "severity": "低",
+          "file": ".cross-review/20261224-95a1ed40.json",
+          "line": 8,
+          "reason": "前回の記録の focus が既定（ログイン・支払い）のままで、変更の中身と合わない",
+          "handled": "見送り: 前回（クラウドで全員使えなかった回）の記録はそのとき実際に走らせた設定なので書き換えない。今回の記録で --focus を中身に合わせて取り直した"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

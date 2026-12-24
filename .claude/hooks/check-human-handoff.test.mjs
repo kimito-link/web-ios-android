@@ -120,8 +120,11 @@ describe("人に確認を求めない（2026-11-16 りんく「全体設定と�
   });
   it("使い方が変わる直しは、おすすめ付きで聞いてよい（2026-12-24 りんく、28_USER_WALKTHROUGH）", () => {
     const card = (reason) => run({ tool_name: "mcp__hearthbot__request_decision", tool_input: { question: "取り消しの入口をマイページへ移しますか", reason, options: [{ label: "移す", consequence: "入口が上に出る" }, { label: "今のまま", consequence: "3画面奥のまま" }] } });
-    expect(decision(card("確認が要る理由: 使い方が変わる（取り消しの入口の場所）"))).toBeUndefined();
+    expect(decision(card("確認が要る理由: 使い方が変わる（取り消しの入口の場所）。おすすめ: 移す（3画面奥で見つからない人が多い）"))).toBeUndefined();
     expect(decision(card("見た目の好み"))).toBe("deny");
+    // おすすめが無い・「変わるわけではない」は通さない（別AIレビュー grok の指摘）
+    expect(decision(card("確認が要る理由: 使い方が変わる（取り消しの入口の場所）"))).toBe("deny");
+    expect(decision(card("確認が要る理由: 使い方が変わるわけではない。おすすめ: 移す"))).toBe("deny");
   });
 });
 

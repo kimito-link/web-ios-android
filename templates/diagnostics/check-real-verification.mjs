@@ -127,13 +127,24 @@ export const PENDING_LINE_RE = /^\s*[-*>]?\s*未確認\s*[:：]\s*(.*)$/gm;
 export const CLARITY_LINE_RE = /^\s*[-*>]?\s*分かりやすさ\s*[:：]\s*(.*)$/gm;
 // R6 ユーザー目線（28_USER_WALKTHROUGH.md）
 export const WALKTHROUGH_LINE_RE = /^\s*[-*>]?\s*ユーザー目線\s*[:：]\s*(.*)$/gm;
-export const WIDTH_SP_RE = /(スマホ|スマートフォン|iPhone|Android|モバイル|\b3[2-9]\d\s*(px)?\b|\b4[0-3]\d\s*(px)?\b)/i;
-export const WIDTH_PC_RE = /(\bPC\b|パソコン|デスクトップ|\b1[0-9]{3}\s*(px)?\b)/i;
+// ★幅と立場は「→」より前（<立場・幅>）だけで数える。数字だけの幅は (390)・390px・幅390 の形のときだけ数える
+//   （#404 や #1280 のような Issue 番号・「→」の後の文で緑にしない。2026-12-24 別AIレビュー grok の指摘）
+const WIDTH_NUM = (n) => `(?:[(（]\\s*(?:${n})\\s*(?:px)?\\s*[)）]|幅\\s*(?:${n})|(?<![#\\d])(?:${n})\\s*px\\b)`;
+export const WIDTH_SP_RE = new RegExp(`(スマホ|スマートフォン|iPhone|Android|モバイル|${WIDTH_NUM('3[2-9]\\d|4\\d\\d')})`, 'i');
+export const WIDTH_PC_RE = new RegExp(`(\\bPC\\b|パソコン|デスクトップ|${WIDTH_NUM('1\\d{3}|2\\d{3}')})`, 'i');
+// 立場は「〜人」まで書いたときだけ数える（「画面の中心」「初めて押した」「前の画面に戻ってきた」では数えない）
 export const PERSONAS = Object.freeze([
-  ['初めて来た人', /(初めて|はじめて|初見|新規の人|SNS\s*の?リンクから)/],
-  ['中心になって使う人', /(中心|主に使う|作る人|作って|投稿する人|告知する人|主催|オーナー)/],
-  ['2回目以降の人', /(2\s*回目|２回目|二回目|再訪|戻ってきた|続きから|リピート)/],
+  ['初めて来た人', /(初めて[^・、。,→]{0,6}人|はじめて[^・、。,→]{0,6}人|初見の?人|新規(の人|ユーザー|利用者)|SNS\s*の?リンクから来た)/],
+  ['中心になって使う人', /(中心[^・、。,→]{0,8}人|主に使う人|作る人|投稿する人|告知する人|主催者?|オーナー)/],
+  ['2回目以降の人', /([2２二]\s*回目[^・、。,→]{0,6}人|再訪(者|の人)|戻ってきた人|リピーター|続きから使う人)/],
 ]);
+/** 「ユーザー目線:」の行の「→」より前（立場・幅を書く所）だけを返す。 */
+export function walkHead(line) {
+  const m = ARROW_RE.exec(line);
+  return m ? line.slice(0, m.index) : line;
+}
+// 足した画面のうち、3つの立場を求めるのは画面そのもの（スタイルシートだけの追加は除く）
+export const NEW_SCREEN_SKIP_RE = /\.(css|scss|sass|less)$/i;
 export const ISSUE_REF_RE = /(#\d+|[\w.-]+\/[\w.-]+#\d+|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+)/;
 export const STATE_RUNNING_RE = /^\s*[-*>]?\s*状態\s*[:：][^\n]*(実行中|確かめ中|確認中|測定中|待っている最中)/m;
 
@@ -252,12 +263,12 @@ export function judge({ files, text, uiAdded = [], openPending = null, now = Dat
   }
   if (ui.length && goodEvidence.some((e) => SCREEN_SEEN_RE.test(e))) {
     const walk = collect(WALKTHROUGH_LINE_RE, text);
-    const all = walk.join('\n');
+    const all = walk.map(walkHead).join('\n');
     if (walk.length === 0) problems.push({ id: 'R6', msg: '画面が変わったのに `ユーザー目線: <立場・幅> → <見えたこと>` の行が無い。初めて使う人になりきって、スマホと PC の幅で通しで使った結果を書く（正本 docs/ai-rules/28_USER_WALKTHROUGH.md）' });
     else {
       if (!walk.some((w) => ARROW_RE.test(w))) problems.push({ id: 'R6', msg: '`ユーザー目線:` に「→ 見えたこと（迷った所・直した所・問題なし）」が無い' });
       if (!WIDTH_SP_RE.test(all) || !WIDTH_PC_RE.test(all)) problems.push({ id: 'R6', msg: '`ユーザー目線:` にスマホと PC の両方の幅が無い（例: スマホ(390)と PC(1280)）' });
-      const newUi = addedFiles.filter((f) => ui.includes(f));
+      const newUi = addedFiles.filter((f) => ui.includes(f) && !NEW_SCREEN_SKIP_RE.test(f));
       if (newUi.length) {
         const miss = PERSONAS.filter(([, re]) => !re.test(all)).map(([n]) => n);
         if (miss.length) problems.push({ id: 'R6', msg: `新しい画面（${newUi.slice(0, 2).join(', ')}）を足したのに、\`ユーザー目線:\` に ${miss.join('・')} の立場が無い。3つの立場で通しで使う` });
@@ -388,6 +399,10 @@ export function runSelftest() {
     ['R6 結果の無いユーザー目線は赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見える\n分かりやすさ: 「無料で始める」を押す\nユーザー目線: スマホと PC で初めて来た人として使った', { uiAdded: ['<a>無料で始める</a>'] })).includes('R6')],
     ['R6 新しい画面で立場が1つだけは赤', () => ids(J(['app/new.tsx'], '実地: Playwright で本番の new を撮った → 見える\n分かりやすさ: 「作る」を押す\nユーザー目線: スマホ(390)と PC(1280)で初めて来た人として使った → 迷わない', { uiAdded: ['<b>作る</b>'], addedFiles: ['app/new.tsx'] })).includes('R6')],
     ['R6 新しい画面で3つの立場・2つの幅なら緑', () => J(['app/new.tsx'], '実地: Playwright で本番の new を撮った → 見える\n分かりやすさ: 「作る」を押す\nユーザー目線: スマホ(390)と PC(1280)で、初めて来た人・中心になって作る人・2回目の人（取り消し）として通しで使った → 取り消しの入口を足した', { uiAdded: ['<b>作る</b>'], addedFiles: ['app/new.tsx'] }).exit === EXIT.PASS],
+    ['R6 Issue 番号（#404・#1280）や「→」の後の言葉は幅に数えない', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見える\n分かりやすさ: 「無料で始める」を押す\nユーザー目線: 本番を開いた → #404 は無く #1280 で直した。スマホと PC でも同じ', { uiAdded: ['<a>無料で始める</a>'] })).includes('R6')],
+    ['R6 立場の名前が無い文（画面の中心・初めて押した・戻ってきた）は立場に数えない', () => ids(J(['app/new.tsx'], '実地: Playwright で本番の new を撮った → 見える\n分かりやすさ: 「作る」を押す\nユーザー目線: スマホ(390)と PC(1280)で、初めてボタンを押すと画面の中心に出た。前の画面に戻ってきた → 迷わない', { uiAdded: ['<b>作る</b>'], addedFiles: ['app/new.tsx'] })).includes('R6')],
+    ['R6 数字の幅は 480px・2560px も数える', () => J(['site/index.html'], '実地: Playwright で本番の index を撮った → 見える\n分かりやすさ: 「無料で始める」を押す\nユーザー目線: 480px と 2560px で初めて来た人として通しで使った → 迷わない', { uiAdded: ['<a>無料で始める</a>'] }).exit === EXIT.PASS],
+    ['R6 スタイルシートだけを足したときは3つの立場を求めない', () => J(['site/new.css'], '実地: Playwright で本番の new.css を当てた画面を撮った → 見える\n分かりやすさ: 文言は足していない\nユーザー目線: スマホ(390)と PC(1280)で初めて来た人として通しで使った → 迷わない', { addedFiles: ['site/new.css'] }).exit === EXIT.PASS],
     ['R6 未確認だけ（画面を見ていない）なら求めない', () => !ids(J(['ios/App/View.swift'], '未確認: 画面（実機が無い。#410）\n分かりやすさ: 文言は足していない')).includes('R6')],
     ['R5 状態が実行中のままは赤（#392 の形）', () => ids(J(['tools/runaway-guard.ps1'], '状態: 確認待ち（会社PCで SelfTest と DryRun を実行中）\n実地: 会社PCで runaway-guard -SelfTest → 22 件合格')).includes('R5')],
     ['状態: 確認待ち（チェック緑ならマージ）は赤にしない', () => !ids(J(['src/app.mjs'], '状態: 確認待ち（チェック緑ならマージ）\n実地: 会社PCで app を走らせた → 出た')).includes('R5')],
