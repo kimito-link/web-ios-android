@@ -1,0 +1,31 @@
+{
+  "reviewedSha": "c9f4b4d4c74c138c1b3c9b9ee46d7f3d55504b16",
+  "base": "6a5d3b60c2feb43522d01706a25b21ef3a4058c1",
+  "at": "2026-12-24T09:55:33+00:00",
+  "fixedBy": "claude",
+  "what": "outcome-ledger-core の HOOKS に recordOutcome を呼ぶ4本を足し、漏れを検査で止めるテストを追加",
+  "why": "guard-root-cause 等の止めた結末が台帳に記録されず、効いているか測れなかった（#540）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".claude/hooks/lib/outcome-ledger-core.mjs",
+    ".claude/hooks/lib/outcome-ledger-core.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
