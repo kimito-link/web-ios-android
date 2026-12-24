@@ -1,0 +1,34 @@
+{
+  "reviewedSha": "8470e6a9a4f6bacbf86abc27c6e8a24c71151118",
+  "base": "f3d7e80b094d4dd980f3085aef528b01b399a40d",
+  "at": "2026-12-24T02:57:04+00:00",
+  "fixedBy": "claude",
+  "what": "動画計器に黒地検査を追加し、Muse に動画を送るレビュー用スクリプトを追加",
+  "why": "Muse の指摘で計器の見落としが分かった。見ないと分からない所を Muse に任せる",
+  "focus": "有料API に --pay なしで送らないか・返事が読めないとき合格にしないか・無料版へ送らないか",
+  "files": [
+    ".decision-receipts.json",
+    "templates/video-check/README.md",
+    "templates/video-check/check-video.mjs",
+    "templates/video-check/muse-review.mjs",
+    "templates/video-check/muse-review.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
