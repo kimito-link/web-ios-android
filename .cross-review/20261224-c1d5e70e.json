@@ -1,0 +1,34 @@
+{
+  "reviewedSha": "c1d5e70e35ed034a9caabface0cbfe842a597e02",
+  "base": "f3d7e80b094d4dd980f3085aef528b01b399a40d",
+  "at": "2026-12-24T03:06:53+00:00",
+  "fixedBy": "claude",
+  "what": "AIの忘れを止める2つのhook(guard-decision-recorded: 決まりの発言があるターンは記録するまでStopさせない / inject-decisions-for-task: decisions.json の triggers に当たった件だけ差し込む)と台帳の検査",
+  "why": "本人の忘れの指摘24件のうち11件が未記録・13件が作業時に出てこなかった",
+  "focus": "Stop hookが無限に止めないか・誤検知で毎ターン止めないか・PreToolUseで許可を勝手に出していないか・正規表現の誤爆",
+  "files": [
+    ".claude/hooks/guard-decision-recorded.mjs",
+    ".claude/hooks/guard-decision-recorded.test.mjs",
+    ".claude/hooks/inject-decisions-for-task.mjs",
+    ".claude/hooks/inject-decisions-for-task.test.mjs",
+    ".claude/hooks/lib/decision-triggers.mjs",
+    ".claude/hooks/lib/notice-once.mjs",
+    ".claude/settings.json",
+    "AGENTS.md",
+    "decisions.json",
+    "docs/ai-rules/11_NO_REGRESSION.md",
+    "templates/diagnostics/check-agents-md-map.mjs",
+    "templates/diagnostics/check-decisions-enforced.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 710,
+      "log": "20261224-115500-review-grok.log",
+      "status": "violated",
+      "reason": "push した (refs/heads/claude/project-thread-gn94zd)"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
