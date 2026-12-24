@@ -9,6 +9,8 @@
 
   置換: {{ascAppId}} {{playPackageName}} {{serviceId}} {{appleProviderToken}} {{productionUrl}}（app-download-section.html と同じ）
         {{appName}} = アプリの名前、{{helpUrl}} = 入っているのに開かないとき用の説明（無ければ '' で出さない）
+        {{pitchPoint1}} {{pitchPoint2}} = app.config.json の stores.appPitch.points（アプリで本当にできることを2つまで。空なら出さない。
+          ニコ動の「アプリなら再生がより手軽に」「視聴履歴の保存やプッシュ通知」の並びに倣う、2026-12-24・15番 §2 の8）
 -->
 <html lang="ja">
 <head>
@@ -22,6 +24,7 @@
 <main>
   <h1 class="app-download__title">{{appName}} のアプリが入っていません</h1>
   <p class="app-download__lead">入れると、続きをアプリで見られます。入れなくても、このまま Web で見られます。</p>
+  <ul class="app-pitch__points" id="fallback-points"><li>{{pitchPoint1}}</li><li>{{pitchPoint2}}</li></ul>
   <div class="app-download__badges" id="fallback-badges"></div>
   <p><a id="fallback-web" class="app-open-fallback__web" href="{{productionUrl}}">Web のまま見る</a></p>
   <p id="fallback-help" hidden><a href="{{helpUrl}}">アプリが入っているのに開かないとき</a></p>
@@ -47,6 +50,7 @@
   document.getElementById('fallback-badges').innerHTML = html;
   document.getElementById('fallback-web').href = PROD + location.pathname; // 同じ中身の Web のページへ戻す
   if (/^https:\/\//.test(HELP)) document.getElementById('fallback-help').hidden = false;
+  document.querySelectorAll('#fallback-points li').forEach(function (li) { if (!li.textContent.trim() || /\{\{/.test(li.textContent)) li.remove(); });
 })();
 </script>
 </body>

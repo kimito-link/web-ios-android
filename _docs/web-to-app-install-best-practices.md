@@ -103,6 +103,13 @@ Web とネイティブの両方を長く続けているサービスの実物。i
 - 追加で確かめたこと（同日）: PC の番組ページは `apple-itunes-app` に `app-argument=nicocas://play/lv…`、`al:*`・`twitter:app:*` をページごとに出す。Android の「アプリで開く」は `intent://play/lv…#Intent;scheme=nicocas;package=jp.co.dwango.nicocas;end`。iPhone の `cas.nicovideo.jp/app/lv…` はアプリが無いと App Store へ 302（`ct=app_lv…`）。`live.nicovideo.jp` と `sp.live.nicovideo.jp` の AASA は `/watch/lv*` などを指す。ログインは `next_url` で元の番組へ戻す。
 → 決まりは [15番 §2 の4・§2.5](../docs/ai-rules/15_APP_LINK_FROM_WEB.md)。金型は `templates/web/app-open-button.html`・`app-open-fallback.html`。
 
+- **ニコ動のスマホ Web（2026-12-24、りんくの iPhone の画面）**: 動画ページを開くと中央に窓「ニコ動アプリは会員登録が不要！」・利点2つ（再生が手軽／視聴履歴の保存やプッシュ通知）・
+  青い「アプリを利用する」・灰色で同じ幅の「引き続きWeb版で視聴する」・×・「アプリインストール済みでアプリ起動できない場合」。上には別の得（バックグラウンド再生）と「開く」の帯。
+  取ったのは中身（得の見出し1つ・利点2つ・Web に残る道を主ボタンと同じ重さで・開かない人への説明）。取らなかったのは「開いてすぐ中央を覆う」出し方:
+  Google 検索セントラルは app install prompts も「intrusive interstitials」に含め、画面の一部だけの帯を勧めている
+  （https://developers.google.com/search/docs/appearance/avoid-intrusive-interstitials）。金型 `app-pitch-sheet.html`（下3割・暗幕なし・2ページ目から）。
+  ★12/24 に本番の全ページを iPhone の画面で測ったら、yukkuri-exosome.link のトップが開いて2秒で画面の全部をふさぐ「ようこそ」の窓を出していた（8秒後も残る）。
+
 ## 7. 計測（未解決・要追加調査）
 
 - まず入れるもの（2026-12-23 決定）: ストアのリンクの出所の印。App Store は `pt=`（会社で1つ）と `ct=`（場所ごと・30文字まで）を付けると

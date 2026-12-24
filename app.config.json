@@ -17,6 +17,7 @@
     "playPackageName": "<Android用の住所（bundleIdと同じでOK）>",
     "appleTeamId": null,
     "appleProviderToken": null,
+    "appPitch": { "headline": null, "points": [] },
     "playDeveloperId": "<Google Playの開発者ID。まだなら空でOK>",
     "primaryCategory": "<カテゴリ 例: LIFESTYLE / BUSINESS / EDUCATION>",
     "ageRating": "FOUR_PLUS",

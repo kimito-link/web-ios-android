@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkAppLinks, extractStoreLinks, findAppLinksInSources, storeIdsFromConfig } from "./app-link-check.mjs";
+import { checkAppLinks, extractStoreLinks, findAppLinksInSources, storeIdsFromConfig, judgeCoverOnLoad } from "./app-link-check.mjs";
 import registry from "./app-links.json" with { type: "json" };
 
 const app = { ascAppId: "6775201794", playPackageName: "com.kimito.link.yukkuriexosome" };
@@ -135,5 +135,22 @@ describe("checkSwitchReadiness", () => {
   it("assetlinks に自分のパッケージが無ければ言う", () => {
     const other = { status: 200, text: JSON.stringify([{ target: { package_name: "com.other" } }]) };
     expect(checkSwitchReadiness({ app, aasa: ok, assetlinks: other })[0]).toMatch(/com.kimito.link.yukkuriexosome が無い/);
+  });
+});
+
+describe("judgeCoverOnLoad(開いてすぐ画面をふさぐ窓)", () => {
+  const vp = 390 * 844;
+  it("ニコ動のような中央の窓(画面の4割・アプリの案内)は赤", () => {
+    const hit = judgeCoverOnLoad([{ area: vp * 0.45, dialog: true, app: true, text: "アプリは会員登録が不要！" }], vp);
+    expect(hit.ratio).toBe(0.45);
+  });
+  it("下から出る小さな案内(2割)は通す", () => {
+    expect(judgeCoverOnLoad([{ area: vp * 0.2, app: true, text: "アプリなら通知が届く" }], vp)).toBe(null);
+  });
+  it("窓でもアプリの案内でもない固定要素(アプリの外枠・ヘッダー)は見ない", () => {
+    expect(judgeCoverOnLoad([{ area: vp, dialog: false, app: false }], vp)).toBe(null);
+  });
+  it("画面の面積が分からなければ判定しない", () => {
+    expect(judgeCoverOnLoad([{ area: 1, dialog: true }], 0)).toBe(null);
   });
 });

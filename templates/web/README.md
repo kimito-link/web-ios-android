@@ -12,6 +12,7 @@
 | `app-download-section.html` | DL導線本体（Capacitor判定・UA出し分け・公式バッジ・mountスクリプト） | `{{ascAppId}}` / `{{playPackageName}}` / `{{productionUrl}}` を置換 |
 | `app-download.css` | バッジ・カードのスタイル（見える高さを48pxにそろえる。Google の PNG は余白込みで72px） | `{{primaryColor}}` / `{{accentColor}}` を置換 |
 | `app-open-button.html` | 中身のあるページ用の「アプリで開く」（スマホだけ・操作の並びに小さく・開く用のサブドメインへ・出所の印付き。ニコ生に倣う） | `{{appOpenOrigin}}` / `{{serviceId}}`、`data-page` / `data-content-id` |
+| `app-pitch-sheet.html` | アプリの得を伝える下からの案内（スマホだけ・画面の下3割まで・暗幕なし・2ページ目からか `data-app-pitch` を押したとき・14日出さない。ニコ動の訴求の中身だけ取る、15番 §2 の8） | `app-open-button.html` と同じ＋`{{pitchHeadline}}` / `{{pitchPoint1}}` / `{{pitchPoint2}}`（`app.config.json` の `stores.appPitch`） |
 | `app-open-fallback.html` | 開く用の住所でアプリが入っていない人が見るページ（その端末のストア1つと「Web のまま見る」。自動で飛ばさない） | `app-download-section.html` と同じ＋`{{appName}}` / `{{helpUrl}}` |
 | `app-switch-meta.html` | 中身のあるページの `<head>`: その中身を指す apple-itunes-app の app-argument・al:*・og:url（ニコ生の番組ページと同じ。15番 §2.5） | `{{ascAppId}}` / `{{appName}}` / `{{playPackageName}}` / `{{pageUrl}}` |
 | `fetch-store-badges.mjs` | 公式の日本語バッジ（Apple SVG / Google PNG）を公式ソースから取得 | 無改変（出力先だけ引数で指定可） |
@@ -46,6 +47,8 @@
    各セクション後に置く / 反復する** 方がインストールに効く（健康・セルフケア系は
    特に「読んでから決める」ため）。詳細は KB 参照。
 
+5. **アプリの得を一言で言えるなら `app-pitch-sheet.html`** を全ページの `</body>` の前に入れ、`app.config.json` の `stores.appPitch` に本当の得を書く（空なら出ない）。
+   アプリの方が良くできる操作のボタンに `data-app-pitch` を付けると、押したその場で出る。
 5. **中身のあるページ（動画・記事・プロフィールなど）には `app-open-button.html`** を共有ボタンなどの並びに入れる。
    開く用のサブドメイン（例 `open.<本番ドメイン>`）に AASA（`apple-app-site-association.example`）と assetlinks を置き、
    アプリが入っていないときは `app-open-fallback.html` を返す。アプリ側はそのパスで同じ画面を開く。

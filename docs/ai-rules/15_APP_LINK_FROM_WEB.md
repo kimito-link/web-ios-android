@@ -50,6 +50,16 @@ iPhone の Safari には `<meta name="apple-itunes-app">` の1行で純正バナ
 7. **新しいアプリを出したら**、[`templates/scripts/lib/app-links.json`](../../templates/scripts/lib/app-links.json) に1行足す
    （id・名前・直すリポ・Web の URL・ascAppId・playPackageName）。足すのも AI がやる。
 
+8. **アプリの得の伝え方と出すきっかけ（ニコ動のスマホ Web に倣う）**（2026-12-24 りんく「ウェブ版とアプリ版の訴求は参考になるので、全体設計を参考にしてください」。ニコ動の動画ページの iPhone の画面）:
+   - **取るもの**: 見出しは使う人の得を1つ（ニコ動「ニコ動アプリは会員登録が不要！」）、利点は2つまで、主ボタン「アプリで開く」のすぐ下に同じ幅の「Web で続ける」と ×、
+     「アプリが入っているのに開かないとき」の説明。文言は各リポの `app.config.json` の `stores.appPitch`（見出し30字・利点40字×2）に置き、金型が読む。
+     **そのアプリで本当にできることだけ**を書く（ストアの説明と食い違う得・まだ無い機能を書かない）。
+   - **取らないもの**: 開いてすぐ画面の真ん中を覆う窓。Google は「アプリの案内も、中身を隠す窓は避け、画面の一部だけの帯にする」としている
+     （[公式](https://developers.google.com/search/docs/appearance/avoid-intrusive-interstitials)）。検索から来た人の離脱と順位に響く。
+   - **出し方**: 上の帯は iPhone の Safari のバナー（ニコ動の上の帯と同じ役。2 の apple-itunes-app）。得の案内は金型 `app-pitch-sheet.html` で、画面の下3割まで・暗幕なし・
+     最初に開いたページでは出さず、同じ訪問の2ページ目からか、アプリの方が良くできる操作（通知を受け取る・履歴を残す など `data-app-pitch` を付けたもの）を押したときだけ。
+     × か「Web で続ける」で14日出さない。入っていない人が開く用の住所で見るページ（`app-open-fallback.html`）にも同じ利点を並べる。
+
 ## 2.5 Web とアプリを行き来する（ニコ生の場面ごと）
 
 2026-12-23 りんく「課金以外にもWEBネイティブの切り替えUIXUX　ニコ生をみならったものをすべての全体にいれたい」。
@@ -72,7 +82,7 @@ iPhone の Safari には `<meta name="apple-itunes-app">` の1行で純正バナ
 | いつ | 何が | 何をする |
 |---|---|---|
 | ストアに出す前 | `lint-pre-submission` の **CHECK 37**（`check-app-link.mjs`） | そのリポの Web のソースに、公開中のストアへの導線が無ければ **fail**。開いただけでストアへ飛ばす書き方（meta refresh・`location.replace`）も **fail**。Safari バナーが無い・ストアのリンクに出所の印（`ct=`・`referrer=`）が無いときは warn。Web のページが無いリポは skip |
-| 週1（月曜）と一覧を変えたとき | `.github/workflows/app-link-watch.yml`（`check-app-link.mjs --registry`） | 一覧の全ページを本番でブラウザで開き、導線が無いページがあれば Issue（ai-task）を立てる |
+| 週1（月曜）と一覧を変えたとき | `.github/workflows/app-link-watch.yml`（`check-app-link.mjs --registry`） | 一覧の全ページを本番でブラウザで開き、導線が無いページがあれば Issue（ai-task）を立てる。iPhone の画面で開いて2秒後に、窓やアプリの案内が画面の3割以上をふさいでいれば **fail**（§2 の8） |
 | いつでも | `npm run app-link:check`（このキット）／`node scripts/check-app-link.mjs`（各リポ） | 同じ判定をその場で見る。`--offline` は公開中かを調べない |
 
 - 公開中かは App Store の公開検索（iTunes Lookup）と Google Play のページで AI が自分で確かめる。ネットに出られないときは warn に下げる（赤にしない）。
