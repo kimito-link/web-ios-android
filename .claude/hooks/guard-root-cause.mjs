@@ -35,16 +35,19 @@ export const REPORT_TOOLS = new Set(['mcp__hearthbot__post_message', 'mcp__heart
 export const CHOICE_TOOLS = new Set(['mcp__hearthbot__request_decision', 'AskUserQuestion', 'mcp__hearthbot__post_widget']);
 
 export const SURFACE_RE = /(一時対応|暫定(対応|処置|策|的に)|応急(処置)?|とりあえず|ひとまず|その場しのぎ|回避策|回避(し|す)(ます|ました|て|る)|迂回(し|す)|ワークアラウンド|様子見|握りつぶ|スキップ(する|します|した|させ)|無効化(する|します|した|して|すれば)|(閾値|しきい値|基準|上限)を(緩|ゆる|下げ|上げ)|(タイムアウト|待ち時間)を(延|伸|長|増)|(リトライ|再試行)(回数)?を(増|足)|(検査|テスト|チェック)(側|の数え方|の期待値)?を(合わせ|変え|外し|緩め)|数え方を(合わせ|変え)|手で(直|消|戻)しました|(再起動|キャッシュ(を)?(消|クリア))(すれば|で直|したら直)|\bwork-?around\b|\btemporary fix\b|\bskip (the|this) (test|check)\b|\bbump (the )?timeout\b|\bincrease (the )?retr)/i;
-export const FIX_CLAIM_RE = /(直しました|直りました|なおしました|修正しました|解消しました|治りました|対処しました|\bI fixed\b|\bFixed\b)/;
-export const UNKNOWN_CAUSE_RE = /(原因(は|が)?(まだ)?(分かって|わかって|見つかって|見つけて|特定(でき|して))(い)?(ません|ない)|原因不明|別に調べる必要|I haven't found the cause|needs its own investigation|cause (is )?(still )?unknown)/i;
-// 否定・規則の説明の文（「応急処置は出さない」）は数えない
-export const NEG_RE = /((すると|したら|して)[^。]{0,20}(落ち|赤|失敗|fail)|確認済み|出さない|出しません|しない|しません|させない|禁止|止め|拒否|避け|やめ|ではなく|でなく|\bnot\b|\bno\b|\bnever\b|\bdon't\b)/i;
-export const CAUSE_RE = /(原因|真因|根本原因|Root cause|Cause)\s*[:：]\s*\S/i;
+export const FIX_CLAIM_RE = /(直しました|直りました|なおしました|修正しました|解消しました|治りました|対処しました|(直した|修正した|解消した|直った)(?=[。、\s]|$)|\bI fixed\b|\bFixed\b)/;
+export const UNKNOWN_CAUSE_RE = /(原因(は|が)?(まだ)?(分かって|わかって|見つかって|見つけて|特定(でき|して))(い)?(ません|ない)|原因不明|別に調べる必要があ(る|ります)|I haven't found the cause|needs its own investigation|cause (is )?(still )?unknown)/i;
+// 否定・規則の説明（「応急処置は出さない」「タイムアウトを延ばすのではなく」）は数えない。
+// 文の中のどこかに否定があれば捨てる作りだと「…を止めて回避しました」まで通ってしまう（2026-12-24 別AIレビュー grok）ので、
+// 当たった語のすぐ後ろ（日本語）・すぐ前（英語）だけを見る。毒の試験（「無効化すると3件落ちる」）も数えない。
+export const NEG_AFTER_RE = /^[^。、]{0,12}?(は?出さない|は?出しません|しない|しません|させない|せず|は禁止|は?避け|はやめ|のではなく|ではなく|でなく|ません)|^(と|ると|すると|たら|したら|れば)[^。]{0,20}(落ち|赤|失敗|fail)/i;
+export const NEG_BEFORE_RE = /(\bnot\b|\bno\b|\bnever\b|\bdon't\b|\bwithout\b)[^.]{0,15}$/i;
+export const CAUSE_RE = /(原因|真因|根本原因|(?<![A-Za-z])Root cause|(?<![A-Za-z])Cause)\s*[:：]\s*\S/i;
 export const PREVENT_RE = /(再発防止|二度と起きない仕組み|Prevention)\s*[:：]\s*\S/i;
 export const TEMP_DECLARED_RE = /一時対応|temporary/i;
-export const ISSUE_RE = /(#\d+|github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+)/;
+export const ISSUE_RE = /((?<![&\w])#\d{2,}\b|github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+)/;
 // 本人の発言が不具合・直しの話か（このターンの判定を (b)〜(d) まで広げるか）
-export const DEFECT_RE = /(直して|なおして|治して|直ってない|なおってない|治ってない|直らない|なおらない|不具合|バグ|エラー|おかしい|壊れ|こわれ|落ちる|落ちた|おちる|動かない|うごかない|表示されない|出てこない|消えた|きえた|真っ白|まっしろ|真っ黒|まっくろ|チカチカ|ちかちか|(検査|チェック|CI|テスト)が?赤|失敗|再発|根本|表面|応急|対処療法|対症療法|\bbug\b|\berror\b|\bbroken\b|\bcrash|\bfail)/i;
+export const DEFECT_RE = /((?<![見み])直して|(?<![見み])なおして|治して|直ってない|なおってない|治ってない|直らない|なおらない|不具合|バグ|エラー|おかしい|壊れ|こわれ|落ちる|落ちた|おちる|動かない|うごかない|表示されない|出てこない|消えた|きえた|真っ白|まっしろ|真っ黒|まっくろ|チカチカ|ちかちか|(検査|チェック|CI|テスト)が?赤|失敗|再発|根本|表面|応急|対処療法|対症療法|\bbug\b|\berror\b|\bbroken\b|\bcrash|\bfail)/i;
 export const EXEMPT_RE = /根本不要\s*[:：]\s*\S/;
 
 /**
@@ -55,13 +58,18 @@ export function promptHead(prompt) {
   return String(prompt || '').replace(/<pasted_content[\s\S]*?<\/pasted_content[^>]*>/g, '').slice(0, 600);
 }
 
-/** コードブロック・引用行を外し、文に分ける。 */
-export function sentences(text) {
+/** コードブロック・引用行を外した本文（検出も「原因:」などの宣言も、これだけを見る）。 */
+export function prose(text) {
   return String(text || '')
     .replace(/```[\s\S]*?```/g, '\n')
     .split('\n')
     .filter((l) => !/^\s*>/.test(l))
-    .join('\n')
+    .join('\n');
+}
+
+/** 本文を文に分ける。 */
+export function sentences(text) {
+  return prose(text)
     .split(/(?<=[。！？!?])|\n/)
     .map((s) => s.trim())
     .filter(Boolean);
@@ -71,7 +79,9 @@ export function sentences(text) {
 export function hit(text, re, { skipNegated = true } = {}) {
   for (const s of sentences(text)) {
     const m = s.match(re);
-    if (m && !(skipNegated && NEG_RE.test(s))) return m[0];
+    if (!m) continue;
+    if (skipNegated && (NEG_AFTER_RE.test(s.slice(m.index + m[0].length)) || NEG_BEFORE_RE.test(s.slice(0, m.index)))) continue;
+    return m[0];
   }
   return null;
 }
@@ -81,8 +91,8 @@ export function hit(text, re, { skipNegated = true } = {}) {
  * @returns {string|null} 拒否の理由（null は通す）
  */
 export function judgeRootCause(text, kind = 'report', prompt = '') {
-  const t = String(text || '');
-  if (!t.trim() || EXEMPT_RE.test(t)) return null;
+  const t = prose(text);
+  if (!t.trim() || (kind !== 'choice' && EXEMPT_RE.test(t))) return null;
   const surface = hit(t, SURFACE_RE);
   if (kind === 'choice' && surface) {
     return `人に選ばせる案に応急の直し（「${surface}」）が入っている。症状を消す案を選択肢に出さず、原因を直す方を自分で選んで進める`;
@@ -111,9 +121,18 @@ const ADVICE =
 export function lastPrompt(entries) {
   for (let i = (entries || []).length - 1; i >= 0; i--) {
     const h = humanText(entries[i]);
-    if (h !== null) return ownWords(h);
+    const own = h === null ? '' : ownWords(h);
+    if (own.trim()) return own; // 通知・本人の言葉の無い relay（''）は飛ばして、前の本人の発言を見る（別AIレビュー grok）
   }
   return '';
+}
+
+/** 道具の入力の文字列を全部（質問・選択肢・説明を1行ずつに分ける。JSON のまま1文にすると否定の語が隣の選択肢に効いてしまう）。 */
+export function stringsOf(v) {
+  if (typeof v === 'string') return [v];
+  if (Array.isArray(v)) return v.flatMap(stringsOf);
+  if (v && typeof v === 'object') return Object.values(v).flatMap(stringsOf);
+  return [];
 }
 
 /** 入力から判定する文と種類を取り出す。対象外は null。 */
@@ -124,7 +143,7 @@ export function extract(input) {
   }
   const ti = input?.tool_input || {};
   if (REPORT_TOOLS.has(input?.tool_name)) return { text: typeof ti.text === 'string' ? ti.text : '', kind: 'report' };
-  if (CHOICE_TOOLS.has(input?.tool_name)) return { text: JSON.stringify(ti), kind: 'choice' };
+  if (CHOICE_TOOLS.has(input?.tool_name)) return { text: stringsOf(ti).join('\n'), kind: 'choice' };
   return null;
 }
 

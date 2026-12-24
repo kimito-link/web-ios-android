@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { judgeRootCause, extract, lastPrompt } from './guard-root-cause.mjs';
+import { judgeRootCause, extract, lastPrompt, stringsOf } from './guard-root-cause.mjs';
 
 const BUG = 'ログイン画面がまた真っ白。直して';
 
@@ -13,7 +13,10 @@ process.env.HOOK_OUTCOME_LEDGER_OFF = '1';
 describe('guard-root-cause（2026-12-24 りんく「すぐに表面的解決ににげて根本解決しないほうこうにもっていくののやめてほしい」）', () => {
   it('★応急の案を人に選ばせると止める（会社PC 10/30 の実例の形）', () => {
     const q = { question: 'G5 の不一致をどうしますか', options: [{ label: '検査の数え方を合わせる', consequence: '2回の Off を数えないように検査を変える' }, { label: '製品を直す', consequence: '数が合うように直す' }] };
-    expect(judgeRootCause(JSON.stringify(q), 'choice')).toMatch(/選択肢/);
+    expect(judgeRootCause(stringsOf(q).join('\n'), 'choice')).toMatch(/選択肢/);
+    // 否定の語が隣の選択肢にあっても止める（別AIレビュー grok）
+    expect(judgeRootCause(stringsOf({ question: 'どうしますか？', options: [{ label: '検査の数え方を合わせる' }, { label: '変更しない' }] }).join('\n'), 'choice')).toMatch(/選択肢/);
+    expect(judgeRootCause(stringsOf({ options: [{ label: '根本不要: x' }, { label: 'とりあえず再起動すれば止まる' }] }).join('\n'), 'choice')).toMatch(/選択肢/);
   });
   it('★応急の直しで終える返事を止め、原因・一時対応・Issue があれば通す', () => {
     expect(judgeRootCause('タイムアウトを延ばして通るようにしました。', 'report', BUG)).toMatch(/応急/);
@@ -43,17 +46,27 @@ describe('guard-root-cause（2026-12-24 りんく「すぐに表面的解決に�
     expect(judgeRootCause('PR の文言を直しました。', 'report', 'PR の説明を短くして')).toBeNull();
     expect(judgeRootCause('先ほど無効化したタスクはもう対象外です。', 'report', '定期タスクを整理して')).toBeNull();
     expect(judgeRootCause('直しました。', 'report', '')).toBeNull();
-    expect(judgeRootCause(JSON.stringify({ options: [{ label: '再起動すれば止まる' }] }), 'choice', '')).toMatch(/選択肢/);
+    expect(judgeRootCause('再起動すれば止まる', 'choice', '')).toMatch(/選択肢/);
   });
   it('再生の誤検知: 貼り付けの中の不具合語・毒の試験の「無効化すると落ちる」では止めない', () => {
     expect(judgeRootCause('直しました。', 'report', '<pasted_content id="a">エラーが出る</pasted_content id="a">\nこれ要約して')).toBeNull();
     expect(judgeRootCause('直しました。', 'report', '文字起こしです。' + 'あ'.repeat(700) + 'エラー')).toBeNull();
     expect(judgeRootCause('型チェック0エラー。ブロック除外を無効化すると3件落ちることも確かめました。', 'report', BUG)).toBeNull();
   });
+  it('別AIレビュー（grok）の指摘: 文の中の別の否定・コードブロックの宣言・見直して・because:・#1 ではすり抜けない／止めない', () => {
+    expect(judgeRootCause('監視を止めてタイムアウトを延ばして回避しました。', 'report', BUG)).toMatch(/応急/);
+    expect(judgeRootCause('直しました。\n```\n原因: x\n再発防止: y\n```', 'report', BUG)).toMatch(/原因/);
+    expect(judgeRootCause('直しました。because: x。再発防止: y', 'report', BUG)).toMatch(/原因/);
+    expect(judgeRootCause('原因は分かっていません。&#39; #1', 'report', BUG)).toMatch(/原因が分からない/);
+    expect(judgeRootCause('別に調べる必要はありません。', 'report', BUG)).toBeNull();
+    expect(judgeRootCause('直しました。', 'report', '文章を見直して')).toBeNull();
+    expect(judgeRootCause('ログイン画面を直した。', 'report', BUG)).toMatch(/原因/);
+  });
   it('会話ログから最後の本人の発言（本人の言葉だけ）を取る', () => {
     const u = (content) => ({ type: 'user', message: { role: 'user', content } });
     expect(lastPrompt([u('前'), u([{ type: 'tool_result', content: 'x' }])])).toBe('前');
     expect(lastPrompt([u('<wake reason="mention"><message from="human" trust="principal">なおってない</message></wake>')])).toBe('なおってない');
+    expect(lastPrompt([u('直して'), u('<task-notification>x</task-notification>')])).toBe('直して');
     expect(lastPrompt([])).toBe('');
   });
   it('Stop と道具の入力から文を取り出す・一度止めた後は通す', () => {
