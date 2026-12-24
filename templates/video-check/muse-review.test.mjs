@@ -25,6 +25,8 @@ describe('refuseModel', () => {
   it('有料の Muse は通す', () => expect(refuseModel('meta/muse-ember-1.1')).toBeNull());
   it('--public は無料の経路だけ通す（公開してよい動画）', () => {
     expect(refuseModel('google/gemma-4-31b-it:free', { isPublic: true })).toBeNull();
+    expect(refuseModel('gemini:gemini-3.8-flash', { isPublic: true })).toBeNull();
+    expect(refuseModel('gemini:gemini-3.8-flash')).toMatch(/Muse 以外/);
     expect(refuseModel('meta/muse-ember-1.1', { isPublic: true })).toMatch(/有料/);
   });
 });

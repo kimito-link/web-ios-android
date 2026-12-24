@@ -29,7 +29,8 @@ export const DEFAULT_MODEL = "meta/muse-ember-1.1";
 // 機密でない動画（グルメ・お店の応援など、どうせ公開する物）用の無料の経路。送った動画が学習に使われてもよい物だけ。
 // 2026-12-24 りんく「べつに機密性の高い動画のときだけでいいかと」「グルメ動画とかそんなに機密性たかくない」。
 // 無料で動画を受ける Muse は無い（OpenRouter の :free は 12/16 に消えた）ので、無料で動画を受けるモデルを順に試す。
-export const PUBLIC_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"];
+// 先に Gemini API の無料枠（GEMINI_API_KEY・動画を直接受ける）。OpenRouter の :free は「動画は残高 $1 以上」で 402 になる（12/24 実測）ので後ろ。
+export const PUBLIC_MODELS = ["gemini:gemini-3.8-flash", "gemini:gemini-3.5-flash-lite", "nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"];
 export const USD_JPY = 155; // 表示用の目安。請求は OpenRouter の usage.cost（ドル）が正
 
 export const KINDS = ["ぼやけ", "写り込み", "テロップと絵のずれ", "読み取れる情報", "見せたい物が見えない", "黒・空白", "その他"];
@@ -75,7 +76,7 @@ export function parseReview(text) {
 
 /** 有料モデル以外（無料版・学習に使われる版）を送り先にしない。 */
 export function refuseModel(model, { isPublic = false } = {}) {
-  if (isPublic) return /:free$/.test(model) ? null : `--public は無料の経路だけ（${model} は有料なので --public を外して --pay で送る）`;
+  if (isPublic) return /:free$/.test(model) || /^gemini:/.test(model) ? null : `--public は無料の経路だけ（${model} は有料なので --public を外して --pay で送る）`;
   if (/:free$/.test(model)) return `無料版 ${model} は送った動画が学習に使われうるので、機密の動画には使わない（公開してよい動画なら --public）`;
   if (!/^meta\/muse-/.test(model)) return `Muse 以外のモデル ${model} はこのスクリプトでは使わない`;
   return null;
@@ -93,6 +94,44 @@ function arg(name) {
 }
 const readMaybe = (p) => (p && fs.existsSync(p) ? fs.readFileSync(p, "utf8") : p || "");
 
+/** 1つのモデルへ送る。{ ok, status, error, text, usage } を返す（投げない）。 */
+async function send(model, prompt, b64, isPublic) {
+  try {
+    if (model.startsWith("gemini:")) {
+      const key = process.env.GEMINI_API_KEY;
+      if (!key) return { ok: false, status: 0, error: "GEMINI_API_KEY が無い" };
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model.slice(7)}:generateContent`, {
+        method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: "video/mp4", data: b64 } }, { text: prompt }] }],
+          generationConfig: { maxOutputTokens: 4000, responseMimeType: "application/json" } }),
+      });
+      const j = await res.json();
+      if (!res.ok) return { ok: false, status: res.status, error: JSON.stringify(j?.error ?? j).slice(0, 400) };
+      return { ok: true, text: (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join(""), usage: j.usageMetadata };
+    }
+    const key = process.env.OPENROUTER_API_KEY;
+    if (!key) return { ok: false, status: 0, error: "OPENROUTER_API_KEY が無い" };
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        ...(isPublic ? {} : { provider: { data_collection: "deny" } }), // 機密の動画は学習・保存をする提供元に回さない
+        usage: { include: true },
+        messages: [{ role: "user", content: [
+          { type: "text", text: prompt },
+          { type: "video_url", video_url: { url: `data:video/mp4;base64,${b64}` } },
+        ] }],
+        max_tokens: 4000,
+      }),
+    });
+    const j = await res.json();
+    if (!res.ok) return { ok: false, status: res.status, error: JSON.stringify(j?.error ?? j).slice(0, 400) };
+    return { ok: true, text: j.choices?.[0]?.message?.content ?? "", usage: j.usage };
+  } catch (e) {
+    return { ok: false, status: 0, error: e.message };
+  }
+}
+
 async function main() {
   const mp4 = process.argv[2];
   if (!mp4 || !fs.existsSync(mp4)) { console.error("使い方: node muse-review.mjs <mp4> (--pay | --public) [--title ..] [--desc ..] [--script ..] [--out ..]"); return 2; }
@@ -103,8 +142,6 @@ async function main() {
     console.error("★Muse の API は有料（1本数円以下の見込み・OpenRouter は動画に残高$1以上が要る）。機密の動画はりんくの OK を取って --pay、公開する普通の動画は --public（無料）で走らせる。");
     return 4;
   }
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key) { console.error("★OPENROUTER_API_KEY が無い（会社PCの環境変数にある）"); return 3; }
 
   // 軽い写し（480px 幅・コマ数は元のまま・音声 AAC 64k）。元の mp4 は触らない
   const tmp = path.join(os.tmpdir(), `muse-review-${process.pid}.mp4`);
@@ -115,31 +152,17 @@ async function main() {
   fs.rmSync(tmp, { force: true });
 
   const prompt = buildPrompt({ title: arg("--title"), desc: readMaybe(arg("--desc")), script: readMaybe(arg("--script")) });
-  let res, j, model;
+  let r, model;
   for (model of models) {
-  const body = {
-    model,
-    ...(isPublic ? {} : { provider: { data_collection: "deny" } }), // 機密の動画は学習・保存をする提供元に回さない
-    usage: { include: true },
-    messages: [{ role: "user", content: [
-      { type: "text", text: prompt },
-      { type: "video_url", video_url: { url: `data:video/mp4;base64,${b64}` } },
-    ] }],
-    max_tokens: 4000,
-  };
-  try {
-    res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
-    });
-    j = await res.json();
-  } catch (e) { console.error(`★${model} に送れなかった: ${e.message}`); res = null; continue; }
-  if (res.ok) break;
-  console.error(`★${model} が断った (${res.status}): ${JSON.stringify(j?.error ?? j).slice(0, 400)}`);
+    r = await send(model, prompt, b64, isPublic);
+    if (r.ok) break;
+    console.error(`★${model} が断った (${r.status}): ${r.error}`);
   }
-  if (!res?.ok) return 3;
+  if (!r?.ok) return 3;
+  const j = { usage: r.usage };
+  const text = r.text;
   console.log("見たモデル: " + model);
-  console.log(costLine(j.usage));
-  const text = j.choices?.[0]?.message?.content ?? "";
+  console.log(model.startsWith("gemini:") || model.endsWith(":free") ? "費用: 無料の経路（0円）" : costLine(j.usage));
   const issues = parseReview(text);
   if (!issues) { console.error("★返事を JSON として読めなかった（合格扱いにしない）:\n" + String(text).slice(0, 800)); return 3; }
 
