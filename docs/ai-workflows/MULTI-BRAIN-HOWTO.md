@@ -527,6 +527,21 @@ Console の表示も「適用対象: Agent SDK / API / Batch API / Playground / 
 
 dispatch は「直させる」道で、レビュー（判定）は `CLAUDE_ONLY` として断る。レビューは別の口 `docs/ai-workflows/tools/cross_review.py` で頼む（dispatch の CLI 呼び出し・枠の記録・push 止めを import して使い回し、読むだけの守りと依頼の形だけを足したもの）。既定の役は neon・codex・grok。決まり・呼び出し方・守りの正本は [`docs/ai-rules/24_CROSS_AI_REVIEW.md`](../ai-rules/24_CROSS_AI_REVIEW.md)（ここに写さない）。
 
+### 1n. Claude のモデルと effort は仕事の重さで選ぶ（2026-12-25）
+
+**なぜ**: 2026-12-25 りんく「全体採用して」（Opus の low と Sonnet の high の比較の話を受けて）。週の枠が尽きかけるたびに、上の effort を選んでいて枠が減っていた。
+無料・定額の頭脳を先に使う（上の AUTO_CHAIN・§1h）のは変わらない。これは **Claude に残した仕事** でモデルと effort を選ぶときの順番。
+
+| 仕事 | 選ぶもの |
+|---|---|
+| テスト・小さな直し（1〜2ファイル） | Sonnet の medium |
+| ふだんの実装 | Sonnet を high に上げる前に、Opus の low を試す |
+| 難しい調査・原因の分からない不具合・設計 | ここだけ Opus の上の effort（設計の文章は Fable、§1b・FABLE-3STEP-HOWTO） |
+| どれでも最後 | テストを流し、出した数字を元の記録と1回照合してから報告する（[`11-verification-rules.md`](../claude-md/11-verification-rules.md)「完了の前に実地で試す」と同じ門） |
+
+- 当てはめる所: dispatch で Claude のスラッグ（`claude-opus-5-5-low` など、§1e の Antigravity 欄）を選ぶとき・サブエージェントの model を選ぶとき・りんくがセッションを始めるときの設定。スレッドの途中でモデルや effort を変えるのは、今までどおりりんくの言葉があるときだけ（§1g の最後の行）。
+- 数字を書かない理由: 貼られた比較の点数・1件の費用（Opus 5.6 low 59点・1.44ドル等）は 5.6 の公開の比較で確かめられなかった（2026-12-25 検索。見つかったのは 5.5 の比較だけで、Opus の low が Sonnet の high と同じくらいの費用で同じか上、という向きは同じ。例: [Digital Applied](https://www.digitalapplied.com/blog/sonnet-5-5-or-opus-5-5-effort-level-cost-per-task)・[Lindy](https://www.lindy.ai/blog/sonnet-5-5-vs-opus-5-5)）。決まりには向きだけを載せる。
+
 ### 1d. Workflowツール（dynamic workflow）は使わないのが既定（2026-09-25確定）
 
 Claude Code公式のマルチエージェント編成機能。単語"workflow"で誤発火し得る上、
