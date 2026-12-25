@@ -1,0 +1,128 @@
+{
+  "reviewedSha": "48203c82cf82666ad6bce15af5c1fd9554c23bda",
+  "base": "fe27657671583b9377c789c1326970a9c6fb696b",
+  "at": "2026-12-25T08:40:33+00:00",
+  "fixedBy": "claude",
+  "what": "審査用デモアカウントの有無を見る lint CHECK 46（check-review-demo）を追加",
+  "why": "X のデモ垢はログイン制限で審査員が入れなくなるため",
+  "focus": "誤判定（キットの道具・コメント・IOS_ 付きの環境変数）・殻の見分け・selftest の網羅",
+  "files": [
+    ".decision-receipts.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "_docs/google-play-submission-playbook.md",
+    "decisions.json",
+    "docs/ai-rules/26_WEB_APP_PARITY.md",
+    "docs/ai-rules/README.md",
+    "package.json",
+    "templates/scripts/check-review-demo.mjs",
+    "templates/scripts/lib/review-demo-check.mjs",
+    "templates/scripts/lint-pre-submission.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 261,
+      "log": "20261225-172810-review-neon.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 22,
+          "reason": "`NOT_APP_RE` が `/^(?:scripts|tools|\\.github)\\//` とルート直下限定のため、`collectSources`（`templates/scripts/lib/auth-parity-check.mjs:151` は `ios`/`android` のみ除外）が走査するサブディレクトリ配下の `ios-app/scripts/` や `app-shell/scripts/`（実例: `_docs/instruments/check-drift.mjs:318-320`）の提出・検査スクリプトが除外されない。そこに `lib/review-demo-check.mjs` 自身を配置するとファイル内の `oauth_x`・`REVIEW_DEMO_PASSWORD`・`デモアカウントでログイン` が自己一致して偽の `ok` になり、`lib/asc-rejection-classify.mjs` の `\"Demo account\"` でも入口を誤検出する（`auth-parity-check.mjs:34` と同様に `(?:^|\\/)` にすべ",
+          "handled": "直した: NOT_APP_RE を (?:^|/) にして scripts・tools・.github・diagnostics・instruments をどの深さでも外した（自己テスト「深い所の道具」）"
+        },
+        {
+          "severity": "高",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 35,
+          "reason": "`const ui = hit(DEMO_UI_RE);` が `server/` や `api/` のサーバー側ファイルを除外しておらず、`server` と同一ファイルでの一致も許容しているため、`server/review-demo-login.ts` 等に `REVIEW_DEMO_PASSWORD` と同時に `'Demo account is disabled'` や `firstName: 'Demo account'` などの文字列が含まれると、ログイン画面に入口が全く無くても45-46行目で `ok`（偽の合格）を返す。",
+          "handled": "直した: 入口は server・api・workers・functions・migrations の下を除いて探し、サーバー側と別ファイルのときだけ揃ったと数える（自己テスト2件）"
+        },
+        {
+          "severity": "高",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 24,
+          "reason": "`stripComments` が `/* ... */` と `// ...` しか除かず、`collectSources`（`templates/scripts/lib/auth-parity-check.mjs:133`）が収集する `.html`・`.vue`・`.svelte` の HTML コメント（`<!-- ... -->`）を除去しないため（`auth-parity-check.mjs:41-42` と不一致）、`<!-- Demo account -->` や `<!-- デモアカウントでログイン -->`・`<!-- <SignIn /> -->` が誤判定される。また `[^:'\"`]` のため閉じ引用符直後に空白なく書かれた行コメント（例: `const x = \"a\"// REVIEW_DEMO_PASSWORD`）も除去されない。",
+          "handled": "直した: auth-parity-check.mjs の stripComments を export して使い、<!-- --> も外す（自己テスト「HTML の <!-- -->」）"
+        },
+        {
+          "severity": "中",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 39,
+          "reason": "`social.length === 0` かつ Clerk 標準画面（`CLERK_PREBUILT_RE`）がある分岐で、`!(server.length && ui.length)` が偽のとき42行目の `skip`（「外のアカウントでのログインが見当たらない」）に落ちるため、Clerk 標準画面アプリにデモアカウントを両方実装しても `ok` にならず `skip` になる。またサーバー側のみ／入口のみの片側欠落時も48-49行目の `fail` に進まず `warn` で素通りする。",
+          "handled": "直した: デモが揃う・パスワードの道があるを先に見るよう並べ替え、Clerk 標準画面でデモが揃えば ok（自己テスト追加）"
+        },
+        {
+          "severity": "中",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 29,
+          "reason": "殻の見分けに使う `detectAppShells` / `collectSources`（`templates/scripts/lib/auth-parity-check.mjs:70-75,139,143-165`）はルート直下の `package.json` とルート直下の `ios`/`android`/`ios-app`/`android-app` しか見ず、`SHELL_FILE_RE` も `.mjs`/`.cjs`（`capacitor.config.mjs`・`app.config.cjs` 等）を含まないため、`apps/mobile/package.json` のみに `expo`+`react-native` や `@capacitor/core` があるモノレポの prebuild 型やサブディレクトリ配下の `ios/` 構成では `shells` が空になり `skip` で見逃す。",
+          "handled": "見送り: 殻の見分けは CHECK 45 と同じ detectAppShells を共有する決まり（同じ判定を2つ持たない）。サブフォルダの殻は CHECK 45 側で直すときに一緒に効く"
+        },
+        {
+          "severity": "中",
+          "file": "templates/scripts/check-review-demo.mjs",
+          "line": 30,
+          "reason": "`selftest()` の12件では、(1) 殻が `capacitor.config.ts` と `eas.json` の2種のみで TWA・`package.json` 依存のみの prebuild 型・`ios-app/`/`android-app/` が未検証、(2) コメント除去が `//` のみで `/* ... */`・`<!-- ... -->`・引用符直後の `//` が未検証、(3) Clerk 標準画面にデモを実装済み／片側欠落のケース、サブディレクトリ配下の `scripts/`・`tools/`・テストファイルの除外、サーバーファイル内の `\"Demo account\"` 混入が未検証、(4) 52行目が `r.status !== want` のみ比較し `detail` を確認しないため、サーバー欠落と入口欠落など異なる理由の `fail` を区別できていない。",
+          "handled": "直した: TWA・深い道具・サーバー側ファイル・同一ファイル・/* */・<!-- -->・パスワード優先・Clerk+デモの8件を足して20件"
+        },
+        {
+          "severity": "低",
+          "file": "templates/scripts/check-review-demo.mjs",
+          "line": 1,
+          "reason": "新規追加された `templates/scripts/check-review-demo.mjs` と `templates/scripts/lib/review-demo-check.mjs` の改行コードが CRLF（`\\r\\n`）になっており（他の `templates/scripts/check-*.mjs` は LF）、1行目のシバンが `#!/usr/bin/env node\\r` となるため Linux/macOS 環境での直接実行に失敗する。",
+          "handled": "直した: 2ファイルとも LF にした"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 5,
+      "log": "20261225-172809-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 741,
+      "log": "20261225-172809-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 22,
+          "reason": "`NOT_APP_RE` は `scripts/`・`tools/`・`.github/` だけを外す。`lint-pre-submission.mjs:63` の既定 `ROOT` はスクリプトの親で、キットでは `templates/` になる。`auth-parity-check.mjs:133` の `SHELL_FILE_RE` が `android-twa/twa-manifest.json` を殻にし、`diagnostics/check-auth-domains-allowed.mjs:77` の `detectRe: /oauth_x|.../` と `:220` の `detectRequired(\"strategy: 'oauth_x'\")` が `SOCIAL_RE` に当たる。ここはコメントではなく、サーバー側も入口も無いので `checkReviewDemo` は fail になる。",
+          "handled": "直した: NOT_APP_RE をどの深さでも効くようにした（diagnostics・instruments も）"
+        },
+        {
+          "severity": "高",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 24,
+          "reason": "`stripComments` は `/* */` と `//` だけを消す。`auth-parity-check.mjs:125` の `SRC_EXT` には `.html`・`.vue`・`.svelte` があり、同ファイル `:42` にある `<!-- -->` の除去はこちらに無い。`<!-- デモアカウントでログイン … REVIEW_DEMO_PASSWORD -->` が残ると、`:45` で server と ui の両方ありになり ok になる。selftest は `check-review-demo.mjs:42` の `//` だけである。",
+          "handled": "直した: auth-parity-check.mjs の stripComments（<!-- --> 対応）を共有した"
+        },
+        {
+          "severity": "中",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 48,
+          "reason": "server だけ、または ui だけだと、`:50` の `PASSWORD_LOGIN_RE` より先に fail を返す。`docs/ai-rules/26_WEB_APP_PARITY.md:46` はパスワードで入る道があれば ok としている。`signIn.create({ identifier, password })` と `REVIEW_DEMO_PASSWORD` があり入口が無いと、パスワードで入れるのに fail になる。",
+          "handled": "直した: パスワードの道をサーバー側だけ・入口だけの fail より先に見る（自己テスト「サーバー側だけでもパスワードの道があれば ok」）"
+        },
+        {
+          "severity": "中",
+          "file": "templates/scripts/check-review-demo.mjs",
+          "line": 40,
+          "reason": "`scripts/` の `\"Demo account\"` を数えても、入口だけでサーバーが無いと `review-demo-check.mjs:49` の fail、除外できていれば `:54` の fail で、status が同じになる。`diagnostics/` の `oauth_x` と `twa-manifest.json`、HTML コメント、`/* */` のケースが無い。",
+          "handled": "直した: 除外が結果を変える形の自己テスト（サーバー側あり＋深い道具の Demo account → fail）にした"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

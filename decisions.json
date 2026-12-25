@@ -563,6 +563,20 @@
         "prompt": ["直して", "なおして", "なおってない", "直ってない", "治って", "不具合", "バグ", "エラー", "落ちる", "動かない", "(検査|チェック|CI|テスト)が?赤", "失敗", "再発", "根本", "表面", "応急", "対処療法", "対症療法"],
         "command": ["\\b(vitest|jest|pytest|playwright)\\b", "npm\\s+(run\\s+)?test", "gh\\s+run\\s+(view|rerun)", "actions/runs/\\d+/(rerun|logs)"]
       }
+    },
+    {
+      "id": "review-demo-account",
+      "date": "2026-12-25",
+      "quote": "すれちがいでやったみたいなことできる？／appleにあるテスト環境でやって／できるならキットにも伝えてこの方針を",
+      "rule": "X・Google だけでログインするアプリに、ID とパスワードの審査用デモアカウントを置く。ログイン画面の一番下に「デモアカウントでログイン（Demo account）」、サーバーで REVIEW_DEMO_PASSWORD と照合。ストアの審査情報には X のアカウントでなくこの ID を書く",
+      "source": "docs/ai-rules/26_WEB_APP_PARITY.md",
+      "enforcedBy": [
+        { "kind": "lint", "path": "templates/scripts/check-review-demo.mjs", "mode": "gate" }
+      ],
+      "triggers": {
+        "prompt": ["デモアカウント", "デモ垢", "審査用", "テスト環境", "レビュー用", "demo account", "ログインの詳細"],
+        "path": ["(review-demo|sign-in|login)"]
+      }
     }
   ]
 }

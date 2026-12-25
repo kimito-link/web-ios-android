@@ -942,6 +942,16 @@
         ".claude/hooks/guard-root-cause.mjs",
         ".claude/hooks/guard-root-cause.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-25T08:24:07.701Z",
+      "responsibility": "review-demo-account-presence-check",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/scripts/lib/auth-parity-check.mjs",
+      "scopePaths": [
+        "templates/scripts/check-review-demo.mjs",
+        "templates/scripts/lib/review-demo-check.mjs"
+      ]
     }
   ]
 }

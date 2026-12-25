@@ -34,7 +34,7 @@ const UI_PATH_RE = /\.(?:html?|tsx|jsx|ts|js|mjs|vue|svelte)$/i;
 const SERVER_ONLY_RE = /(?:^|\/)(?:server|api|scripts|migrations|workers?|diagnostics|instruments)\//;
 
 const keepNewlines = (m) => m.replace(/[^\n]/g, '');
-function stripComments(text) {
+export function stripComments(text) {
   let out = String(text)
     .replace(/\/\*[\s\S]*?\*\//g, keepNewlines)
     .replace(/(^|[^:])\/\/.*$/gm, '$1');

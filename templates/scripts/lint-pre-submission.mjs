@@ -50,6 +50,7 @@ import { noticeEntryReport } from './check-notice-entry.mjs';
 import { crossReviewReport } from './check-cross-review.mjs';
 import { personDisplayReport } from './check-person-display.mjs';
 import { authParityReport } from './check-auth-parity.mjs';
+import { reviewDemoReport } from './check-review-demo.mjs';
 import { SURFACE_PATHS, checkNoFormerNames, pathsForSurfaces } from './lib/former-names-check.mjs';
 import {
   findCreativeAssetIssues,
@@ -1414,6 +1415,20 @@ function hasDistinctionObject(d) {
 // ----------------------------------------------------------------------------
 {
   const r = authParityReport(ROOT);
+  if (r.status === 'ok') ok(r.name, r.detail);
+  else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
+  else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);
+  else skip(r.name, r.detail);
+}
+
+// ----------------------------------------------------------------------------
+// CHECK 46 — 審査用のデモアカウント。アプリの殻があり、ログインが X・Google・Apple など外のアカウントだけなら、
+//   ID とパスワードで入れる「デモアカウントでログイン（Demo account）」をログイン画面に置き、サーバーで REVIEW_DEMO_PASSWORD と照合する。
+//   りんく(2026-12-25)「すれちがいでやったみたいなことできる？」「できるならキットにも伝えてこの方針を」。
+//   X のデモ垢は X がログインを止めると審査員が入れず 2.1(a) になる。ルールは docs/ai-rules/26_WEB_APP_PARITY.md の 8。
+// ----------------------------------------------------------------------------
+{
+  const r = reviewDemoReport(ROOT);
   if (r.status === 'ok') ok(r.name, r.detail);
   else if (r.status === 'fail') fail(r.name, r.guideline, r.detail);
   else if (r.status === 'warn') warn(r.name, r.guideline, r.detail);
