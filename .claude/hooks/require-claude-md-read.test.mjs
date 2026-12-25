@@ -83,3 +83,15 @@ describe("require-claude-md-read（Grok の形）", () => {
     expect(runGrok(repo(), false, join(tmpdir(), "outside.md")).stdout).toBe("");
   });
 });
+
+describe("require-claude-md-read（相対パス・別AIレビュー neon 12/26）", () => {
+  it("【毒】Grok の target_file が相対パスでも、セッションの cwd から見てリポの中なら止める（hook の cwd がリポの外でも）", () => {
+    const dir = repo();
+    const r = spawnSync(process.execPath, [HOOK], {
+      cwd: tmpdir(),
+      input: JSON.stringify({ cwd: dir, session_id: "s1", transcript_path: grokTranscript(dir, false), tool_name: "search_replace", tool_input: { target_file: "a.mjs" } }),
+      encoding: "utf8",
+    });
+    expect(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+  });
+});

@@ -61,7 +61,7 @@ function main() {
   if (editTargetRaw) {
     // ★区切り文字は path.relative に任せる（2026-12-05）。以前は「\\」決め打ちで比べていたため、
     //   区切りが「/」の Linux（クラウド）では、リポの中のファイルも「外」と判定して検査ごと素通りしていた。
-    const editTarget = resolve(normalizeWindowsPath(editTargetRaw));
+    const editTarget = resolve(cwd, normalizeWindowsPath(editTargetRaw)); // 相対パス（Grok はモデルが書いたまま渡す）は hook の cwd でなくセッションの cwd から
     const rel = relative(resolve(repoRoot), editTarget);
     if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) {
       process.exit(0);

@@ -186,3 +186,62 @@ describe("Grok の会話ログでも「読んだ」を数える（読んでい�
     expect(findReadCoverage(writeRows(rows), TARGET, cur).readAny).toBe(false);
   });
 });
+
+describe("Grok: 読んでいない行を読んだと数える穴を作らない（別AIレビュー neon 12/26 の指摘）", () => {
+  const upd = (id, extra, fc) => [
+    { method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId: id, title: "read_file", rawInput: { target_file: TARGET, ...extra } } } },
+    { method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId: id, status: "completed", rawOutput: { FileContent: fc } } } },
+  ];
+  it("番号付きの本文と raw_output が食い違えば数えない（部分読みなのに raw_output が全文、など）", () => {
+    const t = writeRows(upd("c", {}, { content: arrowed(lines(4), 1), absolute_path: TARGET, raw_output: lines(10).join("\n") }));
+    expect(findReadCoverage(t, TARGET, cur).readAny).toBe(false);
+  });
+  it("0→ で始まる偽の本文は数えない", () => {
+    const t = writeRows([
+      { type: "assistant", tool_calls: [{ id: "x", name: "read_file", arguments: JSON.stringify({ target_file: TARGET }) }] },
+      { type: "tool_result", tool_call_id: "x", content: ["0→偽", ...lines(10)].join("\n") },
+    ]);
+    expect(findReadCoverage(t, TARGET, cur).readAny).toBe(false);
+  });
+  it("10の倍数の行に番号が無ければ（行のずれ）数えない", () => {
+    const t = writeRows([
+      { type: "assistant", tool_calls: [{ id: "x", name: "read_file", arguments: JSON.stringify({ target_file: TARGET }) }] },
+      { type: "tool_result", tool_call_id: "x", content: ["1→行1", ...lines(12).slice(1)].join("\n") },
+    ]);
+    expect(findReadCoverage(t, TARGET, lines(12).join("\n")).readAny).toBe(false);
+  });
+  it("末尾の改行・CRLF で余分な空行を読んだことにしない／CRLF でも一致する", () => {
+    const t = writeRows([
+      { type: "assistant", tool_calls: [{ id: "x", name: "read_file", arguments: JSON.stringify({ target_file: TARGET }) }] },
+      { type: "tool_result", tool_call_id: "x", content: arrowed(lines(4), 1).replace(/\n/g, "\r\n") + "\r\n" },
+    ]);
+    const c = findReadCoverage(t, TARGET, [...lines(4), ""].join("\n") + "\n行6");
+    expect(c.staleOrUnread).toEqual([[5, 6]]);
+  });
+  it("id が空・無い呼び出しは、id の無い結果と結びつけない", () => {
+    const t = writeRows([
+      { type: "assistant", tool_calls: [{ id: "", name: "read_file", arguments: JSON.stringify({ target_file: TARGET }) }] },
+      { type: "tool_result", tool_call_id: "", content: arrowed(lines(10), 1) },
+      { type: "assistant", tool_calls: [{ name: "read_file", arguments: JSON.stringify({ target_file: TARGET }) }] },
+      { message: { content: [{ type: "tool_result", content: numbered(lines(10), 1) }] } },
+    ]);
+    expect(findReadCoverage(t, TARGET, cur).readAny).toBe(false);
+  });
+  it("相対パスの読み取りは chat_history では数えない（どこから見た相対か分からない）", () => {
+    const t = writeRows([
+      { type: "assistant", tool_calls: [{ id: "x", name: "read_file", arguments: JSON.stringify({ target_file: "CLAUDE.md" }) }] },
+      { type: "tool_result", tool_call_id: "x", content: arrowed(lines(10), 1) },
+    ]);
+    expect(findReadCoverage(t, TARGET, cur).readAny).toBe(false);
+  });
+  it("updates では相対パスでも、結果の absolute_path が対象なら数える／別のファイルなら数えない", () => {
+    const fc = (abs) => ({ content: arrowed(lines(10), 1), absolute_path: abs, raw_output: lines(10).join("\n") });
+    const rel = (abs) => writeRows([
+      { method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId: "c", title: "read_file", rawInput: { target_file: "CLAUDE.md" } } } },
+      { method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId: "c", status: "completed", rawOutput: { FileContent: fc(abs) } } } },
+    ]);
+    expect(findReadCoverage(rel(TARGET), TARGET, cur).complete).toBe(true);
+    expect(findReadCoverage(rel(resolve(join(tmpdir(), "x", "CLAUDE.md"))), TARGET, cur).readAny).toBe(false);
+    expect(findReadCoverage(writeRows(upd("c", {}, fc(resolve(join(tmpdir(), "x", "CLAUDE.md"))))), TARGET, cur).readAny).toBe(false);
+  });
+});

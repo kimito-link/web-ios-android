@@ -150,24 +150,27 @@ export function collectRecentToolNames(transcriptPathRaw, limit) {
 //      {type:"tool_result",tool_call_id,content}。本文の行番号は「N→」で、1行目と10の倍数の行にだけ付く。
 export function collectReadChunks(transcriptPathRaw, targetPath) {
   const toolUseIdToPath = new Set();
-  const isTarget = (fp) => typeof fp === 'string' && resolve(normalizeWindowsPath(fp)) === targetPath;
+  const grokReadIds = new Map(); // updates.jsonl: toolCallId → 呼び出しのパスが対象と一致したか
+  // 相対パスは「どこから見た相対か」が会話ログだけでは決まらない（hook の process.cwd() 次第で別の同名ファイルと一致しうる）ので数えない。
+  // Grok updates.jsonl の結果は absolute_path を持つので、そちらで確かめる（grokUpdateChunk）。
+  const isTarget = (fp) => typeof fp === 'string' && isAbsolutePath(fp) && resolve(normalizeWindowsPath(fp)) === targetPath;
   let chunks = [];
   for (const entry of readTranscriptEntries(transcriptPathRaw)) {
     if (!entry || typeof entry !== 'object') continue;
     const grokUpdate = entry.params && entry.params.update;
     if (grokUpdate && typeof grokUpdate === 'object') {
-      const chunk = grokUpdateChunk(grokUpdate, isTarget, toolUseIdToPath);
+      const chunk = grokUpdateChunk(grokUpdate, isTarget, grokReadIds);
       if (chunk) chunks.push(chunk);
       continue;
     }
     if (Array.isArray(entry.tool_calls)) {
       for (const call of entry.tool_calls) {
-        if (!call || call.name !== 'read_file') continue;
+        if (!call || call.name !== 'read_file' || !isNonEmptyId(call.id)) continue;
         const args = parseJsonObject(call.arguments);
         if (args && isTarget(args.target_file)) toolUseIdToPath.add(call.id);
       }
     }
-    if (entry.type === 'tool_result' && typeof entry.tool_call_id === 'string' && toolUseIdToPath.has(entry.tool_call_id)) {
+    if (entry.type === 'tool_result' && isNonEmptyId(entry.tool_call_id) && toolUseIdToPath.has(entry.tool_call_id)) {
       const chunk = grokArrowChunk(entry.content);
       if (chunk) chunks.push(chunk);
       continue;
@@ -175,13 +178,13 @@ export function collectReadChunks(transcriptPathRaw, targetPath) {
     const content = entry.message ? entry.message.content : null;
     if (!Array.isArray(content)) continue;
     for (const block of content) {
-      if (block && block.type === 'tool_use' && block.name === 'Read') {
+      if (block && block.type === 'tool_use' && block.name === 'Read' && isNonEmptyId(block.id)) {
         const fp = block.input ? block.input.file_path : null;
         if (isTarget(fp)) {
           toolUseIdToPath.add(block.id);
         }
       }
-      if (block && block.type === 'tool_result' && toolUseIdToPath.has(block.tool_use_id)) {
+      if (block && block.type === 'tool_result' && isNonEmptyId(block.tool_use_id) && toolUseIdToPath.has(block.tool_use_id)) {
         const rawContent = typeof block.content === 'string' ? block.content : null;
         if (!rawContent) continue;
         const startLine = rawFirstLineNumber(rawContent);
@@ -195,6 +198,15 @@ export function collectReadChunks(transcriptPathRaw, targetPath) {
   return chunks;
 }
 
+function isNonEmptyId(v) {
+  return typeof v === 'string' && v.length > 0;
+}
+
+// Windows（C:\…・\\server\…）と POSIX（/…）の絶対パス。Git Bash の /c/… も「/」始まりなので絶対に入る。
+function isAbsolutePath(p) {
+  return /^(?:[a-zA-Z]:[\\/]|[\\/])/.test(p);
+}
+
 function parseJsonObject(v) {
   if (v && typeof v === 'object') return v;
   if (typeof v !== 'string') return null;
@@ -206,51 +218,67 @@ function parseJsonObject(v) {
   }
 }
 
-// Grok の本文「1→…」の先頭行番号。無ければ null（どこから読んだか分からない＝後段で数えない）。
+function normalizeBody(text) {
+  return text.replace(/\r\n/g, '\n').replace(/\n$/, '');
+}
+
+// Grok の本文「1→…」の先頭行番号（1以上）。無ければ null（どこから読んだか分からない＝後段で数えない）。
 function arrowFirstLineNumber(text) {
   const m = /^(\d+)→/.exec(text.split('\n', 1)[0] || '');
-  return m ? Number(m[1]) : null;
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isSafeInteger(n) && n >= 1 ? n : null;
 }
 
-// Grok chat_history の本文: 行番号「N→」は1行目と10の倍数の行にだけ付く。
+// Grok の本文: 行番号「N→」は1行目と10の倍数の行にだけ付く。
 // 剥がすのは「その位置に付くはずの番号」と一致したときだけ（本文が「12→」で始まる行を誤って削らない）。
+// 付くはずの位置に番号が無ければ、行の数え方がずれている＝数えない（fail-closed）。
 function grokArrowChunk(content) {
   if (typeof content !== 'string' || !content) return null;
-  const startLine = arrowFirstLineNumber(content);
+  const text = normalizeBody(content);
+  const startLine = arrowFirstLineNumber(text);
   if (startLine === null) return null;
-  const stripped = content
-    .split('\n')
-    .map((line, i) => {
-      const n = startLine + i;
-      if (i !== 0 && n % 10 !== 0) return line;
-      const prefix = `${n}→`;
-      return line.startsWith(prefix) ? line.slice(prefix.length) : line;
-    })
-    .join('\n');
-  return { startLine, stripped };
+  const out = [];
+  const rows = text.split('\n');
+  for (let i = 0; i < rows.length; i++) {
+    const n = startLine + i;
+    if (i !== 0 && n % 10 !== 0) {
+      out.push(rows[i]);
+      continue;
+    }
+    const prefix = `${n}→`;
+    if (!rows[i].startsWith(prefix)) return null;
+    out.push(rows[i].slice(prefix.length));
+  }
+  return { startLine, stripped: out.join('\n') };
 }
 
-// Grok updates.jsonl の1行。読み取りの呼び出しなら id を覚え、結果なら行番号の無い本文 raw_output をチャンクにする。
-// 開始行は番号付きの本文（content / FileContent.content）の先頭「N→」から取る。取れなければ数えない（fail-closed）。
+// Grok updates.jsonl の1行。読み取りの呼び出しなら id を覚え、結果ならモデルに返った番号付きの本文をチャンクにする。
+// 行番号の無い raw_output もあれば、番号を剥がした本文と一字一句同じときだけ数える（食い違えば数えない・fail-closed）。
+// 呼び出しのパスが相対でも、結果の absolute_path が対象と一致すれば数える。absolute_path が別のファイルなら数えない。
 function grokUpdateChunk(update, isTarget, ids) {
   const id = update.toolCallId;
-  if (typeof id !== 'string') return null;
+  if (!isNonEmptyId(id)) return null;
   const meta = update._meta && update._meta['x.ai/tool'];
   const name = (meta && meta.name) || update.title;
   const input = update.rawInput || {};
-  if (name === 'read_file' && (isTarget(input.target_file) || isTarget(input.path))) ids.add(id);
+  if (name === 'read_file' && (typeof input.target_file === 'string' || typeof input.path === 'string')) {
+    ids.set(id, isTarget(input.target_file) || isTarget(input.path) || ids.get(id) === true);
+  }
   if (update.sessionUpdate !== 'tool_call_update' || !ids.has(id) || update.status !== 'completed') return null;
   const fc = update.rawOutput && update.rawOutput.FileContent;
-  if (!fc || typeof fc.raw_output !== 'string') return null;
-  if (typeof fc.absolute_path === 'string' && !isTarget(fc.absolute_path)) return null;
+  if (!fc) return null;
+  const absMatches = typeof fc.absolute_path === 'string' ? isTarget(fc.absolute_path) : null;
+  if (absMatches === false || (absMatches === null && ids.get(id) !== true)) return null;
   let numbered = typeof fc.content === 'string' ? fc.content : null;
   if (!numbered && Array.isArray(update.content)) {
     const first = update.content.find((c) => c && c.content && typeof c.content.text === 'string');
     numbered = first ? first.content.text : null;
   }
-  const startLine = numbered ? arrowFirstLineNumber(numbered) : null;
-  if (startLine === null) return null;
-  return { startLine, stripped: fc.raw_output.replace(/\r\n/g, '\n').replace(/\n$/, '') };
+  const chunk = numbered ? grokArrowChunk(numbered) : null;
+  if (!chunk) return null;
+  if (typeof fc.raw_output === 'string' && normalizeBody(fc.raw_output) !== chunk.stripped) return null;
+  return chunk;
 }
 
 // チャンクを行番号順に繋いで全文にする。隙間があれば null（fail-closed:
