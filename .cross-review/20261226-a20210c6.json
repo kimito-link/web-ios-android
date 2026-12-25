@@ -1,0 +1,58 @@
+{
+  "reviewedSha": "a20210c63b128ec36bee483f2f7424ed2b2ecd49",
+  "base": "9f63a38eedeaceb2cba2114d4887c4bcceea8781",
+  "at": "2026-12-25T15:56:02+00:00",
+  "fixedBy": "claude",
+  "what": "check-human-handoff.mjs の CONFIRM_RE: と書いて の後が いる・いた(いただく以外)・います・おく・ある なら当てない",
+  "why": "dispatch の grok の答えの説明文『〜と書いている』を人への確認と誤判定し、約22本中5本を失敗にしていた",
+  "files": [
+    ".claude/hooks/check-human-handoff.mjs",
+    ".claude/hooks/check-human-handoff.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 1h25m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 415,
+      "log": "20261226-004905-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 Your workspace is out of credits. Add credits to continue."
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 409,
+      "log": "20261226-004905-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": ".claude/hooks/check-human-handoff.mjs",
+          "line": 101,
+          "reason": "先読みの おい・おく で「と書いておいてください」などの本物の頼みが素通りする",
+          "handled": "直した: 外すのは説明の形（いる・いた(いただく以外)・います・いない・ある・あり・あっ）だけにし、おいて・おく は頼みとして残した。試験に「と書いておいてください」を追加、--check-text で confirmation_ask を確認"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/check-human-handoff.mjs",
+          "line": 101,
+          "reason": "単文字 あ で「伝えてあげてください」も素通り",
+          "handled": "直した: あ を ある・あり・あっ に絞った。試験に「伝えてあげてください」を追加"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/check-human-handoff.mjs",
+          "line": 101,
+          "reason": "「と書いていない」が頼みと誤判定される",
+          "handled": "直した: いな を外す側に追加。試験に「書いていない」を追加"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめてから直した"
+}

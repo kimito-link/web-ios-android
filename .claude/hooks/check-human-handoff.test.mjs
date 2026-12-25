@@ -110,6 +110,10 @@ describe("人に確認を求めない（2026-11-16 りんく「全体設定と�
     expect(findConfirmationAsk("mcp__hearthbot__post_message", ["プライバシー（privacy-policy.html:212）だけが無料と書いている"])).toBeNull();
     expect(findConfirmationAsk("mcp__hearthbot__post_message", ["規約には返金しないと書いてあります"])).toBeNull();
     expect(findConfirmationAsk("mcp__hearthbot__post_message", ["このスレッドに「OK」と書いていただけますか"])).not.toBeNull();
+    // 別AIレビュー(grok) 12/26: 「書いておいて」「伝えてあげて」は頼み、「書いていない」は説明
+    expect(findConfirmationAsk("mcp__hearthbot__post_message", ["このスレッドに「OK」と書いておいてください"])).not.toBeNull();
+    expect(findConfirmationAsk("mcp__hearthbot__post_message", ["担当の人にマージしたと伝えてあげてください"])).not.toBeNull();
+    expect(findConfirmationAsk("mcp__hearthbot__post_message", ["README には期限を書いていない"])).toBeNull();
     expect(findConfirmationAsk("mcp__hearthbot__post_message", ["「よろしいですか」と聞くのをやめました。"])).toBeNull();
   });
   it("選択肢カード・質問ツールは理由なしなら deny、お金／消す／戻せない の理由つきなら通す", () => {
