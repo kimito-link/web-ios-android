@@ -1,0 +1,82 @@
+{
+  "reviewedSha": "6833d74013d49fe3d19f4f1ba82392eb290c0d9a",
+  "base": "c8c7b8ea63d88ade18d40d4bdb16cb8fa3464173",
+  "at": "2026-12-25T20:50:00+00:00",
+  "fixedBy": "claude",
+  "what": "transcript-reads.mjs の collectReadChunks を Grok の会話ログ（updates.jsonl と chat_history.jsonl）でも CLAUDE.md を読んだと数えるようにした。require-claude-md-read で tool_input.target_file も見る",
+  "why": "Grok が CLAUDE.md を全部読んでも require-claude-md-read に6回断られた。読んでいなければ止める決まりは弱めない",
+  "focus": "hook の判定: Grok の会話ログの読み取りを数える処理が、読んでいないのに読んだと数える穴を作っていないか",
+  "files": [
+    ".claude/hooks/lib/transcript-reads.mjs",
+    ".claude/hooks/lib/transcript-reads.test.mjs",
+    ".claude/hooks/require-claude-md-read.mjs",
+    ".claude/hooks/require-claude-md-read.test.mjs",
+    ".cross-review/20261225-0181b523.json"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "ran",
+      "model": "gemini-4-neon-high",
+      "seconds": 279,
+      "findings": [
+        {
+          "severity": "high",
+          "file": ".claude/hooks/require-claude-md-read.mjs",
+          "line": 64,
+          "message": "tool_input.target_file が相対パスのとき process.cwd() 基準で解決され、リポ内の書き込みでもリポ外と誤判定され CLAUDE.md 未読チェックを素通りする（resolve(cwd, …) が必要）",
+          "handled": "直した: resolve(cwd, normalizeWindowsPath(editTargetRaw)) にした。hook の cwd がリポの外でも止める試験を追加"
+        },
+        {
+          "severity": "high",
+          "file": ".claude/hooks/lib/transcript-reads.mjs",
+          "line": 253,
+          "message": "grokUpdateChunk が開始行だけ番号付き本文から取り、本文は raw_output をそのまま使い一致を検証していない。部分読みで raw_output が多ければ未読の行まで読了と数える",
+          "handled": "直した: モデルに返った番号付きの本文を剥がして使い、raw_output があれば一字一句同じときだけ数える。食い違いは数えない試験を追加"
+        },
+        {
+          "severity": "medium",
+          "file": ".claude/hooks/lib/transcript-reads.mjs",
+          "line": 221,
+          "message": "grokArrowChunk が末尾の改行除去と CRLF の正規化をしていない。余分な空行を読了と誤判定する",
+          "handled": "直した: normalizeBody（CRLF→LF・末尾の改行1つを除く）を通す。試験を追加"
+        },
+        {
+          "severity": "medium",
+          "file": ".claude/hooks/lib/transcript-reads.mjs",
+          "line": 167,
+          "message": "call.id が非空文字列か確かめず Set に入れており、undefined や空文字の結果と誤一致する",
+          "handled": "直した: Claude・Grok とも id が空でない文字列のときだけ結びつける（isNonEmptyId）。試験を追加"
+        },
+        {
+          "severity": "medium",
+          "file": ".claude/hooks/lib/transcript-reads.mjs",
+          "line": 211,
+          "message": "arrowFirstLineNumber が 0→ を許し、1行ずれて登録される",
+          "handled": "直した: 1以上の安全な整数だけ。あわせて10の倍数の行に番号が無い（行のずれ）ときも数えない。試験を追加"
+        },
+        {
+          "severity": "low",
+          "file": ".claude/hooks/lib/transcript-reads.mjs",
+          "line": 153,
+          "message": "相対パスの読み取りが process.cwd() 次第で別の同名ファイルと一致しうる／本来の CLAUDE.md を未読扱いしうる",
+          "handled": "直した: 相対パスは数えない（fail-closed）。updates.jsonl は結果の absolute_path が対象と一致すれば数える。試験を追加"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "Your workspace is out of credits. Add credits to continue.（会社PC・rc=1）"
+    },
+    {
+      "name": "grok",
+      "status": "ran",
+      "model": "grok-build",
+      "seconds": 930,
+      "fenced": true,
+      "findings": []
+    }
+  ],
+  "note": "会社PC（Remote Control）で cross_review.py を走らせた結果を書き写した（元の記録は PC の github\\_scratch\\grok-read-review-20261226-6833d740.json）"
+}
