@@ -16,9 +16,11 @@
    - 見本はすれ違ひ通信の `lib/auth/open-kimito-auth-session.ts`（`WebBrowser.openAuthSessionAsync`、`preferEphemeralSession: false`）。Capacitor の殻は kimito.link の `KimitoWebAuth`（Android）／`webAuth`（iOS）と `/native-x/start/` → `/native-x/done`。
    - ★WebView（アプリの中の画面）では Google のログインが動かない（Google が埋め込みの WebView を断る。X の画面の中の「Google でログイン」も同じで、Android では真っ白になった）。**Google を隠して逃げない。** 隠すと「ふだん Google で入る人」が入れなくなる（12-24 りんく「普段は Google」）。本物のブラウザで開けば Google も使える。
    - Android の Custom Tab は `setPackage` でブラウザを名指しし、`<queries>` を書く。名指ししないと自分の App Link に横取りされる。
-8. **審査と動作確認には、X を通らないデモアカウントを用意する（2026-12-25 追加）。** ログインが X・Google・Apple だけのアプリでも、ID とパスワードで入れる「デモアカウントでログイン（Demo account）」をログイン画面の一番下に小さな下線の文字で置く。サーバーが照合して、審査専用のユーザー（Clerk なら external_id で探し、無ければメールアドレスつきで作る。メールアドレスが無いと ticket を断られる）に1回きりの印で入れる。
+8. **審査と動作確認には、X を通らないデモアカウントを用意する（2026-12-25 追加）。** ログインが X・Google・Apple だけのアプリでも、ID とパスワードで入れる「デモアカウントでログイン（Demo account）」をログイン画面の一番下に小さな下線の文字で置く。サーバーが照合して、審査専用のユーザー（Clerk なら external_id で探し、無ければ作る。作るユーザーには必ずメールアドレスかユーザー名を付ける。どちらも無いと ticket を断られる。メールアドレスを切っている Clerk ではメールで作ると 422 になるので、ユーザー名で作る）に1回きりの印で入れる。
    - 理由: X のデモ垢は、X が端末や回線ごとログインを「一時的に制限」することがあり、審査員も私たちもログイン後の画面を確かめられなくなる（2026-12-25 kimito.link で実際に起きた）。すれ違ひは 12-10 に 2.1(a) で却下されたあと、この作りにして通っている。
-   - パスワードはリポに置かない（環境変数 `REVIEW_DEMO_PASSWORD`、12文字以上）。無いときは無効（403）。失敗10回で一時停止。App Store Connect の審査情報にこの ID とパスワードを書く。
+   - パスワードはリポに置かない（環境変数 `REVIEW_DEMO_PASSWORD`、12文字以上）。無いときは無効（403）。失敗10回で一時停止。App Store Connect と Play Console の審査情報（ログインの詳細）には、X のアカウントではなくこの ID とパスワードを書く。
+   - 確かめ方（2026-12-25 kimito.link で通した手順）: 開発用の Clerk で、①ID と正しいパスワードで /dashboard/ に入れる ②マイページの主な画面が X 連携なしでも止まらない ③`REVIEW_DEMO_PASSWORD` を消すと「デモアカウントは現在使えません」になる、の3つを Playwright で見る。
+   - 止める検査: `lint-pre-submission` の **CHECK 46**（[`check-review-demo.mjs`](../../templates/scripts/check-review-demo.mjs)）。りんく（2026-12-25）「すれちがいでやったみたいなことできる？」「できるならキットにも伝えてこの方針を」。
    - 見本: すれ違ひ `server/review-demo-login.ts`（#211・#235）、kimito.link `lib/server/review-demo-login.ts` と `components/ReviewDemoLogin.tsx`。
 6. **確かめは3つの面で。** 画面を直したら「ログイン済みの人」として Web・iOS アプリ・Android アプリの3つで開き、ゲストの入口が出ないこと・ログインしていない人には出ることを AI が見る（Playwright・エミュレータ・Appium。人に頼まない）。
 
@@ -41,6 +43,7 @@
 | いつ | 何が | 何をする |
 |---|---|---|
 | ストアに出す前 | `lint-pre-submission` の **CHECK 45** | アプリの殻があるリポで、ログイン中を表す値（`isAuthenticated`・`isSignedIn`・`loggedIn` など）を `Platform.OS === 'web'`・`document.cookie`・`localStorage`・`window.Clerk`・`typeof window` で決めている行が部品の外にあれば **fail**。殻ごとに別の判定フックを選んでいる・部品が無い・部品が2つ・部品の試験が無いは warn |
+| ストアに出す前 | `lint-pre-submission` の **CHECK 46** | アプリの殻があり、ログインが外のアカウント（`oauth_x`・`useSSO`・`authenticateWithRedirect` など）だけなのに、サーバーの `REVIEW_DEMO_PASSWORD` と画面の「デモアカウントでログイン（Demo account）」がそろっていなければ **fail**。パスワードで入る道があれば ok。Clerk の標準ログイン画面だけ（設定次第で分からない）は warn。`scripts/`・`.github/` のキットの道具は数えない |
 | いつでも | `node scripts/check-auth-parity.mjs`（各リポ）／`npm run auth-parity:check:selftest`（このキット） | 同じ判定をその場で見る |
 
 - 数えないもの: コメントの中、サーバーだけのファイル（`server/`・`api/`・`scripts/`）、アプリの殻が無い Web だけのリポ（skip）。
@@ -60,7 +63,7 @@
 | アプリ | ログインを本物のブラウザで（7） | X を通らないデモアカウント（8） |
 |---|---|---|
 | すれ違ひ | 済み（`open-kimito-auth-session.ts`） | 済み（#211・#235） |
-| kimito.link | Android・iOS とも X は済み。Google も出す直しは #711 | 作成中（ブランチ `claude/review-demo-login`） |
+| kimito.link | Android・iOS とも X は済み。Google も出す直しは #711（本番に出た） | 作成中（ブランチ `claude/review-demo-login`。開発用 Clerk でログイン・14画面・止めたときの表示を確認済み） |
 | Voice | Android は X だけ Chrome タブ（#249）。Google はまだ隠している | まだ |
 | エクソソーム | iOS は X だけログインシート（#128）。Google はまだ隠している | まだ |
 | 動員ちゃれんじ | 未調査 | 未調査 |

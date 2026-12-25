@@ -140,6 +140,7 @@
     "person-display:check:selftest": "node templates/scripts/check-person-display.mjs --selftest",
     "person-chip:test": "vitest run templates/person-chip/person-link.test.mjs",
     "auth-parity:check:selftest": "node templates/scripts/check-auth-parity.mjs --selftest",
+    "review-demo:check:selftest": "node templates/scripts/check-review-demo.mjs --selftest",
     "auth-state:test": "vitest run templates/auth-state/auth-state.test.mjs",
     "symptom-card:selftest": "node templates/scripts/check-symptom-card.mjs --selftest",
     "proposal:selftest": "node templates/scripts/check-proposal.mjs --selftest",

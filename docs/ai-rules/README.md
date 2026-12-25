@@ -70,7 +70,7 @@ project-root/
 24. ★**人を出すアプリは** `25_PERSON_DISPLAY.md`。人の札はアイコン・名前・@ID・フォロワー数をセットで出し、押すと kimito.link のプロフィールページ（X へはそこから）。見本の人はゆっくり3人に【デモ】。
    X の URL は各リポの決まった部品1か所（`person-link: canonical`）だけで組む。金型は `templates/person-chip/`、点検は `check-person-display.mjs`（lint CHECK 44）
 25. ★**Web とアプリ（Expo・Capacitor・TWA）の両方で出すサービスは** `26_WEB_APP_PARITY.md`。ログイン中かはサーバーの「自分は誰？」1本で決め、`Platform.OS === 'web'`・`document.cookie`・`localStorage`・`window.Clerk` で決めない。分からないときはゲスト扱いにしない。 アプリのログインはサービスのログイン画面ごと本物のブラウザで開き（Google を隠して逃げない）、審査用に X を通らないデモアカウントを用意する（12-25 追加）。
-   アプリのログインは OS のログイン画面で行い戻りの印をアプリに入れる。金型は `templates/auth-state/`、点検は `check-auth-parity.mjs`（lint CHECK 45）
+   アプリのログインは OS のログイン画面で行い戻りの印をアプリに入れる。金型は `templates/auth-state/`、点検は `check-auth-parity.mjs`（lint CHECK 45）と `check-review-demo.mjs`（同 CHECK 46・デモアカウント）
 26. ★**不具合・検査の赤・「なおってない」を直すときは** `27_ROOT_CAUSE_ONLY.md`。原因を突き止めてから直し、報告に「原因:」「再発防止:」。応急の案を人に選ばせない。一時対応は本番が止まっているときだけで根本の Issue を同時に。
 27. ★**新しい機能・画面を作ったとき・ストアに出す前・ユーザーから指摘が来たときは** `28_USER_WALKTHROUGH.md`。初めて使う人になりきり、3つの立場（初めて／中心／2回目）とスマホ・PC の幅で通しで使う。PR 本文に `ユーザー目線:`（`check-real-verification` R6）。使い方が変わる直しだけ、おすすめを付けて聞く。
 
