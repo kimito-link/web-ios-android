@@ -363,7 +363,7 @@ def spool_task(task, brain, nt=None):
 BRIEF_RULES = ("Do not stop to ask a human: decide, do it, and report what you decided. Do not remove existing features, "
                "tests or files unless the task says so (then write `消してよい: NAME（REASON）` in the commit message). "
                "Do not weaken or skip tests and do not bypass checks; fix root causes. Scratch files and repo copies go "
-               "under github/_scratch/REPO-NAME (never /tmp or C:\\tmp); git worktrees go under github/_worktrees/REPO/NAME. ")
+               "under github/_scratch/REPO-dispatch (that folder exists; never /tmp or C:\\tmp); git worktrees go under github/_worktrees/REPO/NAME. ")
 FILE_RULES = ("Keep every existing feature and test of the file unless the task says to remove it; fix the root cause, "
               "not the symptom.")
 
@@ -1830,7 +1830,7 @@ def opencode_project_config():
 
 
 def github_shared_dirs(cwd):
-    """This repo's own places under github/: _scratch/REPO* and _worktrees/REPO, for a cwd inside github/ (a repo, or a
+    """This repo's own places under github/: _scratch/REPO-dispatch and _worktrees/REPO, for a cwd inside github/ (a repo, or a
     worktree at github/_worktrees/REPO/NAME). Not the whole of _scratch or _worktrees (cross review 12/25: other jobs'
     folders were readable), and [] when cwd is not given or no ancestor is named github: nothing is opened by guess."""
     if not cwd:
@@ -1848,7 +1848,7 @@ def github_shared_dirs(cwd):
         return []  # github/ itself or github/_scratch etc.: not a repo
     else:
         repo = parts[0]
-    return [os.path.join(d, "_scratch", repo + "*"), os.path.join(d, "_worktrees", repo)]
+    return [os.path.join(d, "_scratch", repo + "-dispatch"), os.path.join(d, "_worktrees", repo)]
 
 
 def opencode_guard(env, cwd=None):
@@ -1865,8 +1865,16 @@ def opencode_guard(env, cwd=None):
     # 読ませるのは dispatch 自身が書く RUNS だけ（ほかの外のフォルダは OpenCode の既定のまま）。
     # 2026-12-16 PC: BRIEF_RULES tells every brain to put scratch files under github/_scratch, and OpenCode refused the
     # mkdir there as external_directory (sakura stopped). The scratch and worktree folders the rules name are allowed too.
-    perm["external_directory"] = {os.path.join(RUNS, "*"): "allow",
-                                  **{(d if d.endswith("*") else os.path.join(d, "*")): "allow" for d in github_shared_dirs(cwd)}}
+    # OpenCode asks for "<parent of the target>\*", so a new folder directly under _scratch asks for "_scratch\*" (PC run
+    # 12/25 on 207bad3: mkdir _scratch/REPO-x was refused under a "_scratch\REPO*" rule). The scratch folder is therefore
+    # made here first and the brief names it; only inside it and the repo's worktree folder may OpenCode write.
+    shared = github_shared_dirs(cwd)
+    for d in shared[:1]:
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError:
+            pass
+    perm["external_directory"] = {os.path.join(RUNS, "*"): "allow", **{os.path.join(d, "*"): "allow" for d in shared}}
     conf.setdefault("$schema", "https://opencode.ai/config.json")
     env["OPENCODE_CONFIG_CONTENT"] = json.dumps(conf)
 

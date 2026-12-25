@@ -88,11 +88,12 @@ class KiloFree(unittest.TestCase):
         env = {}
         dispatch.opencode_guard(env, repo_dir)
         ext = json.loads(env["OPENCODE_CONFIG_CONTENT"])["permission"]["external_directory"]
-        self.assertEqual(ext.get(os.path.join(root, "_scratch", "app*")), "allow")
+        self.assertEqual(ext.get(os.path.join(root, "_scratch", "app-dispatch", "*")), "allow")
+        self.assertTrue(os.path.isdir(os.path.join(root, "_scratch", "app-dispatch")))  # made first: OpenCode asks for parent\\*
         self.assertEqual(ext.get(os.path.join(root, "_worktrees", "app", "*")), "allow")
         self.assertEqual(len(ext), 3)  # RUNS + this repo's two places; not all of _scratch / _worktrees (cross review 12/25)
         wt = os.path.join(root, "_worktrees", "app", "pr1", "src")
-        self.assertIn(os.path.join(root, "_scratch", "app*"), dispatch.github_shared_dirs(wt))
+        self.assertIn(os.path.join(root, "_scratch", "app-dispatch"), dispatch.github_shared_dirs(wt))
         self.assertEqual(dispatch.github_shared_dirs(os.path.join(root, "_scratch", "x")), [])
         self.assertEqual(dispatch.github_shared_dirs(None), [])  # no guess from os.getcwd()
         env2 = {}
