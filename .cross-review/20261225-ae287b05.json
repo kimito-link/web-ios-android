@@ -1,0 +1,31 @@
+{
+  "reviewedSha": "ae287b05ca1ff0a0769bb0ea6157cf38181284d9",
+  "base": "0ca82fc81069934e1d72c506e462c4232119b72b",
+  "at": "2026-12-25T02:44:40+00:00",
+  "fixedBy": "claude",
+  "what": "decisions.json の opus-default-fable-plan と MULTI-BRAIN-HOWTO §1n にモデルと effort の使い分けを足した",
+  "why": "りんくの全体採用指示",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "decisions.json",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
