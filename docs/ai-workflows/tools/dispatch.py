@@ -430,11 +430,27 @@ AGY_OK_STATUS = "SUCCESS"
 AGY_FALLBACK_MODEL = "gemini-4-neon-medium"
 # Chain names that run another brain with a fixed model: (real brain, model). Logs and quota records use the real brain.
 BRAIN_ALIASES = {"neon": ("agy", AGY_FALLBACK_MODEL)}
+# 2026-12-25 PC (agy usage・agy models): the Claude/GPT pool was at 0% (429, 103h) while every Gemini family answered
+# SUCCESS in 6-12s: neon, carbon, helium (slug has no "4-"), hydrogen. Only Neon was tried after a Claude 429, so a spent
+# Neon record stopped agy although three other Gemini families were free. Try them in order; each family keeps its own
+# quota record (agy_pool), so a spent one is skipped in seconds.
+AGY_GEMINI_FALLBACKS = [AGY_FALLBACK_MODEL, "gemini-4-carbon-medium", "gemini-helium-medium", "gemini-4-hydrogen-medium"]
+
+
+def agy_quota_hit(out):
+    """agy itself answered 429. Only agy's own output counts: run_one's log starts with the "# task:" header and may end
+    with the "# verify" output, and either can carry the word (cross review 12/25: a task or a failing test mentioning
+    RESOURCE_EXHAUSTED re-ran every Gemini family)."""
+    body = out or ""
+    if body.startswith("# brain=") and "\n\n" in body:
+        body = body.split("\n\n", 1)[1]
+    body = body.split("\n# verify (", 1)[0]
+    return "RESOURCE_EXHAUSTED" in body and agy_status(body) != AGY_OK_STATUS
 
 
 def agy_pool_exhausted(out, model):
     """Claude/GPT pool hit its limit, so the Gemini pool may still have room."""
-    return "RESOURCE_EXHAUSTED" in out and not (model or "").startswith("gemini-")  # headless statuses: SUCCESS ERROR CANCELED INTERRUPTED INVALID WAITING RUNNING
+    return agy_quota_hit(out) and not (model or "").startswith("gemini-")  # headless statuses: SUCCESS ERROR CANCELED INTERRUPTED INVALID WAITING RUNNING
 
 
 AGY_THINKING_LEVELS = ("minimal", "low", "medium", "high", "xhigh")  # model slug suffixes, not part of the quota family
@@ -509,6 +525,105 @@ def agy_quota_wait(now=None, path=None, model=None):
     """Seconds left before the shared Antigravity quota resets, or 0. Lets dispatch skip agy in seconds instead of
     spending ~20s per run on a known 429 (and a second 429 on the Gemini retry)."""
     return quota_wait(path or agy_quota_file(model), now)
+
+
+# `agy usage` prints the live state of both pools without spending tokens (2026-12-25 PC, agy 1.6.1, ~6s):
+#   Gemini Models\tWeekly Limit Remaining\t100%\t2026-12-29T09:31:00Z
+#   Claude and GPT models\tFive Hour Limit Remaining\tdisabled
+# Why it is read: on 12/25 the records said Neon and Carbon were spent until 12/29 (written 12/24 07:33) while usage
+# showed Gemini at 100% and both answered SUCCESS, so auto skipped two working brains for days; and the Claude record
+# had expired (12/22) while the pool was really at 0%, so every auto run paid a 429 first. A record is only a guess
+# from an old 429; the usage line is the provider's own answer, so it wins when it can be read.
+AGY_USAGE_CACHE_SEC = 1800
+
+
+def agy_usage_parse(text):
+    """{"gemini"|"claude": {"remaining": lowest % among the limits shown, "reset": epoch when the spent limits are all
+    back}} or {}. The reset counts only the limits at 0%: a spent five-hour limit with weekly room left comes back at
+    the five-hour reset, not the weekly one (cross review 12/25)."""
+    import re
+    rows = {}
+    for line in (text or "").splitlines():
+        cols = [c.strip() for c in line.split("\t")]
+        if len(cols) < 3:
+            continue
+        name = cols[0].lower()
+        pool = "gemini" if name.startswith("gemini") else "claude" if name.startswith("claude") else None
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)%", cols[2])
+        if not pool or not m:
+            continue  # "disabled" or a header: no limit of that kind
+        ts = 0
+        if len(cols) > 3:
+            try:
+                ts = datetime.datetime.fromisoformat(cols[3].replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                pass
+        rows.setdefault(pool, []).append((float(m.group(1)), ts))
+    pools = {}
+    for pool, limits in rows.items():
+        remaining = min(pct for pct, _ in limits)
+        spent = [ts for pct, ts in limits if pct <= 0] or [ts for _, ts in limits]
+        pools[pool] = {"remaining": remaining, "reset": max(spent)}
+    return pools
+
+
+def agy_usage(now=None, run=None):
+    """Parsed `agy usage`, cached for AGY_USAGE_CACHE_SEC in RUNS/agy-usage.json. {} when agy cannot answer."""
+    now = now or time.time()
+    path = os.path.join(RUNS, "agy-usage.json")
+    rec = quota_record_read(path) or {}
+    if rec.get("pools") is not None and now - float(rec.get("at", 0) or 0) < AGY_USAGE_CACHE_SEC:
+        return dict(rec["pools"], _at=rec["pools"].get("_at", rec.get("at")))  # files from before "_at" (cross review 12/25)
+    try:
+        r = (run or win_subprocess.run)([agy_exe(), "usage"], capture_output=True, text=True, encoding="utf-8",
+                                        errors="replace", timeout=60)
+        pools = agy_usage_parse(r.stdout) if r.returncode == 0 else {}
+    except (OSError, subprocess.SubprocessError):
+        pools = {}
+    if pools:
+        pools["_at"] = now  # when it was read: a 429 recorded after this is newer news than the reading
+        quota_record_write(path, {"at": now, "pools": pools})
+    return pools
+
+
+def agy_quota_wait_live(model, now=None, usage=None):
+    """agy_quota_wait corrected by `agy usage`: a stale record is dropped when the pool has room, and a spent pool
+    without a record gets one until its reset. Falls back to the record alone when usage cannot be read."""
+    now = now or time.time()
+    path = agy_quota_file(model)
+    wait = quota_wait(path, now)
+    pools = usage if usage is not None else agy_usage(now)
+    live = pools.get("gemini" if (model or "").startswith("gemini-") else "claude") if pools else None
+    if not live:
+        return wait
+    if live["remaining"] > 0:
+        # The usage line shows one Gemini row for every family, while 429s are per family. A record written after the
+        # reading (a family 429 inside the 30-min cache) is newer than the reading and stays; once a later reading
+        # still shows room, the record goes and that family costs at most one fast 429 per reading (cross review 12/25).
+        read_at = pools.get("_at")
+        if wait and read_at is not None:
+            try:
+                if os.path.getmtime(path) >= read_at:
+                    return wait
+            except OSError:
+                pass
+        if wait:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        return 0
+    until = live.get("reset") or 0
+    if until > now:
+        quota_record_write(path, {"until": until})
+        return int(until - now)
+    if until:  # the reading is up to 30 min old and its reset has passed: the limit is back, a record must not hold it
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return 0
+    return wait  # spent with no readable reset: the record is all we know
 
 
 # ---- Any brain: a spent balance keeps it out of auto for a while (2026-12-15) ----
@@ -1486,7 +1601,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         if reason:
             return None, reason, "", None
     if brain == "agy":
-        wait = agy_quota_wait(model=model or AGY_DEFAULT_MODEL)
+        wait = agy_quota_wait_live(model or AGY_DEFAULT_MODEL)
         if wait:
             return None, "Antigravity quota spent, resets in %dh%02dm" % (wait // 3600, wait % 3600 // 60), "", None
     if brain == "codex":
@@ -2283,9 +2398,19 @@ def main():
                 say(f"[dispatch] {brain}: skipped (balance spent, retry in {wait // 3600}h{wait % 3600 // 60:02d}m)")
                 continue
         ok, info, out, model = run_one(real, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[real], fixed_model or a.model)
-        if brain == "agy" and ok is False and agy_pool_exhausted(out, model):
-            say(f"[dispatch] agy {model}: quota exhausted ({info}); retrying on the Gemini pool with {AGY_FALLBACK_MODEL}")
-            ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], AGY_FALLBACK_MODEL)
+        asked = fixed_model or a.model or AGY_DEFAULT_MODEL
+        # A 429 now, or a skip because usage/records say the Claude pool is spent (ok None): both leave the Gemini pool
+        # to try (cross review 12/25: the skip case, the usual one once usage is read, never reached the fallbacks).
+        claude_spent = (ok is None and (info or "").startswith("Antigravity quota spent")
+                        and not asked.startswith("gemini-"))
+        if brain == "agy" and ((ok is False and agy_pool_exhausted(out, model)) or claude_spent):
+            model = model or asked
+            for nxt in AGY_GEMINI_FALLBACKS:
+                say(f"[dispatch] agy {model}: quota exhausted ({info}); retrying on the Gemini pool with {nxt}")
+                ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], nxt)
+                model = model or nxt  # a skip returns no model; keep the name for the log and the next message
+                if ok is not None and not (ok is False and agy_quota_hit(out)):
+                    break  # ran (done or a real failure); only a skip or another 429 moves to the next family
         if brain == "muse" and ok is False and not a.model:
             if any(m in out for m in MUSE_STALE_LIST_MARKS) and opencode_refresh_models():
                 say(f"[dispatch] muse {model}: {info}; refreshed opencode's model list, retrying")

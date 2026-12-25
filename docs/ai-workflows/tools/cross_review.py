@@ -105,7 +105,8 @@ def unavailable_reason(name):
         exe = dispatch.agy_exe()
         if not (os.path.exists(exe) or shutil.which(exe)):
             return "この環境に Antigravity (agy) が無い"
-        wait = dispatch.agy_quota_wait(model=REVIEW_MODELS.get(name) or dispatch.AGY_FALLBACK_MODEL)
+        # 記録だけでなく agy usage を見る (12/25: neon の古い記録が「枠切れ あと103h」と出させ、実際は Gemini 100% だった)
+        wait = dispatch.agy_quota_wait_live(REVIEW_MODELS.get(name) or dispatch.AGY_FALLBACK_MODEL)
         if wait:
             return "Antigravity の枠切れ (あと %dh%02dm)" % (wait // 3600, wait % 3600 // 60)
     elif real == "codex":
@@ -353,7 +354,11 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
             dispatch.agy_remember_reset(out, model=model)
             why = "読むコマンドを断られた" if dispatch.agy_denied(out) else "終わらなかった (rc=%s)" % rc
             return {**info, "status": "unavailable", "reason": "Antigravity が%s %s" % (why, dispatch.agy_one_line(out[-200:]))}
-        if rc != 0 or dispatch.fail_marked(real, out):
+        # 枠切れの決まり文句は、決まった形の答えの行 (指摘・「指摘なし」) を除いて探す。
+        # 12/25: grok が RESOURCE_EXHAUSTED を扱う直しに指摘3件を返したのに、指摘に出たその語で「使えず」にされた。
+        # 行ごとに除くので、指摘と本物の 402 が同じログに混ざっても 402 は残って拾える (同日の再レビューの指摘)
+        rest = "\n".join(l for l in out.splitlines() if not FINDING_RE.match(l) and not NONE_RE.search(l))
+        if rc != 0 or dispatch.fail_marked(real, rest):
             if real == "codex" and any(m in dispatch.codex_own_text(out, prompt) for m in dispatch.CODEX_LIMIT_MARKS):
                 dispatch.codex_remember_limit(dispatch.codex_own_text(out, prompt))
             return {**info, "status": "unavailable", "reason": "rc=%s %s" % (rc, dispatch.agy_one_line(out[-200:]))}
