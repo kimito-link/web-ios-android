@@ -1,0 +1,72 @@
+{
+  "reviewedSha": "ecd340eb72c6aee61546957a7efecfd785d218c9",
+  "base": "f8d6f28563f6d0dbf417728e638bad60601310e4",
+  "at": "2026-12-25T06:07:13+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch.py: AUTO_CHAIN でさくらを free の次へ・opencode_guard が cwd の祖先 github の _scratch と _worktrees を external_directory で許す・weakened_checks が生成物(dist等)と文章ファイル(md等)の skip 印を数えない",
+  "why": "12月のさくらは13回・月3,000回の約13%。7番目で届かず、届いても _scratch の拒否7本・CHECKS WEAKENED の誤判定2本で止まっていた",
+  "focus": "external_directory を広げすぎていないか・NOT_CHECK_CODE で本物の検査の弱めを見逃さないか（json の package.json の検査スクリプト変更など）",
+  "files": [
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_claude_api.py",
+    "docs/ai-workflows/tools/test_dispatch_codex.py",
+    "docs/ai-workflows/tools/test_dispatch_delegation.py",
+    "docs/ai-workflows/tools/test_dispatch_free.py",
+    "docs/ai-workflows/tools/test_dispatch_hydrogen.py",
+    "docs/ai-workflows/tools/test_dispatch_sakura.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 1h21m)。Gemini の5時間枠"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 35,
+      "log": "20261225-145318-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 Your workspace is out of credits. Add credits to continue."
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 833,
+      "log": "20261225-145317-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 1860,
+          "reason": "_scratch と _worktrees の全体を許していて、ほかの作業のフォルダにも届く（会社PCの試しで ls .. が _scratch 全体を見せたことでも裏づけ）",
+          "handled": "直した: 許すのはこのリポの _scratch/REPO* と _worktrees/REPO だけ。worktree の中から呼ばれても REPO を取り出す。BRIEF_RULES も github/_scratch/REPO-NAME に合わせた（test_guard_allows_the_scratch_folders_the_rules_name）"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2120,
+          "reason": ".json を外すと package.json の pre-commit の --no-verify を見逃す",
+          "handled": "直した: NOT_CHECK_CODE から json を外した（試験に package.json の pre-commit --no-verify を追加）"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2084,
+          "reason": "build/ や out/ の下のソース・テストの skip 追加も捨てる",
+          "handled": "直した: 出力フォルダで外すのは .js/.css/.map の束だけ、テストのパスは常に読む（試験に build/foo.test.ts を追加）"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/test_dispatch_outward_guard.py",
+          "line": 48,
+          "reason": "cwd を省くと os.getcwd() から github を探し、github の下で走らせると RUNS だけの試験が落ちる（会社PCで12件中1件失敗を確認）",
+          "handled": "直した: cwd を渡さないときは何も足さない（推測しない）。github という名前の下に写して test_dispatch_outward_guard の当該試験が通るのを確認"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめてから直した"
+}

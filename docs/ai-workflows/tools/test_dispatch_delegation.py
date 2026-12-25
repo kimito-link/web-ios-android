@@ -101,6 +101,13 @@ class Weakened(unittest.TestCase):
         self.assertEqual(dispatch.weakened_checks(d, base), [])
         open(os.path.join(d, "src/a.ts"), "a").write("// @ts-ignore\n")
         self.assertIn("skip/ignore added in src/a.ts", " | ".join(dispatch.weakened_checks(d, base)))
+        # Cross review 12/25: package.json hooks and source/tests under build/ or out/ are still read
+        os.makedirs(os.path.join(d, "build"))
+        open(os.path.join(d, "package.json"), "w").write('{"scripts": {"pre-commit": "lint-staged --no-verify"}}\n')
+        open(os.path.join(d, "build/foo.test.ts"), "w").write("it.skip('a', () => {})\n")
+        found = " | ".join(dispatch.weakened_checks(d, base))
+        self.assertIn("skip/ignore added in package.json", found)
+        self.assertIn("skip/ignore added in build/foo.test.ts", found)
 
 
 class FileJob(unittest.TestCase):

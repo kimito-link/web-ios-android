@@ -363,7 +363,7 @@ def spool_task(task, brain, nt=None):
 BRIEF_RULES = ("Do not stop to ask a human: decide, do it, and report what you decided. Do not remove existing features, "
                "tests or files unless the task says so (then write `消してよい: NAME（REASON）` in the commit message). "
                "Do not weaken or skip tests and do not bypass checks; fix root causes. Scratch files and repo copies go "
-               "under github/_scratch (never /tmp or C:\\tmp); git worktrees go under github/_worktrees/REPO/NAME. ")
+               "under github/_scratch/REPO-NAME (never /tmp or C:\\tmp); git worktrees go under github/_worktrees/REPO/NAME. ")
 FILE_RULES = ("Keep every existing feature and test of the file unless the task says to remove it; fix the root cause, "
               "not the symptom.")
 
@@ -1830,16 +1830,25 @@ def opencode_project_config():
 
 
 def github_shared_dirs(cwd):
-    """github/_scratch and github/_worktrees for a cwd inside github/ (a repo or a worktree under github/_worktrees).
-    [] when no ancestor is named github: nothing outside the work folder is opened by guess."""
-    d = os.path.abspath(cwd or os.getcwd())
-    while True:
+    """This repo's own places under github/: _scratch/REPO* and _worktrees/REPO, for a cwd inside github/ (a repo, or a
+    worktree at github/_worktrees/REPO/NAME). Not the whole of _scratch or _worktrees (cross review 12/25: other jobs'
+    folders were readable), and [] when cwd is not given or no ancestor is named github: nothing is opened by guess."""
+    if not cwd:
+        return []
+    d = os.path.abspath(cwd)
+    while os.path.basename(d).lower() != "github":
         parent = os.path.dirname(d)
-        if os.path.basename(d).lower() == "github":
-            return [os.path.join(d, "_scratch"), os.path.join(d, "_worktrees")]
         if parent == d:
             return []
         d = parent
+    parts = os.path.relpath(os.path.abspath(cwd), d).replace("\\", "/").split("/")
+    if parts[0] == "_worktrees" and len(parts) > 1:
+        repo = parts[1]
+    elif parts[0] in (".", "") or parts[0].startswith("_"):
+        return []  # github/ itself or github/_scratch etc.: not a repo
+    else:
+        repo = parts[0]
+    return [os.path.join(d, "_scratch", repo + "*"), os.path.join(d, "_worktrees", repo)]
 
 
 def opencode_guard(env, cwd=None):
@@ -1857,7 +1866,7 @@ def opencode_guard(env, cwd=None):
     # 2026-12-16 PC: BRIEF_RULES tells every brain to put scratch files under github/_scratch, and OpenCode refused the
     # mkdir there as external_directory (sakura stopped). The scratch and worktree folders the rules name are allowed too.
     perm["external_directory"] = {os.path.join(RUNS, "*"): "allow",
-                                  **{os.path.join(d, "*"): "allow" for d in github_shared_dirs(cwd)}}
+                                  **{(d if d.endswith("*") else os.path.join(d, "*")): "allow" for d in github_shared_dirs(cwd)}}
     conf.setdefault("$schema", "https://opencode.ai/config.json")
     env["OPENCODE_CONFIG_CONTENT"] = json.dumps(conf)
 
@@ -2081,7 +2090,9 @@ ASSERT_LINE = r"\bexpect\(|\bassert|\.toBe|\.toEqual|\.toThrow|self\.assert"
 # Lines that are not code a check runs: generated bundles and prose. 2026-12-16 PC: two sakura runs did the work and were
 # failed as CHECKS WEAKENED for extension/dist/*.js (a build output carries eslint-disable) and council/*.md (notes that
 # quote skip marks). A brain cannot loosen a check by writing either; the source and config files are still read.
-NOT_CHECK_CODE = r"(^|/)(dist|build|out|coverage|node_modules|\.next)/|\.min\.[cm]?js$|\.(md|mdx|txt|rst|log|json|csv|html?)$"
+# Cross review 12/25 (grok): .json stays read (a package.json "pre-commit": "... --no-verify" is a real loosening), and an
+# output folder only hides bundles (.js/.css/.map), never a source or test file that happens to sit under build/ or out/.
+NOT_CHECK_CODE = r"(^|/)(dist|build|out|coverage|node_modules|\.next)/[^/]*(/[^/]*)*\.(min\.)?([cm]?js|css|map)$|\.min\.[cm]?js$|\.(md|mdx|txt|rst|log|csv|html?)$"
 
 
 def weakened_checks(cwd, base):
@@ -2117,7 +2128,7 @@ def weakened_checks(cwd, base):
         if ln.startswith("+++ "):
             cur = ln[6:] if ln.startswith("+++ b/") else None
         elif ln.startswith("+") and not ln.startswith("+++") and cur:
-            if re.search(SKIP_MARKS, ln[1:]) and not re.search(NOT_CHECK_CODE, cur):
+            if re.search(SKIP_MARKS, ln[1:]) and (re.search(TEST_PATH, cur) or not re.search(NOT_CHECK_CODE, cur)):
                 found.append("skip/ignore added in %s: %s" % (cur, ln[1:].strip()[:80]))
             if cur.endswith("package.json") and re.search(r'"(test|lint|typecheck|type-check|verify|check)[^"]*"\s*:', ln):
                 found.append("check script changed in %s: %s" % (cur, ln[1:].strip()[:80]))
