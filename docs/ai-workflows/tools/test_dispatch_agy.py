@@ -193,6 +193,26 @@ class AgyUsageWins(unittest.TestCase):
             self.assertEqual(dispatch.agy_quota_wait_live("claude-opus-5-5-medium", now=now, usage=usage), 3600)
             self.assertGreater(dispatch.agy_quota_wait(model="claude-opus-5-5-medium", now=now), 0)  # recorded
 
+    def test_family_429_after_the_reading_is_kept(self):
+        # Cross review 12/25: one Gemini row covers every family, so a neon 429 inside the cache window must not be
+        # erased by the older reading; a reading taken after the record may drop it.
+        import tempfile
+        import time as _t
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(dispatch, "RUNS", d):
+            now = _t.time()
+            usage = dict(dispatch.agy_usage_parse(self.USAGE), _at=now - 60)
+            dispatch.agy_remember_reset("RESOURCE_EXHAUSTED Resets in 5h", model="gemini-4-neon-medium", now=now)
+            self.assertGreater(dispatch.agy_quota_wait_live("gemini-4-neon-medium", now=now, usage=usage), 0)
+            usage["_at"] = now + 60
+            self.assertEqual(dispatch.agy_quota_wait_live("gemini-4-neon-medium", now=now + 61, usage=usage), 0)
+
+    def test_reset_counts_only_the_spent_limits(self):
+        text = ("Claude and GPT models\tWeekly Limit Remaining\t40%\t2026-12-29T09:31:39Z\n"
+                "Claude and GPT models\tFive Hour Limit Remaining\t0%\t2026-12-25T07:00:00Z\n")
+        p = dispatch.agy_usage_parse(text)["claude"]
+        self.assertEqual(p["remaining"], 0.0)
+        self.assertEqual(p["reset"], dispatch.datetime.datetime(2026, 12, 25, 7, tzinfo=dispatch.datetime.timezone.utc).timestamp())
+
     def test_unreadable_usage_keeps_the_record(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(dispatch, "RUNS", d):

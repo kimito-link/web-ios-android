@@ -70,6 +70,24 @@ class ReadOnly(unittest.TestCase):
         self.assertEqual(subprocess.run(["git", "-C", self.repo, "tag"], capture_output=True, text=True).stdout, "")  # 元のリポの ref は無傷
 
 
+    def test_a_finding_that_quotes_a_limit_word_still_counts_as_ran(self):
+        # 2026-12-25 PR #546: grok が RESOURCE_EXHAUSTED を扱う直しに指摘3件を返したのに、指摘の中のその語で「使えず」になった。
+        # 決まった形で答えたら動いている。決まった形の答えが無い本物の枠切れ (402) はこれまでどおり「使えず」
+        cr.unavailable_reason = lambda n: None
+
+        def command(name, prompt, wt):
+            if name == "grok":
+                return ["sh", "-c", "echo '[高] src/login.ts:1 — RESOURCE_EXHAUSTED の記録を消してしまう'"], "fake"
+            return ["sh", "-c", "echo 'API error (status 402 Payment Required): usage balance exhausted'"], "fake"
+        cr.command = command
+        self.assertEqual(cr.main(["--cwd", self.repo, "--what", "w", "--why", "y", "--fixed-by", "claude", "--reviewers", "grok,codex"]), 0)
+        rec_dir = os.path.join(self.repo, ".cross-review")
+        rec = json.load(open(os.path.join(rec_dir, os.listdir(rec_dir)[0]), encoding="utf-8"))
+        by = {r["name"]: r for r in rec["reviewers"]}
+        self.assertEqual(by["grok"]["status"], "ran", by["grok"])
+        self.assertEqual(len(by["grok"]["findings"]), 1)
+        self.assertEqual(by["codex"]["status"], "unavailable", by["codex"])
+
     def test_other_sessions_in_the_shared_repo_are_not_counted_as_violations(self):
         """2026-12-23 本番: grok のレビュー中に別のスレッドが同じリポで git fetch し、refs/remotes が変わっただけで
         正しい結果が violated になった。別のセッションが動かす物 (refs/remotes・別の worktree のブランチ・stash) では

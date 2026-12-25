@@ -105,7 +105,8 @@ def unavailable_reason(name):
         exe = dispatch.agy_exe()
         if not (os.path.exists(exe) or shutil.which(exe)):
             return "この環境に Antigravity (agy) が無い"
-        wait = dispatch.agy_quota_wait(model=REVIEW_MODELS.get(name) or dispatch.AGY_FALLBACK_MODEL)
+        # 記録だけでなく agy usage を見る (12/25: neon の古い記録が「枠切れ あと103h」と出させ、実際は Gemini 100% だった)
+        wait = dispatch.agy_quota_wait_live(REVIEW_MODELS.get(name) or dispatch.AGY_FALLBACK_MODEL)
         if wait:
             return "Antigravity の枠切れ (あと %dh%02dm)" % (wait // 3600, wait % 3600 // 60)
     elif real == "codex":
@@ -353,7 +354,13 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
             dispatch.agy_remember_reset(out, model=model)
             why = "読むコマンドを断られた" if dispatch.agy_denied(out) else "終わらなかった (rc=%s)" % rc
             return {**info, "status": "unavailable", "reason": "Antigravity が%s %s" % (why, dispatch.agy_one_line(out[-200:]))}
-        if rc != 0 or dispatch.fail_marked(real, out):
+        # 枠切れの決まり文句は、答えの本文には探さない (12/25: grok が RESOURCE_EXHAUSTED を扱う直しを読んで指摘3件を
+        # 返したのに、指摘に出たその語で「使えず」にされた。agy の response を見ないのと同じ考え方)
+        # 決まった形で答えたなら、その頭脳は動いている (grok は出力全部が答えなので、本文を除くと 402 も消える。だから除かずに
+        # 「決まった形の指摘か『指摘なし』が読めたら決まり文句を見ない」にする)
+        found, none_said = parse_findings(dispatch.brain_result_text(real, out) or "")
+        answered = bool(found) or none_said
+        if rc != 0 or (not answered and dispatch.fail_marked(real, out)):
             if real == "codex" and any(m in dispatch.codex_own_text(out, prompt) for m in dispatch.CODEX_LIMIT_MARKS):
                 dispatch.codex_remember_limit(dispatch.codex_own_text(out, prompt))
             return {**info, "status": "unavailable", "reason": "rc=%s %s" % (rc, dispatch.agy_one_line(out[-200:]))}

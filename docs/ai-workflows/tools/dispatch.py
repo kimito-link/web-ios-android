@@ -527,9 +527,11 @@ AGY_USAGE_CACHE_SEC = 1800
 
 
 def agy_usage_parse(text):
-    """{"gemini"|"claude": {"remaining": lowest % among the limits shown, "reset": epoch of the latest reset}} or {}."""
+    """{"gemini"|"claude": {"remaining": lowest % among the limits shown, "reset": epoch when the spent limits are all
+    back}} or {}. The reset counts only the limits at 0%: a spent five-hour limit with weekly room left comes back at
+    the five-hour reset, not the weekly one (cross review 12/25)."""
     import re
-    pools = {}
+    rows = {}
     for line in (text or "").splitlines():
         cols = [c.strip() for c in line.split("\t")]
         if len(cols) < 3:
@@ -539,14 +541,18 @@ def agy_usage_parse(text):
         m = re.fullmatch(r"(\d+(?:\.\d+)?)%", cols[2])
         if not pool or not m:
             continue  # "disabled" or a header: no limit of that kind
-        rec = pools.setdefault(pool, {"remaining": 100.0, "reset": 0})
-        rec["remaining"] = min(rec["remaining"], float(m.group(1)))
+        ts = 0
         if len(cols) > 3:
             try:
                 ts = datetime.datetime.fromisoformat(cols[3].replace("Z", "+00:00")).timestamp()
-                rec["reset"] = max(rec["reset"], ts)
             except ValueError:
                 pass
+        rows.setdefault(pool, []).append((float(m.group(1)), ts))
+    pools = {}
+    for pool, limits in rows.items():
+        remaining = min(pct for pct, _ in limits)
+        spent = [ts for pct, ts in limits if pct <= 0] or [ts for _, ts in limits]
+        pools[pool] = {"remaining": remaining, "reset": max(spent)}
     return pools
 
 
@@ -564,6 +570,7 @@ def agy_usage(now=None, run=None):
     except (OSError, subprocess.SubprocessError):
         pools = {}
     if pools:
+        pools["_at"] = now  # when it was read: a 429 recorded after this is newer news than the reading
         quota_record_write(path, {"at": now, "pools": pools})
     return pools
 
@@ -579,6 +586,16 @@ def agy_quota_wait_live(model, now=None, usage=None):
     if not live:
         return wait
     if live["remaining"] > 0:
+        # The usage line shows one Gemini row for every family, while 429s are per family. A record written after the
+        # reading (a family 429 inside the 30-min cache) is newer than the reading and stays; once a later reading
+        # still shows room, the record goes and that family costs at most one fast 429 per reading (cross review 12/25).
+        read_at = pools.get("_at")
+        if wait and read_at is not None:
+            try:
+                if os.path.getmtime(path) >= read_at:
+                    return wait
+            except OSError:
+                pass
         if wait:
             try:
                 os.remove(path)
