@@ -1,0 +1,60 @@
+{
+  "reviewedSha": "45bcdfe6a0d49a2f86c392f809e4ff120c1412df",
+  "base": "48203c82cf82666ad6bce15af5c1fd9554c23bda",
+  "at": "2026-12-25T08:59:19+00:00",
+  "fixedBy": "claude",
+  "what": "CHECK 46 のレビュー指摘の修正（道具フォルダ除外をどの深さでも・入口はサーバー側と別ファイル・auth-parity の stripComments を export して共有・パスワードの道を先に判定）",
+  "why": "前回レビューの高・中の指摘を直すため",
+  "focus": "auth-parity-check.mjs の export 追加で CHECK 45 が変わらないか・新しい並び順の誤判定",
+  "files": [
+    ".cross-review/20261225-48203c82.json",
+    "templates/scripts/check-review-demo.mjs",
+    "templates/scripts/lib/auth-parity-check.mjs",
+    "templates/scripts/lib/review-demo-check.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 3h29m)"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 854,
+      "log": "20261225-174501-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "中",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 35,
+          "reason": "`SERVER_PATH_RE`（24行）が `server`・`api`・`worker(s)`・`functions`・`migrations` をパスの途中でも落とす。入口が `src/api/login.tsx` や `components/server/ReviewDemoButton.tsx` にあると `ui` が空になり、別ファイルに `REVIEW_DEMO_PASSWORD` があると53行が「入口が無い」で fail する。",
+          "handled": "直した: 画面部品（.tsx・.jsx・.vue・.svelte・.html）は置き場所に関わらず入口と数える UI_FILE_RE を足した（自己テスト「components/server/ の下でも」）"
+        },
+        {
+          "severity": "中",
+          "file": "templates/scripts/check-review-demo.mjs",
+          "line": 44,
+          "reason": "深い道具の自己テストが置く `templates/scripts/x.mjs` は、`collectSources` がディレクトリ名 `templates` を `SKIP_DIRS` で降りないため読まれない（`templates/scripts/lib/auth-parity-check.mjs:128` と `:150`）。`NOT_APP_RE` がルート直下だけでも status は fail のままで、深い `scripts/` の除外を検出できない。40行の `scripts/` も、除外の有無で status はどちらも fail になる。",
+          "handled": "直した: 深い道具の自己テストを mobile/scripts/ に、scripts/ の自己テストにサーバー側を足し、NOT_APP_RE を壊すと2件が赤になることを確かめた"
+        },
+        {
+          "severity": "低",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 53,
+          "reason": "サーバー側と入口が同じパスだけのとき37行の `u !== sv` で `demoPair` は空になり、`ui` にそのパスが残っていても53行が先に「入口が無い」を返す。",
+          "handled": "直した: サーバー側と入口が同じファイルにだけあるときの専用の fail 文を足した"
+        },
+        {
+          "severity": "低",
+          "file": "templates/scripts/lib/review-demo-check.mjs",
+          "line": 32,
+          "reason": "ここで使う `stripComments`（`templates/scripts/lib/auth-parity-check.mjs:40` の `(^|[^:])//`）は引用符直後の `//` から行末を消す。`\"//x.com/i/oauth2/authorize\"` や、同じ行でその後ろにある `oauth_x` が消え、外のアカウントだけのアプリが51行の skip になる。`export` 追加だけなので CHECK 45 の `stripComments` 本体は同じである。",
+          "handled": "見送り: 引用符直後の // は「//x.com…」のようなプロトコル省略の URL だけで起き、X・Google の OAuth は https:// で書く（: の後なので消えない）。CHECK 45 と共有の stripComments を変えると CHECK 45 の判定も動くため、ここでは変えない"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

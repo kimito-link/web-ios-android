@@ -20,8 +20,10 @@ const DEMO_UI_RE = /デモアカウントでログイン|Demo account/;
 
 // キットが各リポに写すストア提出・撮影の道具（scripts/・tools/・.github/ など。どの深さでも）は、アプリのログインではないので数えない。
 const NOT_APP_RE = /(?:^|\/)(?:scripts|tools|\.github|diagnostics|instruments)\//;
-// 入口（画面の文字）はサーバー側のファイルにあっても数えない（同じファイルでサーバー側と入口の両方を満たさないように）。
+// 入口（画面の文字）はサーバー側のファイルにあっても数えない。ただし画面の部品（.tsx・.jsx・.vue・.svelte・.html）は
+//   置き場所の名前に関わらず入口として数える（components/server/… に置いた画面部品を落とさないように）。
 const SERVER_PATH_RE = /(?:^|\/)(?:server|api|workers?|functions|migrations)\//;
+const UI_FILE_RE = /\.(?:tsx|jsx|vue|svelte|html?)$/i;
 
 export function checkReviewDemo({ files = [], sources = [], deps = {} } = {}) {
   const name = '審査用のデモアカウント（X・Google を通らずに入れる）';
@@ -32,7 +34,7 @@ export function checkReviewDemo({ files = [], sources = [], deps = {} } = {}) {
   const hit = (re, srcs = sources) => srcs.filter((s) => !NOT_APP_RE.test(s.path) && re.test(stripComments(s.text))).map((s) => s.path);
   const social = hit(SOCIAL_RE);
   const server = hit(DEMO_SERVER_RE);
-  const ui = hit(DEMO_UI_RE, sources.filter((s) => !SERVER_PATH_RE.test(s.path)));
+  const ui = hit(DEMO_UI_RE, sources.filter((s) => UI_FILE_RE.test(s.path) || !SERVER_PATH_RE.test(s.path)));
   // サーバー側と入口は別のファイルで見つかったときだけ「そろった」と数える。
   const demoPair = server.flatMap((sv) => ui.filter((u) => u !== sv).map((u) => [sv, u]))[0];
   const password = hit(PASSWORD_LOGIN_RE);
@@ -50,6 +52,7 @@ export function checkReviewDemo({ files = [], sources = [], deps = {} } = {}) {
     }
     return { status: 'skip', name, guideline, detail: '外のアカウント（X・Google・Apple）でのログインが見当たらない' };
   }
+  if (server.length && ui.length) return { status: 'fail', name, guideline, detail: `サーバー側と入口が同じファイル（${server[0]}）にだけある。照合はサーバーで、入口はログイン画面で、別々に置く` };
   if (server.length) return { status: 'fail', name, guideline, detail: `サーバー側（${server[0]}）はあるが、ログイン画面に「デモアカウントでログイン（Demo account）」の入口が無い。審査員が入れない` };
   if (ui.length) return { status: 'fail', name, guideline, detail: `入口（${ui[0]}）はあるが、サーバーで REVIEW_DEMO_PASSWORD と照合する所が無い` };
   return {
