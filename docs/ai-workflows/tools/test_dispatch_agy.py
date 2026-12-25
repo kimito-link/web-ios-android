@@ -159,3 +159,92 @@ class NeonInAutoChain(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AgyUsageWins(unittest.TestCase):
+    """2026-12-25 PC: records said Neon/Carbon were spent until 12/29 while `agy usage` showed Gemini at 100% (both
+    answered SUCCESS), and the Claude record had expired while that pool was at 0%. The live usage line wins."""
+
+    USAGE = ("Gemini Models\tWeekly Limit Remaining\t100%\t2026-12-29T09:31:00Z\n"
+             "Gemini Models\tFive Hour Limit Remaining\t100%\t2026-12-25T07:13:40Z\n"
+             "Claude and GPT models\tWeekly Limit Remaining\t0%\t2026-12-29T09:31:39Z\n"
+             "Claude and GPT models\tFive Hour Limit Remaining\tdisabled\n")
+
+    def test_parse(self):
+        p = dispatch.agy_usage_parse(self.USAGE)
+        self.assertEqual(p["gemini"]["remaining"], 100.0)
+        self.assertEqual(p["claude"]["remaining"], 0.0)
+        self.assertGreater(p["claude"]["reset"], 0)
+        self.assertEqual(dispatch.agy_usage_parse("garbage"), {})
+
+    def test_stale_gemini_record_is_dropped(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(dispatch, "RUNS", d):
+            dispatch.agy_remember_reset("RESOURCE_EXHAUSTED Resets in 100h", model="gemini-4-neon-medium", now=1000)
+            usage = dispatch.agy_usage_parse(self.USAGE)
+            self.assertEqual(dispatch.agy_quota_wait_live("gemini-4-neon-medium", now=2000, usage=usage), 0)
+            self.assertEqual(dispatch.agy_quota_wait(model="gemini-4-neon-medium", now=2000), 0)  # record removed
+
+    def test_spent_claude_pool_without_record_is_skipped(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(dispatch, "RUNS", d):
+            usage = dispatch.agy_usage_parse(self.USAGE)
+            now = usage["claude"]["reset"] - 3600
+            self.assertEqual(dispatch.agy_quota_wait_live("claude-opus-5-5-medium", now=now, usage=usage), 3600)
+            self.assertGreater(dispatch.agy_quota_wait(model="claude-opus-5-5-medium", now=now), 0)  # recorded
+
+    def test_unreadable_usage_keeps_the_record(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(dispatch, "RUNS", d):
+            dispatch.agy_remember_reset("RESOURCE_EXHAUSTED Resets in 2h", model="claude-opus-5-5-medium", now=1000)
+            self.assertGreater(dispatch.agy_quota_wait_live("claude-opus-5-5-medium", now=1060, usage={}), 0)
+
+    def test_usage_is_cached_and_failures_give_empty(self):
+        import tempfile
+        calls = []
+
+        class R:
+            returncode = 0
+            stdout = AgyUsageWins.USAGE
+
+        def fake(*a, **k):
+            calls.append(1)
+            return R()
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(dispatch, "RUNS", d):
+            self.assertIn("gemini", dispatch.agy_usage(now=1000, run=fake))
+            dispatch.agy_usage(now=1100, run=fake)
+            self.assertEqual(len(calls), 1)
+
+            def boom(*a, **k):
+                raise OSError("no agy")
+            self.assertEqual(dispatch.agy_usage(now=1000 + dispatch.AGY_USAGE_CACHE_SEC + 1, run=boom), {})
+
+
+class AgyGeminiFallbacks(unittest.TestCase):
+    def test_every_free_gemini_family_is_tried_after_a_claude_429(self):
+        fams = [dispatch.agy_pool(m) for m in dispatch.AGY_GEMINI_FALLBACKS]
+        self.assertEqual(dispatch.AGY_GEMINI_FALLBACKS[0], dispatch.AGY_FALLBACK_MODEL)
+        self.assertEqual(len(set(fams)), len(fams))  # one try per quota family
+        self.assertIn("gemini-helium-medium", dispatch.AGY_GEMINI_FALLBACKS)  # helium's slug has no "4-" (agy models, 12/25)
+        self.assertTrue(all(m.startswith("gemini-") for m in dispatch.AGY_GEMINI_FALLBACKS))
+
+    def test_main_walks_the_fallbacks_until_one_runs(self):
+        import sys
+        from unittest import mock
+        calls = []
+
+        def fake_run_one(brain, task, cwd, allowed, timeout, model=None):
+            calls.append(model)
+            if model is None or model.startswith("claude"):
+                return False, "429", 'AGY_ERROR: {"status":"RESOURCE_EXHAUSTED"}', model or dispatch.AGY_DEFAULT_MODEL
+            if model == dispatch.AGY_GEMINI_FALLBACKS[0]:
+                return None, "Antigravity quota spent", "", None
+            return True, "done", '{"status":"SUCCESS"}', model
+        argv = ["dispatch.py", "--brain", "agy", "--verify", "true", "task"]
+        with mock.patch.object(dispatch, "run_one", side_effect=fake_run_one), mock.patch.object(sys, "argv", argv):
+            try:
+                dispatch.main()
+            except SystemExit:
+                pass
+        self.assertEqual(calls[1:3], dispatch.AGY_GEMINI_FALLBACKS[:2])
+        self.assertEqual(len(calls), 3)
