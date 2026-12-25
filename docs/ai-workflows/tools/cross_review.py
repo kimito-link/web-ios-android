@@ -16,17 +16,19 @@
   python cross_review.py --selftest   # 依頼文・指摘の読み取り・系統の判定の自己検査 (PC も CLI も要らない)
 
 読むだけの守り (決まり3):
-  - レビュー役ごとに、github/_worktrees/<リポ>/review-<sha8>-<役> に「別の git」の写しを作る。git archive で直す前と後の2つの木を
-    取り出し、鍵らしい名前のファイルを除いて、新しい git に2つの commit として入れる (元の .git を共有しない・remote も無い)。
-    だから git show でも鍵の中身は読めず、写しの中で ref を動かしても元のリポには届かない (2026-12-23 本番の初回で3役とも
-    「worktree から消すだけでは git show で読める・共有の .git を動かせる」と指摘した)。
-  - Codex は --sandbox read-only。Antigravity・Grok には読むだけの切り替えが無いので、走らせた後に写しの status・ref・stash と、
+  - レビュー役ごとに、git ではない「ただのフォルダ」の写しを作る。直した後の木と、変わったファイルの直す前 (_cross-review/before/)、
+    差分の文 (_cross-review/CHANGES.diff)、中のファイル名の一覧 (FILES.txt)、依頼文 (TASK.txt) だけを置く。.git は置かないので、履歴からも何も読めない。
+  - 渡さない物: 鍵らしい名前のファイルと、本物の画面から採った控え (採取物。CAPTURE_RE と、リポの .cross-review-exclude に書いた物)。
+    採取物は同じ中身の写しが別の名前であっても除く。作った後にもう一度見て、残っていたら AI を呼ぶ前に止まる。
+    2026-12-25: 返信サジェストの採取物が点検の写しに入ったまま外の AI に渡り、grok は写しの外 (元の作業フォルダ) まで読んでいた。
+  - 写しの外を読ませない囲いは、確かに効くと試した役だけにある (fence_args)。採取物のあるリポは、囲いのある役だけに頼む。
+  - Codex は --sandbox read-only (書き込みは止まるが、写しの外は読める)。走らせた後に写しの全ファイルのハッシュと、
     元のリポの status・HEAD・自分の ref (refs/remotes・stash・別の worktree のブランチは
     別のセッションが動かすので除く)・remote の先頭を前後で比べ、変わっていたら violated にして指摘を数えない。写しと元のリポの外への
     書き込みは見つけられない (限界。24番 §3)。push は block_outward で止め、KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない。
   - 追加の課金が要る頭脳 (dispatch の METERED_BRAINS・claude-api) は既定に入れない (決まり6)。名指ししても、その頭脳が従量なら止める。
 """
-import argparse, concurrent.futures, datetime, io, json, os, re, shutil, stat, subprocess, sys, tarfile, time
+import argparse, concurrent.futures, datetime, fnmatch, hashlib, io, json, os, re, shutil, stat, subprocess, sys, tarfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -41,6 +43,16 @@ RECORD_DIR = ".cross-review"
 DEFAULT_FOCUS = ("ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、"
                  "アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか")
 SECRET_ENV_RE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE", re.I)
+# 本物の画面から採った控え (名前・会話が残りうる) の置き場。test・fixtures の下の決まった名前と、HAR。
+# ほかの置き場は、リポの .cross-review-exclude に1行1つの形 (fnmatch。例: test/fixtures/line-*.json) で足す。
+CAPTURE_RE = re.compile(r"(^|/)(__)?fixtures?(__)?/(.*/)?(dom|raw|real[^/]*)/|(^|/)(tests?|__tests__|e2e|(__)?fixtures?(__)?)/(.*/)?"
+                        r"(real-masked|real-dom|captures?|captured|dumps?|recordings?)/|\.har$", re.I)
+EXCLUDE_FILE = ".cross-review-exclude"
+MIN_SAME = 64  # これより小さい中身は、同じでも写しとは見ない (バイト)
+REVIEW_DIR = "_cross-review"  # 写しの中で、依頼文・差分・直す前のファイルを置く所
+CLI_PROMPT = ("Read the file %s/TASK.txt in the current folder (UTF-8) and carry out the task written in it exactly. "
+              "Do not read anything outside the current folder." % REVIEW_DIR)
+FENCED = {"grok"}  # 写しの外を読めなくできると、目印のファイルで試した役 (2026-12-25 会社PC grok 1.0.116)。試していない役を足さない
 SEVERITIES = ["重大", "高", "中", "低"]
 FINDING_RE = re.compile(r"^\s*(?:[-*・]\s*)?[\[【(（]?\s*(重大|高|中|低)\s*[\]】)）]?\s*[:：]?\s*`?([^\s`:：]+?):(\d+)(?:[-~〜]\d+)?`?\s*(?:—|–|-|:|：)?\s*(.+?)\s*$")
 NONE_RE = re.compile(r"^\s*`?(指摘なし|no (findings|issues))`?\s*[。.]?\s*$", re.I | re.M)  # 依頼文の中の「指摘なし」には当てない (行まるごとだけ)
@@ -65,9 +77,10 @@ def build_prompt(files, what, why, focus):
     listed = ", ".join(files[:40]) + (" ほか%d件" % (len(files) - 40) if len(files) > 40 else "")
     return (
         "[cross-review] あなたはコードレビュー役です。読むだけにしてください: ファイルを作る・変える・消す、commit・push、"
-        "パッケージの導入、書き込むコマンドは一切しないでください。使ってよいのはファイルを読むことと、読むだけの git "
-        "(git diff・git log・git show) だけです。.env や鍵のファイルは開かないでください。秘密の値を見つけても書き写さないでください。"
-        " 見る変更: このフォルダで `git diff HEAD~1 HEAD` を実行して読んでください。直す前が HEAD~1、直した後が HEAD です (対象: %s)。"
+        "パッケージの導入、書き込むコマンドは一切しないでください。使ってよいのは、このフォルダの中のファイルを読むことだけです (中のファイル名の一覧は _cross-review/FILES.txt)。"
+        "このフォルダの外は読まないでください。.env や鍵のファイルは開かないでください。秘密の値を見つけても書き写さないでください。"
+        " 見る変更: _cross-review/CHANGES.diff が差分です。まずそれを全部読んでください。直した後のファイルはこのフォルダに、変わったファイルの直す前は "
+        "_cross-review/before/ にあります。ここは git のフォルダではないので git は使えません (対象: %s)。"
         " 何を直したか: %s。なぜ: %s。"
         " 特に見てほしい所: %s。"
         " 答え方: 日本語で、指摘を重い順に1行ずつ、必ず次の形で書いてください: `[重さ] ファイルのパス:行番号 — 理由`。重さは 重大・高・中・低 のどれかです。"
@@ -89,8 +102,9 @@ def parse_findings(text):
 
 
 def reviewer_env():
+    # GIT_DIR などが残ると、写しの中の git が元の .git を読む (git の hook から走らせたとき)
     # GIT_CONFIG_COUNT/KEY_n/VALUE_n は組で消す (KEY_n だけ消えると git が「missing config key」で動かない。VALUE に認証ヘッダが入ることもある)
-    env = {k: v for k, v in os.environ.items() if not SECRET_ENV_RE.search(k) and not re.match(r"GIT_CONFIG_(COUNT|KEY_|VALUE_)", k)}
+    env = {k: v for k, v in os.environ.items() if not SECRET_ENV_RE.search(k) and not re.match(r"GIT_CONFIG_(COUNT|KEY_|VALUE_)|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY)$", k)}
     dispatch.block_outward(env)  # 消した後に入れる (block_outward が置く無効なトークンは残す)
     env["DISPATCH_CHILD"] = "1"
     return env
@@ -126,10 +140,43 @@ def unavailable_reason(name):
     return None
 
 
+def _glob_safe(path):
+    """拒否の決まりの中で特別に読まれる文字を ? (何か1文字) にする。"""
+    return re.sub(r"[\[\]{}()*?!,]", "?", path.replace(os.sep, "/"))
+
+
+def outside_paths(copy):
+    """写しの外を全部言い表す: ほかのドライブ全部と、写しから根まで上がる各フォルダの、写しに続かない隣。
+    「全部拒否して写しだけ許す」とは書けない (grok は拒否が許可に必ず勝つ) ので、外を数え上げる。始めた後に増えた隣は入らない。"""
+    copy = os.path.abspath(copy)
+    drive = os.path.splitdrive(copy)[0].upper()
+    out = ["%s:" % c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if "%s:" % c != drive] if drive else []
+    here = copy
+    while os.path.dirname(here) != here:
+        parent = os.path.dirname(here)
+        out += [os.path.join(parent, e) for e in sorted(os.listdir(parent)) if os.path.normcase(e) != os.path.normcase(os.path.basename(here))]
+        here = parent
+    return [_glob_safe(p) for p in out]
+
+
+def fence_args(real, copy):
+    """写しの外を読めなくする引数。囲えない役・囲いが書ききれないときは None。
+    grok: --sandbox は Windows で効かない (公式の説明)。道具はファイルを読む1つだけにし (シェル・書き込みなし)、外を拒否する。
+    フォルダをたどる道具 (list_dir・grep) は渡さない: 上のフォルダ (..) は拒否に書けず (写しも入る)、2026-12-26 に list_dir .. で外の名前が見えた。
+    代わりに中のファイル名は FILES.txt で渡す。
+    codex: Windows の read-only は外も読める (codex sandbox で目印を読めた)。agy: この回だけの --settings の拒否は未確認。"""
+    if real not in FENCED:
+        return None
+    args = ["--tools", "read_file", "--disable-web-search", "--deny", "MCPTool(*)"]
+    for p in outside_paths(copy):
+        for tool in ("Read", "Grep"):
+            args += ["--deny", "%s(%s)" % (tool, p), "--deny", "%s(%s/**)" % (tool, p)]
+    return args if len(subprocess.list2cmdline(args)) < 30000 else None  # Windows の1行の上限は 32767 字
+
+
 def command(name, prompt, wt):
     real = dispatch.BRAIN_ALIASES.get(name, (name, None))[0]
-    # Windows の cmd.exe は " < > | & を読み替え、約8191字で切る。dispatch と同じく、そういう本文はファイルで渡す (spool_task)。
-    prompt = dispatch.spool_task(prompt, "review-" + name)
+    # prompt は CLI_PROMPT (短い1行)。依頼の本文は写しの中の TASK.txt にある (写しの外に置くと、囲いで読めなくなる)
     if real == "agy":
         model = REVIEW_MODELS.get(name) or dispatch.AGY_FALLBACK_MODEL
         return [dispatch.agy_exe(), "-p", dispatch.agy_one_line(dispatch.AGY_PREAMBLE + prompt), "--model", model,
@@ -139,7 +186,7 @@ def command(name, prompt, wt):
         return (["codex", "exec", "-m", model, "--sandbox", "read-only", "--skip-git-repo-check", "-C", wt, "--json"]
                 + dispatch.CODEX_UNATTENDED_ARGS + [prompt]), model
     if real == "grok":
-        return [os.path.expanduser("~/.grok/bin/grok.exe"), "-p", prompt, "--always-approve"], "grok-build"
+        return [os.path.expanduser("~/.grok/bin/grok.exe"), "-p", prompt, "--always-approve"] + fence_args(real, wt), "grok-build"
     raise ValueError(name)
 
 
@@ -157,8 +204,8 @@ def worktree_root(cwd):
     return os.path.join(os.path.dirname(main_repo), "_worktrees", os.path.basename(main_repo))
 
 
-def _extract(cwd, sha, dest, skip):
-    """git archive <sha> を dest に取り出す (skip のパスは入れない)。元の .git は写しに持ち込まない。
+def _extract(cwd, sha, dest, skip, only=None):
+    """git archive <sha> を dest に取り出す (skip のパスは入れない。only があればそれだけ)。元の .git は写しに持ち込まない。
 
     返り値: 書けなかったファイル (ウイルス対策が掴んでいる等)。1つのファイルのせいで全体を止めない (#525)。
     """
@@ -169,36 +216,13 @@ def _extract(cwd, sha, dest, skip):
         raise RuntimeError("git archive %s が失敗: %s" % (sha[:8], r.stderr.decode("utf-8", "replace")[:200]))
     failed = []
     with tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:") as t:
-        members = [m for m in t.getmembers() if m.name not in skip and (m.isfile() or m.isdir() or m.issym())]
+        members = [m for m in t.getmembers() if m.name not in skip and (only is None or m.name in only) and (m.isfile() or m.issym())]  # フォルダは中のファイルと一緒にできる。採取物のフォルダを空で残さない
         for m in members:
             try:
                 t.extract(m, dest, filter="data") if sys.version_info >= (3, 12) else t.extract(m, dest)
-            except OSError:
+            except (OSError, tarfile.TarError):  # TarError: 写しの外を指すリンク (filter="data" が断る)
                 failed.append(m.name)
     return failed
-
-
-UNREADABLE_RE = re.compile(r'^error: open\("(.+?)"\): (?:Permission denied|Invalid argument|Operation not permitted)', re.M)
-
-
-def _unreadable_from(stderr):
-    """git add --ignore-errors の stderr から、読めずに入れられなかったファイルを拾う。"""
-    return sorted(set(UNREADABLE_RE.findall(stderr or "")))
-
-
-def _add_all(path):
-    """写しの全部を git に入れる。読めないファイル (ウイルス対策が掴んだ・同期中) は飛ばして名前を返す。
-
-    2026-12-24 会社PC: malwarecheck.site の不審ファイル分析のテスト (report.test.ts・staticChecks.test.ts) を取り出した直後に
-    開けなくなり (Permission denied)、git add -A が丸ごと落ちて codex・grok が「起動できなかった」になった (web-ios-android#525)。
-    1つのファイルのせいでレビュー全体を止めない。飛ばしたファイルは結果に残し、依頼文にも書く。
-    """
-    r = dispatch.win_subprocess.run(["git", "-C", path, "add", "-A", "--ignore-errors"], capture_output=True, text=True,
-                                    encoding="utf-8", errors="replace")
-    unreadable = _unreadable_from(r.stderr)
-    if r.returncode != 0 and not unreadable:
-        raise RuntimeError("git add -A: %s" % r.stderr.strip()[:300])
-    return unreadable
 
 
 def _rmtree(path):
@@ -227,44 +251,135 @@ def _fresh_dir(path):
     return path
 
 
-def make_copy(cwd, base, sha, name, path):
-    """直す前 (base) と後 (sha) の木だけを持つ別の git を作る。鍵らしいファイルは両方から除く。
+def _tree(cwd, sha):
+    """{パス: (blob, 大きさ)}。-z なので日本語の名前もそのまま。"""
+    out = {}
+    for row in git(cwd, "ls-tree", "-r", "-l", "-z", sha).split("\0"):
+        if row:
+            meta, path = row.split("\t", 1)
+            _, kind, blob, size = meta.split()
+            if kind == "blob":
+                out[path] = (blob, int(size))
+    return out
+
+
+def capture_paths(cwd, base, sha):
+    """直す前と後の木にある採取物。(パスの集合, blob の集合)。同じ中身が別の名前であれば、その名前も入れる。"""
+    trees = [_tree(cwd, base), _tree(cwd, sha)]
+    globs = set()
+    for rev, tree in zip((base, sha), trees):
+        if EXCLUDE_FILE in tree:
+            lines = (ln.strip() for ln in git(cwd, "show", "%s:%s" % (rev, EXCLUDE_FILE)).splitlines())
+            globs |= {ln for ln in lines if ln and not ln.startswith("#")}
+    hit = lambda p: CAPTURE_RE.search(p) or any(fnmatch.fnmatchcase(p, g) or p.startswith(g.rstrip("/") + "/") for g in globs)
+    paths = {p for tree in trees for p in tree if hit(p)}
+    # 小さすぎる中身 (空・{} など) は、関係の無いファイルと同じになるので同じ中身とは見ない
+    blobs = {tree[p][0] for tree in trees for p in paths if p in tree and tree[p][1] >= MIN_SAME}
+    return paths | {p for tree in trees for p, (blob, _) in tree.items() if blob in blobs}, blobs
+
+
+def _digest(data):
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()  # git archive が改行を変えることがある
+
+
+def manifest(path):
+    """写しの全ファイルの {パス: ハッシュ}。読めないファイル (ウイルス対策が掴んだ等。#525) は None。"""
+    out = {}
+    for root, dirs, names in os.walk(path):
+        for n in names + [d for d in dirs if os.path.islink(os.path.join(root, d))]:
+            full = os.path.join(root, n)
+            rel = os.path.relpath(full, path).replace(os.sep, "/")
+            for wait in (0.3, 1, None):  # ウイルス対策が一瞬掴んだだけのファイルで、正しい点検を violated にしない
+                try:
+                    if os.path.islink(full):
+                        out[rel] = "link:" + os.readlink(full)
+                    else:
+                        with open(full, "rb") as f:
+                            out[rel] = _digest(f.read())
+                    break
+                except OSError:
+                    out[rel] = None
+                    if wait:
+                        time.sleep(wait)
+    return out
+
+
+def leftovers(cwd, copy, blobs):
+    """写しに残ってはいけない物: .git と、採取物 (名前と中身の両方で見る) と、写しの外を指すリンク。make_copy の除き方とは別に、出来上がった写しを見る。"""
+    bad = set()
+    for b in blobs:
+        r = dispatch.win_subprocess.run(["git", "-C", cwd, "cat-file", "blob", b], capture_output=True)
+        if r.returncode != 0:
+            return ["採取物の中身を確かめられない (%s)" % b[:8]]
+        bad.add(_digest(r.stdout))
+    out = {os.path.relpath(os.path.join(root, n), copy).replace(os.sep, "/")
+           for root, dirs, names in os.walk(copy) for n in dirs + names if n.lower() == ".git"}
+    root = os.path.normcase(os.path.realpath(copy)) + os.sep
+    for p, h in manifest(copy).items():
+        link_out = (h or "").startswith("link:") and not os.path.normcase(os.path.realpath(os.path.join(copy, p))).startswith(root)
+        # 採取物のあるリポで中身を確かめられないファイルは、採取物かもしれないので残っている物に数える
+        if h in bad or CAPTURE_RE.search(p) or link_out or (h is None and bad):
+            out.add(p)
+    return sorted(out)
+
+
+def loose_captures(cwd):
+    """commit していない (ignore した物も) 採取物が作業フォルダにあるか。写しには入らないが、囲えない役は元のフォルダを読めてしまう。"""
+    names = git(cwd, "ls-files", "--others", "-z", "--", ".", ":(exclude,glob)**/node_modules/**").split("\0")
+    return [p for p in names if CAPTURE_RE.search(p)]
+
+
+def changed_files(cwd, base, sha):
+    return [p for p in git(cwd, "diff", "--name-only", "--no-renames", "-z", base, sha).split("\0") if p]
+
+
+def make_copy(cwd, base, sha, captures, prompt, path):
+    """直した後の木・変わったファイルの直す前・差分・依頼文だけを置いたフォルダを作る。.git は置かない。
 
     返り値: (作った場所, 除いた鍵らしいファイル, 読めずに入れられなかったファイル)。
     """
     path = _fresh_dir(path)
-    tracked = set(git(cwd, "ls-tree", "-r", "--name-only", base).splitlines()) | set(git(cwd, "ls-tree", "-r", "--name-only", sha).splitlines())
-    secrets = dispatch.secret_like(sorted(p for p in tracked if p))
+    trees = [_tree(cwd, base), _tree(cwd, sha)]
+    tracked = sorted(set(trees[0]) | set(trees[1]))
+    secrets = dispatch.secret_like(tracked)
     if secrets is None:
         raise RuntimeError("鍵らしいファイルの判定ができない (node が無い?) ので渡さない")
-    skip = set(secrets)
-    ident = ["-c", "user.name=cross-review", "-c", "user.email=cross-review@localhost", "-c", "commit.gpgsign=false"]
-    git(path, "init", "-q")
-    unreadable = set(_extract(cwd, base, path, skip))
-    unreadable |= set(_add_all(path))
-    git(path, *ident, "commit", "-q", "--allow-empty", "--no-verify", "-m", "直す前 (base %s)" % base[:8])
-    for entry in os.listdir(path):
-        if entry != ".git":
-            full = os.path.join(path, entry)
-            if os.path.isdir(full) and not os.path.islink(full):
-                note = lambda f, p, e: unreadable.add(os.path.relpath(p, path).replace(os.sep, "/"))
-                shutil.rmtree(full, **({"onexc": note} if sys.version_info >= (3, 12) else {"onerror": note}))
-            else:
-                try:
-                    os.remove(full)
-                except OSError:
-                    unreadable.add(entry)
-    unreadable |= set(_extract(cwd, sha, path, skip))
-    unreadable |= set(_add_all(path))
-    git(path, *ident, "commit", "-q", "--allow-empty", "--no-verify", "-m", "直した後 (%s)" % sha[:8])
-    return path, sorted(skip), sorted(unreadable)
+    if any(p.split("/")[0] == REVIEW_DIR for p in tracked):
+        raise RuntimeError("リポに %s があり、差分を置く場所とぶつかる" % REVIEW_DIR)
+    blobs = {t[p][0] for t in trees for p in secrets if p in t and t[p][1] >= MIN_SAME}
+    secrets = set(secrets) | {p for t in trees for p, (blob, _) in t.items() if blob in blobs}  # 同じ中身の別の名前も渡さない
+    skip = secrets | set(captures)
+    unreadable = set(_extract(cwd, sha, path, skip))
+    changed = [p for p in changed_files(cwd, base, sha) if p not in skip]
+    box = os.path.join(path, REVIEW_DIR)
+    os.makedirs(os.path.join(box, "before"))
+    unreadable |= {"%s/before/%s" % (REVIEW_DIR, p) for p in _extract(cwd, base, os.path.join(box, "before"), skip, set(changed))}
+    with open(os.path.join(box, "CHANGES.diff"), "w", encoding="utf-8", newline="\n") as f:
+        for i in range(0, len(changed), 50):  # 名前を並べすぎると Windows の1行の上限を超える
+            f.write(git(cwd, "diff", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "-U10", base, sha, "--",
+                        *[":(literal)" + p for p in changed[i:i + 50]]))
+    unreadable |= {p for p, h in manifest(path).items() if h is None}
+    if unreadable:
+        prompt += "\n\n次のファイルはこの PC で開けなかったため写しに入っていません (中身は見られない。無いことを指摘しない): %s" % ", ".join(sorted(unreadable))
+    if skip:
+        prompt += "\n\n鍵や採取物のファイル %d件は、わざと渡していません (無いことを指摘しない)。" % len(skip)
+    with open(os.path.join(box, "FILES.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(sorted(manifest(path))) + "\n")
+    with open(os.path.join(box, "TASK.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(prompt)
+    return path, sorted(secrets), sorted(unreadable)
 
 
-def snapshot(repo):
-    """写しを変えたかを見るための写真: status・ref・stash。写しはこの役だけのものなので全部比べる。"""
-    return (git(repo, "status", "--porcelain", "--untracked-files=all", check=False),
-            git(repo, "for-each-ref", "--format=%(refname) %(objectname)", check=False),
-            git(repo, "stash", "list", check=False))
+def snapshot(copy):
+    """写しを変えたかを見るための写真: 全ファイルのハッシュ。"""
+    return (["%s %s" % (p, h) for p, h in sorted(manifest(copy).items())],)
+
+
+def copy_root(cwd):
+    """写しの置き場。会社 PC は D ドライブ (元のリポのある C を、囲いで丸ごと拒否できる)。D が無ければ github/_worktrees/<リポ>。"""
+    if os.name == "nt" and os.path.isdir("D:\\ai-scratch"):
+        return "D:\\ai-scratch\\cross-review"
+    return worktree_root(cwd)
 
 
 def _other_worktree_branches(repo):
@@ -297,7 +412,7 @@ def snapshot_origin(repo):
 
 def snapshot_changes(before, after, limit=12):
     """2つの写真の違いを短い行で返す (何が変わって violated になったかを記録に残す。#525 で理由が分からなかった)。"""
-    labels = (("写し", ("status", "ref", "stash")), ("元のリポ", ("status", "HEAD", "HEAD の名前", "ref")))
+    labels = (("写し", ("ファイル",)), ("元のリポ", ("status", "HEAD", "HEAD の名前", "ref")))
     out = []
     for (where, names), b, a in zip(labels, before, after):
         for name, x, y in zip(names, b, a):
@@ -314,12 +429,20 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
     reason = unavailable_reason(name)
     if reason:
         return {"name": name, "status": "unavailable", "reason": reason}
-    copy = os.path.join(worktree_root(cwd), "review-%s-%s" % (sha[:8], name))
-    unreadable = []
+    real = dispatch.BRAIN_ALIASES.get(name, (name, None))[0]
+    copy = os.path.join(copy_root(cwd), "review-%s-%s-%s" % (os.path.basename(worktree_root(cwd)), sha[:8], name))
     try:
-        copy, _, unreadable = make_copy(cwd, base, sha, name, copy)
-        if unreadable:
-            prompt += "\n\n次のファイルはこの PC で開けなかったため写しに入っていません (中身は見られない。無いことを指摘しない): %s" % ", ".join(unreadable)
+        captures, blobs = capture_paths(cwd, base, sha)
+        if real not in FENCED and (captures or loose_captures(cwd)):
+            return {"name": name, "status": "unavailable", "reason": "採取物 (本物の画面の控え) があるリポで、写しの外を読ませない囲いが無い役なので頼まない"}
+        copy, _, unreadable = make_copy(cwd, base, sha, captures, prompt, copy)
+        left = leftovers(cwd, copy, blobs)
+        if left:
+            return {"name": name, "status": "unavailable", "reason": "渡してはいけない物が写しに %d件残ったので、AI を呼ぶ前に止めた" % len(left)}
+        fenced = fence_args(real, copy) is not None
+        if real in FENCED and not fenced:  # 囲えるはずの役は、採取物が見つからないリポでも囲いなしで走らせない
+            return {"name": name, "status": "unavailable", "reason": "写しの外を読ませない囲いが書ききれないので頼まない"}
+        prompt = CLI_PROMPT
         before = (snapshot(copy), snapshot_origin(cwd))
         heads_before = dispatch.remote_heads(cwd)
         cmd, model = command(name, prompt, copy)
@@ -327,20 +450,20 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         log = os.path.join(dispatch.RUNS, "%s-review-%s.log" % (time.strftime("%Y%m%d-%H%M%S"), name))
         env = reviewer_env()
         env["PWD"] = copy
+        env["GIT_CEILING_DIRECTORIES"] = os.path.dirname(copy)  # 写しは git ではない。上のフォルダの .git を拾わせない
         t0 = time.time()
         with open(log, "w", encoding="utf-8", errors="replace") as f:
             try:
                 r = dispatch.heavy_slot.run(cmd, "review-%s" % name, log=f, timeout=timeout, cwd=copy, env=env,
-                                            stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, shell=(os.name == "nt"))
+                                            stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, shell=(os.name == "nt" and real == "codex"))  # codex だけ .cmd
                 rc = r.returncode
             except subprocess.TimeoutExpired:
                 rc = -1
         with open(log, encoding="utf-8", errors="replace") as f:
             out = f.read()
-        real = dispatch.BRAIN_ALIASES.get(name, (name, None))[0]
         # 記録 (.cross-review/*.json) は各リポに commit されるので、PC の絶対パスを書かない
         # (2026-12-24 tsuioku #1931 で check-absolute-paths が赤)。ログの置き場所は dispatch.RUNS で決まっているのでファイル名だけ残す
-        info = {"name": name, "model": model, "seconds": round(time.time() - t0), "log": os.path.basename(log)}
+        info = {"name": name, "model": model, "seconds": round(time.time() - t0), "log": os.path.basename(log), "fenced": fenced}
         after = (snapshot(copy), snapshot_origin(cwd))
         if after != before:
             return {**info, "status": "violated", "reason": "読むだけの約束を破って写しか元のリポのファイル・ref を変えた",
@@ -417,7 +540,10 @@ def main(argv=None):
     names, skipped = [], []
     for n in [x.strip() for x in a.reviewers.split(",") if x.strip()]:
         (skipped if family(n) == fixer else names).append(n)
-    prompt = build_prompt(files, a.what, a.why, a.focus)
+    captures = capture_paths(cwd, base, sha)[0]
+    if captures:
+        print("[cross-review] 採取物 %d件は渡さない (差分にあるのは %d件)" % (len(captures), len(captures & set(changed_files(cwd, base, sha)))))
+    prompt = build_prompt([p for p in files if p not in captures], a.what, a.why, a.focus)
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(names))) as ex:
         results = list(ex.map(lambda n: run_reviewer(n, cwd, base, sha, prompt, a.timeout), names))
     results += [{"name": n, "status": "unavailable", "reason": "直した AI (%s) と同じ系統なので頼まない" % a.fixed_by} for n in skipped]
