@@ -43,7 +43,8 @@ DEFAULT_FOCUS = ("ログイン (認証・ログイン後の戻り先・セッシ
 SECRET_ENV_RE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE", re.I)
 SEVERITIES = ["重大", "高", "中", "低"]
 FINDING_RE = re.compile(r"^\s*(?:[-*・]\s*)?[\[【(（]?\s*(重大|高|中|低)\s*[\]】)）]?\s*[:：]?\s*`?([^\s`:：]+?):(\d+)(?:[-~〜]\d+)?`?\s*(?:—|–|-|:|：)?\s*(.+?)\s*$")
-NONE_RE = re.compile(r"^\s*`?(指摘なし|no (findings|issues))`?\s*[。.]?\s*$", re.I | re.M)  # 依頼文の中の「指摘なし」には当てない (行まるごとだけ)
+NONE_RE = re.compile(r"^\s*`?(指摘なし|no (findings|issues))`?\s*[。.]?\s*$", re.I | re.M)  # 行まるごと。依頼文の途中には当てない
+NONE_TAIL_RE = re.compile(r"`?(指摘なし|no (findings|issues))`?\s*[。.]?\s*$", re.I)  # 最後の行の文末 (「…照合します。指摘なし」)
 
 
 def family(name):
@@ -85,7 +86,15 @@ def parse_findings(text):
             findings.append({"severity": m.group(1), "file": re.sub(r"^\./", "", m.group(2)), "line": int(m.group(3)),
                              "reason": m.group(4)[:500], "handled": ""})
     findings.sort(key=lambda f: SEVERITIES.index(f["severity"]))
-    return findings, bool(NONE_RE.search(text or "")) and not findings
+    said = bool(NONE_RE.search(text or ""))
+    if not said:
+        last = ""
+        for line in (text or "").splitlines():
+            if line.strip():
+                last = line.strip()
+        # 行の途中（依頼文の「問題が無ければ `指摘なし` とだけ」）には当てない。最後の行の文末だけ。
+        said = bool(last and NONE_TAIL_RE.search(last))
+    return findings, said and not findings
 
 
 def reviewer_env():
@@ -451,6 +460,10 @@ def selftest():
     cases.append(("指摘を重い順に読む・感想は捨てる", [x["severity"] for x in f] == ["重大", "中"] and f[0]["line"] == 10 and not none))
     f2, none2 = parse_findings("指摘なし")
     cases.append(("指摘なしを読む", f2 == [] and none2))
+    f5, none5 = parse_findings("前置き\n`window` 前提をコードで照合します。指摘なし\n")
+    cases.append(("最後の行の文末の指摘なしを読む", f5 == [] and none5))
+    f6, none6 = parse_findings("[中] src/a.ts:3 — 型が合わない\n照合します。指摘なし")
+    cases.append(("指摘がある答えは文末の指摘なしで消さない", len(f6) == 1 and f6[0]["line"] == 3 and not none6))
     cases.append(("依頼文の中の「指摘なし」は答えに数えない", not parse_findings(p)[1]))
     f4, _ = parse_findings("[高] ./.claude/hooks/a.mjs:3 — x")
     cases.append(("先頭の ./ だけ外し、.claude の点は残す", f4[0]["file"] == ".claude/hooks/a.mjs"))
