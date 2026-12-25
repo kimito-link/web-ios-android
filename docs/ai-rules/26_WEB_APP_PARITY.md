@@ -12,6 +12,14 @@
 3. **分からないときはゲスト扱いにしない。** 読み込み中・通信の失敗・サーバーの不調は「分からない」。この間は「ログイン」も「マイページ」も出さず、前がログイン中ならそのまま。「ログイン」の入口を出すのはサーバーが 401／403 を返したときだけ。
 4. **アプリのログインは OS のログイン画面で行い、戻りの印をアプリに入れる。** 外の Safari／Chrome に飛ばしたままにしない（そこで付いた Cookie はアプリに届かない）。iOS は `ASWebAuthenticationSession`、Android は Custom Tabs で開き、Universal Link／App Link で戻して、受け取った印をアプリの保管（Expo は SecureStore）か WebView に入れる（OAuth のネイティブアプリ向けの決まり [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)）。
 5. **アプリから Web へ移るときもログインを引き継ぐ。** アプリのログインは端末のブラウザに引き継がれない。マイページなどを Web で開くときは、サーバーが出す1回きり・数分で切れる引き継ぎの印で開く（Clerk なら sign-in token。長く使える鍵を URL に載せない）。仕組みが無いうちに「アプリでは入口を隠す」で逃げるのは一時対応で、根本の Issue を立てる。
+7. **アプリのログインは、サービスのログイン画面ごと本物のブラウザで開く（2026-12-25 追加）。** ボタンごとにアプリの中で X・Google・Apple を開かない。iOS は `ASWebAuthenticationSession`、Android は Custom Tabs で、サービスのログイン画面（Web 版と同じ選択肢）をそのまま開き、ログインが済んだらサーバーが1回きりの印（Clerk なら 120 秒の sign-in token）を出して、アプリの scheme で戻す。そのブラウザで前に入っていれば1回押すだけで戻る。
+   - 見本はすれ違ひ通信の `lib/auth/open-kimito-auth-session.ts`（`WebBrowser.openAuthSessionAsync`、`preferEphemeralSession: false`）。Capacitor の殻は kimito.link の `KimitoWebAuth`（Android）／`webAuth`（iOS）と `/native-x/start/` → `/native-x/done`。
+   - ★WebView（アプリの中の画面）では Google のログインが動かない（Google が埋め込みの WebView を断る。X の画面の中の「Google でログイン」も同じで、Android では真っ白になった）。**Google を隠して逃げない。** 隠すと「ふだん Google で入る人」が入れなくなる（12-24 りんく「普段は Google」）。本物のブラウザで開けば Google も使える。
+   - Android の Custom Tab は `setPackage` でブラウザを名指しし、`<queries>` を書く。名指ししないと自分の App Link に横取りされる。
+8. **審査と動作確認には、X を通らないデモアカウントを用意する（2026-12-25 追加）。** ログインが X・Google・Apple だけのアプリでも、ID とパスワードで入れる「デモアカウントでログイン（Demo account）」をログイン画面の一番下に小さな下線の文字で置く。サーバーが照合して、審査専用のユーザー（Clerk なら external_id で探し、無ければメールアドレスつきで作る。メールアドレスが無いと ticket を断られる）に1回きりの印で入れる。
+   - 理由: X のデモ垢は、X が端末や回線ごとログインを「一時的に制限」することがあり、審査員も私たちもログイン後の画面を確かめられなくなる（2026-12-25 kimito.link で実際に起きた）。すれ違ひは 12-10 に 2.1(a) で却下されたあと、この作りにして通っている。
+   - パスワードはリポに置かない（環境変数 `REVIEW_DEMO_PASSWORD`、12文字以上）。無いときは無効（403）。失敗10回で一時停止。App Store Connect の審査情報にこの ID とパスワードを書く。
+   - 見本: すれ違ひ `server/review-demo-login.ts`（#211・#235）、kimito.link `lib/server/review-demo-login.ts` と `components/ReviewDemoLogin.tsx`。
 6. **確かめは3つの面で。** 画面を直したら「ログイン済みの人」として Web・iOS アプリ・Android アプリの3つで開き、ゲストの入口が出ないこと・ログインしていない人には出ることを AI が見る（Playwright・エミュレータ・Appium。人に頼まない）。
 
 ## 2. ニコニコから取ったこと
@@ -46,3 +54,13 @@
 | 動員ちゃれんじ | アプリのログインは SecureStore にあり、kimito.link へ引き継げないので、ヘッダーの「マイページ」をアプリでは隠している（一時対応） | 1の5の引き継ぎの印を作って入口を戻す |
 | kimito.link | ヘッダーの「X で参加する」は `.guest-only` の先出しに変わった | 部品を入れ、Capacitor の殻でもサーバーに聞いて決める |
 | Voice・エクソソーム・返信秘書・henshin-hisho | `window.Clerk` を読み込んでログインを決める作り（Capacitor の殻で本番 Web を読む） | 部品を入れ、`window.Clerk` の有無でなくサーバーの答えで決める |
+
+## 6. 棚卸し（2026-12-25、決まり7・8）
+
+| アプリ | ログインを本物のブラウザで（7） | X を通らないデモアカウント（8） |
+|---|---|---|
+| すれ違ひ | 済み（`open-kimito-auth-session.ts`） | 済み（#211・#235） |
+| kimito.link | Android・iOS とも X は済み。Google も出す直しは #711 | 作成中（ブランチ `claude/review-demo-login`） |
+| Voice | Android は X だけ Chrome タブ（#249）。Google はまだ隠している | まだ |
+| エクソソーム | iOS は X だけログインシート（#128）。Google はまだ隠している | まだ |
+| 動員ちゃれんじ | 未調査 | 未調査 |
