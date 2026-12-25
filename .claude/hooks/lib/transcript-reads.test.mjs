@@ -116,3 +116,73 @@ describe("collectRecentToolUses / collectRecentToolNames（直近のツール呼
     expect(collectRecentToolNames(join(tmpdir(), "nai-no.jsonl"), 5)).toEqual([]);
   });
 });
+
+// Grok（xAI Grok Build）の会話ログ。形は会社PC の ~/.grok/sessions/… の実物（2026-12-25）に合わせた。
+function writeRows(rows) {
+  const dir = mkdtempSync(join(tmpdir(), "grok-"));
+  const p = join(dir, "t.jsonl");
+  writeFileSync(p, rows.map((r) => JSON.stringify(r)).join("\n"));
+  return p;
+}
+// Grok の行番号: 「N→」を1行目と10の倍数の行にだけ付ける。
+const arrowed = (arr, start) => arr.map((t, i) => (i === 0 || (start + i) % 10 === 0 ? `${start + i}→${t}` : t)).join("\n");
+
+// updates.jsonl（transcript_path が指す更新の流れ）: tool_call → tool_call_update(rawOutput.FileContent)
+function grokUpdates(reads, { name = "read_file", path = TARGET } = {}) {
+  const rows = [];
+  reads.forEach((r, k) => {
+    const id = `call-${k}`;
+    rows.push({ method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId: id, title: name, rawInput: { target_file: path, limit: 400 }, _meta: { "x.ai/tool": { name, kind: "read" } } } } });
+    const text = arrowed(r.lines, r.start);
+    rows.push({ method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId: id, status: "completed", content: [{ type: "content", content: { type: "text", text } }], rawOutput: { type: "ReadFile", FileContent: { content: text, absolute_path: path, offset: null, raw_output: r.lines.join("\n"), total_lines: r.lines.length } } } } });
+  });
+  return writeRows(rows);
+}
+// chat_history.jsonl: tool_calls[].arguments が JSON 文字列、結果は tool_call_id と文字列 content
+function grokChat(reads, { name = "read_file", path = TARGET } = {}) {
+  const rows = [];
+  reads.forEach((r, k) => {
+    const id = `call-${k}-0`;
+    rows.push({ type: "assistant", content: "", tool_calls: [{ id, name, arguments: JSON.stringify({ target_file: path, offset: r.start - 1, limit: 400 }) }] });
+    rows.push({ type: "tool_result", tool_call_id: id, content: arrowed(r.lines, r.start) });
+  });
+  return writeRows(rows);
+}
+
+describe("Grok の会話ログでも「読んだ」を数える（読んでいなければ止めるのは同じ）", () => {
+  const cur25 = lines(25).join("\n");
+  for (const [label, make] of [["updates.jsonl", grokUpdates], ["chat_history.jsonl", grokChat]]) {
+    it(`${label}: 全文を読めば complete`, () => {
+      expect(findReadCoverage(make([{ start: 1, lines: lines(25) }]), TARGET, cur25).complete).toBe(true);
+    });
+    it(`${label}: 分けて読んでも complete`, () => {
+      const t = make([{ start: 11, lines: lines(25).slice(10) }, { start: 1, lines: lines(25).slice(0, 10) }]);
+      expect(findReadCoverage(t, TARGET, cur25).complete).toBe(true);
+    });
+    it(`${label}: 一部だけなら足りない範囲を返す`, () => {
+      const c = findReadCoverage(make([{ start: 1, lines: lines(25).slice(0, 12) }]), TARGET, cur25);
+      expect(c.complete).toBe(false);
+      expect(c.staleOrUnread).toEqual([[13, 25]]);
+    });
+    it(`${label}: 読んだ後に書き換わった行は古いとして止める`, () => {
+      const c = findReadCoverage(make([{ start: 1, lines: lines(25) }]), TARGET, lines(25, (i) => (i === 20 ? "変更" : `行${i}`)).join("\n"));
+      expect(c.complete).toBe(false);
+      expect(c.staleOrUnread).toEqual([[20, 20]]);
+    });
+    it(`${label}: 別のファイル・別のツールを読んだだけでは数えない`, () => {
+      expect(findReadCoverage(make([{ start: 1, lines: lines(25) }], { path: resolve(join(tmpdir(), "OTHER.md")) }), TARGET, cur25).readAny).toBe(false);
+      expect(findReadCoverage(make([{ start: 1, lines: lines(25) }], { name: "grep" }), TARGET, cur25).readAny).toBe(false);
+    });
+  }
+  it("chat_history: 本文が「3→」で始まる行を行番号と取り違えて削らない", () => {
+    const body = lines(12, (i) => (i === 3 ? "3→矢印で始まる本文" : `行${i}`));
+    expect(findReadCoverage(grokChat([{ start: 1, lines: body }]), TARGET, body.join("\n")).complete).toBe(true);
+  });
+  it("updates: 開始行が分からない結果は数えない（fail-closed）", () => {
+    const rows = [
+      { method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId: "c", title: "read_file", rawInput: { target_file: TARGET } } } },
+      { method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId: "c", status: "completed", rawOutput: { FileContent: { content: "番号なし", raw_output: lines(10).join("\n") } } } } },
+    ];
+    expect(findReadCoverage(writeRows(rows), TARGET, cur).readAny).toBe(false);
+  });
+});

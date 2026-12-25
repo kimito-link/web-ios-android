@@ -139,16 +139,45 @@ export function collectRecentToolNames(transcriptPathRaw, limit) {
 
 // targetPath を Read した全チャンク（行番号つき）を集める。25000 トークン上限で
 // 大きなファイルは offset/limit に分けて読まれるので、後段で隙間なく繋がるか確かめる。
+//
+// ★Claude 以外の会話ログも数える（2026-12-25）。Grok（xAI の Grok Build）は Claude の settings.json の hook を
+//   そのまま走らせるが、会話ログの形が違うため、CLAUDE.md を全部読んでも require-claude-md-read に6回断られた
+//   （会社PC の ~/.grok/sessions/…/01a2ac4e… で実測）。形は3つ（どれも「今の内容と行ごとに一致するか」は後段で同じに見る）:
+//   1. Claude: entry.message.content[] の tool_use(name:"Read", input.file_path) と tool_result(tool_use_id)。本文は全行に「N\t」。
+//   2. Grok updates.jsonl（transcript_path が指す更新の流れ）: params.update が tool_call(rawInput.target_file・名前は read_file)
+//      と tool_call_update(toolCallId・rawOutput.FileContent.raw_output＝行番号の無い本文)。
+//   3. Grok chat_history.jsonl: tool_calls[]{id,name:"read_file",arguments:JSON文字列{target_file,offset,limit}} と
+//      {type:"tool_result",tool_call_id,content}。本文の行番号は「N→」で、1行目と10の倍数の行にだけ付く。
 export function collectReadChunks(transcriptPathRaw, targetPath) {
   const toolUseIdToPath = new Set();
+  const isTarget = (fp) => typeof fp === 'string' && resolve(normalizeWindowsPath(fp)) === targetPath;
   let chunks = [];
   for (const entry of readTranscriptEntries(transcriptPathRaw)) {
-    const content = entry && entry.message ? entry.message.content : null;
+    if (!entry || typeof entry !== 'object') continue;
+    const grokUpdate = entry.params && entry.params.update;
+    if (grokUpdate && typeof grokUpdate === 'object') {
+      const chunk = grokUpdateChunk(grokUpdate, isTarget, toolUseIdToPath);
+      if (chunk) chunks.push(chunk);
+      continue;
+    }
+    if (Array.isArray(entry.tool_calls)) {
+      for (const call of entry.tool_calls) {
+        if (!call || call.name !== 'read_file') continue;
+        const args = parseJsonObject(call.arguments);
+        if (args && isTarget(args.target_file)) toolUseIdToPath.add(call.id);
+      }
+    }
+    if (entry.type === 'tool_result' && typeof entry.tool_call_id === 'string' && toolUseIdToPath.has(entry.tool_call_id)) {
+      const chunk = grokArrowChunk(entry.content);
+      if (chunk) chunks.push(chunk);
+      continue;
+    }
+    const content = entry.message ? entry.message.content : null;
     if (!Array.isArray(content)) continue;
     for (const block of content) {
       if (block && block.type === 'tool_use' && block.name === 'Read') {
         const fp = block.input ? block.input.file_path : null;
-        if (typeof fp === 'string' && resolve(normalizeWindowsPath(fp)) === targetPath) {
+        if (isTarget(fp)) {
           toolUseIdToPath.add(block.id);
         }
       }
@@ -164,6 +193,64 @@ export function collectReadChunks(transcriptPathRaw, targetPath) {
     }
   }
   return chunks;
+}
+
+function parseJsonObject(v) {
+  if (v && typeof v === 'object') return v;
+  if (typeof v !== 'string') return null;
+  try {
+    const o = JSON.parse(v);
+    return o && typeof o === 'object' ? o : null;
+  } catch {
+    return null;
+  }
+}
+
+// Grok の本文「1→…」の先頭行番号。無ければ null（どこから読んだか分からない＝後段で数えない）。
+function arrowFirstLineNumber(text) {
+  const m = /^(\d+)→/.exec(text.split('\n', 1)[0] || '');
+  return m ? Number(m[1]) : null;
+}
+
+// Grok chat_history の本文: 行番号「N→」は1行目と10の倍数の行にだけ付く。
+// 剥がすのは「その位置に付くはずの番号」と一致したときだけ（本文が「12→」で始まる行を誤って削らない）。
+function grokArrowChunk(content) {
+  if (typeof content !== 'string' || !content) return null;
+  const startLine = arrowFirstLineNumber(content);
+  if (startLine === null) return null;
+  const stripped = content
+    .split('\n')
+    .map((line, i) => {
+      const n = startLine + i;
+      if (i !== 0 && n % 10 !== 0) return line;
+      const prefix = `${n}→`;
+      return line.startsWith(prefix) ? line.slice(prefix.length) : line;
+    })
+    .join('\n');
+  return { startLine, stripped };
+}
+
+// Grok updates.jsonl の1行。読み取りの呼び出しなら id を覚え、結果なら行番号の無い本文 raw_output をチャンクにする。
+// 開始行は番号付きの本文（content / FileContent.content）の先頭「N→」から取る。取れなければ数えない（fail-closed）。
+function grokUpdateChunk(update, isTarget, ids) {
+  const id = update.toolCallId;
+  if (typeof id !== 'string') return null;
+  const meta = update._meta && update._meta['x.ai/tool'];
+  const name = (meta && meta.name) || update.title;
+  const input = update.rawInput || {};
+  if (name === 'read_file' && (isTarget(input.target_file) || isTarget(input.path))) ids.add(id);
+  if (update.sessionUpdate !== 'tool_call_update' || !ids.has(id) || update.status !== 'completed') return null;
+  const fc = update.rawOutput && update.rawOutput.FileContent;
+  if (!fc || typeof fc.raw_output !== 'string') return null;
+  if (typeof fc.absolute_path === 'string' && !isTarget(fc.absolute_path)) return null;
+  let numbered = typeof fc.content === 'string' ? fc.content : null;
+  if (!numbered && Array.isArray(update.content)) {
+    const first = update.content.find((c) => c && c.content && typeof c.content.text === 'string');
+    numbered = first ? first.content.text : null;
+  }
+  const startLine = numbered ? arrowFirstLineNumber(numbered) : null;
+  if (startLine === null) return null;
+  return { startLine, stripped: fc.raw_output.replace(/\r\n/g, '\n').replace(/\n$/, '') };
 }
 
 // チャンクを行番号順に繋いで全文にする。隙間があれば null（fail-closed:

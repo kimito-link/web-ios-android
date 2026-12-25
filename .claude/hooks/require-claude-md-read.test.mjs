@@ -52,3 +52,34 @@ describe("require-claude-md-read", () => {
     expect(spawnSync(process.execPath, [HOOK], { input: "x", encoding: "utf8" }).stdout).toBe("");
   });
 });
+
+// Grok（xAI Grok Build）は Claude の hook を自分の形の入力・会話ログで呼ぶ（2026-12-25 会社PC で実測。全部読んでも6回断られていた）。
+function grokTranscript(dir, read) {
+  const p = join(dir, "updates.jsonl");
+  const md = join(dir, "CLAUDE.md");
+  const rows = read
+    ? [
+        { method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId: "c1", title: "read_file", rawInput: { target_file: md, limit: 400 }, _meta: { "x.ai/tool": { name: "read_file", kind: "read" } } } } },
+        { method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed", rawOutput: { type: "ReadFile", FileContent: { content: "1→# ルール\nline2", absolute_path: md, raw_output: "# ルール\nline2\n", total_lines: 2 } } } } },
+      ]
+    : [];
+  writeFileSync(p, rows.map((r) => JSON.stringify(r)).join("\n"));
+  return p;
+}
+const runGrok = (dir, read, file = join(dir, "a.mjs")) =>
+  spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify({ cwd: dir, session_id: "s1", transcript_path: grokTranscript(dir, read), tool_name: "search_replace", tool_input: { target_file: file } }),
+    encoding: "utf8",
+  });
+
+describe("require-claude-md-read（Grok の形）", () => {
+  it("Grok が今の内容のまま読んでいれば通す", () => {
+    expect(runGrok(repo(), true).stdout).toBe("");
+  });
+  it("【毒】Grok でも読んでいなければリポの中の書き込みを止める", () => {
+    expect(JSON.parse(runGrok(repo(), false).stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+  });
+  it("Grok の target_file がリポの外なら止めない", () => {
+    expect(runGrok(repo(), false, join(tmpdir(), "outside.md")).stdout).toBe("");
+  });
+});

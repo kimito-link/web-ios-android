@@ -54,10 +54,10 @@ function main() {
   // findRepoRootはcwdから祖先の.gitを探すため、リポジトリ内でセッションを
   // 開いたまま ~/.claude/plans/*.md のようなリポジトリ外のファイルを編集すると、
   // 無関係なそのリポのCLAUDE.md読了チェックが誤爆する(このセッション自身が実際に踏んだ)。
+  // Grok は Claude の hook にも自分の形で渡す（tool_input.target_file。file_path は来ない。~/.grok/docs/user-guide/10-hooks.md）。
+  const ti = input.tool_input || {};
   const editTargetRaw =
-    input.tool_input && typeof input.tool_input.file_path === 'string'
-      ? input.tool_input.file_path
-      : null;
+    typeof ti.file_path === 'string' ? ti.file_path : typeof ti.target_file === 'string' ? ti.target_file : null;
   if (editTargetRaw) {
     // ★区切り文字は path.relative に任せる（2026-12-05）。以前は「\\」決め打ちで比べていたため、
     //   区切りが「/」の Linux（クラウド）では、リポの中のファイルも「外」と判定して検査ごと素通りしていた。
