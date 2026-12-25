@@ -1,0 +1,33 @@
+{
+  "reviewedSha": "0181b52354c8037339e33910aebe1d70f195e0b8",
+  "base": "c8c7b8ea63d88ade18d40d4bdb16cb8fa3464173",
+  "at": "2026-12-25T20:35:13+00:00",
+  "fixedBy": "claude",
+  "what": "transcript-reads.mjs の collectReadChunks を Grok の会話ログ（updates.jsonl と chat_history.jsonl）でも CLAUDE.md を読んだと数えるようにした。require-claude-md-read で tool_input.target_file も見る",
+  "why": "Grok が CLAUDE.md を全部読んでも require-claude-md-read に6回断られた。読んでいなければ止める決まりは弱めない",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".claude/hooks/lib/transcript-reads.mjs",
+    ".claude/hooks/lib/transcript-reads.test.mjs",
+    ".claude/hooks/require-claude-md-read.mjs",
+    ".claude/hooks/require-claude-md-read.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
