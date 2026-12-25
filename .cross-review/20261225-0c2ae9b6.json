@@ -1,0 +1,60 @@
+{
+  "reviewedSha": "0c2ae9b63eeec4d0e33e68c12c2235e762e4c9c4",
+  "base": "3e87a7b81292def7179fecadce3702527e09b18b",
+  "at": "2026-12-25T02:28:51+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch.py の agy: agy usage を30分キャッシュで読み、枠切れの記録より優先（残りがあれば古い記録を消す・0%なら戻る時刻まで記録）。Claude 側が429のとき Gemini を neon→carbon→helium→hydrogen の順に試す",
+  "why": "12/25 実測で古い記録が Neon・Carbon を12/29まで飛ばし、Claude側は記録切れで毎回429を払っていた。Helium・Hydrogen は未使用だった",
+  "focus": "agy usage の読み取りの頑健さ・記録を消す条件が誤って枠切れの系統を使い続けないか・main のやり直しループの終わり方",
+  "files": [
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_agy.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 103h08m)。実際は古い系統の記録だけを見た誤り（Gemini は 100%）。cross_review.py を fb32310 で直した"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 6,
+      "log": "20261225-112118-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 Your workspace is out of credits. Add credits to continue."
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 451,
+      "log": "20261225-112118-review-grok.log",
+      "status": "ran",
+      "correction": "cross_review.py は指摘の中の RESOURCE_EXHAUSTED で「使えず」と記録したが、grok は最後まで答えていた。ログから指摘3件を写し状態を ran に直した（読み違いは fb32310 で直した）",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 581,
+          "reason": "usage の Gemini は全系統で1行なのに記録は系統ごと。429 直後の系統の記録も合計が0より大きければ消え、30分のキャッシュ中はまた実行する",
+          "handled": "直した: usage に読んだ時刻 _at を持たせ、記録の更新時刻が読みより新しければ消さない（fb32310、test_family_429_after_the_reading_is_kept）"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 547,
+          "reason": "remaining は最小・reset は最大を取るので、5時間枠0%・週に残りのとき戻る時刻が週の時刻になる",
+          "handled": "直した: 戻る時刻は0%の枠の時刻だけで決める（fb32310、test_reset_counts_only_the_spent_limits）"
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/tools/test_dispatch_agy.py",
+          "line": 238,
+          "reason": "ok is None の経路をテストが通っていない",
+          "handled": "見送り: コードで確かめたら test_main_walks_the_fallbacks_until_one_runs は1つ目の Gemini で ok None（スキップ）を返して次へ進むことを既に試している。ただし再レビューで別の ok None（Claude 側のスキップ）の穴が見つかり直した"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に書いた"
+}

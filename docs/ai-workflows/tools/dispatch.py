@@ -437,9 +437,20 @@ BRAIN_ALIASES = {"neon": ("agy", AGY_FALLBACK_MODEL)}
 AGY_GEMINI_FALLBACKS = [AGY_FALLBACK_MODEL, "gemini-4-carbon-medium", "gemini-helium-medium", "gemini-4-hydrogen-medium"]
 
 
+def agy_quota_hit(out):
+    """agy itself answered 429. Only agy's own output counts: run_one's log starts with the "# task:" header and may end
+    with the "# verify" output, and either can carry the word (cross review 12/25: a task or a failing test mentioning
+    RESOURCE_EXHAUSTED re-ran every Gemini family)."""
+    body = out or ""
+    if body.startswith("# brain=") and "\n\n" in body:
+        body = body.split("\n\n", 1)[1]
+    body = body.split("\n# verify (", 1)[0]
+    return "RESOURCE_EXHAUSTED" in body and agy_status(body) != AGY_OK_STATUS
+
+
 def agy_pool_exhausted(out, model):
     """Claude/GPT pool hit its limit, so the Gemini pool may still have room."""
-    return "RESOURCE_EXHAUSTED" in out and not (model or "").startswith("gemini-")  # headless statuses: SUCCESS ERROR CANCELED INTERRUPTED INVALID WAITING RUNNING
+    return agy_quota_hit(out) and not (model or "").startswith("gemini-")  # headless statuses: SUCCESS ERROR CANCELED INTERRUPTED INVALID WAITING RUNNING
 
 
 AGY_THINKING_LEVELS = ("minimal", "low", "medium", "high", "xhigh")  # model slug suffixes, not part of the quota family
@@ -562,7 +573,7 @@ def agy_usage(now=None, run=None):
     path = os.path.join(RUNS, "agy-usage.json")
     rec = quota_record_read(path) or {}
     if rec.get("pools") is not None and now - float(rec.get("at", 0) or 0) < AGY_USAGE_CACHE_SEC:
-        return rec["pools"]
+        return dict(rec["pools"], _at=rec["pools"].get("_at", rec.get("at")))  # files from before "_at" (cross review 12/25)
     try:
         r = (run or win_subprocess.run)([agy_exe(), "usage"], capture_output=True, text=True, encoding="utf-8",
                                         errors="replace", timeout=60)
@@ -606,7 +617,13 @@ def agy_quota_wait_live(model, now=None, usage=None):
     if until > now:
         quota_record_write(path, {"until": until})
         return int(until - now)
-    return wait
+    if until:  # the reading is up to 30 min old and its reset has passed: the limit is back, a record must not hold it
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return 0
+    return wait  # spent with no readable reset: the record is all we know
 
 
 # ---- Any brain: a spent balance keeps it out of auto for a while (2026-12-15) ----
@@ -2381,12 +2398,18 @@ def main():
                 say(f"[dispatch] {brain}: skipped (balance spent, retry in {wait // 3600}h{wait % 3600 // 60:02d}m)")
                 continue
         ok, info, out, model = run_one(real, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[real], fixed_model or a.model)
-        if brain == "agy" and ok is False and agy_pool_exhausted(out, model):
+        asked = fixed_model or a.model or AGY_DEFAULT_MODEL
+        # A 429 now, or a skip because usage/records say the Claude pool is spent (ok None): both leave the Gemini pool
+        # to try (cross review 12/25: the skip case, the usual one once usage is read, never reached the fallbacks).
+        claude_spent = (ok is None and (info or "").startswith("Antigravity quota spent")
+                        and not asked.startswith("gemini-"))
+        if brain == "agy" and ((ok is False and agy_pool_exhausted(out, model)) or claude_spent):
+            model = model or asked
             for nxt in AGY_GEMINI_FALLBACKS:
                 say(f"[dispatch] agy {model}: quota exhausted ({info}); retrying on the Gemini pool with {nxt}")
                 ok, info, out, model = run_one(brain, a.task, a.cwd, a.allowed, a.timeout or TIMEOUTS[brain], nxt)
                 model = model or nxt  # a skip returns no model; keep the name for the log and the next message
-                if ok is not None and not (ok is False and "RESOURCE_EXHAUSTED" in out):
+                if ok is not None and not (ok is False and agy_quota_hit(out)):
                     break  # ran (done or a real failure); only a skip or another 429 moves to the next family
         if brain == "muse" and ok is False and not a.model:
             if any(m in out for m in MUSE_STALE_LIST_MARKS) and opencode_refresh_models():

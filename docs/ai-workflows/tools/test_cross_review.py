@@ -76,17 +76,18 @@ class ReadOnly(unittest.TestCase):
         cr.unavailable_reason = lambda n: None
 
         def command(name, prompt, wt):
-            if name == "grok":
-                return ["sh", "-c", "echo '[高] src/login.ts:1 — RESOURCE_EXHAUSTED の記録を消してしまう'"], "fake"
-            return ["sh", "-c", "echo 'API error (status 402 Payment Required): usage balance exhausted'"], "fake"
+            return ["sh", "-c", "echo '[高] src/login.ts:1 — RESOURCE_EXHAUSTED の記録を消してしまう'" + self.tail], "fake"
         cr.command = command
-        self.assertEqual(cr.main(["--cwd", self.repo, "--what", "w", "--why", "y", "--fixed-by", "claude", "--reviewers", "grok,codex"]), 0)
-        rec_dir = os.path.join(self.repo, ".cross-review")
-        rec = json.load(open(os.path.join(rec_dir, os.listdir(rec_dir)[0]), encoding="utf-8"))
-        by = {r["name"]: r for r in rec["reviewers"]}
-        self.assertEqual(by["grok"]["status"], "ran", by["grok"])
-        self.assertEqual(len(by["grok"]["findings"]), 1)
-        self.assertEqual(by["codex"]["status"], "unavailable", by["codex"])
+        for tail, want in (("", "ran"), ("; echo 'API error (status 402 Payment Required): usage balance exhausted'", "unavailable")):
+            self.tail = tail
+            shutil.rmtree(os.path.join(self.repo, ".cross-review"), ignore_errors=True)
+            self.assertEqual(cr.main(["--cwd", self.repo, "--what", "w", "--why", "y", "--fixed-by", "claude", "--reviewers", "grok"]), 0)
+            rec_dir = os.path.join(self.repo, ".cross-review")
+            rec = json.load(open(os.path.join(rec_dir, os.listdir(rec_dir)[0]), encoding="utf-8"))
+            grok = rec["reviewers"][0]
+            self.assertEqual(grok["status"], want, grok)
+            if want == "unavailable":
+                self.assertIn("402", grok["reason"])  # 指摘と混ざった本物の枠切れを見落とさない
 
     def test_other_sessions_in_the_shared_repo_are_not_counted_as_violations(self):
         """2026-12-23 本番: grok のレビュー中に別のスレッドが同じリポで git fetch し、refs/remotes が変わっただけで

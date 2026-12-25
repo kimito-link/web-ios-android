@@ -1,0 +1,114 @@
+{
+  "reviewedSha": "fb32310c9e7aa31cf7c3783ed05e92aa308fb673",
+  "base": "3e87a7b81292def7179fecadce3702527e09b18b",
+  "at": "2026-12-25T02:46:58+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch.py の agy: agy usage を30分キャッシュで読み記録より優先、Claude側429で Gemini 4系統を順に。前回レビュー後、読みより新しい429の記録は残す・戻る時刻は0%の枠だけで決める。cross_review.py: 決まった形の答えがあれば決まり文句で使えずにしない、agy は usage も見る",
+  "why": "12/25 実測で古い記録が Neon・Carbon を12/29まで飛ばしていた。前回のレビューで grok が使えずと誤判定、neon が古い記録で枠切れ扱いだった",
+  "focus": "記録を消す条件・戻る時刻・cross_review の使えず判定が本物の枠切れ(402等)を見落とさないか",
+  "files": [
+    "docs/ai-workflows/tools/cross_review.py",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_cross_review.py",
+    "docs/ai-workflows/tools/test_dispatch_agy.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 334,
+      "log": "20261225-113310-review-neon.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2384,
+          "reason": "Claude 枠0%で run_one が事前スキップ(ok None)すると Gemini へのやり直しに入らない",
+          "handled": "直した: Claude 側のスキップ（ok None・Antigravity quota spent）でも Gemini 4系統へ進む（test_a_skipped_claude_pool_still_walks_the_gemini_families）"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 363,
+          "reason": "answered なら fail_marked を見ないので、指摘行と 402 が同じログに混ざると枠切れを見落とす",
+          "handled": "直した: 答えと決まった形の行（指摘・指摘なし）だけを除いた残りで決まり文句を探す。指摘と 402 が混ざったログでも 402 を拾う（test_cross_review の grok 2通り）"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2389,
+          "reason": "次の系統へ進む判定が out 全文の RESOURCE_EXHAUSTED 部分一致。# task: や verify 出力に当たる",
+          "handled": "直した: agy_quota_hit を足し、# task: の見出しと # verify の出力を除いた agy 自身の出力で、status が SUCCESS でない 429 だけを数える（agy_pool_exhausted も同じ）"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 565,
+          "reason": "旧形式の agy-usage.json は _at を持たず、新しい429の記録を守る分岐を素通りする",
+          "handled": "直した: キャッシュを返すとき _at が無ければ上の at で埋める（test_an_old_cache_file_without_the_reading_time_still_has_it）"
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/tools/test_dispatch_agy.py",
+          "line": 160,
+          "reason": "unittest.main() が新しいテストクラスより前にあり、直接実行で走らない",
+          "handled": "直した: unittest.main() をファイルの末尾へ（直接実行で34件走るのを確認）"
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/tools/test_cross_review.py",
+          "line": 81,
+          "reason": "402 の試験が codex で、fail_marked の 402 検知を試していない",
+          "handled": "直した: 402 の試験を grok に移し、指摘だけなら ran・指摘と 402 が混ざれば使えずで理由に 402、の2通りを試す"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 5,
+      "log": "20261225-113304-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 Your workspace is out of credits. Add credits to continue."
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 831,
+      "log": "20261225-113304-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "重大",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2384,
+          "reason": "Claude 枠0%でスキップ(ok None)のとき AGY_GEMINI_FALLBACKS が呼ばれない",
+          "handled": "直した: neon の同じ指摘と同じ（Claude 側のスキップでも Gemini へ進む）"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2389,
+          "reason": "判定がログ全体の RESOURCE_EXHAUSTED 部分一致。依頼文にその語があると検証失敗でも次の Gemini を実行",
+          "handled": "直した: neon の同じ指摘と同じ（agy_quota_hit）"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 609,
+          "reason": "0%の枠の reset が過ぎている・無いと古い記録の wait を返し、戻った後も止まったまま",
+          "handled": "直した: 0%で戻る時刻が過ぎていれば記録を消して0を返す。時刻が読めないときだけ記録に従う（test_a_passed_reset_does_not_keep_the_pool_stopped）"
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/tools/test_dispatch_agy.py",
+          "line": 164,
+          "reason": "新しいテストクラスが unittest.main() より後ろ",
+          "handled": "直した: neon の同じ指摘と同じ（unittest.main を末尾へ）"
+        }
+      ]
+    }
+  ],
+  "note": "指摘の全文は会社PCの dispatch runs のログ。ここには要約と対応を残す。各指摘はコードで確かめてから直した"
+}
