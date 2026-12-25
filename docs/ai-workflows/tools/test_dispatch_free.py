@@ -79,6 +79,22 @@ class KiloFree(unittest.TestCase):
         self.assertIn("kilofree", conf["provider"])
         self.assertIn("bash", conf["permission"])
 
+    def test_guard_allows_the_scratch_folders_the_rules_name(self):
+        # 2026-12-16 PC: BRIEF_RULES says github/_scratch, and OpenCode refused the mkdir there (sakura stopped)
+        import tempfile
+        root = os.path.join(tempfile.mkdtemp(), "github")
+        repo_dir = os.path.join(root, "app")
+        os.makedirs(repo_dir)
+        env = {}
+        dispatch.opencode_guard(env, repo_dir)
+        ext = json.loads(env["OPENCODE_CONFIG_CONTENT"])["permission"]["external_directory"]
+        self.assertEqual(ext.get(os.path.join(root, "_scratch", "*")), "allow")
+        self.assertEqual(ext.get(os.path.join(root, "_worktrees", "*")), "allow")
+        self.assertNotIn(os.path.join(root, "*"), ext)  # the rest of github/ stays outside
+        env2 = {}
+        dispatch.opencode_guard(env2, tempfile.mkdtemp())  # no github ancestor: only RUNS
+        self.assertEqual(len(json.loads(env2["OPENCODE_CONFIG_CONTENT"])["permission"]["external_directory"]), 1)
+
 
 class ProbeMerge(unittest.TestCase):
     def test_only_run_keeps_untried_models(self):
