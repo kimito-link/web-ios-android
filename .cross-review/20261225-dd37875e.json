@@ -1,0 +1,67 @@
+{
+  "reviewedSha": "dd37875ebbedde6dcdf70f95ebc4358d691b7493",
+  "base": "5e427dd6f831fcb95799d7b86eacc1149779df1c",
+  "at": "2026-12-24T20:53:58+00:00",
+  "fixedBy": "claude",
+  "what": "budget-mode.mjs: 枠の見込みを押した無料リセットの時刻から数え直し(restartOf)、usage-plan.json の promos で2倍の時間を半分に数える(workMs/atWork)",
+  "why": "リセット後に1日47%使っても『ふつう・安全』と出ていた。1/3 16:00 JST に始まる週は頭17時間だけ2倍で見込みが甘くなる",
+  "focus": "経過%・尽きる見込みの計算の正しさ、時刻の境目、テストの穴",
+  "files": [
+    "scripts/lib/budget-mode.test.mjs",
+    "site/hub/usage/budget-mode.mjs",
+    "site/hub/usage/usage-plan.json"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 109h00m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-sol",
+      "seconds": 280,
+      "log": "20261225-053234-review-codex.log",
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 1303,
+      "log": "20261225-053210-review-grok.log",
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 90,
+          "reason": "`restartOf` は90–94行で history の隣接点の差だけを見る。`freeResetsLeft` は56–57行で `current` の `percentUsed` を点に加え、61–64行はピークからの累積下がり（`RESET_DROP_PT`）も見る。テスト195行の形（history は76%が1点、current が3%）では残回数は0になるが、`restartOf` は候補が無く95行が週の頭を返す。usedAt が無く history がリセット前の92%だけで current が43%（差49）なら、開始は12/20 07:00Zのままで経過は約65%、ratio≈0.66で173行の pace は safe、ahead は負で段階は normal。239–241行は history 内の92→4しか見ていない。",
+          "handled": "直した: restartOf に今の値（current）を点として足し、freeResetsLeft と同じくそれまでの最大からの下がりで見る。テスト「リセット後の点がまだ history に無くても…」で、指摘の形（history 92% の1点・今43%）が danger・normal 以外になることを確認"
+        },
+        {
+          "severity": "中",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 171,
+          "reason": "数え直し時刻は94行で下がった後の点であり、テスト227行のその点は weekly 4 で0ではない。171行は `past*(100-effPct)/effPct` で開始時0%から今の%まで増えたとして割る。開始時 b% から週末ちょうど100%の直線では、経過割合 f の実際の%は `b+(100-b)*f`、コードの ratio はそれを `100f` で割った値。b=4 なら ratio=`0.96+0.04/f` で f<1/6 のあいだ1.2を超え173行が danger、ahead=`4*(1-f)` は f≤0.25 まで3以上で段階は save。期間全体が factor 2 のとき workMs は分子と分母を同じ比で縮めるので f は実時間比のまま。テストの実数（開始23:21:47.823Z・now 20:20Z・resets 12/27 07:00Z・43%）は f≈0.263 で、0%前提の ahead≈16.7 も4%を引いた ahead≈13.7 も10以上なので235行の strict は両方通る。237行は hitAt が12/26 03:00Z未満",
+          "handled": "直した: 起点を {時刻, その時の%} にし、期待値を 起点% + (100−起点%)×経過割合 で出す形にした。起点は下がる前の最後の点の時刻・0%（押したのはその点と下がった点の間）にしたので、0%前提と矛盾しない。テスト「リセット直後の少しの%だけで danger にしない」を追加"
+        },
+        {
+          "severity": "低",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 112,
+          "reason": "`workMs` は promo ごとに `(b-a)*(1-1/f)` を ms から引くだけで重なりを合成しない。factor 2 が同じ時間に2回かかると減算が実時間以上になり ms は0以下。past≤0 だと171行は hit を出さず、173行は `hitIso===null` で pace を safe にする。169行は `total>0` でなければ elapsedPct を100にする。usage-plan.json の promos は1件、テスト245行は空配列と1件だけ。",
+          "handled": "直した: 境目で区切り、重なった時間は一番大きい倍率だけで割る形にした。同じ期間を2回書いたテストを追加"
+        },
+        {
+          "severity": "低",
+          "file": "scripts/lib/budget-mode.test.mjs",
+          "line": 247,
+          "reason": "now は `2027-01-04T03:00:00Z` で、promo の end（220行、`2027-01-04T00:00:00Z`）より後なので未来の work は倍率1のまま。117–121行が「呼び出し時刻の倍率を resetsAt まで固定」しても、過去側を半分にしただけで hit は無promoより早く、この比較は成功する。252行は週の端から端まで factor が2で一定なので、同じく落ちない。102–103行が言う、2倍の途中から見て終了後を半分に見誤る時刻は断言していない。この15%は promo ありだと経過約7.2%で ratio≈2.08 の danger、無しだと経過約11.9%で ratio≈1.26 の watch だが、ahead は約7.8と約3.1で段階はどちらも save であり、247行は pace を見ていない。",
+          "handled": "直した: 2倍の途中（1/3 20:00Z）から見るテストを追加。今の倍率を週末まで固定する誤りだと2倍なしと同じ時刻になるので、それより早いことを断言する"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
