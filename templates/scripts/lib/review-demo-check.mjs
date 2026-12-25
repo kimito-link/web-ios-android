@@ -5,7 +5,7 @@
 //   決まりの本文: docs/ai-rules/26_WEB_APP_PARITY.md の 8。
 // ★殻の見分けとファイル集めは auth-parity-check.mjs と同じものを使う（各リポへはこのファイルと auth-parity-check.mjs を一緒に写す）。
 
-import { detectAppShells } from './auth-parity-check.mjs';
+import { detectAppShells, stripComments } from './auth-parity-check.mjs';
 
 // 外のアカウントでのログイン（Clerk の oauth_*、Expo/Clerk のフック、Firebase のプロバイダ、自前の X OAuth など）。
 const SOCIAL_RE = /\boauth_(?:x|twitter|google|apple|facebook|line|github|discord)\b|\buseOAuth\b|\buseSSO\b|authenticateWithRedirect|signInWithOAuth|\bTwitterAuthProvider\b|\bGoogleAuthProvider\b|\bOAuthProvider\(\s*['"]apple\.com|twitter\.com\/i\/oauth2\/authorize|x\.com\/i\/oauth2\/authorize/;
@@ -18,10 +18,10 @@ const DEMO_SERVER_RE = /\bREVIEW_DEMO_PASSWORD\b/;
 // 審査用デモログインの入口（ログイン画面の一番下の小さな文字）。
 const DEMO_UI_RE = /デモアカウントでログイン|Demo account/;
 
-// キットが各リポに写すストア提出・撮影の道具（scripts/・.github/）や試験は、アプリのログインではないので数えない。
-const NOT_APP_RE = /^(?:scripts|tools|\.github)\//;
-
-const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+// キットが各リポに写すストア提出・撮影の道具（scripts/・tools/・.github/ など。どの深さでも）は、アプリのログインではないので数えない。
+const NOT_APP_RE = /(?:^|\/)(?:scripts|tools|\.github|diagnostics|instruments)\//;
+// 入口（画面の文字）はサーバー側のファイルにあっても数えない（同じファイルでサーバー側と入口の両方を満たさないように）。
+const SERVER_PATH_RE = /(?:^|\/)(?:server|api|workers?|functions|migrations)\//;
 
 export function checkReviewDemo({ files = [], sources = [], deps = {} } = {}) {
   const name = '審査用のデモアカウント（X・Google を通らずに入れる）';
@@ -29,28 +29,29 @@ export function checkReviewDemo({ files = [], sources = [], deps = {} } = {}) {
   const shells = detectAppShells(files, deps);
   if (shells.length === 0) return { status: 'skip', name, guideline, detail: 'アプリの殻（Capacitor・Expo・TWA）が無い Web だけのリポ' };
 
-  const hit = (re) => sources.filter((s) => !NOT_APP_RE.test(s.path) && re.test(stripComments(s.text))).map((s) => s.path);
+  const hit = (re, srcs = sources) => srcs.filter((s) => !NOT_APP_RE.test(s.path) && re.test(stripComments(s.text))).map((s) => s.path);
   const social = hit(SOCIAL_RE);
   const server = hit(DEMO_SERVER_RE);
-  const ui = hit(DEMO_UI_RE);
+  const ui = hit(DEMO_UI_RE, sources.filter((s) => !SERVER_PATH_RE.test(s.path)));
+  // サーバー側と入口は別のファイルで見つかったときだけ「そろった」と数える。
+  const demoPair = server.flatMap((sv) => ui.filter((u) => u !== sv).map((u) => [sv, u]))[0];
+  const password = hit(PASSWORD_LOGIN_RE);
+  if (demoPair) {
+    return { status: 'ok', name, guideline, detail: `デモアカウントのサーバー側（${demoPair[0]}）と入口（${demoPair[1]}）がある` };
+  }
+  if (password.length) {
+    return { status: 'ok', name, guideline, detail: `パスワードで入る道がある（${password[0]}）。ストアの審査情報にはそのアカウントを書く` };
+  }
   if (social.length === 0) {
     // Clerk の標準ログイン画面は、選べる方法を Clerk の設定画面で決めるのでコードからは分からない（エクソソームの形）。
     const prebuilt = hit(CLERK_PREBUILT_RE);
-    if (prebuilt.length && !(server.length && ui.length) && !hit(PASSWORD_LOGIN_RE).length) {
+    if (prebuilt.length) {
       return { status: 'warn', name, guideline, detail: `Clerk の標準ログイン画面（${prebuilt[0]}）。Clerk の設定でパスワードが切ってあり X・Google だけなら、審査用のデモアカウントを置く` };
     }
     return { status: 'skip', name, guideline, detail: '外のアカウント（X・Google・Apple）でのログインが見当たらない' };
   }
-
-  if (server.length && ui.length) {
-    return { status: 'ok', name, guideline, detail: `デモアカウントのサーバー側（${server[0]}）と入口（${ui[0]}）がある` };
-  }
   if (server.length) return { status: 'fail', name, guideline, detail: `サーバー側（${server[0]}）はあるが、ログイン画面に「デモアカウントでログイン（Demo account）」の入口が無い。審査員が入れない` };
   if (ui.length) return { status: 'fail', name, guideline, detail: `入口（${ui[0]}）はあるが、サーバーで REVIEW_DEMO_PASSWORD と照合する所が無い` };
-  const password = hit(PASSWORD_LOGIN_RE);
-  if (password.length) {
-    return { status: 'ok', name, guideline, detail: `パスワードで入る道がある（${password[0]}）。ストアの審査情報にはそのアカウントを書く` };
-  }
   return {
     status: 'fail', name, guideline,
     detail: `アプリ（${shells.join('・')}）のログインが外のアカウントだけ（${social.slice(0, 3).join('・')}）で、X・Google を通らずに入れるデモアカウントが無い。X のデモ垢は X がログインを止めると審査で 2.1(a) になる。`

@@ -40,6 +40,14 @@ function selftest() {
     ['キットの提出道具（scripts/）の「Demo account」は入口と数えない', { ...cap, 'app/sign-in.tsx': xOnly, 'scripts/lib/asc-rejection-classify.mjs': 'const t = "Demo account";\n' }, 'fail'],
     ['Clerk の標準ログイン画面だけでデモ無しは warn（エクソソームの形）', { ...cap, 'src/js/auth.js': 'Clerk.openSignIn({ fallbackRedirectUrl: url });\n' }, 'warn'],
     ['コメントの中の REVIEW_DEMO_PASSWORD は数えない', { ...cap, 'app/sign-in.tsx': xOnly + ui, 'lib/a.ts': '// REVIEW_DEMO_PASSWORD をあとで足す\n' }, 'fail'],
+    ['TWA で X だけ・デモ無しは fail', { 'twa-manifest.json': '{}', 'src/login.ts': xOnly }, 'fail'],
+    ['深い所の道具（templates/scripts/）の「Demo account」は入口と数えない', { ...cap, 'app/sign-in.tsx': xOnly, 'src/server/review-demo-login.ts': server, 'templates/scripts/x.mjs': 'const t = "Demo account";\n' }, 'fail'],
+    ['サーバー側のファイルの「Demo account」は入口と数えない', { ...cap, 'app/sign-in.tsx': xOnly, 'server/review-demo-login.ts': server + 'const label = "Demo account";\n' }, 'fail'],
+    ['1つのファイルでサーバー側と入口を両方満たしても ok にしない', { ...cap, 'app/sign-in.tsx': xOnly + ui + server }, 'fail'],
+    ['/* */ の中の入口は数えない', { ...cap, 'app/sign-in.tsx': xOnly + '/* デモアカウントでログイン */\n', 'server/review-demo-login.ts': server }, 'fail'],
+    ['HTML の <!-- --> の中の入口は数えない', { ...cap, 'src/login.html': '<!-- デモアカウントでログイン -->\n', 'src/auth.ts': xOnly, 'server/review-demo-login.ts': server }, 'fail'],
+    ['サーバー側だけでもパスワードの道があれば ok', { ...cap, 'app/sign-in.tsx': xOnly + 'signInWithEmailAndPassword(auth, e, p);\n', 'server/review-demo-login.ts': server }, 'ok'],
+    ['Clerk の標準画面でもデモがそろっていれば ok', { ...cap, 'src/js/auth.js': 'Clerk.openSignIn({});\n' + ui, 'server/review-demo-login.ts': server }, 'ok'],
   ];
   const fails = [];
   for (const [label, files, want] of cases) {
