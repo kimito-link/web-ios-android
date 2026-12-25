@@ -34,7 +34,7 @@ python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直
   会社PCの job-runner は、頭脳の作業のあと push の前に `cross_review.py --fixed-by <その頭脳>` を走らせて記録を commit し、本文に `別AIレビュー:` を書く。
   GitHub の idea-to-pr（`idea-to-pr-reusable.yml`）は、組み立てて Playwright で開いた `実地:` と記録を足して下書きで出す。そこにはレビュー役の CLI が無く全員「使えず」になるので、マージ前に会社PCでやり直す。
   どちらも指摘の `handled` は空のまま出し、マージする Claude がコードで確かめて書く（決まり4）。同じ Issue を閉じる PR が開いていれば、idea-to-pr は新しく作らない。
-- 何が起きるか: レビュー役ごとに、レビューする commit から使い捨ての worktree を `github/_worktrees/<リポ>/review-<sha8>-<役>` に作り、並列に走らせ、
+- 何が起きるか: レビュー役ごとに、**git ではない使い捨てのフォルダ**（会社 PC は `D:\ai-scratch\cross-review\`、D が無ければ `github/_worktrees/<リポ>/`）へ、直した後の木・変わったファイルの直す前（`_cross-review/before/`）・差分（`_cross-review/CHANGES.diff`）・依頼文（`_cross-review/TASK.txt`）だけを置き、並列に走らせ、
   終わったら消す。結果は `<リポ>/.cross-review/<日付>-<sha8>.json`（commit はしない）と、報告にそのまま書ける1行 `別AIレビュー: neon=指摘2 / codex=指摘なし / grok=使えず (枠切れ)`。
 - レビュー役の既定: **neon**（Antigravity の `gemini-4-neon-high`）・**codex**（Codex CLI）・**grok**（Grok Build）。直した AI と同じ系統の役は自動で外す
   （Claude が直したら Antigravity の Claude モデルは頼まない）。各 CLI の起動・枠切れの記録・push 止めは `dispatch.py` のものを使い回す（呼び出し方の正本は dispatch.py）。
@@ -45,11 +45,13 @@ python docs/ai-workflows/tools/cross_review.py --cwd <リポ> --what "<何を直
 
 | 守り | どうやって |
 |---|---|
-| 元のリポを見せない | 写しは worktree ではなく、直す前（base）と直した後（sha）の2つの木だけを `git archive` で取り出した**別の git**（remote なし・元の `.git` を持ち込まない）。元のリポの履歴や他のブランチは写しから見えない |
-| ファイルを変えさせない | Codex は `--sandbox read-only`。Antigravity・Grok には読むだけの切り替えが無いので、走らせる前と後で**写しと元のリポの両方**を比べ、変わっていたら **violated** にして指摘を数えない（写しは捨てる）。写しは status・ref・stash を全部、元のリポは作業フォルダの status・HEAD と自分の ref（ブランチ・タグ）だけを比べる。元のリポは並列の別セッションと共有なので、`refs/remotes`（どの fetch でも変わる。push は下の行で見る）・stash・別の worktree が開いているブランチは比べない（2026-12-23 本番で、別スレッドの `git fetch` だけで grok の正しい結果が violated になった）。役どうしは並列なので、元のリポが本当に変わったら誰のせいか分からず、その回の役は全員 violated（安全側） |
+| 元のリポを見せない | 写しには `.git` を置かない。直した後の木は `git archive` で取り出し、差分は文のファイルで渡すので、履歴・他のブランチ・消したファイルは写しから読めない |
+| 本物の画面から採った控え（採取物）を渡さない | `test/fixtures` の下の `real-masked`・`dom`・`captures` など決まった置き場（`cross_review.py` の `CAPTURE_RE`）と `*.har`、リポ直下の `.cross-review-exclude` に1行1つで書いた置き場を、木・直す前・差分のどれからも除く。同じ中身が別の名前であっても除く。出来上がった写しを名前と中身の両方でもう一度見て、採取物か `.git` が残っていたら **AI を呼ぶ前に止まる**（2026-12-25 返信サジェストの採取物が写しに入ったまま渡っていた） |
+| 写しの外を読ませない | grok だけ囲える（`--tools read_file,grep,list_dir` でシェルを外し、写しの外の道を全部 `--deny`。2026-12-25 会社 PC grok 1.0.116 で、外に置いた目印のファイルを読めないことを試した）。**Codex は Windows の `read-only` で外も読める＝囲えない。Antigravity は未確認。** 採取物のあるリポでは、囲えない役は「使えず（理由）」にして頼まない。採取物の無いリポでは今までどおり全部の役に頼む |
+| ファイルを変えさせない | Codex は `--sandbox read-only`。Antigravity・Grok には読むだけの切り替えが無いので、走らせる前と後で**写しと元のリポの両方**を比べ、変わっていたら **violated** にして指摘を数えない（写しは捨てる）。写しは全ファイルのハッシュを、元のリポは作業フォルダの status・HEAD と自分の ref（ブランチ・タグ）だけを比べる。元のリポは並列の別セッションと共有なので、`refs/remotes`（どの fetch でも変わる。push は下の行で見る）・stash・別の worktree が開いているブランチは比べない（2026-12-23 本番で、別スレッドの `git fetch` だけで grok の正しい結果が violated になった）。役どうしは並列なので、元のリポが本当に変わったら誰のせいか分からず、その回の役は全員 violated（安全側） |
 | push させない | `dispatch.block_outward`（push 先の差し替え・gh 等に無効なトークン）に加え、走らせる前と後の remote の先頭を比べ、ここから push されていたら violated |
-| 鍵・.env を渡さない | 鍵らしい名前のファイル（判定は `check-secrets-not-tracked.mjs`、判定できなければ走らせない）は2つの木のどちらからも取り出さないので、写しのファイルにも git の中身（`git show`・全 blob）にも無い。KEY/TOKEN/SECRET/PASSWORD を含む環境変数と `GIT_CONFIG_*` は渡さない |
-| ★判定しないこと | 写しと元のリポの外への書き込み（ホームのファイル・別のフォルダ）。CLI 自体の権限設定に頼る。中身に鍵を書いた普通の名前のファイルも名前では分からない（それは `check-secrets-not-tracked` と push 前の検査の役目） |
+| 鍵・.env を渡さない | 鍵らしい名前のファイル（判定は `check-secrets-not-tracked.mjs`、判定できなければ走らせない）は2つの木のどちらからも取り出さないので、写しのファイルにも差分にも無い。KEY/TOKEN/SECRET/PASSWORD を含む環境変数と `GIT_CONFIG_*` は渡さない |
+| ★判定しないこと | 決まった置き場にも `.cross-review-exclude` にも無い採取物（置き場を増やしたら1行足す）。採取物の無いリポの点検で、囲えない役が同じ PC の別のフォルダを読むこと。grok の囲いを作った後に増えた隣のフォルダ。写しと元のリポの外への書き込み（ホームのファイル・別のフォルダ）。CLI 自体の権限設定に頼る。中身に鍵を書いた普通の名前のファイルも名前では分からない（それは `check-secrets-not-tracked` と push 前の検査の役目） |
 
 ## 4. 指摘の扱い（決まり4・5・7）
 
