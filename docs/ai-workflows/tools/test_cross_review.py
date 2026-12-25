@@ -35,10 +35,11 @@ class ReadOnly(unittest.TestCase):
             f.write("K=1\n")
         g(self.repo, "add", "-f", "src", ".env.local")
         g(self.repo, "commit", "-q", "-m", "fix")
-        self.saved = (cr.unavailable_reason, cr.command)
+        self.saved = (cr.unavailable_reason, cr.command, cr.fence_args)
+        cr.fence_args = lambda real, copy: ["--deny", "x"] if real in cr.FENCED else None  # 囲いの中身は Captures で見る
 
     def tearDown(self):
-        cr.unavailable_reason, cr.command = self.saved
+        cr.unavailable_reason, cr.command, cr.fence_args = self.saved
         shutil.rmtree(self.root, ignore_errors=True)
 
     def test_writer_is_violated_reader_is_counted_and_secrets_are_not_copied(self):
@@ -341,6 +342,74 @@ class Captures(unittest.TestCase):
         self.assertEqual(self.review("grok")["grok"]["status"], "unavailable")
         self.assertEqual(self.calls, [])
 
+    def test_grok_never_runs_without_its_fence_even_without_captures(self):
+        self.write("src/a.js", "export const a = 2\n")
+        self.commit("fix")
+        cr.fence_args = lambda real, copy: None
+        self.assertEqual((self.review("grok")["grok"]["status"], self.calls), ("unavailable", []))
+
+    def test_uncommitted_captures_also_stop_reviewers_without_a_fence(self):
+        self.write("src/a.js", "export const a = 2\n")
+        self.write(".gitignore", "*.har\n")
+        self.commit("fix")
+        self.write("logs/page.har", self.SECRET)
+        by = self.review("codex,grok")
+        self.assertEqual((by["codex"]["status"], by["grok"]["status"], self.calls), ("unavailable", "ran", ["grok"]), by)
+        self.assert_no_capture_given()
+
+    def test_the_same_secret_under_another_name_is_not_given(self):
+        self.write(".env", "TOKEN=" + "CAPTURED-MARKER" * 6)
+        self.write("docs/old-settings.txt", "TOKEN=" + "CAPTURED-MARKER" * 6)
+        self.write("src/a.js", "export const a = 2\n")
+        self.commit("fix")
+        self.assertEqual(self.review()["grok"]["status"], "ran")
+        self.assert_no_capture_given()
+        self.assertIn("src/a.js", self.seen["_cross-review/FILES.txt"].splitlines())
+        self.assertNotIn("old-settings", self.seen["_cross-review/FILES.txt"])
+
+    def test_a_file_that_cannot_be_checked_counts_as_left_over(self):
+        self.write("test/fixtures/real-masked/a.html", self.SECRET)
+        self.commit("fix")
+        blobs = cr.capture_paths(self.repo, "HEAD~1", "HEAD")[1]
+        copy, keep = os.path.join(self.root, "c"), cr.manifest
+        os.makedirs(copy)
+        cr.manifest = lambda path: {"a.txt": None}
+        try:
+            self.assertEqual(cr.leftovers(self.repo, copy, blobs), ["a.txt"])
+            self.assertEqual(cr.leftovers(self.repo, copy, set()), [])  # 採取物の無いリポは、読めないファイルで止めない
+            cr.manifest = lambda path: {"out": "link:../x", "in": "link:a"}
+            keep_real, os.path.realpath = os.path.realpath, lambda p, **k: os.path.abspath(p if not p.endswith("out") else self.repo)
+            try:
+                self.assertEqual(cr.leftovers(self.repo, copy, set()), ["out"])
+            finally:
+                os.path.realpath = keep_real
+        finally:
+            cr.manifest = keep
+
+    def test_a_file_held_for_a_moment_is_read_again(self):
+        f = os.path.join(self.root, "h")
+        os.makedirs(f)
+        open(os.path.join(f, "a"), "w").close()
+        real, tries = cr._digest, []
+        def flaky(data):
+            tries.append(1)
+            if len(tries) == 1:
+                raise PermissionError("held")
+            return real(data)
+        cr._digest = flaky
+        try:
+            self.assertEqual(cr.manifest(f), {"a": real(b"")})
+        finally:
+            cr._digest = real
+
+    def test_the_repo_git_dir_is_not_handed_down(self):
+        old = os.environ.get("GIT_DIR")
+        os.environ["GIT_DIR"] = "x"
+        try:
+            self.assertNotIn("GIT_DIR", cr.reviewer_env())
+        finally:
+            os.environ.pop("GIT_DIR") if old is None else os.environ.update(GIT_DIR=old)
+
     def test_the_fence_names_everything_outside_the_copy_and_nothing_inside(self):
         copy = os.path.join(self.root, "copies", "c")
         os.makedirs(copy)
@@ -356,7 +425,7 @@ class Captures(unittest.TestCase):
         cr.outside_paths, keep = (lambda c: ["C:/a b"]), cr.outside_paths
         try:
             args = real("grok", copy)
-            self.assertEqual(args[:2], ["--tools", "read_file,grep,list_dir"])  # シェルも書き込みも無い
+            self.assertEqual(args[:2], ["--tools", "read_file"])  # シェルも書き込みも、上のフォルダをたどれる list_dir・grep も無い
             for rule in ("Read(C:/a b)", "Read(C:/a b/**)", "Grep(C:/a b)", "Grep(C:/a b/**)", "MCPTool(*)"):
                 self.assertIn(rule, args)
             cr.outside_paths = lambda c: ["C:/" + "x" * 90 + str(i) for i in range(400)]

@@ -1,0 +1,158 @@
+{
+  "reviewedSha": "3ce7478c9012596c59e19498dffabaf9b409a209",
+  "base": "9f63a38eedeaceb2cba2114d4887c4bcceea8781",
+  "at": "2026-12-25T16:07:21+00:00",
+  "fixedBy": "claude",
+  "what": "別の AI の点検に、本物の画面から採った控えと .git を渡さない。残っていたら AI を呼ぶ前に止まる",
+  "why": "採取物が写しに入ったまま外の AI に渡り、点検役が写しの外まで読んでいた",
+  "focus": "採取物・.git・鍵が残る道 / 止まるべき時に止まらない道 / 囲いの抜け / 正しい点検を落とす道 / 元のリポを消す道",
+  "files": [
+    "docs/ai-rules/24_CROSS_AI_REVIEW.md",
+    "docs/ai-workflows/tools/cross_review.py",
+    "docs/ai-workflows/tools/test_cross_review.py"
+  ],
+  "reviewers": [
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "status": "ran",
+      "fenced": true,
+      "findings": [
+        {
+          "severity": "重大",
+          "file": "cross_review.py",
+          "line": 262,
+          "reason": "`capture_paths` は base と HEAD の `git ls-tree` だけを採取物にする。作業ツリー、gitignore、両端以外の履歴は `captures` に入らない。414行は `captures` が空だと neon と codex を起動する。codex は181行が `--sandbox read-only` だけで、25行のとおり写しの外を読める。neon は176行の引数にパスの拒否が無い。元の作業フォルダと `.git` にある採取物を読める役が起動する。",
+          "handled": "直した: commit していない・ignore した採取物が作業フォルダにあるときも、囲えない役を呼ばない (loose_captures)。履歴にだけ残る物は限界として 24番に書いた"
+        },
+        {
+          "severity": "高",
+          "file": "cross_review.py",
+          "line": 273,
+          "reason": "別名の同一判定は git blob の完全一致かつ 64 バイト以上だけ。1バイト違うコピー、64バイト未満の別名、別ファイルに貼った中身は331行の `skip` に入らない。310行の `leftovers` はファイル全体のハッシュと `CAPTURE_RE` だけで、337行の `CHANGES.diff` の中身は見ない。採取物の文が写しと差分に残って AI に渡る。",
+          "handled": "見送り: 中身を少し変えた写しは機械では同じ物と決められない。限界として 24番に書き、置き場は .cross-review-exclude で足せる"
+        },
+        {
+          "severity": "高",
+          "file": "cross_review.py",
+          "line": 185,
+          "reason": "`fence_args` が171行で None（引数が30000字以上）のとき `or []` で拒否を付けず、grok を `--always-approve` で起動する。420行が止めるのは `captures` があるときだけなので、262行で採取物が見えていないリポでは囲いなしの grok が写しの外を読める。",
+          "handled": "直した: 囲えるはずの役 (grok) は、採取物の有無にかかわらず囲いが書けなければ呼ばない"
+        },
+        {
+          "severity": "高",
+          "file": "cross_review.py",
+          "line": 166,
+          "reason": "`--tools` は `list_dir` を許可し、拒否のループは `Read` と `Grep` だけ。`outside_paths`（151–157行）も絶対パスの隣だけを出す。`list_dir` で写しの外のファイル名（`.env` や採取物のパス）を列挙でき、相対の `..` を拒否する規則が無い。",
+          "handled": "直した: 作り物の目印で list_dir .. から外の名前が見えることを確かめた。list_dir と grep を渡さず read_file だけにし、名前は FILES.txt で渡す"
+        },
+        {
+          "severity": "高",
+          "file": "cross_review.py",
+          "line": 218,
+          "reason": "Python 3.12 未満は `filter=\"data\"` なしで `issym()` のメンバーを展開する。`leftovers` は289行でリンクを `link:` とリンク先文字列のハッシュにし、310行は採取物の中身の digest と `CAPTURE_RE` にしか当てない。写しの外の採取物・`.git`・鍵を指すリンクが残っても AI を呼ぶ。",
+          "handled": "直した: 写しの外を指すリンクが残っていたら、AI を呼ぶ前に止める"
+        },
+        {
+          "severity": "高",
+          "file": "cross_review.py",
+          "line": 310,
+          "reason": "`manifest` は読めないファイルを None にする（294行）。`None` は `bad` に入らないので、パスが `CAPTURE_RE` に合わない採取物の別名はここで止まらない。342行は依頼文に「写しに入っていません」と書くがファイルは残っており、426行で AI を起動する。",
+          "handled": "直した: 採取物のあるリポで中身を確かめられないファイルは、残っている物に数えて止める"
+        },
+        {
+          "severity": "高",
+          "file": "cross_review.py",
+          "line": 326,
+          "reason": "鍵は `dispatch.secret_like` のパス名判定だけ（dispatch.py:2024）。同じ中身の別名は273行の blob 集合に入らない。300行の `leftovers` も `.git` と採取物だけで、鍵の中身は見ない。別名の鍵が写しと `CHANGES.diff` に残る。",
+          "handled": "直した: 鍵らしいファイルと同じ中身の別の名前も渡さない"
+        },
+        {
+          "severity": "高",
+          "file": "cross_review.py",
+          "line": 48,
+          "reason": "`real[^/]*` は fixtures 配下で `readme`、`release`、`realistic` のように `real` で始まるディレクトリ全部に一致する。そのパスが `captures` に入り、414行で neon と codex を止め、331行でそのファイルを写しと差分から落とす。",
+          "handled": "見送り: readme・release は real で始まらないので当たらない。realistic などは当たるが、渡さない側に倒れるだけ"
+        },
+        {
+          "severity": "高",
+          "file": "cross_review.py",
+          "line": 461,
+          "reason": "枠切れ判定は指摘行と「指摘なし」の行を除いた残りを `fail_marked` に渡す。grok は dispatch.py:896 で標準出力全体が本文なので、指摘以外の行に dispatch.py:239 の `rate limit` や `API Error` があると、正しい指摘があっても465行で `unavailable` にして捨てる。test_cross_review.py:79 は語を指摘行に載せた場合だけ見ている。",
+          "handled": "見送り: 前からある決まり。本物の枠切れが指摘と混ざったときに見落とさないため、わざと指摘の行だけを除いている"
+        },
+        {
+          "severity": "高",
+          "file": "cross_review.py",
+          "line": 445,
+          "reason": "終了時に読めていたファイルが `manifest` で None になると `snapshot` が変わり、447行で `violated` にして467行の指摘読み取りの前に return する。#525 の、ウイルス対策がファイルを掴む条件で正しい点検が落ちる。",
+          "handled": "直した: 読めないファイルは少し待って3回まで読み直す。一瞬掴まれただけでは violated にしない"
+        },
+        {
+          "severity": "中",
+          "file": "cross_review.py",
+          "line": 105,
+          "reason": "環境変数の除去は `SECRET_ENV_RE` と `GIT_CONFIG_COUNT` / `KEY_` / `VALUE_` に限られる。`GIT_CONFIG_PARAMETERS` は残り、dispatch.py:1789 が親の値を子に継ぐ。`GIT_DIR` と `GIT_WORK_TREE` も残るので、431行の `GIT_CEILING_DIRECTORIES` があっても子の git は元の `.git` を使う。",
+          "handled": "直した: GIT_DIR・GIT_WORK_TREE などを渡さない。GIT_CONFIG_PARAMETERS は push 止めが使うので残す"
+        },
+        {
+          "severity": "中",
+          "file": "cross_review.py",
+          "line": 530,
+          "reason": "記録の `files` は513行の差分パス全部で、採取物のパスもリポに書く JSON に入る。524行の依頼文は `captures` を除くだけで、鍵らしいパスは `TASK.txt` の対象一覧に残る。",
+          "handled": "見送り: 残るのは名前だけで中身は無い。記録の files は門が変わったファイルと突き合わせるので要る"
+        },
+        {
+          "severity": "中",
+          "file": "cross_review.py",
+          "line": 449,
+          "reason": "`remote_heads` が None（dispatch.py:1886 の失敗や例外）のとき `heads_before is not None and` が偽になり、push しても `violated` にしない。",
+          "handled": "見送り: 前からある作り。push は block_outward で先に止めていて、ここは2つ目の見張り"
+        },
+        {
+          "severity": "中",
+          "file": "cross_review.py",
+          "line": 447,
+          "reason": "`violated` は記録して return するだけで、変えたファイルを戻さない。neon は176行のコマンドに sandbox も deny も無い。",
+          "handled": "見送り: 前からある作り。元のリポを道具が勝手に戻すと、並んで動く別の作業を消しうるので、知らせるだけにする"
+        },
+        {
+          "severity": "中",
+          "file": "cross_review.py",
+          "line": 151,
+          "reason": "他ドライブの拒否は `A:` から `Z:` のドライブ文字だけ。`\\\\server\\share` のような UNC は `outside_paths` に入らない。",
+          "handled": "見送り: UNC の道の拒否の書き方が効くかを確かめられていない。list_dir と grep を外したので、たどって見つける道は無い"
+        },
+        {
+          "severity": "中",
+          "file": "test_cross_review.py",
+          "line": 23,
+          "reason": "`ReadOnly` は Windows では実行されない。鍵が写しに無いこと、書き込みが `violated` になること、元の `src/login.ts` が残ることはここで見ない。310行は履歴にだけ残る採取物を grok の写しだけで見て codex を呼ばない。359行の期待は `Read` と `Grep` だけで、`list_dir` の拒否が無いことを許す。220行は64バイト超の中身だけ、319行の止め試験に `.env` は無い。",
+          "handled": "直した: 直した所それぞれに Windows でも走る試験を足した。ReadOnly は Linux の CI で走る"
+        },
+        {
+          "severity": "低",
+          "file": "cross_review.py",
+          "line": 411,
+          "reason": "写しのパスにレビュー役の名前をそのまま繋ぎ、475行で `_rmtree` する。名前に `..` があると、正規化後の削除先が写しの外（元のリポを含む）になる。",
+          "handled": "見送り: 決まった役の名前でなければ、写しを作る前に unavailable_reason で返るので、.. は届かない"
+        },
+        {
+          "severity": "低",
+          "file": "cross_review.py",
+          "line": 435,
+          "reason": "Windows の codex は `shell=True`。引数の組み立ては `&` を引用しないので、リポ名や役名に `&` があると cmd が別コマンドを実行する。",
+          "handled": "見送り: 役の名前は決まった物だけ。リポ名は持ち主が付けたフォルダ名で、外から入る値ではない"
+        },
+        {
+          "severity": "低",
+          "file": "cross_review.py",
+          "line": 148,
+          "reason": "拒否リストは起動前の `os.listdir` の一回だけ。その後に増えた隣は拒否に入らない。",
+          "handled": "見送り: 24番に書いてある限界。list_dir と grep を外したので、増えた隣を見つける道は無い"
+        }
+      ]
+    }
+  ],
+  "note": "直す対象が cross_review.py 自身なので、この道具を通さず、変えた .py と dispatch.py だけを置いた別のフォルダで grok に1回頼んだ。この記録は grok の答えを parse_findings で読み取って作った。24_CROSS_AI_REVIEW.md は渡していない。指摘を直した後の再点検はしていない"
+}
