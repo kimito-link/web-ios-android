@@ -34,7 +34,7 @@ codex(ChatGPT定額) / grok / qwen(Alibaba) / oc / cf(Cloudflare) / local(Ollama
 ```
 
 <!-- auto-chain:begin -->
-**`--brain auto` の順番**（正本は `dispatch.py` の `AUTO_CHAIN`。ここはその書き写しの唯一の場所で、ずれると `templates/diagnostics/check-brain-chain-doc.mjs` が赤）: grok→free→codex→neon→agy→claude-api→sakura→hydrogen→qwen→oc→cf→nvidia→mistral→glm→local。
+**`--brain auto` の順番**（正本は `dispatch.py` の `AUTO_CHAIN`。ここはその書き写しの唯一の場所で、ずれると `templates/diagnostics/check-brain-chain-doc.mjs` が赤）: grok→free→sakura→codex→neon→agy→claude-api→hydrogen→qwen→oc→cf→nvidia→mistral→glm→local。
  `free` は今タダのモデル（OpenCode Zen の -free・OpenRouter の :free・2026-12-14 から Kilo Gateway の 0円モデル）を `probe-free-models.py` が会社PCで小テストした順位から使う（2026-12-10）。Kilo は鍵を渡さない接続先 `kilofree/` で呼ぶので有料モデルは断られ、課金されない（IP あたり 200回/時・Zen/OpenRouter と別枠）。同日の調査で見送ったもの: GitHub Models（7/30 終了）・Gemini CLI の無料ログイン（6/18 終了）・Cerebras（常設の無料枠なし）・Copilot Free（月50回ほど・従量課金へ移行）。`agy` は Antigravity の Claude 枠（Opus 5.5・neon と同じ AI Pro 定額。数日で戻る）で、枠切れは記録して飛ばす（2026-12-13）。
 2026-12-16 から `grok` が先頭、`free` が2番目（Grok Build の枠は SuperGrok の定額で、402 のあと誰も払わずに戻る＝使わないと消える。12/9 に 402、12/16 に PC で再び通ったのに、7番目にいたため Grok Bot の画面で使用1%だった）。402 で冷却中の頭脳は、手が空いた job-runner が `dispatch.py --probe-spent` を裏で起動し、6時間ごとに小さな仕事を1回試す（通れば冷却の記録を消して auto がすぐ使う。402 なら記録はそのまま・待ちは延ばさない）。
 2026-12-15 から `free` が先頭だった（お金がかからないものを先に。定額の codex・neon・agy は free が `--verify` を通せなかった仕事を受ける）。残高切れ（402）を出した頭脳は auto が 6時間→12時間→…最長72時間飛ばし、過ぎたら1回だけ試し直す（`brain-cooldown-<頭脳>.json`、成功で消える。名指しは止めない）。`nvidia` のモデルは NVIDIA の公開一覧にまだ載っているものから選ぶ（固定名が 11/16 に提供終了し 410 だった）。job-runner は頭脳を書いていないジョブを `verify:` ありなら auto・なしなら free に回し（旧既定の grok は残高切れのまま12/1〜15に72回呼ばれていた）、Issue も auto に回す。手が空いた job-runner は順位ファイルが1日より古いと `probe-free-models.py` を裏で走らせる（定期タスクを増やさない）。

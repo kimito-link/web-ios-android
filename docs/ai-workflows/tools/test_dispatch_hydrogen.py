@@ -30,9 +30,9 @@ class HydrogenBuild(unittest.TestCase):
                 if v is not None:
                     os.environ[k] = v
 
-    def test_in_auto_chain_right_after_sakura(self):
-        # 2026-12-16: grok moved to the front; hydrogen keeps its place after the free monthly pool
-        self.assertEqual(dispatch.AUTO_CHAIN.index("hydrogen"), dispatch.AUTO_CHAIN.index("sakura") + 1)
+    def test_in_auto_chain_right_after_the_credit(self):
+        # 2026-12-25: sakura moved up behind free; hydrogen keeps its place after the monthly API credit
+        self.assertEqual(dispatch.AUTO_CHAIN.index("hydrogen"), dispatch.AUTO_CHAIN.index("claude-api") + 1)
 
     def test_long_timeout_because_one_call_takes_about_a_minute(self):
         self.assertGreaterEqual(dispatch.TIMEOUTS["hydrogen"], 1800)

@@ -79,6 +79,27 @@ class KiloFree(unittest.TestCase):
         self.assertIn("kilofree", conf["provider"])
         self.assertIn("bash", conf["permission"])
 
+    def test_guard_allows_the_scratch_folders_the_rules_name(self):
+        # 2026-12-16 PC: BRIEF_RULES says github/_scratch, and OpenCode refused the mkdir there (sakura stopped)
+        import tempfile
+        root = os.path.join(tempfile.mkdtemp(), "github")
+        repo_dir = os.path.join(root, "app")
+        os.makedirs(repo_dir)
+        env = {}
+        dispatch.opencode_guard(env, repo_dir)
+        ext = json.loads(env["OPENCODE_CONFIG_CONTENT"])["permission"]["external_directory"]
+        self.assertEqual(ext.get(os.path.join(root, "_scratch", "app-dispatch", "*")), "allow")
+        self.assertTrue(os.path.isdir(os.path.join(root, "_scratch", "app-dispatch")))  # made first: OpenCode asks for parent\\*
+        self.assertEqual(ext.get(os.path.join(root, "_worktrees", "app", "*")), "allow")
+        self.assertEqual(len(ext), 3)  # RUNS + this repo's two places; not all of _scratch / _worktrees (cross review 12/25)
+        wt = os.path.join(root, "_worktrees", "app", "pr1", "src")
+        self.assertIn(os.path.join(root, "_scratch", "app-dispatch"), dispatch.github_shared_dirs(wt))
+        self.assertEqual(dispatch.github_shared_dirs(os.path.join(root, "_scratch", "x")), [])
+        self.assertEqual(dispatch.github_shared_dirs(None), [])  # no guess from os.getcwd()
+        env2 = {}
+        dispatch.opencode_guard(env2, tempfile.mkdtemp())  # no github ancestor: only RUNS
+        self.assertEqual(len(json.loads(env2["OPENCODE_CONFIG_CONTENT"])["permission"]["external_directory"]), 1)
+
 
 class ProbeMerge(unittest.TestCase):
     def test_only_run_keeps_untried_models(self):

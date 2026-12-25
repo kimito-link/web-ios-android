@@ -53,6 +53,7 @@ class SakuraChain(unittest.TestCase):
         # 2026-11-28: grok 58 runs vs sakura 9 in 30 days. The free monthly pool goes before Grok's finite credits.
         c = dispatch.AUTO_CHAIN
         # 2026-12-05: claude-api (monthly API credit that expires unused) sits between neon and sakura.
-        self.assertEqual(c.index("sakura"), c.index("claude-api") + 1)
+        # 2026-12-25: 13 runs in December (about 380 of 3,000) while 7th; now right after free, ahead of the flat fees.
+        self.assertEqual(c.index("sakura"), c.index("free") + 1)
         self.assertLess(c.index("sakura"), c.index("cf"))
         self.assertLess(c.index("sakura"), c.index("glm"))

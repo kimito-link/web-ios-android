@@ -91,6 +91,24 @@ class Weakened(unittest.TestCase):
         self.assertIn("assertions removed from a.test.mjs", found)
         self.assertIn("check machinery edited: .github/workflows/ci.yml", found)
 
+    def test_build_output_and_notes_are_not_check_code(self):
+        # 2026-12-16 PC: two sakura runs failed as CHECKS WEAKENED for extension/dist/*.js and council/*.md
+        d, base = repo({"src/a.ts": "export const a = 1\n"})
+        os.makedirs(os.path.join(d, "extension/dist"))
+        os.makedirs(os.path.join(d, "council"))
+        open(os.path.join(d, "extension/dist/bg.js"), "w").write("/* eslint-disable */\nvar a=1\n")
+        open(os.path.join(d, "council/notes.md"), "w").write("We removed `it.skip(` from the old suite.\n")
+        self.assertEqual(dispatch.weakened_checks(d, base), [])
+        open(os.path.join(d, "src/a.ts"), "a").write("// @ts-ignore\n")
+        self.assertIn("skip/ignore added in src/a.ts", " | ".join(dispatch.weakened_checks(d, base)))
+        # Cross review 12/25: package.json hooks and source/tests under build/ or out/ are still read
+        os.makedirs(os.path.join(d, "build"))
+        open(os.path.join(d, "package.json"), "w").write('{"scripts": {"pre-commit": "lint-staged --no-verify"}}\n')
+        open(os.path.join(d, "build/foo.test.ts"), "w").write("it.skip('a', () => {})\n")
+        found = " | ".join(dispatch.weakened_checks(d, base))
+        self.assertIn("skip/ignore added in package.json", found)
+        self.assertIn("skip/ignore added in build/foo.test.ts", found)
+
 
 class FileJob(unittest.TestCase):
     def setUp(self):

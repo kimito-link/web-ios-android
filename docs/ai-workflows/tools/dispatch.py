@@ -91,7 +91,11 @@ QWEN_CHAIN = ["kimi-k3", "glm-5.2", "deepseek-v4.1-flash", "qwen3.8-27b", "qwen3
 # yet grok sat 7th behind six brains and was reached almost never (Grok Bot showed 1% used). Same rule as sakura/agy: a
 # quota that expires goes before one that does not, and the free models never expire. While the balance is spent (402)
 # auto skips grok (brain-cooldown-grok.json) and the idle job-runner probes it (billing_probe) to see it come back.
-AUTO_CHAIN = ["grok", "free", "codex", "neon", "agy", "claude-api", "sakura", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
+# sakura after free (2026-12-25 りんく「さくらのAIエンジンとかまだたっぷりつかえるんじゃないの？」): PC logs 12/01-12/25 had 13
+# sakura runs (about 380 of the 3,000 free requests, no 429 or 410) while it sat 7th; most runs that reached it stopped on
+# OpenCode refusing github/_scratch (fixed in opencode_guard) or a false CHECKS WEAKENED (NOT_CHECK_CODE). Its monthly
+# quota is lost at the month's end and never bills, so it goes with the other cost-free brain, ahead of the flat fees.
+AUTO_CHAIN = ["grok", "free", "sakura", "codex", "neon", "agy", "claude-api", "hydrogen", "qwen", "oc", "cf", "nvidia", "mistral", "glm", "local"]
 # Text-only brains (one answer, no tools): used with --text. gemini = Gemini API free tier, groq = Groq free tier.
 TEXT_CHAIN = ["gemini", "groq", "qwen"]
 # One-file jobs with a pass/fail command (--out + --verify): unit tests, type annotations, small pure functions.
@@ -359,7 +363,7 @@ def spool_task(task, brain, nt=None):
 BRIEF_RULES = ("Do not stop to ask a human: decide, do it, and report what you decided. Do not remove existing features, "
                "tests or files unless the task says so (then write `消してよい: NAME（REASON）` in the commit message). "
                "Do not weaken or skip tests and do not bypass checks; fix root causes. Scratch files and repo copies go "
-               "under github/_scratch (never /tmp or C:\\tmp); git worktrees go under github/_worktrees/REPO/NAME. ")
+               "under github/_scratch/REPO-dispatch (that folder exists; never /tmp or C:\\tmp); git worktrees go under github/_worktrees/REPO/NAME. ")
 FILE_RULES = ("Keep every existing feature and test of the file unless the task says to remove it; fix the root cause, "
               "not the symptom.")
 
@@ -1647,7 +1651,7 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
     if not ALLOW_OUTWARD:
         block_outward(env)
         if cmd and cmd[0] == "opencode":
-            opencode_guard(env)
+            opencode_guard(env, cwd)
         heads_before = remote_heads(cwd)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     log = os.path.join(RUNS, f"{stamp}-{brain}.log")
@@ -1825,7 +1829,29 @@ def opencode_project_config():
     return {"$schema": "https://opencode.ai/config.json", "permission": {"bash": opencode_bash_rules()}}
 
 
-def opencode_guard(env):
+def github_shared_dirs(cwd):
+    """This repo's own places under github/: _scratch/REPO-dispatch and _worktrees/REPO, for a cwd inside github/ (a repo, or a
+    worktree at github/_worktrees/REPO/NAME). Not the whole of _scratch or _worktrees (cross review 12/25: other jobs'
+    folders were readable), and [] when cwd is not given or no ancestor is named github: nothing is opened by guess."""
+    if not cwd:
+        return []
+    d = os.path.abspath(cwd)
+    while os.path.basename(d).lower() != "github":
+        parent = os.path.dirname(d)
+        if parent == d:
+            return []
+        d = parent
+    parts = os.path.relpath(os.path.abspath(cwd), d).replace("\\", "/").split("/")
+    if parts[0] == "_worktrees" and len(parts) > 1:
+        repo = parts[1]
+    elif parts[0] in (".", "") or parts[0].startswith("_"):
+        return []  # github/ itself or github/_scratch etc.: not a repo
+    else:
+        repo = parts[0]
+    return [os.path.join(d, "_scratch", repo + "-dispatch"), os.path.join(d, "_worktrees", repo)]
+
+
+def opencode_guard(env, cwd=None):
     """OpenCode の頭脳に、外向き操作と止め外しのシェルを権限で拒否させる（OPENCODE_CONFIG_CONTENT に重ねる）。
     inline の設定は OpenCode の設定の中で最後に読まれるので、作業フォルダの opencode.json では上書きできない。"""
     try:
@@ -1837,7 +1863,18 @@ def opencode_guard(env):
     # 2026-12-09 PC 実走: 長い・cmd.exe の特別な文字を含む依頼は spool_task() が RUNS の task-*.txt で渡すが、OpenCode は作業フォルダの
     # 外を external_directory として headless で自動拒否し（"auto-rejecting"）、sakura・hydrogen・cf が依頼を読めないまま rc=0 で終わっていた。
     # 読ませるのは dispatch 自身が書く RUNS だけ（ほかの外のフォルダは OpenCode の既定のまま）。
-    perm["external_directory"] = {os.path.join(RUNS, "*"): "allow"}
+    # 2026-12-16 PC: BRIEF_RULES tells every brain to put scratch files under github/_scratch, and OpenCode refused the
+    # mkdir there as external_directory (sakura stopped). The scratch and worktree folders the rules name are allowed too.
+    # OpenCode asks for "<parent of the target>\*", so a new folder directly under _scratch asks for "_scratch\*" (PC run
+    # 12/25 on 207bad3: mkdir _scratch/REPO-x was refused under a "_scratch\REPO*" rule). The scratch folder is therefore
+    # made here first and the brief names it; only inside it and the repo's worktree folder may OpenCode write.
+    shared = github_shared_dirs(cwd)
+    for d in shared[:1]:
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError:
+            pass
+    perm["external_directory"] = {os.path.join(RUNS, "*"): "allow", **{os.path.join(d, "*"): "allow" for d in shared}}
     conf.setdefault("$schema", "https://opencode.ai/config.json")
     env["OPENCODE_CONFIG_CONTENT"] = json.dumps(conf)
 
@@ -2058,6 +2095,12 @@ CHECK_PATHS = (".github/workflows/", ".claude/hooks/", ".claude/settings", ".hus
 SKIP_MARKS = r"\.(skip|only|todo)\(|\bx(it|describe|test)\(|@pytest\.mark\.(skip|xfail)|pytest\.skip\(|@unittest\.skip|" \
              r"--no-verify|continue-on-error:\s*true|@ts-(ignore|nocheck)|eslint-disable|# type:\s*ignore|noqa"
 ASSERT_LINE = r"\bexpect\(|\bassert|\.toBe|\.toEqual|\.toThrow|self\.assert"
+# Lines that are not code a check runs: generated bundles and prose. 2026-12-16 PC: two sakura runs did the work and were
+# failed as CHECKS WEAKENED for extension/dist/*.js (a build output carries eslint-disable) and council/*.md (notes that
+# quote skip marks). A brain cannot loosen a check by writing either; the source and config files are still read.
+# Cross review 12/25 (grok): .json stays read (a package.json "pre-commit": "... --no-verify" is a real loosening), and an
+# output folder only hides bundles (.js/.css/.map), never a source or test file that happens to sit under build/ or out/.
+NOT_CHECK_CODE = r"(^|/)(dist|build|out|coverage|node_modules|\.next)/[^/]*(/[^/]*)*\.(min\.)?([cm]?js|css|map)$|\.min\.[cm]?js$|\.(md|mdx|txt|rst|log|csv|html?)$"
 
 
 def weakened_checks(cwd, base):
@@ -2093,7 +2136,7 @@ def weakened_checks(cwd, base):
         if ln.startswith("+++ "):
             cur = ln[6:] if ln.startswith("+++ b/") else None
         elif ln.startswith("+") and not ln.startswith("+++") and cur:
-            if re.search(SKIP_MARKS, ln[1:]):
+            if re.search(SKIP_MARKS, ln[1:]) and (re.search(TEST_PATH, cur) or not re.search(NOT_CHECK_CODE, cur)):
                 found.append("skip/ignore added in %s: %s" % (cur, ln[1:].strip()[:80]))
             if cur.endswith("package.json") and re.search(r'"(test|lint|typecheck|type-check|verify|check)[^"]*"\s*:', ln):
                 found.append("check script changed in %s: %s" % (cur, ln[1:].strip()[:80]))

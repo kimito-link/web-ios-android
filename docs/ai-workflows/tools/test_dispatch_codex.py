@@ -45,7 +45,8 @@ class CodexBuild(unittest.TestCase):
         # 2026-11-12: Claude の週枠を空けるため、定額で別財布の Codex を先頭に置いた。
         # 2026-12-15: お金のかからない free を先頭へ。Codex は free が通せなかった仕事を受ける2番目。
         # 2026-12-16: 期限で戻る Grok の枠が先頭、free が2番目、Codex は3番目。
-        self.assertEqual(dispatch.AUTO_CHAIN[2], "codex")
+        # 2026-12-25: さくらの無料枠（月で消え・課金しない）を free の次へ。Codex は4番目。
+        self.assertEqual(dispatch.AUTO_CHAIN[3], "codex")
         self.assertIn("codex", dispatch.TIMEOUTS)
 
     def test_codex_failures_fall_through(self):
