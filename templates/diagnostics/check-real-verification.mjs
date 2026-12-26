@@ -28,6 +28,9 @@
  *        残っているだけで、関係ない次の PR まで止まり、本人の方針「聞かずにマージ」と合わなかった（linebot #345・linktree #614 で実際に詰まった）。
  *        7 日以内の未確認は W1（週1）と同じ基準で見守り、7 日を超えたものだけ新しい PR を止める。作成日が分からない Issue は古い扱い（止める側に倒す）。
  *        自分の PR の未確認に Issue と理由を書かせる R3 はそのまま。
+ *      ★2026-12-26: リポ直下の `verify-pending-age-exclude.json` に書いた番号は R3b / W1 の「7日超」から外す（Issue は閉じない・ラベルは残す）。
+ *        本番や実機でしか確かめられない確認待ちを、関係ない次の PR で止めないため（動員 #346・#348・#350、りんく「本番待ちとして外す」）。
+ *        一覧に無い古い未確認はこれまでどおり止める。形: `{ "issues": [{ "number": 346, "reason": "本番待ち: …" }] }`。
  *   R4 画面のファイル（html/css/jsx/tsx/vue/svelte/astro/swift/kt/dart）が変わったのに、
  *      画面を見た `実地:` の行（画面・スクショ・Playwright・Appium・エミュレータ・ブラウザ）か `未確認:` が無い、
  *      または `分かりやすさ: <初めて見た人が何を分かり、次に何を押すか>` の行に、差分にある画面の文言の引用「…」が無い
@@ -56,6 +59,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseUnifiedDiff, resolveBase } from './check-unrequested-removal.mjs';
 
@@ -210,12 +214,38 @@ export function nameOf(path) {
  *   files=変わったファイル、text=PR 本文＋コミット文、uiAdded=画面のファイルに足した行、openPending=開いている verify-pending の Issue
  */
 export const STALE_PENDING_MS = 7 * 24 * 3600 * 1000;
-export function isStalePending(i, now = Date.now()) {
+/** リポ直下の除外一覧ファイル名（R3b / W1 の 7 日超止めから外す）。 */
+export const AGE_EXCLUDE_FILE = 'verify-pending-age-exclude.json';
+
+/**
+ * `verify-pending-age-exclude.json` から、7日超止めの対象外にする Issue 番号を読む。
+ * 無い・壊れている・空なら空の Set（これまでどおり全部見る）。
+ * @param {string} root
+ * @param {(path: string, enc: string) => string} [fsRead]
+ * @returns {Set<number>}
+ */
+export function loadAgeExcludeNumbers(root = '.', fsRead = readFileSync) {
+  try {
+    const raw = fsRead(join(root, AGE_EXCLUDE_FILE), 'utf8');
+    const j = JSON.parse(raw);
+    const list = Array.isArray(j?.issues)
+      ? j.issues
+      : Array.isArray(j?.exclude)
+        ? j.exclude.map((n) => ({ number: n }))
+        : [];
+    return new Set(list.map((i) => Number(i?.number ?? i)).filter((n) => Number.isFinite(n) && n > 0));
+  } catch {
+    return new Set();
+  }
+}
+
+export function isStalePending(i, now = Date.now(), ageExclude = null) {
+  if (ageExclude && ageExclude.has(Number(i?.number))) return false;
   const t = Date.parse(i?.createdAt ?? '');
   return !Number.isFinite(t) || now - t > STALE_PENDING_MS;
 }
 
-export function judge({ files, text, uiAdded = [], openPending = null, now = Date.now(), jsUiWithText = [], addedFiles = [] }) {
+export function judge({ files, text, uiAdded = [], openPending = null, now = Date.now(), jsUiWithText = [], addedFiles = [], ageExclude = null }) {
   const problems = [];
   const behavior = files.filter((f) => (!DOC_ONLY_RE.test(f) || BEHAVIOR_DOC_RE.test(f)) && !GENERATED_RE.test(f));
   if (behavior.length === 0) return { exit: EXIT.PASS, problems, note: `文書か生成物だけの変更（${files.length}ファイル）なので実地の確認は求めない` };
@@ -247,7 +277,7 @@ export function judge({ files, text, uiAdded = [], openPending = null, now = Dat
   }
   if (pending.length && Array.isArray(openPending)) {
     const mine = new Set(pending.flatMap((p) => [...p.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))));
-    const others = openPending.filter((i) => !mine.has(i.number) && isStalePending(i, now));
+    const others = openPending.filter((i) => !mine.has(i.number) && isStalePending(i, now, ageExclude));
     if (others.length) problems.push({ id: 'R3b', msg: `ほかの未確認（${others.slice(0, 3).map((i) => '#' + i.number).join('・')}）が 7 日を超えて開いている。先に確かめて閉じてから、新しい未確認を足す` });
   }
   if (evidence.length === 0 && pending.length === 0) {
@@ -314,10 +344,11 @@ export async function fetchOpenPending(env = process.env) {
   }
 }
 
-export function judgeWeekly(openPending, now = Date.now()) {
+export function judgeWeekly(openPending, now = Date.now(), ageExclude = null) {
   if (openPending == null) return { exit: EXIT.PASS, text: '[check-real-verification] 🟡 GITHUB_TOKEN か GITHUB_REPOSITORY が無い（または GitHub が答えない）ので未確認の Issue を数えていません' };
-  const old = (openPending || []).filter((i) => isStalePending(i, now));
-  if (!old.length) return { exit: EXIT.PASS, text: `[check-real-verification] ✅ 7日を超えた未確認は無い（開いている ${PENDING_LABEL}: ${(openPending || []).length}件）` };
+  const old = (openPending || []).filter((i) => isStalePending(i, now, ageExclude));
+  const excluded = ageExclude && ageExclude.size ? `・本番待ち除外 ${ageExclude.size}件` : '';
+  if (!old.length) return { exit: EXIT.PASS, text: `[check-real-verification] ✅ 7日を超えた未確認は無い（開いている ${PENDING_LABEL}: ${(openPending || []).length}件${excluded}）` };
   return { exit: EXIT.FAIL, text: `[check-real-verification] ❌ 7日を超えて確かめていない未確認がある: ${old.map((i) => `#${i.number} ${i.title}`).join(' / ')}。AI が実地で確かめて閉じる` };
 }
 
@@ -343,9 +374,10 @@ export async function run(o) {
   }
   if (o.declareEnv && process.env[o.declareEnv]) text += '\n' + process.env[o.declareEnv];
   if (o.bodyFile) text += '\n' + readFileSync(o.bodyFile, 'utf8');
+  const ageExclude = loadAgeExcludeNumbers(root);
   const openPending = PENDING_LINE_RE.test(text) ? await fetchOpenPending() : null;
   PENDING_LINE_RE.lastIndex = 0;
-  const r = judge({ files, text, uiAdded, openPending, jsUiWithText, addedFiles });
+  const r = judge({ files, text, uiAdded, openPending, jsUiWithText, addedFiles, ageExclude });
   return { exit: r.exit, text: formatReport(r), result: r };
 }
 
@@ -377,6 +409,13 @@ export function runSelftest() {
     ['R3 「マージ後のデプロイで本番に出る」は試せない理由に数える', () => !ids(J(['src/app.mjs'], '未確認: 本番のあいさつ（マージ後のデプロイで本番に出るため。#345）')).includes('R3')],
     ['R3b 作成日の分からない未確認は古い扱いで止める', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300 }] })).includes('R3b')],
     ['自分の未確認だけなら R3b にしない', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }] })).includes('R3b')],
+    ['R3b 本番待ち除外一覧の番号は7日超でも止めない', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z' }], now: Date.parse('2026-01-09T00:00:00Z'), ageExclude: new Set([300]) })).includes('R3b')],
+    ['R3b 除外に無い古い未確認はこれまでどおり止める', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z' }, { number: 301, createdAt: '2026-01-01T00:00:00Z' }], now: Date.parse('2026-01-09T00:00:00Z'), ageExclude: new Set([300]) })).includes('R3b')],
+    ['loadAgeExcludeNumbers は issues[].number を読む', () => {
+      const s = loadAgeExcludeNumbers('.', () => JSON.stringify({ issues: [{ number: 346, reason: '本番待ち' }, { number: 348 }] }));
+      return s.has(346) && s.has(348) && s.size === 2;
+    }],
+    ['loadAgeExcludeNumbers は無い・壊れたら空', () => loadAgeExcludeNumbers('.', () => { throw new Error('no'); }).size === 0],
     ['R4 画面が変わったのに画面を見ていないのは赤', () => ids(J(['site/index.html'], '実地: curl https://kimito-skill.link → 200')).includes('R4')],
     ['R4 分かりやすさが無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える')).includes('R4')],
     ['R4 分かりやすさが作文（画面の文言の引用なし）は赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える\n分かりやすさ: 初めての人にも分かりやすい', { uiAdded: ['<a>無料で始める</a>'] })).includes('R4')],
@@ -409,6 +448,7 @@ export function runSelftest() {
     ['箇条書きの記号つきでも読む', () => J(['src/api.mjs'], '- 実地: 本番の api を叩いた → 200 と 3 件').exit === EXIT.PASS],
     ['W1 7日を超えた未確認は赤', () => judgeWeekly([{ number: 1, createdAt: '2026-01-01T00:00:00Z', title: 'x' }], Date.parse('2026-01-09T00:00:00Z')).exit === EXIT.FAIL],
     ['W1 6日なら緑', () => judgeWeekly([{ number: 1, createdAt: '2026-01-01T00:00:00Z', title: 'x' }], Date.parse('2026-01-07T00:00:00Z')).exit === EXIT.PASS],
+    ['W1 本番待ち除外は7日超でも緑', () => judgeWeekly([{ number: 1, createdAt: '2026-01-01T00:00:00Z', title: 'x' }], Date.parse('2026-01-09T00:00:00Z'), new Set([1])).exit === EXIT.PASS],
   ];
   const failed = cases.filter(([, ok]) => { try { return !ok(); } catch { return true; } }).map(([n]) => n);
   if (failed.length) {
@@ -427,8 +467,9 @@ if (isMain) {
   const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
   const valueFlags = new Set(['--base', '--declare-env', '--body-file']);
   const positional = argv.filter((a, i) => !a.startsWith('--') && !valueFlags.has(argv[i - 1]));
+  const weeklyRoot = positional[0] || '.';
   const r = argv.includes('--weekly')
-    ? judgeWeekly(await fetchOpenPending())
+    ? judgeWeekly(await fetchOpenPending(), Date.now(), loadAgeExcludeNumbers(weeklyRoot))
     : await run({ root: positional[0] || '.', base: opt('--base'), declareEnv: opt('--declare-env'), bodyFile: opt('--body-file') });
   (r.exit === EXIT.PASS ? console.log : console.error)(r.text);
   process.exit(r.exit);
