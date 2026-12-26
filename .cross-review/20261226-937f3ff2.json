@@ -1,0 +1,33 @@
+{
+  "reviewedSha": "937f3ff2820a5ed00b703408b7338789d03e204a",
+  "base": "8b920e38a4e6966e6ae08969d337544ad41cd85d",
+  "at": "2026-12-26T04:03:22+00:00",
+  "fixedBy": "claude",
+  "what": "check-real-verification の R3b に本番待ちの例外（ラベル verify-awaiting-prod と本文の 本番待ち期限 で期限まで外す）を足し、R3b に総数を出した",
+  "why": "本人の OK や実機を待つ未確認で、無関係な PR が止まり続けていた",
+  "focus": "fail-closed になっているか・期限の日付計算（JST・存在しない日付・31日上限）・W1 への影響",
+  "files": [
+    "docs/claude-md/11-verification-rules.md",
+    "templates/diagnostics/check-real-verification.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 832,
+      "log": "20261226-124926-review-grok.log",
+      "fenced": true,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "中",
+          "file": "templates/diagnostics/check-real-verification.mjs",
+          "line": 229,
+          "reason": "31日上限を期限日ではなく翌日0:00 JSTの `end`（226行、`Date.UTC(y, mo-1, d+1) - 9時間`）と `now` の差で切っている。`now=2026-01-09T00:00:00Z`（JST 1/9 09:00）で本文 `2026-02-09`（JSTの今日から31日）は `end=2026-02-09T15:00:00Z` となり差が31日+15時間で `null`、免除されない。同じ `now` で通る最大は `2026-02-08`。JSTのどの時刻でも「今日+31日」は `end - now` が31日を超える。`docs/claude-md/11-verification-rules.md:39` の「今日から31日以内」の日付が、作成から7日超の Issue では `isStalePending` 経由で R3b と W1 の両方とも赤のままになる。",
+          "handled": "直した: 31日の上限を「今日（JST）の終わりから期限日の終わりまで」で数えるように変え、境界（31日目は外す・32日目は赤）の selftest を2件足した。"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)grok の指摘1件（31日の境界のずれ）をコードで確かめて直した。"
+}
