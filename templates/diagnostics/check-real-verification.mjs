@@ -226,7 +226,10 @@ export function awaitingProdUntil(i, now = Date.now()) {
   const end = Date.UTC(y, mo - 1, d + 1) - 9 * 3600 * 1000; // 翌日 0:00 JST
   const check = new Date(Date.UTC(y, mo - 1, d));
   if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return null;
-  if (end - now > AWAITING_PROD_MAX_MS) return null;
+  // 「今日（JST）から31日以内」を日付で数える。今日の終わり（翌日 0:00 JST）から期限日の終わりまでが31日以下。
+  const DAY = 24 * 3600 * 1000;
+  const todayEnd = Math.floor((now + 9 * 3600 * 1000) / DAY) * DAY + DAY - 9 * 3600 * 1000;
+  if (end - todayEnd > AWAITING_PROD_MAX_MS) return null;
   return end;
 }
 
@@ -404,6 +407,8 @@ export function runSelftest() {
     ['R3b 期限があってもラベルが無いなら赤', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending'], body: '本番待ち期限: 2026-01-20' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
     ['R3b 期限が31日より先なら赤（無期限の棚上げにしない）', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending', 'verify-awaiting-prod'], body: '本番待ち期限: 2026-03-01' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
     ['R3b 存在しない日付の期限は赤', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending', 'verify-awaiting-prod'], body: '本番待ち期限: 2026-01-32' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['R3b 期限がちょうど今日から31日目なら外す（境界）', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending', 'verify-awaiting-prod'], body: '本番待ち期限: 2026-02-09' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['R3b 期限が今日から32日目なら赤（境界）', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending', 'verify-awaiting-prod'], body: '本番待ち期限: 2026-02-10' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
     ['W1 本番待ちの期限内は赤にしない', () => judgeWeekly([{ number: 1, createdAt: '2026-01-01T00:00:00Z', title: 'x', labels: [{ name: 'verify-pending' }, { name: 'verify-awaiting-prod' }], body: '本番待ち期限: 2026-01-20' }], Date.parse('2026-01-09T00:00:00Z')).exit === EXIT.PASS],
     ['自分の未確認だけなら R3b にしない', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }] })).includes('R3b')],
     ['R4 画面が変わったのに画面を見ていないのは赤', () => ids(J(['site/index.html'], '実地: curl https://kimito-skill.link → 200')).includes('R4')],
