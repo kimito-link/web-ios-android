@@ -1,0 +1,64 @@
+{
+  "reviewedSha": "37d2b9010a484f5d8d2aa092bffa493b7ae92078",
+  "base": "40be50da933e29f18144a9e860867c1c157531ce",
+  "at": "2026-12-26T07:06:48+00:00",
+  "fixedBy": "codex",
+  "what": "dispatch: OpenCode の bash の ls が作業フォルダの外のファイル名を見せないようにする（#549）",
+  "why": "Issue kimito-link/web-ios-android#560 の自動実装（job-runner）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_outward_guard.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 74h33m)"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 556,
+      "log": "20261226-155730-review-grok.log",
+      "fenced": true,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "重大",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 1846,
+          "reason": "許可規則 `* <許可ルート>` と `*\"<許可ルート>\"*`（1850行）は先頭の `*` が外側の絶対パスまで含む。これらは1842行の絶対パス deny より後ろで、1859行のとおり最後に一致した規則が勝つので、`ls <外側> <cwd>` も `ls \"<外側>\" \"<cwd>\"` も allow になる。",
+          "handled": ""
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 1836,
+          "reason": "追加した deny は `?:\\\\*`・`?:/*`・`/?/*` だけで、`ls ..` や `ls ..\\別ジョブ`、`cd ..` の次の `ls` はどれにも一致しない。1905行の既定 `*` が allow のため、作業フォルダの外の名前を出せる。",
+          "handled": ""
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 1847,
+          "reason": "許可ルート直後の `\\*` と `/*`（1851行・1854行も同じ）は `..` を子として一致させる。`ls <cwd>\\..\\..\\外側` や `ls \"<cwd>\\..\\外側\"` は allow のまま外側を一覧できる。",
+          "handled": ""
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 1837,
+          "reason": "Windows の deny は区切り必須の `?:\\\\*`・`?:/*` と `/<1文字>/` の `/?/*` だけなので、`ls C:..\\外側`、`ls /tmp`、`ls /cygdrive/c/...`、`ls \\\\server\\share`、`ls \\\\?\\C:\\外側` は一致せず 1905行の `*` allow になる。",
+          "handled": ""
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "直した AI (codex) と同じ系統なので頼まない"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
