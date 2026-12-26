@@ -1,5 +1,6 @@
 """2026-12-15: a spent balance (402) keeps a brain out of auto for a while; NVIDIA's model comes from its live catalog."""
 import json, os, sys, tempfile, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dispatch  # noqa: E402
@@ -83,6 +84,87 @@ class SpentBalanceComesBack(unittest.TestCase):
         # an expiring plan quota goes before the free models, which never expire
         self.assertEqual(dispatch.AUTO_CHAIN[0], "grok")
         self.assertLess(dispatch.AUTO_CHAIN.index("grok"), dispatch.AUTO_CHAIN.index("free"))
+
+
+class BillingProbeShape(unittest.TestCase):
+    def remember(self, runs, brain):
+        path = os.path.join(runs, "brain-cooldown-%s.json" % brain)
+        dispatch.billing_remember(brain, "402", now=1_800_000_000, path=path)
+        return path
+
+    def test_text_only_brains_ask_for_a_short_reply_and_clear_on_that_reply(self):
+        for brain in dispatch.TEXT_BRAINS:
+            with self.subTest(brain=brain), tempfile.TemporaryDirectory() as runs:
+                path = self.remember(runs, brain)
+                seen = {}
+                answer = dispatch.BILLING_TEXT_PROBE_REPLY
+
+                def run_one(got_brain, task, cwd, allowed, timeout, model=None):
+                    seen.update(brain=got_brain, task=task, allowed=allowed, verify=dispatch.VERIFY_CMD)
+                    out = "# brain=%s model=test cwd=%s\n# task: %s\n\n%s" % (got_brain, cwd, task, answer)
+                    return True, "", out, model
+
+                with mock.patch.object(dispatch, "run_one", run_one), \
+                     mock.patch.object(dispatch.win_subprocess, "run") as git_init:
+                    result = dispatch.billing_probe(
+                        now=1_800_000_000 + dispatch.BILLING_PROBE_EVERY,
+                        runs=runs,
+                        workdir=runs,
+                    )
+
+                self.assertEqual(result, [(brain, "back")])
+                self.assertEqual(seen["task"], dispatch.BILLING_TEXT_PROBE_TASK)
+                self.assertNotIn("hello.py", seen["task"])
+                self.assertNotIn("git commit", seen["task"])
+                self.assertEqual(seen["allowed"], "")
+                self.assertIsNone(seen["verify"])
+                self.assertFalse(os.path.exists(path))
+                git_init.assert_not_called()
+
+    def test_text_only_brain_does_not_clear_on_a_different_reply(self):
+        with tempfile.TemporaryDirectory() as runs:
+            path = self.remember(runs, "groq")
+
+            def run_one(brain, task, cwd, allowed, timeout, model=None):
+                # The expected text appears in the log header as part of the task. It must not count as the reply.
+                out = "# brain=groq model=test cwd=%s\n# task: %s\n\na different reply" % (cwd, task)
+                return True, "", out, model
+
+            with mock.patch.object(dispatch, "run_one", run_one):
+                result = dispatch.billing_probe(
+                    now=1_800_000_000 + dispatch.BILLING_PROBE_EVERY,
+                    runs=runs,
+                    workdir=runs,
+                )
+
+            self.assertEqual(result, [("groq", "failed")])
+            self.assertTrue(os.path.exists(path))
+
+    def test_agent_probe_keeps_the_hello_commit_and_verify(self):
+        for brain in ("qwen", "grok"):
+            with self.subTest(brain=brain), tempfile.TemporaryDirectory() as runs:
+                path = self.remember(runs, brain)
+                seen = {}
+
+                def run_one(got_brain, task, cwd, allowed, timeout, model=None):
+                    seen.update(brain=got_brain, task=task, allowed=allowed, verify=dispatch.VERIFY_CMD)
+                    return True, "", "", model
+
+                with mock.patch.object(dispatch, "run_one", run_one), \
+                     mock.patch.object(dispatch.win_subprocess, "run") as git_init:
+                    result = dispatch.billing_probe(
+                        now=1_800_000_000 + dispatch.BILLING_PROBE_EVERY,
+                        runs=runs,
+                        workdir=runs,
+                    )
+
+                self.assertEqual(result, [(brain, "back")])
+                self.assertEqual(seen["brain"], brain)
+                self.assertEqual(seen["task"], dispatch.BILLING_PROBE_TASK)
+                self.assertEqual(seen["allowed"], "Read,Write,Edit,Bash")
+                self.assertEqual(seen["verify"], dispatch.BILLING_PROBE_VERIFY)
+                self.assertFalse(os.path.exists(path))
+                git_init.assert_called_once_with(["git", "init", "-q", runs], capture_output=True)
 
 
 class NvidiaPick(unittest.TestCase):
