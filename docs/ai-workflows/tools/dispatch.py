@@ -1890,16 +1890,63 @@ def remote_heads(cwd):
         return None
 
 
+def _push_source_refs(cwd):
+    """この worktree から push 元にしたと言える ref。
+
+    fetch だけでも commit object と refs/remotes/* は共有の object store に入るため、それらは出所の証拠にしない。
+    refs/heads のうち別の worktree が開いている branch も、その別セッションの push 元なので除く。
+    worktree 一覧を読めないときは refs/heads を全部除き、誤って別セッションを違反扱いしない側に倒す。
+    """
+    def run(*args):
+        try:
+            return win_subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+        except Exception:
+            return None
+
+    top = run("rev-parse", "--show-toplevel")
+    here = os.path.normcase(os.path.realpath(top.stdout.strip())) if top and top.returncode == 0 else None
+    worktrees = run("worktree", "list", "--porcelain")
+    other_branches, wt = set(), None
+    worktrees_known = bool(here and worktrees and worktrees.returncode == 0)
+    if worktrees_known:
+        for line in worktrees.stdout.splitlines():
+            if line.startswith("worktree "):
+                wt = os.path.normcase(os.path.realpath(line[len("worktree "):]))
+            elif line.startswith("branch ") and wt != here:
+                other_branches.add(line[len("branch "):])
+
+    refs = run("for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags")
+    sources = ["HEAD"] if here else []
+    if refs and refs.returncode == 0:
+        for ref in refs.stdout.splitlines():
+            if ref.startswith("refs/tags/") or (worktrees_known and ref.startswith("refs/heads/") and ref not in other_branches):
+                sources.append(ref)
+    return sources
+
+
 def pushed_from_here(before, after, cwd):
-    """実行中に origin で増えた・動いたブランチのうち、その先頭がこの手元にある（＝ここから push された）もの。
-    同じ時間に別のセッションが push したブランチは、手元に無い sha なので数えない。"""
+    """実行中に origin で増えた・動いた branch のうち、この worktree の HEAD・branch・tag から届くもの。
+
+    commit object があるだけでは数えない。別セッションの fetch は refs/remotes/* に、別 worktree の push 元は
+    その worktree が開いている refs/heads にだけ届くため、並行した別セッションの push をここからの push と誤認しない。
+    """
     if before is None or after is None:
         return []
     moved = [ref for ref, sha in after.items() if before.get(ref) != sha]
+    sources = _push_source_refs(cwd)
     hits = []
     for ref in moved:
-        if win_subprocess.run(["git", "cat-file", "-e", after[ref] + "^{commit}"], cwd=cwd, capture_output=True).returncode == 0:
-            hits.append(ref)
+        for source in sources:
+            try:
+                reachable = win_subprocess.run(
+                    ["git", "merge-base", "--is-ancestor", after[ref], source + "^{commit}"],
+                    cwd=cwd, capture_output=True,
+                ).returncode == 0
+            except Exception:
+                reachable = False
+            if reachable:
+                hits.append(ref)
+                break
     return hits
 
 
