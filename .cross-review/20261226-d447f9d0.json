@@ -1,0 +1,43 @@
+{
+  "reviewedSha": "d447f9d039ef9a39bee1847beaedba8013f2bfa2",
+  "base": "40be50da933e29f18144a9e860867c1c157531ce",
+  "at": "2026-12-26T07:35:33+00:00",
+  "fixedBy": "codex",
+  "what": "probe-spent が文章専用の頭脳（groq・gemini など）を戻せない（#536）",
+  "why": "Issue kimito-link/web-ios-android#559 の自動実装（job-runner）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_billing.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 74h09m)"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 807,
+      "log": "20261226-162203-review-grok.log",
+      "fenced": true,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 745,
+          "reason": "文章頭脳はログ本文全体が `billing-probe-ok` と完全一致したときだけ `billing_clear`（747行）する。`run_one` は同じログを `heavy_slot.run` の `log` と `stdout` に渡し（1676行）、スロットが全部使用中のとき `heavy_slot.py:177` が本文の先頭に待ち行を書く。モデルが指定の1行だけ返しても一致が外れ、750–752行は `probed` だけ更新して cooldown を残す。",
+          "handled": ""
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "直した AI (codex) と同じ系統なので頼まない"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
