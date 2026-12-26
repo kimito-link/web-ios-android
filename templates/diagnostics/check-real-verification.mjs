@@ -27,6 +27,8 @@
  *      ★2026-12-09 見直し: 以前は「ほかの未確認が1件でも開いていれば赤」。前の PR の本番確認（マージ後にしかできないもの）が
  *        残っているだけで、関係ない次の PR まで止まり、本人の方針「聞かずにマージ」と合わなかった（linebot #345・linktree #614 で実際に詰まった）。
  *        7 日以内の未確認は W1（週1）と同じ基準で見守り、7 日を超えたものだけ新しい PR を止める。作成日が分からない Issue は古い扱い（止める側に倒す）。
+ *        本番待ち: ラベル verify-awaiting-prod も付き、本文に「本番待ち期限: YYYY-MM-DD」（今日から31日以内）がある Issue は、その日の終わり（JST）まで R3b・W1 から外す。
+ *        期限を過ぎた・期限が無い・読めない・31日より先は、今までどおり古い扱い（fail-closed）。2026-12-26 りんくが決定カードで選んだ。
  *        自分の PR の未確認に Issue と理由を書かせる R3 はそのまま。
  *   R4 画面のファイル（html/css/jsx/tsx/vue/svelte/astro/swift/kt/dart）が変わったのに、
  *      画面を見た `実地:` の行（画面・スクショ・Playwright・Appium・エミュレータ・ブラウザ）か `未確認:` が無い、
@@ -78,6 +80,10 @@ export const NATIVE_UI_RE = /\.(swift|kt|dart)$|(^|\/)res\/layout\//i;
 export const CANNOT_TRY_RE = /(切れ|オフライン|つながらな|繋がらな|届かな|実機が無|実機がな|ログインが要|本人のログイン|審査|権限が無|権限がな|課金|お金|有料|鍵が無|鍵がな|待ち時間|時間がかか|日付|期限|来週|明日|マージ後|デプロイ後|デプロイで)/;
 // ★2026-12-09: 「マージ後のデプロイで本番に出る」も試せない理由に数える（本番の確認はマージ前には物理的にできない）。
 export const PENDING_LABEL = 'verify-pending';
+/** 本番か実機での確認を待っている未確認。期限つきで R3b・W1 から外す（期限は本文の「本番待ち期限: YYYY-MM-DD」）。 */
+export const AWAITING_PROD_LABEL = 'verify-awaiting-prod';
+export const AWAITING_PROD_MAX_MS = 31 * 24 * 3600 * 1000;
+const AWAITING_PROD_DEADLINE_RE = /本番待ち期限\s*[:：]\s*(\d{4})-(\d{2})-(\d{2})/;
 // 画面のファイル
 export const UI_FILE_RE = /\.(html?|css|scss|sass|less|jsx|tsx|vue|svelte|astro|swift|kt|dart)$|(^|\/)res\/layout\/.*\.xml$/i;
 
@@ -210,7 +216,23 @@ export function nameOf(path) {
  *   files=変わったファイル、text=PR 本文＋コミット文、uiAdded=画面のファイルに足した行、openPending=開いている verify-pending の Issue
  */
 export const STALE_PENDING_MS = 7 * 24 * 3600 * 1000;
+/** 本番待ちの期限（その日の終わり JST の時刻）。ラベルが無い・期限が無い・読めない・31日より先なら null。 */
+export function awaitingProdUntil(i, now = Date.now()) {
+  const labels = (i?.labels || []).map((l) => (typeof l === 'string' ? l : l?.name));
+  if (!labels.includes(AWAITING_PROD_LABEL)) return null;
+  const m = AWAITING_PROD_DEADLINE_RE.exec(String(i?.body ?? ''));
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const end = Date.UTC(y, mo - 1, d + 1) - 9 * 3600 * 1000; // 翌日 0:00 JST
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return null;
+  if (end - now > AWAITING_PROD_MAX_MS) return null;
+  return end;
+}
+
 export function isStalePending(i, now = Date.now()) {
+  const until = awaitingProdUntil(i, now);
+  if (until != null && now < until) return false;
   const t = Date.parse(i?.createdAt ?? '');
   return !Number.isFinite(t) || now - t > STALE_PENDING_MS;
 }
@@ -248,7 +270,7 @@ export function judge({ files, text, uiAdded = [], openPending = null, now = Dat
   if (pending.length && Array.isArray(openPending)) {
     const mine = new Set(pending.flatMap((p) => [...p.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))));
     const others = openPending.filter((i) => !mine.has(i.number) && isStalePending(i, now));
-    if (others.length) problems.push({ id: 'R3b', msg: `ほかの未確認（${others.slice(0, 3).map((i) => '#' + i.number).join('・')}）が 7 日を超えて開いている。先に確かめて閉じてから、新しい未確認を足す` });
+    if (others.length) problems.push({ id: 'R3b', msg: `ほかの未確認 ${others.length} 件（${others.slice(0, 3).map((i) => '#' + i.number).join('・')}${others.length > 3 ? ' ほか' : ''}）が 7 日を超えて開いている。先に確かめて閉じてから、新しい未確認を足す` });
   }
   if (evidence.length === 0 && pending.length === 0) {
     problems.push({ id: 'R1', msg: '`実地: <どこで何をした> → <見えた結果>` の行も `未確認: <何を>（#Issue）` の行も無い。動きが変わる PR は、実際の場所で動かした結果を書く' });
@@ -308,7 +330,7 @@ export async function fetchOpenPending(env = process.env) {
       headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'check-real-verification' },
     });
     if (!res.ok) return null;
-    return (await res.json()).filter((i) => !i.pull_request).map((i) => ({ number: i.number, createdAt: i.created_at, title: i.title }));
+    return (await res.json()).filter((i) => !i.pull_request).map((i) => ({ number: i.number, createdAt: i.created_at, title: i.title, labels: (i.labels || []).map((l) => l?.name ?? l), body: i.body || '' }));
   } catch {
     return null;
   }
@@ -376,6 +398,13 @@ export function runSelftest() {
     ['R3b ほかの未確認が7日以内なら止めない（前のPRの本番確認待ちで次のPRを止めない）', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-05T00:00:00Z' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
     ['R3 「マージ後のデプロイで本番に出る」は試せない理由に数える', () => !ids(J(['src/app.mjs'], '未確認: 本番のあいさつ（マージ後のデプロイで本番に出るため。#345）')).includes('R3')],
     ['R3b 作成日の分からない未確認は古い扱いで止める', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300 }] })).includes('R3b')],
+    ['R3b 本番待ちのラベルと期限内なら外す', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending', 'verify-awaiting-prod'], body: '本番待ち期限: 2026-01-20' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['R3b 本番待ちでも期限を過ぎたら赤', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending', 'verify-awaiting-prod'], body: '本番待ち期限: 2026-01-08' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['R3b 本番待ちのラベルだけで期限が無いなら赤', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending', 'verify-awaiting-prod'], body: '本番で確かめる' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['R3b 期限があってもラベルが無いなら赤', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending'], body: '本番待ち期限: 2026-01-20' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['R3b 期限が31日より先なら赤（無期限の棚上げにしない）', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending', 'verify-awaiting-prod'], body: '本番待ち期限: 2026-03-01' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['R3b 存在しない日付の期限は赤', () => ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }, { number: 300, createdAt: '2026-01-01T00:00:00Z', labels: ['verify-pending', 'verify-awaiting-prod'], body: '本番待ち期限: 2026-01-32' }], now: Date.parse('2026-01-09T00:00:00Z') })).includes('R3b')],
+    ['W1 本番待ちの期限内は赤にしない', () => judgeWeekly([{ number: 1, createdAt: '2026-01-01T00:00:00Z', title: 'x', labels: [{ name: 'verify-pending' }, { name: 'verify-awaiting-prod' }], body: '本番待ち期限: 2026-01-20' }], Date.parse('2026-01-09T00:00:00Z')).exit === EXIT.PASS],
     ['自分の未確認だけなら R3b にしない', () => !ids(J(['src/app.mjs'], '未確認: 最大化（PC が切れていた。#410）', { openPending: [{ number: 410 }] })).includes('R3b')],
     ['R4 画面が変わったのに画面を見ていないのは赤', () => ids(J(['site/index.html'], '実地: curl https://kimito-skill.link → 200')).includes('R4')],
     ['R4 分かりやすさが無いのは赤', () => ids(J(['site/index.html'], '実地: Playwright で本番の index を撮った → ボタンが見える')).includes('R4')],
