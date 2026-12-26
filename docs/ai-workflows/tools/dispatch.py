@@ -1814,10 +1814,53 @@ OPENCODE_BASH_DENY = [
 OPENCODE_WORKTREE_RULES = [("*git*worktree add*", "deny"), ("*git*worktree add*_worktrees*", "allow")]
 
 
-def opencode_bash_rules(base=None):
+def _opencode_path_spellings(path):
+    """OpenCode の glob に並べる絶対パス表記。Windows は区切り・ドライブ文字大小・/c/ を同じ場所として扱う。"""
+    path = os.path.abspath(path).rstrip("\\/")
+    spellings = {path, path.replace("\\", "/")}
+    drive, tail = os.path.splitdrive(path)
+    if drive:
+        for letter in (drive[0].lower(), drive[0].upper()):
+            spellings.add(letter + ":" + tail)
+            spellings.add((letter + ":" + tail).replace("\\", "/"))
+            spellings.add("/" + letter + tail.replace("\\", "/"))
+    return sorted(spellings)
+
+
+def _opencode_absolute_path_rules(cwd):
+    """cwd・RUNS・同じリポ専用 scratch/worktree 以外の絶対パスを bash から見せない規則。"""
+    roots = [cwd, RUNS, *github_shared_dirs(cwd)]
+    windows = bool(os.path.splitdrive(os.path.abspath(cwd))[0])
+    if windows:
+        # Drive paths (C:\\x, C:/x, either case) and Git Bash paths (/c/x). A token boundary avoids treating https:// as a path.
+        absolute = [
+            "?:\\*", "?:/*", "* ?:\\*", "* ?:/*", '*"?:\\*', '*"?:/*', "*'?:\\*", "*'?:/*",
+            "/?/*", "* /?/*", '*"/?/*', "*'/?/*",
+        ]
+    else:
+        absolute = ["/*", "* /*", '*"/*', "*'/*"]
+    rules = [(pattern, "deny") for pattern in absolute]
+    for root in roots:
+        for spelling in _opencode_path_spellings(root):
+            rules.append(("* " + spelling, "allow"))
+            rules.append(("* " + spelling + "\\*", "allow"))
+            rules.append(("* " + spelling + "/*", "allow"))
+            for quote in ('"', "'"):
+                rules.append(("*" + quote + spelling + quote + "*", "allow"))
+                rules.append(("*" + quote + spelling + "\\*", "allow"))
+                rules.append(("*" + quote + spelling + "/*", "allow"))
+            rules.append((spelling, "allow"))
+            rules.append((spelling + "\\*", "allow"))
+            rules.append((spelling + "/*", "allow"))
+    return rules
+
+
+def opencode_bash_rules(base=None, cwd=None):
     """OpenCode の bash の権限（順番つき）。base は先頭に置く既定（dispatch は {"*": "allow"}）。最後に合う規則が勝つ。"""
     bash = dict(base or {})
     bash.update(OPENCODE_WORKTREE_RULES)
+    if cwd:
+        bash.update(_opencode_absolute_path_rules(cwd))
     bash.update({pat: "deny" for pat in OPENCODE_BASH_DENY})
     return bash
 
@@ -1859,7 +1902,7 @@ def opencode_guard(env, cwd=None):
     except ValueError:
         conf = {}
     perm = conf.setdefault("permission", {})
-    perm["bash"] = opencode_bash_rules({"*": "allow"})
+    perm["bash"] = opencode_bash_rules({"*": "allow"}, cwd=cwd)
     # 2026-12-09 PC 実走: 長い・cmd.exe の特別な文字を含む依頼は spool_task() が RUNS の task-*.txt で渡すが、OpenCode は作業フォルダの
     # 外を external_directory として headless で自動拒否し（"auto-rejecting"）、sakura・hydrogen・cf が依頼を読めないまま rc=0 で終わっていた。
     # 読ませるのは dispatch 自身が書く RUNS だけ（ほかの外のフォルダは OpenCode の既定のまま）。
