@@ -75,7 +75,7 @@ export const GENERATED_RE = /(^|\/)(dist|build|\.next|\.vercel|out|prerendered)\
 // 文書でも AI の動きを変えるもの（読まれて行動が変わる）
 export const BEHAVIOR_DOC_RE = /(^|\/)(CLAUDE|AGENTS|SKILL)\.md$|(^|\/)\.claude\//;
 // 検査・hook・CI 設定（その検査を本物のデータに当てた結果を実地に数える）
-export const TOOLING_RE = /(^|\/)(\.claude\/hooks|templates\/diagnostics|templates\/scripts|scripts|\.github\/workflows|templates\/workflows)\/|(^|\/)(decisions|features)\.json$|(^|\/)\.claude\/settings\.json$/;
+export const TOOLING_RE = /(^|\/)(\.claude\/hooks|templates\/diagnostics|templates\/scripts|scripts|\.github\/workflows|templates\/workflows)\/|(^|\/)(decisions|features|verify-pending-age-exclude)\.json$|(^|\/)\.claude\/settings\.json$/;
 // Playwright で撮れない画面（ネイティブ）
 export const NATIVE_UI_RE = /\.(swift|kt|dart)$|(^|\/)res\/layout\//i;
 // 試せない理由の語
