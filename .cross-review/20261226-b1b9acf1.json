@@ -1,0 +1,25 @@
+{
+  "reviewedSha": "b1b9acf1a1a84c75f7b1d918d830dc8cfe23e4ae",
+  "base": "8b920e38a4e6966e6ae08969d337544ad41cd85d",
+  "at": "2026-12-26T03:50:06+00:00",
+  "fixedBy": "Grok (Cursor Cloud)",
+  "what": "R3b/W1 で verify-pending-age-exclude.json の番号を7日超止めから外す",
+  "why": "本番・実機待ちの古い verify-pending で関係ない PR が止まる（動員 #346・#348・#350）。りんく決定「本番待ちとして外す」",
+  "files": [
+    "templates/diagnostics/check-real-verification.mjs",
+    "templates/diagnostics/verify-pending-age-exclude.json.example"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity は 12/29 18:31 JST まで枠切れ"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "Codex はクレジット切れ"
+    }
+  ],
+  "note": "使えるレビュー役が無い（決まり7）。代わりに selftest 59件と judge への偽 openPending 当てで確かめた"
+}
