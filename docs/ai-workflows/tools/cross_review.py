@@ -55,7 +55,8 @@ CLI_PROMPT = ("Read the file %s/TASK.txt in the current folder (UTF-8) and carry
 FENCED = {"grok"}  # 写しの外を読めなくできると、目印のファイルで試した役 (2026-12-25 会社PC grok 1.0.116)。試していない役を足さない
 SEVERITIES = ["重大", "高", "中", "低"]
 FINDING_RE = re.compile(r"^\s*(?:[-*・]\s*)?[\[【(（]?\s*(重大|高|中|低)\s*[\]】)）]?\s*[:：]?\s*`?([^\s`:：]+?):(\d+)(?:[-~〜]\d+)?`?\s*(?:—|–|-|:|：)?\s*(.+?)\s*$")
-NONE_RE = re.compile(r"^\s*`?(指摘なし|no (findings|issues))`?\s*[。.]?\s*$", re.I | re.M)  # 依頼文の中の「指摘なし」には当てない (行まるごとだけ)
+# 行まるごと、または文の区切りのあとの行末 (grok は「…照合します。指摘なし」と締める)。依頼文の「`指摘なし` とだけ書いて」は行末でないので当てない
+NONE_RE = re.compile(r"(?:^|[。．.!！?？:：、])[ \t　]*`?(指摘なし|no (findings|issues))`?[ \t　]*[。.]?[ \t　]*$", re.I | re.M)
 
 
 def family(name):
@@ -578,6 +579,9 @@ def selftest():
     f2, none2 = parse_findings("指摘なし")
     cases.append(("指摘なしを読む", f2 == [] and none2))
     cases.append(("依頼文の中の「指摘なし」は答えに数えない", not parse_findings(p)[1]))
+    cases.append(("文末の「指摘なし」も読む (grok の締め方)", parse_findings("差分を読み、呼び出し元と照合します。指摘なし")[1]
+                  and parse_findings("確認しました。 `指摘なし`。")[1]))
+    cases.append(("行の途中の「指摘なし」は数えない", not parse_findings("指摘なしとは言えない")[1]))
     f4, _ = parse_findings("[高] ./.claude/hooks/a.mjs:3 — x")
     cases.append(("先頭の ./ だけ外し、.claude の点は残す", f4[0]["file"] == ".claude/hooks/a.mjs"))
     f3, _ = parse_findings("【高】 `app/pay.tsx:42` : 二重送信を防いでいない")
