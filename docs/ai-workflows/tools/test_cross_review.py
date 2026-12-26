@@ -20,6 +20,23 @@ class SelfTest(unittest.TestCase):
         self.assertEqual(cr.selftest(), 0)
 
 
+class ParseFindings(unittest.TestCase):
+    def test_grok_last_line_ending_with_shiteki_nashi_is_zero_findings(self):
+        """2026-12-24 本番: grok の答えは1行で、文末が「照合します。指摘なし」。
+        行まるごとの「指摘なし」だけを見ると、答えの形が合わない (unavailable) になった。"""
+        text = ("差分は読むだけにします。`git diff HEAD~1 HEAD` で対象4ファイルの変更を確認します。"
+                "差分の意図は把握しました。指摘が残っていないか、`LineCtaButton`・料金の JSON-LD・"
+                "`window` 前提をコードで照合します。指摘なし\n")
+        findings, said_none = cr.parse_findings(text)
+        self.assertEqual(findings, [])
+        self.assertTrue(said_none)
+        # 指摘がある答えは、最後の行が文末「指摘なし」でも今までどおり読む
+        mixed = "[高] src/login.ts:10 — 戻り先を検証していない\n照合します。指摘なし"
+        findings, said_none = cr.parse_findings(mixed)
+        self.assertEqual([(f["severity"], f["file"], f["line"]) for f in findings], [("高", "src/login.ts", 10)])
+        self.assertFalse(said_none)
+
+
 @unittest.skipIf(os.name == "nt" or not shutil.which("sh") or not shutil.which("node"), "sh と node が要る")
 class ReadOnly(unittest.TestCase):
     def setUp(self):
