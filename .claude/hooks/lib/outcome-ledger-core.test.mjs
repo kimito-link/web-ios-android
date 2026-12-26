@@ -1,5 +1,7 @@
 // outcome-ledger-core のテスト。純関数 validateRecord / dedupKey / appendIfNew / parseLedger / makeRecord を直接叩く。
 import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   SCHEMA_VERSION,
   HOOKS,
@@ -129,5 +131,26 @@ describe('makeRecord', () => {
     const r = makeRecord({ hook: 'nope', sessionId: 'session_1', toolUseId: 'toolu_1', reasonCategory: 'x' });
     expect(r.ok).toBe(false);
     expect(r.record).toBe(null);
+  });
+});
+
+describe('HOOKS と呼び出し側の突き合わせ(#540)', () => {
+  // recordOutcome を呼ぶ hook が HOOKS に無いと makeRecord が invalid にして黙って捨てる。名前の漏れをここで止める。
+  it('recordOutcome に渡す hook 名はすべて HOOKS にある', () => {
+    const dir = fileURLToPath(new URL('..', import.meta.url));
+    const missing = [];
+    let seen = 0;
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))) {
+      const src = readFileSync(dir + f, 'utf8');
+      if (!/recordOutcome\(/.test(src)) continue;
+      const constHook = src.match(/const HOOK\s*=\s*'([a-z0-9-]+)'/)?.[1];
+      for (const m of src.matchAll(/hook:\s*(?:'([a-z0-9-]+)'|(HOOK)\b)/g)) {
+        const name = m[1] || constHook;
+        seen++;
+        if (!name || !HOOKS.includes(name)) missing.push(`${f}: ${name || '(HOOK 定数が読めない)'}`);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(missing).toEqual([]);
   });
 });

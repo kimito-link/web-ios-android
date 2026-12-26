@@ -28,7 +28,7 @@
 
 export const SCHEMA_VERSION = 1;
 
-/** 結末を記録してよい hook(ブロッキング3本＋ratchet＋注意だけの5本)。 */
+/** 結末を記録してよい hook(ブロッキング3本＋ratchet＋注意だけの5本＋Stop の止め4本・注意1本)。 */
 export const HOOKS = Object.freeze([
   'require-claude-md-read',
   'guard-external-actions',
@@ -39,6 +39,12 @@ export const HOOKS = Object.freeze([
   'check-target-file-reachability',
   'check-new-rule-has-machine-check',
   'warn-large-tool-output',
+  // 返事の終わり(Stop)で止める4本と、手作業を回す注意(2026-12-24 #540)。recordOutcome を呼んでいたのにここに無く、
+  // makeRecord が invalid にして黙って捨てていた。呼び出し側の名前がここに無ければ outcome-ledger-core.test.mjs が赤にする。
+  'guard-done-claim',
+  'guard-root-cause',
+  'guard-decision-recorded',
+  'nudge-delegate-verifiable',
 ]);
 
 export const DECISIONS = Object.freeze(['deny', 'allow', 'ask', 'warn']);
