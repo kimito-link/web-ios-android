@@ -1,0 +1,51 @@
+{
+  "reviewedSha": "442b5fd5bdaad8dd14799b4a6c2337dc111e9024",
+  "base": "40be50da933e29f18144a9e860867c1c157531ce",
+  "at": "2026-12-26T08:09:57+00:00",
+  "fixedBy": "codex",
+  "what": "cross_review: 並行する別セッションの push をレビュー役の約束違反と誤判定しない（#524・#534）",
+  "why": "Issue kimito-link/web-ios-android#558 の自動実装（job-runner）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_cross_review.py",
+    "docs/ai-workflows/tools/test_dispatch_outward_guard.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 73h37m)"
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 959,
+      "log": "20261226-165356-review-grok.log",
+      "fenced": true,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 1942,
+          "reason": "動いた remote の sha が source の祖先なら、ここからの push としている（`git merge-base --is-ancestor after[ref] source^{commit}` の戻り値が 0）。source は HEAD を常に含み（1919行）、tag は全部含む（1922行）。別 worktree の branch 名を `other_branches` から除いても（1915-1916行）、その commit がこの HEAD やいずれかの tag の祖先なら一致し、`cross_review.py` の 471-473行と `dispatch.py` の 1723-1725行で違反になる。1930-1931行は「別 worktree の push 元はその branch にだけ届く」とするが、別 worktree が開いている main の先端がこの HEAD の親である場合は HEAD から届く。`test_dispatch_outward_guard.py` の 188-192行と `test_cross_review.py` の 28",
+          "handled": ""
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 1941,
+          "reason": "動いた remote ref ごとに、全 tag と（worktree 一覧が読めたときの）refs/heads の数だけ `git merge-base` を起動する。この呼び出しと `_push_source_refs` の `run`（1901行）に timeout が無い。同じファイルの `remote_heads` は timeout=60（1885行）。subprocess が返らないと `pushed_from_here` が戻らず、`cross_review.py` 471行と `dispatch.py` 1723行は結果を出せない。",
+          "handled": ""
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "直した AI (codex) と同じ系統なので頼まない"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

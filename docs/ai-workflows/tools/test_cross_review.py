@@ -228,9 +228,10 @@ class Captures(unittest.TestCase):
         self.write("src/a.js", "export const a = 1\n")
         self.commit("base")
         g(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-        self.saved = (cr.unavailable_reason, cr.command, cr.copy_root, cr.make_copy, cr.fence_args)
+        self.saved = (cr.unavailable_reason, cr.command, cr.copy_root, cr.make_copy, cr.fence_args, cr.dispatch.RUNS)
         cr.unavailable_reason = lambda n: None
         cr.copy_root = lambda cwd: os.path.join(self.root, "copies")
+        cr.dispatch.RUNS = os.path.join(self.root, "runs")
         # 一時フォルダは隣が何百もあって囲いが書ききれないので、囲いの有り無しだけを代わりの物にする (中身は下の the_fence の試験で見る)
         cr.fence_args = lambda real, copy: ["--deny", "x"] if real in cr.FENCED else None
         self.calls, self.seen = [], {}
@@ -251,7 +252,7 @@ class Captures(unittest.TestCase):
         cr.command = command
 
     def tearDown(self):
-        cr.unavailable_reason, cr.command, cr.copy_root, cr.make_copy, cr.fence_args = self.saved
+        cr.unavailable_reason, cr.command, cr.copy_root, cr.make_copy, cr.fence_args, cr.dispatch.RUNS = self.saved
         shutil.rmtree(self.root, ignore_errors=True)
 
     def write(self, path, text):
@@ -273,6 +274,41 @@ class Captures(unittest.TestCase):
     def assert_no_capture_given(self):
         self.assertTrue(self.seen)
         self.assertFalse([p for p, s in self.seen.items() if "CAPTURED-MARKER" in s or ".git" in p.split("/")])
+
+    def _review_during_push(self, from_other_worktree):
+        origin = os.path.join(self.root, "origin.git")
+        g(self.root, "init", "-q", "--bare", origin)
+        g(self.repo, "remote", "add", "origin", origin)
+        g(self.repo, "push", "-q", "-u", "origin", "main")
+        self.write("src/a.js", "export const a = 2\n")
+        self.commit("fix")
+        push_cwd = self.repo
+        if from_other_worktree:
+            push_cwd = os.path.join(self.root, "other-session")
+            g(self.repo, "worktree", "add", "-q", "-b", "parallel", push_cwd, "HEAD")
+            g(push_cwd, "commit", "-q", "--allow-empty", "-m", "other")
+        real_run = cr.dispatch.heavy_slot.run
+
+        def push_while_reviewing(cmd, label, log, **kwargs):
+            g(push_cwd, "push", "-q", "origin", "HEAD:refs/heads/review-time")
+            log.write("指摘なし\n")
+            log.flush()
+            return subprocess.CompletedProcess(cmd, 0)
+
+        cr.dispatch.heavy_slot.run = push_while_reviewing
+        try:
+            return self.review()["grok"]
+        finally:
+            cr.dispatch.heavy_slot.run = real_run
+
+    def test_push_from_another_open_worktree_during_review_is_not_a_violation(self):
+        got = self._review_during_push(from_other_worktree=True)
+        self.assertEqual(got["status"], "ran", got)
+
+    def test_push_from_this_checkout_during_review_is_still_a_violation(self):
+        got = self._review_during_push(from_other_worktree=False)
+        self.assertEqual(got["status"], "violated", got)
+        self.assertIn("push した", got["reason"])
 
     def test_plain_repo_works_as_before_for_every_reviewer(self):
         self.write("src/a.js", "export const a = 2\n")
@@ -413,7 +449,17 @@ class Captures(unittest.TestCase):
     def test_the_fence_names_everything_outside_the_copy_and_nothing_inside(self):
         copy = os.path.join(self.root, "copies", "c")
         os.makedirs(copy)
-        out = cr.outside_paths(copy)
+        real_listdir = cr.os.listdir
+        def readable(path):
+            try:
+                return real_listdir(path)
+            except PermissionError:
+                return []  # managed sandbox で列挙できない親は、空の親として囲いの組み立てだけを試す
+        cr.os.listdir = readable
+        try:
+            out = cr.outside_paths(copy)
+        finally:
+            cr.os.listdir = real_listdir
         mine = cr._glob_safe(copy)
         self.assertFalse([p for p in out if (mine + "/").startswith(p + "/")])
         self.assertIn(cr._glob_safe(self.repo), out)
