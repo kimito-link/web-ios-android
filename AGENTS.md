@@ -6,8 +6,8 @@
 
 ## Codex での読み方と完了条件
 
-- `CLAUDE.md` へのリンクや Claude 専用の `@import` を自動読込済みの証拠にしない。下の開始手順で実ファイルを開く。
-- 最初の進捗で正本の役割と今回の制約・検証を短く示す。未読を既読と言わない。省略された出力は分けて読み直す。
+- リンクや Claude の `@import` だけで既読とせず、開始時に `CLAUDE.md` を開く。
+- 初報に正本の役割・制約・検証を短く記す。未読は未読とし、省略箇所は分けて読み直す。
 - 編集前に `git status --short --branch` と `.agent/coord.md` を見て担当ファイルを宣言。既存変更は残し、作業ブランチで今回のファイルだけ commit。
 - Codex 用スキルの入口は `.agents/skills/`。`.claude/skills/` の正本は要る所だけ読む。
 - Claude 専用 hook・ツールが Codex で動くと思わない。使えない検査は代わりの実行証拠か「未確認」と記録し、合格にしない。
@@ -22,13 +22,13 @@
 ## このキットの仕組み（一言ずつ）
 
 - API・LLM・GPU は[共通手順](docs/ai-workflows/FREE-RESOURCES-HOWTO.md) と `node scripts/free-resources.mjs` で端末内から探す。無許可の送信・課金は禁止。
-- **何か**: AI 開発の総合ルール（`CLAUDE.md`＝正本）とストア申請・Web・拡張の自動化の金型（`templates/`）の横断基盤。
-- **仕事の受け方**: Claude が `dispatch.py` で渡す。`[dispatch brief]` の「Done means …」のコマンドが合否。
-- **守らせ方**: CI（`npm run verify`・`no-regression`）と lint CHECK が赤にする。直したら検査を自分で走らせる。
-- **消してはいけない機能**: リポ直下の `features.json`。**進み具合と確定事項**: `handoff.md`。**本人が決めたこと**: `decisions.json`（下の台帳）。
-- **判断の軸**: 事業の数字（`docs/ai-rules/07`）→ 根本解決（`docs/ai-rules/27`）→ 人に聞かず決めて報告。
-- **定型の再利用**: 先に `node scripts/lookup-script.mjs "<作業>"` で既存の道具を探す。
-- **検査のパス**: 本文の `scripts/check-*.mjs` は `templates/scripts/` の下。
+- AI 開発の共通ルールとストア申請・Web・拡張の自動化用金型（`templates/`）をまとめた基盤。
+- Claude が `dispatch.py` で渡す仕事は `[dispatch brief]` の「Done means …」のコマンドで判定。
+- CI（`npm run verify`・`no-regression`）と lint CHECK で検査。修正後は自分で再検査。
+- 削除禁止の機能は直下の `features.json`、進捗と確定事項は `handoff.md`、本人の決定は `decisions.json`。
+- 判断は事業の数字（`docs/ai-rules/07`）→ 根本解決（`docs/ai-rules/27`）→ 人に聞かず決めて報告。
+- 定型作業はまず `node scripts/lookup-script.mjs "<作業>"` で道具を探す。
+- 本文の `scripts/check-*.mjs` は `templates/scripts/` 配下。
 
 ## いつも守ること（Claude Code の hook はあなたには効かないので、ここで止める）
 
@@ -107,6 +107,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - [`docs/ai-rules/26_WEB_APP_PARITY.md`](docs/ai-rules/26_WEB_APP_PARITY.md) — 26. Web とアプリの両立
 - [`docs/ai-rules/27_ROOT_CAUSE_ONLY.md`](docs/ai-rules/27_ROOT_CAUSE_ONLY.md) — 根本から直す
 - [`docs/ai-rules/28_USER_WALKTHROUGH.md`](docs/ai-rules/28_USER_WALKTHROUGH.md) — 28. ユーザー目線の点検（全アプリ共通）
+- [`docs/ai-rules/29_DESIGN_SYSTEM.md`](docs/ai-rules/29_DESIGN_SYSTEM.md) — 29. 公式デザインシステムを使って UI の基準を揃える
 
 ### 進め方（`docs/ai-workflows/`）
 
