@@ -31,6 +31,20 @@ describe("parseSitemap", () => {
   });
 });
 
+describe("parseSitemap（2026-12-29 別AIレビュー codex の指摘）", () => {
+  it("HTML や壊れた XML は unknown（0件の成功にしない）", () => {
+    expect(parseSitemap("<html><body>404</body></html>").kind).toBe("unknown");
+  });
+  it("<loc> の CDATA と実体参照を戻す", () => {
+    const xml = '<urlset><url><loc><![CDATA[https://a.example/x?p=1&q=2]]></loc></url><url><loc>https://a.example/y?p=1&amp;q=&#50;</loc></url></urlset>';
+    expect(parseSitemap(xml).entries.map((e) => e.loc)).toEqual(["https://a.example/x?p=1&q=2", "https://a.example/y?p=1&q=2"]);
+  });
+  it("コメントの中の <url> は拾わない", () => {
+    const xml = '<urlset><!-- <url><loc>https://a.example/old</loc></url> --><url><loc>https://a.example/new</loc></url></urlset>';
+    expect(parseSitemap(xml).entries.map((e) => e.loc)).toEqual(["https://a.example/new"]);
+  });
+});
+
 describe("pickRecent", () => {
   const now = new Date("2026-12-28T00:00:00Z");
   it("直近 days 日の更新だけ・日付なしは数えて外す・重複は1回", () => {

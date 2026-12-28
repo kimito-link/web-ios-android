@@ -36,14 +36,26 @@ if (!Number.isFinite(days) || days <= 0) fail("--days は正の数");
 
 const UA = "web-ios-android-indexnow/1.0";
 
-async function fetchText(url) {
+// sitemap と鍵ファイルは base と同じホストからだけ読む（子 sitemap の <loc> やリダイレクトで社内の住所などへ行かない。2026-12-29 別AIレビュー codex）
+const ownHost = new URL(base).host;
+function assertOwn(url, what) {
+  let u;
+  try { u = new URL(url); } catch { throw new Error(`${what} の URL が読めない: ${url}`); }
+  if (u.protocol !== "https:" || u.host !== ownHost) throw new Error(`${what} ${url} は ${ownHost} の https でない（読まない）`);
+}
+
+async function fetchText(url, what = "sitemap") {
+  assertOwn(url, what);
   const res = await fetch(url, { headers: { "user-agent": UA }, redirect: "follow" });
+  assertOwn(res.url || url, `${what}（リダイレクト先）`);
   if (!res.ok) throw new Error(`${url} が ${res.status}`);
   return res.text();
 }
 
 async function collectEntries(url, depth = 0) {
   const { kind, entries } = parseSitemap(await fetchText(url));
+  // HTML や壊れた XML を「0件」として成功にしない（同 codex）
+  if (kind === "unknown") throw new Error(`${url} は sitemap の XML でない（urlset も sitemapindex も無い）`);
   if (kind === "urlset") return entries;
   if (depth >= 1) throw new Error(`${url}: sitemap index が入れ子になっている`);
   const all = [];
@@ -72,12 +84,16 @@ if (noDate && noDate === entries.length) {
 
 const location = payloads[0]?.keyLocation ?? keyLocation ?? `${new URL(base).origin}/${key}.txt`;
 try {
-  const body = (await fetchText(location)).trim();
+  const body = (await fetchText(location, "鍵ファイル")).trim();
   if (body !== key) fail(`鍵ファイル ${location} の中身が鍵と違う`);
 } catch (e) {
   fail(`鍵ファイルが読めない: ${e.message}`);
 }
 
+if (payloads.length === 0 && picked.length > 0) {
+  // 選んだのに全部別ホストで外れた＝ --base の取り違え（www 付き・旧ドメイン）。0件のまま成功にしない（同 codex）
+  fail(`直近の更新 ${picked.length}件が全部 ${ownHost} と別ホスト。--base を sitemap の <loc> と同じホストにする`);
+}
 if (payloads.length === 0) {
   console.log("indexnow: 送るページなし（直近に更新したページが無い）");
   process.exit(0);
@@ -98,5 +114,10 @@ for (const p of payloads) {
   const r = interpretStatus(res.status);
   console.log(`indexnow: ${p.urlList.length}件 → ${r.message}`);
   if (!r.ok) failed = true;
+  if (res.status === 429) {
+    // 送りすぎと言われたら残りは送らない（続けるとスパム扱いの元。同 codex）
+    console.log("indexnow: 429 のため残りは次回に回す");
+    break;
+  }
 }
 process.exit(failed ? 1 : 0);

@@ -42,17 +42,18 @@ export const UNKNOWN_CAUSE_RE = /(原因(は|が)?(まだ)?(分かって|わか�
 // 当たった語のすぐ後ろ（日本語）・すぐ前（英語）だけを見る。毒の試験（「無効化すると3件落ちる」）も数えない。
 export const NEG_AFTER_RE = /^[^。、]{0,12}?(は?出さない|は?出しません|しない|しません|させない|せず|は禁止|は?避け|はやめ|のではなく|ではなく|でなく|ません)|^(と|ると|すると|たら|したら|れば)[^。]{0,20}(落ち|赤|失敗|fail)/i;
 export const NEG_BEFORE_RE = /(\bnot\b|\bno\b|\bnever\b|\bdon't\b|\bwithout\b)[^.]{0,15}$/i;
-export const CAUSE_RE = /(原因|真因|根本原因|(?<![A-Za-z])Root cause|(?<![A-Za-z])Cause)\s*[:：]\s*\S/i;
-export const PREVENT_RE = /(再発防止|二度と起きない仕組み|Prevention)\s*[:：]\s*\S/i;
+// [ \t]*: \s* だと改行をまたぎ、空の「直す前は赤:」でも次の行で通っていた（2026-12-29 別AIレビュー codex）
+export const CAUSE_RE = /(原因|真因|根本原因|(?<![A-Za-z])Root cause|(?<![A-Za-z])Cause)[ \t]*[:：][ \t]*\S/i;
+export const PREVENT_RE = /(再発防止|二度と起きない仕組み|Prevention)[ \t]*[:：][ \t]*\S/i;
 // 2026-12-28 りんく「私が気づく前に、何があればこれを検出できましたか？ それを追加し、あなたの修正がなければ失敗することを見せてください」。
 // 再発防止の検査が本当に効くかは、直しを外して赤になるのを見たときだけ分かる（正本 docs/ai-rules/30_SHIFT_LEFT.md）。
-export const RED_BEFORE_RE = /(直す前は赤|Red without fix)\s*[:：]\s*\S/i;
-export const NO_DETECT_RE = /(検出不要|No detector)\s*[:：]\s*\S/i;
+export const RED_BEFORE_RE = /(直す前は赤|Red without fix)[ \t]*[:：][ \t]*\S/i;
+export const NO_DETECT_RE = /(検出不要|No detector)[ \t]*[:：][ \t]*\S/i;
 export const TEMP_DECLARED_RE = /一時対応|temporary/i;
 export const ISSUE_RE = /((?<![&\w])#\d{2,}\b|github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+)/;
 // 本人の発言が不具合・直しの話か（このターンの判定を (b)〜(d) まで広げるか）
 export const DEFECT_RE = /((?<![見み])直して|(?<![見み])なおして|治して|直ってない|なおってない|治ってない|直らない|なおらない|不具合|バグ|エラー|おかしい|壊れ|こわれ|落ちる|落ちた|おちる|動かない|うごかない|表示されない|出てこない|消えた|きえた|真っ白|まっしろ|真っ黒|まっくろ|チカチカ|ちかちか|(検査|チェック|CI|テスト)が?赤|失敗|再発|根本|表面|応急|対処療法|対症療法|\bbug\b|\berror\b|\bbroken\b|\bcrash|\bfail)/i;
-export const EXEMPT_RE = /根本不要\s*[:：]\s*\S/;
+export const EXEMPT_RE = /根本不要[ \t]*[:：][ \t]*\S/;
 
 /**
  * 本人の発言の頭だけ（貼り付けた資料・文字起こし・状態速報の本文で当てない）。

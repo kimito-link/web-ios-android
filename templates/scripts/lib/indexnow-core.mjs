@@ -19,16 +19,30 @@ export function isValidKey(key) {
  * @returns {{ kind: "urlset" | "index", entries: { loc: string, lastmod: string | null }[] }}
  */
 export function parseSitemap(xml) {
-  const kind = /<sitemapindex[\s>]/i.test(xml) ? "index" : "urlset";
+  // コメントの中の <url> は拾わない・<loc> の CDATA と実体参照は戻す（2026-12-29 別AIレビュー codex）
+  const text = String(xml).replace(/<!--[\s\S]*?-->/g, "");
+  const kind = /<sitemapindex[\s>]/i.test(text) ? "index" : /<urlset[\s>]/i.test(text) ? "urlset" : "unknown";
+  if (kind === "unknown") return { kind, entries: [] };
   const tag = kind === "index" ? "sitemap" : "url";
-  const blocks = xml.match(new RegExp(`<${tag}[\\s>][\\s\\S]*?</${tag}>`, "gi")) ?? [];
+  const blocks = text.match(new RegExp(`<${tag}[\\s>][\\s\\S]*?</${tag}>`, "gi")) ?? [];
   const entries = blocks
     .map((b) => ({
-      loc: (b.match(/<loc>\s*([\s\S]*?)\s*<\/loc>/i)?.[1] ?? "").replace(/&amp;/g, "&").trim(),
-      lastmod: b.match(/<lastmod>\s*([\s\S]*?)\s*<\/lastmod>/i)?.[1]?.trim() ?? null,
+      loc: decodeXml(b.match(/<loc>\s*([\s\S]*?)\s*<\/loc>/i)?.[1] ?? ""),
+      lastmod: decodeXml(b.match(/<lastmod>\s*([\s\S]*?)\s*<\/lastmod>/i)?.[1] ?? "") || null,
     }))
     .filter((e) => e.loc);
   return { kind, entries };
+}
+
+/** <![CDATA[…]]> を外し、XML の実体参照を戻す。 */
+export function decodeXml(v) {
+  const m = String(v).trim().match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);
+  if (m) return m[1].trim();
+  return String(v)
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&amp;/g, "&").trim();
 }
 
 /**
