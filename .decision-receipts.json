@@ -961,6 +961,25 @@
       "scopePaths": [
         "templates/diagnostics/check-shift-left.mjs"
       ]
+    },
+    {
+      "at": "2026-12-28T20:59:48.930Z",
+      "responsibility": "sitemap-lastmod-from-content",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/scripts/sitemap-lastmod.mjs",
+      "scopePaths": [
+        "templates/scripts/sitemap-lastmod.mjs",
+        "templates/scripts/sitemap-lastmod.test.mjs"
+      ]
+    },
+    {
+      "at": "2026-12-28T21:05:06.055Z",
+      "responsibility": "shift-left-install-by-lockfile",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/diagnostics/shift-left-install.test.mjs"
+      ]
     }
   ]
 }

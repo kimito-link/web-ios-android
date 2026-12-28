@@ -38,6 +38,13 @@ node templates/scripts/indexnow-submit.mjs --base https://reviewcheck.jp --key <
 - **`<lastmod>` は本当に中身が変わった日にする。** ビルドした時刻を全ページに入れている sitemap
   （2026-12-28 時点の reviewcheck.jp がそう）だと、ビルドのたびに全ページが「更新」になり、毎週全部を送ることになる。
   ページ数が少ないうちは害は小さいが、送りすぎは 429（送りすぎ）やスパム扱いの元になるので、ページが増える前に直す。
+  道具は [`sitemap-lastmod.mjs`](sitemap-lastmod.mjs)（各リポの `scripts/` に写し、`check-drift` の PAIRS で見張る）。
+  ページ→元ファイルの対応表 JSON を各リポに置き、日付は次のどちらかで出す。分からないときはビルド日に戻さず止める。
+  - **git**: 元ファイルを最後に変えたコミットの日。GitHub Actions でビルドするサイト（`actions/checkout` に `fetch-depth: 0`）。
+    例: すれ違ひ・doin・エクソソーム。
+  - **table**: 対応表に中身のハッシュと日付を持たせてコミットする。Vercel の Git 連携のように浅い clone でビルドするサイト。
+    中身を変えた PR で `--update-table` を流し、CI と prebuild の `--check-table` が直し忘れを赤にする。例: kimito.link。
+  - テストには `--check-map public/sitemap.xml`（履歴なしで、sitemap の全ページが対応表にあるかだけ見る）。
 - 鍵はリポの Variables に入れる（Secrets にしない）。サイトに公開している値なので隠す意味がなく、隠すと設定の手間だけ増える。
 - 送ったからといって必ず載るわけではない。載るかどうかは検索エンジンが決める。
 

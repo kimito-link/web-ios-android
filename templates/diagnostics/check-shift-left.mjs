@@ -175,11 +175,28 @@ function exec(argv, cwd, timeoutSec = 600) {
   return { code: r.status == null ? 124 : r.status, out: String(r.stdout || '') + String(r.stderr || '') + (r.error ? String(r.error.message) : '') };
 }
 
+/**
+ * 依存を入れるコマンド。リポが使っているパッケージ管理（lock のファイル）に合わせる。
+ * ★2026-12-28: pnpm のリポ（pnpm-lock.yaml）で npm install を走らせ、peer の食い違いで入らず「測れない」で赤になっていた
+ *   （surechigai-romi.link#336・doin-challenge.com#533）。pnpm・yarn は package.json の packageManager の版を npx で呼ぶ。
+ */
+export function installCommand(root) {
+  let pm = '';
+  try {
+    pm = String(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).packageManager || '');
+  } catch {}
+  const pinned = (name, fallback) => (pm.startsWith(`${name}@`) ? pm.split('+')[0] : `${name}@${fallback}`);
+  if (existsSync(join(root, 'pnpm-lock.yaml'))) return ['npx', '--yes', pinned('pnpm', '9'), 'install', '--frozen-lockfile', '--ignore-scripts'];
+  if (existsSync(join(root, 'yarn.lock'))) return ['npx', '--yes', pinned('yarn', '1'), 'install', '--frozen-lockfile', '--ignore-scripts'];
+  if (existsSync(join(root, 'package-lock.json'))) return ['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'];
+  return ['npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund'];
+}
+
 /** 後の木に依存が無ければ入れる（node のコマンドがあり、lock があり、node_modules が無いとき）。 */
 function prepare(root, commands) {
   const needsNode = commands.some((c) => ['npx', 'npm'].includes(c.argv[0]));
   if (!needsNode || existsSync(join(root, 'node_modules')) || !existsSync(join(root, 'package.json'))) return null;
-  const argv = existsSync(join(root, 'package-lock.json')) ? ['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'] : ['npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund'];
+  const argv = installCommand(root);
   const r = exec(argv, root, 900);
   return r.code === 0 ? null : `依存を入れられない（${argv.join(' ')}）\n${tail(r.out)}`;
 }
