@@ -971,6 +971,15 @@
         "templates/scripts/sitemap-lastmod.mjs",
         "templates/scripts/sitemap-lastmod.test.mjs"
       ]
+    },
+    {
+      "at": "2026-12-28T21:05:06.055Z",
+      "responsibility": "shift-left-install-by-lockfile",
+      "decision": "LOCAL",
+      "canonicalSource": null,
+      "scopePaths": [
+        "templates/diagnostics/check-shift-left-install.test.mjs"
+      ]
     }
   ]
 }
