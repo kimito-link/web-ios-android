@@ -978,7 +978,7 @@
       "decision": "LOCAL",
       "canonicalSource": null,
       "scopePaths": [
-        "templates/diagnostics/check-shift-left-install.test.mjs"
+        "templates/diagnostics/shift-left-install.test.mjs"
       ]
     }
   ]
