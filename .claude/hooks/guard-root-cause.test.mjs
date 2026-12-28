@@ -32,6 +32,9 @@ describe('guard-root-cause（2026-12-24 りんく「すぐに表面的解決に�
     expect(judgeRootCause(fixed, 'report', BUG)).toMatch(/直す前は赤/);
     expect(judgeRootCause(fixed + '\n直す前は赤: 直しを外すと auth-state.test.mjs が expected guest で落ちた。', 'report', BUG)).toBeNull();
     expect(judgeRootCause(fixed + '\n検出不要: 外のサービスだけの障害で手元の検査が成り立たない。', 'report', BUG)).toBeNull();
+
+    // 2026-12-29 別AIレビュー（codex）: 空の「直す前は赤:」は次の行で通さない
+    expect(judgeRootCause(fixed + '\n直す前は赤:\n（あとで書く）', 'report', BUG)).toMatch(/直す前は赤/);
   });
   it('★原因が分からないまま終えると止め、Issue があれば通す（会社PC 10/30 の実例の形）', () => {
     expect(judgeRootCause("I haven't found the cause; it happens on main too.", 'report', BUG)).toMatch(/原因が分からない/);

@@ -52,9 +52,11 @@ const TAG = '[check-shift-left]';
 
 export const DOC_ONLY_RE = /\.(md|txt)$|(^|\/)(LICENSE|CHANGELOG)(\.\w+)?$/i;
 export const GENERATED_RE = /(^|\/)(dist|build|\.next|\.vercel|out|prerendered|node_modules)\//;
+export const PKG_RE = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|npm-shrinkwrap\.json)$/;
 export const TEST_LIKE_RE = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(tests?|__tests__|e2e|fixtures?|__fixtures__|test-data)\/|(^|\/)test_[^/]*\.py$|_test\.(py|go)$/i;
 
-const line = (key) => new RegExp(`^\\s*[-*>]?\\s*(?:${key})\\s*[:：]\\s*(.+)$`, 'gim');
+// [ \t] だけ: \s だと改行をまたぎ、空の「検出不要:」で次の行を理由として読んでいた（2026-12-29 別AIレビュー codex）
+const line = (key) => new RegExp(`^[ \\t]*[-*>]?[ \\t]*(?:${key})[ \\t]*[:：][ \\t]*(\\S.*)$`, 'gim');
 export const CAUSE_LINE_RE = line('原因|Root cause');
 export const DETECT_RE = line('検出|Detector');
 export const DETECT_CMD_RE = line('検出コマンド|Detector command');
@@ -73,10 +75,17 @@ function all(re, text) {
 
 /** 行の値からパスだけを取り出す（「（理由）」や「 — 説明」を外す）。 */
 export function pathOf(value) {
-  return String(value).replace(/^[`'"]+/, '').split(/[`'"\s（(—]/)[0].trim();
+  // 先頭の ./ は外す（「./x.mjs」と書くと変わったファイル「x.mjs」と一致せず、検出のファイル自体が直しとして消されて緑になっていた。2026-12-29 codex）
+  return normPath(String(value).replace(/^[`'"]+/, '').split(/[`'"\s（(—]/)[0].trim());
+}
+
+export function normPath(p) {
+  return String(p).replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/\.\//g, '/');
 }
 
 const SAFE_TOKEN_RE = /^[A-Za-z0-9_./:=@,+-]+$/;
+// npm run は検査の名前だけ（deploy:site・publish:cws などを PR 本文から走らせない。2026-12-29 codex）
+export const TEST_SCRIPT_RE = /^(test|check|lint|verify|selftest|e2e)([:_-][\w:.-]*)?$|^[\w.-]+:(test|check|selftest|verify|e2e)$/;
 /**
  * 検出コマンドを、シェルを通さずに走らせられる引数の列にする。許さない形なら { error }。
  * @returns {{argv?:string[], error?:string}}
@@ -92,10 +101,10 @@ export function parseCommand(cmd) {
   const ok = (
     head === 'node' ||
     head === 'python' || head === 'python3' || head === 'pytest' ||
-    (head === 'npm' && (rest[0] === 'test' || rest[0] === 'run')) ||
+    (head === 'npm' && (rest[0] === 'test' || (rest[0] === 'run' && TEST_SCRIPT_RE.test(rest[1] || '')))) ||
     (head === 'npx' && /^(vitest|jest|playwright)(@[\w.-]+)?$/.test(rest[rest[0] === '--yes' ? 1 : 0] || ''))
   );
-  if (!ok) return { error: `検出コマンドの頭は node / npx vitest|jest|playwright / npm test|run / python / pytest のどれか（「${head}」は不可）` };
+  if (!ok) return { error: `検出コマンドの頭は node / npx vitest|jest|playwright / npm test / npm run <test|check|lint|verify…> / python / pytest のどれか（「${argv.slice(0, 3).join(' ')}」は不可）` };
   return { argv };
 }
 
@@ -132,15 +141,22 @@ export function planCheck(o) {
   if (!detectors.length) problems.push('S1 直しの PR なのに「検出: <先に見つける検査のファイル>」が無い（本人が気づく前に何があれば見つかったか、を足して書く。どうしても作れないときだけ「検出不要: <理由>」）');
   if (!all(RED_BEFORE_RE, text).some((v) => v.replace(/\s/g, '').length >= 4)) problems.push('S2 「直す前は赤: <直しを外して走らせたときに見えた失敗>」が無い（自分で直しを外して赤になるのを見てから書く）');
   for (const d of detectors) if (!o.exists(d)) problems.push(`S3 検出のファイル「${d}」が PR の後の木に無い`);
-  const cmdTexts = all(DETECT_CMD_RE, text);
+  const cmdTexts = [...new Set(all(DETECT_CMD_RE, text))]; // PR 本文とコミットの両方に書いても1回だけ走らせる
   const commands = [];
   const sources = cmdTexts.length ? cmdTexts : detectors.map((d) => defaultCommand(d, o.pkgText));
   for (const c of sources) {
     const p = parseCommand(c);
     if (p.error) problems.push(`S3 ${p.error}`); else commands.push({ text: c, argv: p.argv });
   }
-  const isDetector = (p) => detectors.includes(p);
-  const fixFiles = code.filter((c) => !TEST_LIKE_RE.test(c.path) && !isDetector(c.path));
+  // 検出コマンドを書いても、宣言した検出のファイルはどれかのコマンドで走らせる（npm test|run は中身が見えないので数える）。
+  // 無いと、検出のファイルと関係ないコマンドだけで合格できた（2026-12-29 codex）
+  const opaque = commands.some((c) => c.argv[0] === 'npm');
+  if (cmdTexts.length && !opaque) {
+    for (const d of detectors) if (!commands.some((c) => c.argv.some((t) => normPath(t) === d))) problems.push(`S3 検出のファイル「${d}」を走らせる検出コマンドが無い（検出コマンドに「${d}」を入れる）`);
+  }
+  const isDetector = (p) => detectors.includes(normPath(p));
+  // package.json・lock は戻さない: 検査用に足した npm スクリプトまで消え、走らないことで緑になっていた（2026-12-29 codex）。依存の版の直しは測らない（上の「判定しないこと」）
+  const fixFiles = code.filter((c) => !TEST_LIKE_RE.test(c.path) && !isDetector(c.path) && !PKG_RE.test(c.path));
   if (detectors.length && !fixFiles.length) problems.push('S6 直しのファイルが1つも無い（変わったのはテスト・検査だけ）。直しと、それを見つける検査は同じ PR に入れる');
   return { problems, commands, fixFiles, detectors };
 }
@@ -150,7 +166,10 @@ export function judgeRuns(commands, headRuns, baseRuns) {
   const problems = [];
   commands.forEach((c, i) => {
     const h = headRuns[i]; const b = baseRuns[i];
-    if (h && h.code !== 0) problems.push(`S4 直した後の木で「${c.text}」が赤（終了コード ${h.code}）。直した後は緑であること\n${tail(h.out)}`);
+    // 時間切れ・起動の失敗・シグナルでの終了は「赤」でなく「走らなかった」。直す前に0以外なら何でも合格、だと走らなくても緑になった（2026-12-29 codex）
+    if (h && h.broken) problems.push(`S4 直した後の木で「${c.text}」が走りきらなかった（${h.broken}）\n${tail(h.out)}`);
+    else if (b && b.broken) problems.push(`S5 直しを外した木で「${c.text}」が走りきらなかった（${b.broken}）。赤になったとは言えない\n${tail(b.out)}`);
+    else if (h && h.code !== 0) problems.push(`S4 直した後の木で「${c.text}」が赤（終了コード ${h.code}）。直した後は緑であること\n${tail(h.out)}`);
     else if (b && b.code === 0) problems.push(`S5 ★直しを外しても「${c.text}」が緑のまま。この検査はこの不具合を見つけられない（直す前のコードで赤になる検査に書き直す）\n${tail(b.out)}`);
   });
   return problems;
@@ -170,9 +189,16 @@ function resolveBase(root, base) {
   throw new Error(`分かれ目が見つからない（${cands.join(' / ')}）`);
 }
 
+// PR が書いた検査に秘密を渡さない（GITHUB_TOKEN・*_KEY・*_SECRET など。2026-12-29 codex）
+const SECRET_ENV_RE = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE|(^|_)KEY$|_KEY_|API_?KEY|(^|_)AUTH($|_)|COOKIE|^ACTIONS_(ID_TOKEN|RUNTIME)|^GH_|_AUTH$/i;
+export function safeEnv(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !SECRET_ENV_RE.test(k)));
+}
+
 function exec(argv, cwd, timeoutSec = 600) {
-  const r = spawnSync(argv[0], argv.slice(1), { cwd, encoding: 'utf8', timeout: timeoutSec * 1000, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: { ...process.env, CI: process.env.CI || '1' } });
-  return { code: r.status == null ? 124 : r.status, out: String(r.stdout || '') + String(r.stderr || '') + (r.error ? String(r.error.message) : '') };
+  const r = spawnSync(argv[0], argv.slice(1), { cwd, encoding: 'utf8', timeout: timeoutSec * 1000, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: { ...safeEnv(), CI: process.env.CI || '1' } });
+  const broken = r.error ? (r.error.code === 'ETIMEDOUT' ? `${timeoutSec}秒で時間切れ` : `起動できない: ${r.error.code || r.error.message}`) : (r.signal ? `シグナル ${r.signal} で止まった` : '');
+  return { code: r.status == null ? 124 : r.status, broken, out: String(r.stdout || '') + String(r.stderr || '') + (r.error ? String(r.error.message) : '') };
 }
 
 /**
@@ -194,7 +220,7 @@ export function installCommand(root) {
 
 /** 後の木に依存が無ければ入れる（node のコマンドがあり、lock があり、node_modules が無いとき）。 */
 function prepare(root, commands) {
-  const needsNode = commands.some((c) => ['npx', 'npm'].includes(c.argv[0]));
+  const needsNode = commands.some((c) => ['npx', 'npm', 'node'].includes(c.argv[0]));
   if (!needsNode || existsSync(join(root, 'node_modules')) || !existsSync(join(root, 'package.json'))) return null;
   const argv = installCommand(root);
   const r = exec(argv, root, 900);
@@ -206,10 +232,10 @@ export function run(o) {
   let base; let changed; let subjects; let text = String(o.body || '');
   try {
     base = resolveBase(root, o.base);
-    changed = git(root, ['diff', '--name-status', '--no-renames', `${base}...HEAD`]).split('\n').filter(Boolean).map((l) => {
-      const [status, ...rest] = l.split('\t');
-      return { status: status[0], path: rest.join('\t') };
-    });
+    // -z: 日本語のファイル名が引用符つきの \ooo で出て戻せなくなるのを防ぐ（2026-12-29 codex）
+    const z = git(root, ['diff', '--name-status', '--no-renames', '-z', `${base}...HEAD`]).split('\0');
+    changed = [];
+    for (let i = 0; i + 1 < z.length; i += 2) if (z[i]) changed.push({ status: z[i][0], path: z[i + 1] });
     const log = git(root, ['log', '--format=%s%x00%B%x01', `${base}..HEAD`]);
     subjects = log.split('\x01').map((e) => e.split('\x00')[0].trim()).filter(Boolean);
     text += '\n' + log.replace(/[\x00\x01]/g, '\n');
@@ -240,7 +266,10 @@ export function run(o) {
     } catch (e) {
       return { exit: EXIT.INCONCLUSIVE, text: `${TAG} 🟡 測れませんでした（直しを外した木を作れない: ${String(e.message).split('\n')[0]}）` };
     } finally {
-      try { git(root, ['worktree', 'remove', '--force', wt]); } catch { rmSync(wt, { recursive: true, force: true }); }
+      try { git(root, ['worktree', 'remove', '--force', wt]); } catch (e) {
+        rmSync(wt, { recursive: true, force: true });
+        try { git(root, ['worktree', 'prune']); } catch { console.error(`${TAG} 直しを外した木の片づけに失敗: ${String(e.message).split('\n')[0]}`); }
+      }
     }
     problems.push(...judgeRuns(plan.commands, headRuns, baseRuns));
   }
@@ -268,14 +297,15 @@ export function runSelftest() {
   const GOOD_TEST = "import { test } from 'node:test';import assert from 'node:assert';import { add } from '../app/add.mjs';test('add', () => assert.equal(add(1, 2), 3));\n";
   const WEAK_TEST = "import { test } from 'node:test';import assert from 'node:assert';import { add } from '../app/add.mjs';test('add', () => assert.equal(typeof add, 'function'));\n";
   const BODY = '原因: 引き算になっていた\n再発防止: テストを足した\n検出: test/add.test.mjs\n直す前は赤: expected 3, actual -1\n';
-  const reset = () => {
+  const reset = (pre = {}) => {
     rmSync(repo, { recursive: true, force: true }); mkdirSync(repo, { recursive: true });
     g('init', '-q', '-b', 'main'); g('config', 'user.email', 't@t'); g('config', 'user.name', 't');
     write('app/add.mjs', BUGGY); write('docs/a.md', 'a'); write('package.json', '{"type":"module"}');
+    for (const [k, v] of Object.entries(pre)) write(k, v);
     g('add', '-A'); g('commit', '-qm', 'base'); g('checkout', '-qb', 'pr');
   };
-  const check = (name, expect, files, { body = '', msg = 'change', remove = [], re } = {}) => {
-    reset();
+  const check = (name, expect, files, { body = '', msg = 'change', remove = [], re, pre } = {}) => {
+    reset(pre);
     for (const [k, v] of Object.entries(files)) write(k, v);
     for (const r of remove) rmSync(join(repo, r), { force: true });
     g('add', '-A'); g('commit', '-qm', msg);
@@ -303,6 +333,15 @@ export function runSelftest() {
     check('直しが新しいファイルでも、外すと赤になれば緑', EXIT.PASS, {
       'app/add.mjs': "export { add } from './impl.mjs';\n", 'app/impl.mjs': FIXED, 'test/add.test.mjs': GOOD_TEST,
     }, { body: BODY });
+    // 2026-12-29 別AIレビュー（codex）の指摘の毒
+    check('★「./」付きの検出のファイルでも、検出のファイル自体は直しとして消さない（効かない検査は赤 S5）', EXIT.FAIL, { 'app/add.mjs': FIXED, 'scripts/check-add.mjs': "import { add } from '../app/add.mjs'; if (typeof add !== 'function') process.exit(1);\n" }, { body: BODY.replace('検出: test/add.test.mjs', '検出: ./scripts/check-add.mjs'), re: /S5/ });
+    check('★検出のファイルを走らせない検出コマンドだけ → 赤 S3', EXIT.FAIL, { 'app/add.mjs': FIXED, 'app/new.mjs': 'export {};\n', 'test/add.test.mjs': WEAK_TEST }, { body: BODY + '検出コマンド: node app/new.mjs\n', re: /S3/ });
+    check('★検査用の npm スクリプトは直す前の木でも残す（効かない検査は赤 S5）', EXIT.FAIL, { 'app/add.mjs': FIXED, 'test/add.test.mjs': WEAK_TEST, 'package.json': '{"type":"module","scripts":{"test:add":"node --test test/add.test.mjs"}}' }, { body: BODY + '検出コマンド: npm run test:add\n', re: /S5/ });
+    check('★空の「検出不要:」は次の行を理由に読まない（赤 S1）', EXIT.FAIL, { 'app/add.mjs': FIXED }, { body: '原因: x\n検出不要:\nこの行は理由ではありません\n', re: /S1/ });
+    check('★日本語のファイル名の直しも戻せる → 緑', EXIT.PASS, { 'app/足し算.mjs': FIXED, 'test/add.test.mjs': GOOD_TEST.replace('../app/add.mjs', '../app/足し算.mjs') }, { body: BODY, pre: { 'app/足し算.mjs': BUGGY } });
+    cases.push({ name: '★npm run は検査の名前だけ（deploy:site は不可）', ok: Boolean(parseCommand('npm run deploy:site').error) && Boolean(parseCommand('npm run publish:cws').error) && !parseCommand('npm run test:add').error && !parseCommand('npm run shift-left:selftest').error && !parseCommand('npm test').error });
+    cases.push({ name: '★走らせる検査に秘密の環境変数を渡さない', ok: (() => { const e = safeEnv({ GITHUB_TOKEN: 'x', OPENAI_API_KEY: 'x', AWS_SECRET_ACCESS_KEY: 'x', GH_TOKEN: 'x', PATH: '/bin', HOME: '/h', GIT_AUTHOR_NAME: 'a' }); return Object.keys(e).sort().join(',') === 'GIT_AUTHOR_NAME,HOME,PATH'; })() });
+    cases.push({ name: '★直す前の木で時間切れ・起動失敗なら赤と数えない（S5）', ok: judgeRuns([{ text: 'x' }], [{ code: 0 }], [{ code: 124, broken: '600秒で時間切れ' }]).some((p) => p.startsWith('S5')) && judgeRuns([{ text: 'x' }], [{ code: 0 }], [{ code: 1, broken: '' }]).length === 0 });
     cases.push({ name: 'parseCommand: npx vitest は可・curl は不可・.. は不可', ok: !parseCommand('npx --yes vitest@5.1.2 run a.test.mjs').error && parseCommand('curl x').error && parseCommand('node ../x.mjs').error });
     cases.push({ name: 'defaultCommand: vitest の依存があれば vitest・無ければ node --test・py は pytest', ok: defaultCommand('a.test.mjs', '{"devDependencies":{"vitest":"1"}}').startsWith('npx --yes vitest run') && defaultCommand('a.test.mjs', '{}') === 'node --test a.test.mjs' && defaultCommand('tests/test_a.py') === 'python -m pytest tests/test_a.py' && defaultCommand('a.test.mjs', '{"scripts":{"test":"npx --yes vitest@5.1.2 run"}}') === 'npx --yes vitest@5.1.2 run a.test.mjs' });
   } finally {
