@@ -60,7 +60,8 @@ export const DETECT_RE = line('検出|Detector');
 export const DETECT_CMD_RE = line('検出コマンド|Detector command');
 export const RED_BEFORE_RE = line('直す前は赤|Red without fix');
 export const NO_DETECT_RE = line('検出不要|No detector');
-export const FIX_SUBJECT_RE = /^(fix|hotfix|bugfix)(\([^)]*\))?!?:/i;
+// 依存の自動更新（renovate の fix(deps): …）は直しの PR に数えない
+export const FIX_SUBJECT_RE = /^(fix|hotfix|bugfix)(\((?!deps\b)[^)]*\))?!?:/i;
 
 function all(re, text) {
   const out = [];
@@ -273,6 +274,7 @@ export function runSelftest() {
     check('★fix: のコミットだけでも対象（検出が無ければ赤）', EXIT.FAIL, { 'app/add.mjs': FIXED }, { msg: 'fix: 足し算', re: /S1/ });
     check('コミットメッセージに書いても読む → 緑', EXIT.PASS, { 'app/add.mjs': FIXED, 'test/add.test.mjs': GOOD_TEST }, { msg: `fix: 足し算\n\n${BODY}` });
     check('「検出不要: 理由」なら緑', EXIT.PASS, { 'app/add.mjs': FIXED }, { body: '原因: 外の API が落ちていた\n検出不要: 外のサービスだけの障害で手元の検査が成り立たない\n' });
+    check('依存の自動更新（fix(deps): …）は直しの PR に数えない（緑）', EXIT.PASS, { 'app/add.mjs': FIXED }, { msg: 'fix(deps): update dependency x to v2' });
     check('直しの PR でない → 対象外（緑）', EXIT.PASS, { 'app/add.mjs': FIXED }, { body: '新しい機能を足した' });
     check('文書だけ → 対象外（緑）', EXIT.PASS, { 'docs/a.md': 'b' }, { body: '原因: 誤字' });
     check('★危ないコマンド（; やシェル）→ 赤 S3', EXIT.FAIL, { 'app/add.mjs': FIXED, 'test/add.test.mjs': GOOD_TEST }, { body: BODY + '検出コマンド: bash -c rm\n', re: /S3/ });
