@@ -952,6 +952,15 @@
         "templates/scripts/check-review-demo.mjs",
         "templates/scripts/lib/review-demo-check.mjs"
       ]
+    },
+    {
+      "at": "2026-12-28T04:28:09.286Z",
+      "responsibility": "shift-left-detector-fails-without-fix",
+      "decision": "KEEP_SEPARATE",
+      "canonicalSource": "templates/diagnostics/check-behavior-kept.mjs",
+      "scopePaths": [
+        "templates/diagnostics/check-shift-left.mjs"
+      ]
     }
   ]
 }
