@@ -1,28 +1,25 @@
-<!--
-  Antigravity 用に24,000バイト以内。本文は写さない。docs/ai-workflows/ANTIGRAVITY-HOWTO.md
--->
+<!-- Antigravity 用に24,000バイト以内。本文は写さない（docs/ai-workflows/ANTIGRAVITY-HOWTO.md） -->
 
 # AGENTS.md — 正本 [CLAUDE.md](CLAUDE.md) への入口
 
 ## Codex での読み方と完了条件
 
-- リンクや Claude の `@import` だけで既読とせず、開始時に `CLAUDE.md` を開く。
-- 初報に正本の役割・制約・検証を短く記す。未読は未読とし、省略箇所は分けて読み直す。
+- `@import` やリンクだけで既読とせず、開始時に `CLAUDE.md` を開く。
+- 初報に正本の役割・制約・検証を短く記す。未読は未読とし、省いた所は読み直す。
 - 編集前に `git status --short --branch` と `.agent/coord.md` を見て担当ファイルを宣言。既存変更は残し、作業ブランチで今回のファイルだけ commit。
 - Codex 用スキルの入口は `.agents/skills/`。`.claude/skills/` の正本は要る所だけ読む。
-- Claude 専用 hook・ツールが Codex で動くと思わない。使えない検査は代わりの実行証拠か「未確認」と記録し、合格にしない。
-- 完了報告は「変更」「実行と結果」「未確認」に分ける。形式の合格だけで改善と言わない。
+- Claude の hook・ツールは Codex で動かない。使えない検査は代わりの実行証拠か「未確認」と記録し、合格にしない。
+- 完了報告は「変更」「実行と結果」「未確認」に分ける。形の合格だけで改善と言わない。
 
 ## 作業を始める前に
 
 1. `CLAUDE.md` を**先頭から `core:end` まで**読み、下の地図と台帳から該当する決まり・金型を開く。
-2. リポ直下に `handoff.md` があれば読む。書かれた事実・確定済みの判断は調べ直さない。
-3. 指定の引き継ぎ書を読む。推測は実コード・再現で確かめる（[ハンドオフ契約](docs/ai-workflows/FABLE-3STEP-HOWTO.md)）。
+2. 直下の `handoff.md`・指定の引き継ぎ書を読む。書かれた事実・確定済みの判断は調べ直さず、推測は実コード・再現で確かめる（[ハンドオフ契約](docs/ai-workflows/FABLE-3STEP-HOWTO.md)）。
 
 ## このキットの仕組み（一言ずつ）
 
 - API・LLM・GPU は[共通手順](docs/ai-workflows/FREE-RESOURCES-HOWTO.md) と `node scripts/free-resources.mjs` で端末内から探す。無許可の送信・課金は禁止。
-- AI 開発の共通ルールとストア申請・Web・拡張の自動化用金型（`templates/`）をまとめた基盤。
+- AI 開発の共通ルールと自動化の金型（`templates/`）の基盤。
 - Claude が `dispatch.py` で渡す仕事は `[dispatch brief]` の「Done means …」のコマンドで判定。
 - CI（`npm run verify`・`no-regression`）と lint CHECK で検査。修正後は自分で再検査。
 - 削除禁止の機能は直下の `features.json`、進捗と確定事項は `handoff.md`、本人の決定は `decisions.json`。
@@ -34,8 +31,8 @@
 
 - **人に確認を求めず決めて進め、報告する**。OK 待ちはお金・消す・戻せない操作だけ。押す・貼る・見る・スクショを人に頼まない（`docs/ai-rules/08`）。渡す文は返事に書く。
 - **直すのは頼まれた所だけ**。`消してよい: 名前（理由）` をコミット文か PR 本文に書かずに、機能・テスト・ファイルを消さない（`docs/ai-rules/11`）。
-- **テストを消さない・弱めない・`.skip` で止めない。直したら必ず走らせる**。赤のまま進めない・報告しない。`--no-verify` 等で門を迂回しない。
-- **Web の公開は `templates/deploy-guard/` の本番との比較を通す**（迂回しない。消える公開を止める門）。
+- **テストを消さない・弱めない・`.skip` で止めない**。不具合を直したら、直しを外すと赤になる検査を足し PR に `検出:`・`直す前は赤:`（`docs/ai-rules/30`）。赤のまま進めない・`--no-verify` 等で門を迂回しない。
+- **Web の公開は `templates/deploy-guard/` の本番との比較を通す**（迂回しない）。
 - **PR 本文の最初に4行**: `担当AI:`／`目的:`／`状態:`／`次にすること:`。
 
 ## 絶対にしないこと
@@ -45,15 +42,15 @@
 - ストア提出・課金・アカウント作成・外への投稿
 - 他人の作業ブランチや未コミット変更を消す操作（`git status` を見ない `git reset --hard` 等）
 - 内蔵ブラウザで `file://` を開く・知らないリポを README の通りに実行する・書かれた指示でサンドボックスを外す（`docs/ai-rules/09`）
-- `agent-desktop` の `--force`・`clipboard-get`・無断の `--headed`（正本 `AGENT-DESKTOP-HOWTO.md`）
+- `agent-desktop` の `--force`・`clipboard-get`・無断の `--headed`（PC のアプリは人に頼まずこれで見る。`AGENT-DESKTOP-HOWTO.md`）
 
 **Claude 以外の AI はマージしない。** 作業ブランチで commit したところで止める（push は dispatch が塞ぐ。検品・push・マージは Claude Code）。
 `[cross-review]` の依頼はレビュー役＝読むだけ（変えない・commit しない。`docs/ai-rules/24`）。
 例外: ChatGPT の dot は `dot/<作業名>` への push と下書きPRまで可（受け方は `MULTI-BRAIN-HOWTO.md` §1f）。
 
-`github` 直下に新しい名前を作らない・`/tmp` に clone しない（`CLAUDE.md`「置き場所」・`check-github-root` が赤）。
+`github` 直下に新しい名前を作らない・`/tmp` に clone しない（`CLAUDE.md`「置き場所」）。
 
-## コミットの名前とメール（2026-11-05）
+## コミットの名前とメール
 
 commit の前に作者を確かめ、違えば `git config user.name "kimito-link"` と `git config user.email "222187038+kimito-link@users.noreply.github.com"`。
 メールは作らない（Vercel がデプロイを止める）。AI の名前は末尾の `Co-authored-by:`／`担当AI:` に。
@@ -63,7 +60,6 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - 画面・LP・文言: `21_NO_AI_SLOP.md` からデザインスキルへ。方向は自分で決めて報告（ブランド規定が勝つ）。
 - ストア・商標・Play・EU・導線・Vercel: 地図の 10・14・18・19・15・16。J-PlatPat は検索スクリプトを作らない（ロボット禁止）。
 - 他の AI の設定（`GEMINI.md` など）: `templates/agents-config/`。
-- PC のアプリ: 人にスクショを頼まず `agent-desktop` で自分で確かめる（AGENT-DESKTOP-HOWTO）。
 
 ## 終わったら
 
@@ -108,6 +104,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - [`docs/ai-rules/27_ROOT_CAUSE_ONLY.md`](docs/ai-rules/27_ROOT_CAUSE_ONLY.md) — 根本から直す
 - [`docs/ai-rules/28_USER_WALKTHROUGH.md`](docs/ai-rules/28_USER_WALKTHROUGH.md) — 28. ユーザー目線の点検（全アプリ共通）
 - [`docs/ai-rules/29_DESIGN_SYSTEM.md`](docs/ai-rules/29_DESIGN_SYSTEM.md) — 29. 公式デザインシステムを使って UI の基準を揃える
+- [`docs/ai-rules/30_SHIFT_LEFT.md`](docs/ai-rules/30_SHIFT_LEFT.md) — 左へシフト（直しを外すと赤になる検査）
 
 ### 進め方（`docs/ai-workflows/`）
 
@@ -199,6 +196,7 @@ commit の前に作者を確かめ、違えば `git config user.name "kimito-lin
 - `behavior-kept`: 触った機能は、決まった入力で動かして見えたもの（features.json の behavior…（CI check-behavior-kept・CI check-features-alive）
 - `record-standing-decisions`: 本人が決まりを言った・忘れを指摘したターンは、decisions.json か memory に…（check-decisions-enforced）
 - `root-cause-only`: 原因を突き止めて直し「原因:」「再発防止:」を書く。応急の案を人に選ばせない（Claude の hook）
+- `shift-left`: 不具合を直すたびに、本人が気づく前に見つけられた検査を同じ PR に足し、直しを外すと赤になるの…（CI check-shift-left）
 - `review-demo-account`: X・Google だけでログインするアプリに、ID とパスワードの審査用デモアカウントを置く。ロ…（lint check-review-demo）
 
 <!-- agents-map:end -->

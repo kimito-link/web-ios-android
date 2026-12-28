@@ -43,6 +43,7 @@
     "cross-review:selftest": "node templates/diagnostics/check-cross-review.mjs --selftest && node templates/scripts/check-cross-review.mjs --selftest",
     "behavior-kept:check": "node templates/diagnostics/check-behavior-kept.mjs . --base origin/main",
     "behavior-kept:selftest": "node templates/diagnostics/check-behavior-kept.mjs --selftest",
+    "shift-left:selftest": "node templates/diagnostics/check-shift-left.mjs --selftest",
     "features-alive:selftest": "node templates/diagnostics/check-features-alive.mjs --selftest",
     "tests-are-run:selftest": "node templates/diagnostics/check-tests-are-run.mjs --selftest",
     "decisions-enforced:selftest": "node templates/diagnostics/check-decisions-enforced.mjs --selftest",

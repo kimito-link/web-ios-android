@@ -19,7 +19,7 @@
 //     全部の返事に当てると会社PCの14日・9,536ターンで669回（7%）止まり、半分は不具合と関係ない返事だった（2026-12-24 再生）。
 //     本人の発言は貼り付けを除いた頭600字だけ見る。毒の試験（「無効化すると3件落ちる」）は応急に数えない。
 //   (b) 返事に応急の言い回し → 「原因:」と「一時対応」＋根本を直す Issue（#番号）が無ければ拒否
-//   (c) 「直しました／修正しました」の報告 → 「原因:」と「再発防止:」が無ければ拒否
+//   (c) 「直しました／修正しました」の報告 → 「原因:」と「再発防止:」、さらに「直す前は赤:」（か「検出不要: 理由」）が無ければ拒否（2026-12-28 左へシフト）
 //   (d) 「原因は分かっていません」等 → 調べ続ける。残すなら #Issue が無ければ拒否
 //   Stop（会社PCの Claude Code の最後の返事）も同じ判定。stop_hook_active（一度止めた後）は通す。
 // 無効化: 環境変数 ROOT_CAUSE_CHECK_OFF=1。
@@ -44,6 +44,10 @@ export const NEG_AFTER_RE = /^[^。、]{0,12}?(は?出さない|は?出しませ
 export const NEG_BEFORE_RE = /(\bnot\b|\bno\b|\bnever\b|\bdon't\b|\bwithout\b)[^.]{0,15}$/i;
 export const CAUSE_RE = /(原因|真因|根本原因|(?<![A-Za-z])Root cause|(?<![A-Za-z])Cause)\s*[:：]\s*\S/i;
 export const PREVENT_RE = /(再発防止|二度と起きない仕組み|Prevention)\s*[:：]\s*\S/i;
+// 2026-12-28 りんく「私が気づく前に、何があればこれを検出できましたか？ それを追加し、あなたの修正がなければ失敗することを見せてください」。
+// 再発防止の検査が本当に効くかは、直しを外して赤になるのを見たときだけ分かる（正本 docs/ai-rules/30_SHIFT_LEFT.md）。
+export const RED_BEFORE_RE = /(直す前は赤|Red without fix)\s*[:：]\s*\S/i;
+export const NO_DETECT_RE = /(検出不要|No detector)\s*[:：]\s*\S/i;
 export const TEMP_DECLARED_RE = /一時対応|temporary/i;
 export const ISSUE_RE = /((?<![&\w])#\d{2,}\b|github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+)/;
 // 本人の発言が不具合・直しの話か（このターンの判定を (b)〜(d) まで広げるか）
@@ -106,6 +110,9 @@ export function judgeRootCause(text, kind = 'report', prompt = '') {
   if (fixed && !(hasCause && PREVENT_RE.test(t))) {
     return `「${fixed}」と報告しているのに「原因: <なぜ起きたか>」と「再発防止: <同じことが二度と起きない仕組み（コード・検査・設計）>」の行が無い`;
   }
+  if (fixed && !RED_BEFORE_RE.test(t) && !NO_DETECT_RE.test(t)) {
+    return `「${fixed}」と報告しているのに「直す前は赤: <直しを外して検査を走らせたときに見えた失敗>」の行が無い。本人が気づく前にこれを見つけられた検査を足し、直しを外すと赤になるのを実際に見てから書く（どうしても検査が作れないときだけ「検出不要: <理由>」）`;
+  }
   const unknown = hit(t, UNKNOWN_CAUSE_RE, { skipNegated: false });
   if (unknown && !ISSUE_RE.test(t)) {
     return `原因が分からないまま（「${unknown}」）終えようとしている。調べ続ける（ログ・再現・コード）。どうしても残すなら原因を突き止める Issue（#番号）を立てて書く`;
@@ -115,7 +122,7 @@ export function judgeRootCause(text, kind = 'report', prompt = '') {
 
 const ADVICE =
   'プロジェクト指示9番（2026-11-23 りんく「根本解決のみめざして 目先の解決はださないで」、2026-12-24「すぐに表面的解決ににげて根本解決しないほうこうにもっていくののやめてほしい」）。' +
-  '書く形: 「原因: …」「再発防止: …」。一時対応は本番が止まっているときだけで「一時対応」＋根本の Issue #番号。直す原因の無い変更（誤字・文言）は「根本不要: <理由>」。';
+  '書く形: 「原因: …」「再発防止: …」「直す前は赤: <直しを外して検査を走らせたら見えた失敗>」。一時対応は本番が止まっているときだけで「一時対応」＋根本の Issue #番号。直す原因の無い変更（誤字・文言）は「根本不要: <理由>」。';
 
 /** 会話ログの最後の本人の発言（本人の言葉だけ）。読めなければ ''（＝(b)〜(d) は見ない・fail-open）。 */
 export function lastPrompt(entries) {
