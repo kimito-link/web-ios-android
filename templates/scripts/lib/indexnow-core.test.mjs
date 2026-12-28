@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { buildPayloads, interpretStatus, isValidKey, parseSitemap, pickRecent } from "./indexnow-core.mjs";
+
+describe("isValidKey", () => {
+  it("8〜128文字の英数字とダッシュだけ通す", () => {
+    expect(isValidKey("abcd1234")).toBe(true);
+    expect(isValidKey("a".repeat(128))).toBe(true);
+    expect(isValidKey("abc123")).toBe(false);
+    expect(isValidKey("a".repeat(129))).toBe(false);
+    expect(isValidKey("abcd_1234")).toBe(false);
+  });
+});
+
+describe("parseSitemap", () => {
+  it("urlset の loc と lastmod を取る", () => {
+    const xml = `<urlset><url><loc>https://x.jp/a/</loc><lastmod>2026-12-25</lastmod></url>
+      <url><loc>https://x.jp/b?p=1&amp;q=2</loc></url></urlset>`;
+    expect(parseSitemap(xml)).toEqual({
+      kind: "urlset",
+      entries: [
+        { loc: "https://x.jp/a/", lastmod: "2026-12-25" },
+        { loc: "https://x.jp/b?p=1&q=2", lastmod: null },
+      ],
+    });
+  });
+
+  it("sitemap index を見分ける", () => {
+    const xml = `<sitemapindex><sitemap><loc>https://x.jp/s1.xml</loc></sitemap></sitemapindex>`;
+    expect(parseSitemap(xml).kind).toBe("index");
+    expect(parseSitemap(xml).entries[0].loc).toBe("https://x.jp/s1.xml");
+  });
+});
+
+describe("pickRecent", () => {
+  const now = new Date("2026-12-28T00:00:00Z");
+  it("直近 days 日の更新だけ・日付なしは数えて外す・重複は1回", () => {
+    const r = pickRecent(
+      [
+        { loc: "https://x.jp/new/", lastmod: "2026-12-24" },
+        { loc: "https://x.jp/new/", lastmod: "2026-12-24" },
+        { loc: "https://x.jp/old/", lastmod: "2026-12-01" },
+        { loc: "https://x.jp/nodate/", lastmod: null },
+      ],
+      { days: 8, now },
+    );
+    expect(r).toEqual({ picked: ["https://x.jp/new/"], noDate: 1 });
+  });
+
+  it("未来すぎる日付（書き間違い）は送らない", () => {
+    expect(pickRecent([{ loc: "https://x.jp/f/", lastmod: "2027-06-01" }], { days: 8, now }).picked).toEqual([]);
+  });
+});
+
+describe("buildPayloads", () => {
+  it("別ホストを外し、鍵ファイルの場所を既定で埋める", () => {
+    const r = buildPayloads({
+      base: "https://x.jp",
+      key: "abcd1234",
+      urls: ["https://x.jp/a/", "https://other.jp/b/", "not a url"],
+    });
+    expect(r.foreign).toBe(2);
+    expect(r.payloads).toEqual([
+      { host: "x.jp", key: "abcd1234", keyLocation: "https://x.jp/abcd1234.txt", urlList: ["https://x.jp/a/"] },
+    ]);
+  });
+
+  it("10,000件ごとに分ける", () => {
+    const urls = Array.from({ length: 10_001 }, (_, i) => `https://x.jp/p${i}`);
+    const r = buildPayloads({ base: "https://x.jp", key: "abcd1234", urls });
+    expect(r.payloads.map((p) => p.urlList.length)).toEqual([10_000, 1]);
+  });
+
+  it("URLが0件なら送るものも0", () => {
+    expect(buildPayloads({ base: "https://x.jp", key: "abcd1234", urls: [] }).payloads).toEqual([]);
+  });
+});
+
+describe("interpretStatus", () => {
+  it("200/202 だけ成功", () => {
+    expect(interpretStatus(200).ok).toBe(true);
+    expect(interpretStatus(202).ok).toBe(true);
+    for (const s of [400, 403, 422, 429, 500]) expect(interpretStatus(s).ok).toBe(false);
+  });
+});

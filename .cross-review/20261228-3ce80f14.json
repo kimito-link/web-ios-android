@@ -1,0 +1,37 @@
+{
+  "reviewedSha": "3ce80f14f1c8798477f1fec3d313bff6dbe1dc28",
+  "base": "78008591606eed0e2de518cbf2f966b0facb9335",
+  "at": "2026-12-28T03:53:34+00:00",
+  "fixedBy": "claude",
+  "what": "IndexNow 送信道具・クリック改善の判定(seo-ctr-loop-core)・金型workflow",
+  "why": "X の運用記録からSEO自動運用の不足分を採用",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "templates/scripts/README-indexnow.md",
+    "templates/scripts/README-seo-keyword-gap.md",
+    "templates/scripts/indexnow-submit.mjs",
+    "templates/scripts/lib/indexnow-core.mjs",
+    "templates/scripts/lib/indexnow-core.test.mjs",
+    "templates/scripts/lib/seo-ctr-loop-core.mjs",
+    "templates/scripts/lib/seo-ctr-loop-core.test.mjs",
+    "templates/workflows/indexnow-weekly.yml"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
