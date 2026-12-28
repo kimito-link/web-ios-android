@@ -37,77 +37,77 @@
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 95,
           "reason": "`npm run` のスクリプト名を制限していないため、PR 本文の「検出コマンド」から、このリポの `deploy:site` や `publish:cws` まで実行できる。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "高",
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 174,
           "reason": "PR が指定する検査に `process.env` を丸ごと継承させており、ワークフローが設定する `GITHUB_TOKEN` や手元の認証情報を検査コードから読み取れる。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "高",
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 175,
           "reason": "タイムアウト・起動失敗・シグナル終了を一律に終了コード124へ変換し、154行目では修正前の非ゼロ終了をすべて合格扱いするため、検査を実行できなくても緑になる。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "高",
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 142,
           "reason": "検出ファイルを文字列の完全一致で除外するため、新設した `scripts/check.mjs` を `./scripts/check.mjs` と宣言すると218行目で検査自体が消え、ファイル不在による失敗で緑になる。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "高",
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 137,
           "reason": "「検出コマンド」が1件でもあれば全検出ファイルの既定コマンドを捨て、指定コマンドと検出ファイルの対応も確認しないため、宣言した検査を一度も走らせずに合格できる。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "高",
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 143,
           "reason": "検査用に新設した npm スクリプトを含む `package.json` も修正前に戻すため、修正前ではスクリプト未定義で終了し、不具合を検出しない検査でも緑になる。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "中",
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 57,
           "reason": "`\\s*` が改行をまたぐため、空の「検出不要:」の次の行が6文字以上なら免除理由として採用される。引用行やコードブロック内の宣言も128行目の免除判定に使われる。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "中",
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 192,
           "reason": "`git diff --name-status` を `-z` なしで解析しているため、Git の既定設定で日本語ファイル名が引用・エスケープされ、変更ファイルの復元に失敗し、追加ファイルは削除されずに残る。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "中",
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 180,
           "reason": "依存導入の対象が `npm` と `npx` だけなので、既定の `node --test` や `node <検査ファイル>` が外部パッケージを読み込む場合、依存導入手順のない CI では修正後も S4 で赤になる。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "中",
           "file": "templates/diagnostics/check-shift-left.mjs",
           "line": 226,
           "reason": "`git worktree remove` が失敗すると作業ディレクトリだけを削除し、Git 側の worktree 登録を片づけず、削除失敗自体も報告しない。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "低",
           "file": ".claude/hooks/guard-root-cause.mjs",
           "line": 49,
           "reason": "コロン後の `\\s*` が改行をまたぐため、空の「直す前は赤:」や「検出不要:」の次に別の報告項目があるだけで、失敗内容や免除理由を書かずに通る。",
-          "handled": ""
+          "handled": "直した: PR #579"
         }
       ]
     }

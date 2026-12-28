@@ -31,42 +31,42 @@
           "file": "templates/scripts/indexnow-submit.mjs",
           "line": 50,
           "reason": "子サイトマップのURLを検証せず取得し、リダイレクトも無条件に追うため、サイトマップの記載次第で実行環境の内部ネットワークにもアクセスできる。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "中",
           "file": "templates/scripts/indexnow-submit.mjs",
           "line": 47,
           "reason": "子サイトマップがHTTP 200でHTMLや壊れたXMLを返しても空配列として扱うため、別の子から1件でも取得できれば取得漏れを検知せず成功終了する。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "中",
           "file": "templates/scripts/lib/indexnow-core.mjs",
           "line": 27,
           "reason": "`<loc>` のCDATAを展開しないため、CDATAで囲まれた正しいURLがホスト判定で除外され、全件が送信されなくても成功終了する。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "中",
           "file": "templates/scripts/indexnow-submit.mjs",
           "line": 100,
           "reason": "429を受けても失敗フラグを立てるだけで残りのバッチを送信し続けるため、「次の回まで待つ」という表示に反して送信制限中にも追加送信する。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "低",
           "file": "templates/scripts/lib/indexnow-core.mjs",
           "line": 24,
           "reason": "XMLコメント内の `<url>` も抽出するため、コメントアウトして公開対象から外したページでも更新日が新しければ送信される。",
-          "handled": ""
+          "handled": "直した: PR #579"
         },
         {
           "severity": "低",
           "file": "templates/scripts/lib/seo-ctr-loop-core.mjs",
           "line": 46,
           "reason": "候補条件は28日間で表示60〜140回だが、効果判定には変更前7日間だけで100回以上必要なため、28日間で60〜99回の候補は必ず「判断材料不足」になる。",
-          "handled": ""
+          "handled": "見送り: 判断材料不足で止まるだけで誤った変更はしない。#575 で続ける"
         }
       ]
     }
