@@ -961,6 +961,16 @@
       "scopePaths": [
         "templates/diagnostics/check-shift-left.mjs"
       ]
+    },
+    {
+      "at": "2026-12-28T20:59:48.930Z",
+      "responsibility": "sitemap-lastmod-from-content",
+      "decision": "ESTABLISH_REHOME",
+      "canonicalSource": "templates/scripts/sitemap-lastmod.mjs",
+      "scopePaths": [
+        "templates/scripts/sitemap-lastmod.mjs",
+        "templates/scripts/sitemap-lastmod.test.mjs"
+      ]
     }
   ]
 }
