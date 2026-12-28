@@ -24,7 +24,7 @@
 > 会議のモデル名提案は幻覚が混じる（実例: `llama-3.3-70b-instant` は実在しない）。**採用前に必ず `/models` か実呼び出しで実在確認**すること。
 > weight は小さいほど先に選ばれる（1=主力、3=予備、4=最後の砦）。
 
-**クラウド（21体・2026-12-22 時点）**
+**クラウド（22体＋統合用の Claude・2026-12-29 時点）**
 
 > 2026-11-26: NVIDIA の鍵が 11/15〜11/26 に 403 で切れていた（モデルの問題ではない）。同日に鍵を作り直して3体が復帰（tsuioku-no-kirameki.com Issue #724 を閉じた）。鍵切れを見分けるには、NVIDIA の全モデルが同時に 403 になるかを見る。
 
@@ -51,6 +51,8 @@
 | nvidia/laguna-xs-2.1 | 実装レビュー | 3 | liveProbe。Poolside のコード特化モデル。2026-11-29 追加（本番条件4/4・5.2〜10.6秒、長い問いでも2/2）。`council-roles.mjs` の roleOf/weightOf に laguna を追加。★code の会議では、同じ weight の sakura/kimi-k2.7-code より名簿で前にあるため実装レビューの席にはこちらが選ばれる。昇格は「7日以上空けた実会議2回でFAILEDゼロ」 |
 | sakura/qwen3.6-35b-a3b | 発散 | 2 | liveProbe。2026-11-29 追加。**推論オフ必須**（既定だと推論で上限を使い切り0/3＝本文空）。推論オフで3/3（1.8〜2.2秒）、長い問いでも2/2。発散の予備2席がどちらも qwen3.8-27b だったので別のモデルを置いた。枠は sakura の他席と共有（月3,000回・超えると429で止まり課金なし）。**2026-12-22 に weight 2 へ昇格**（実会議 11/30・12/20 で FAILED ゼロ） |
 | kilo/solar-mini-4.5 | 汎用 | 3 | 2026-12-22 追加。Kilo の無料モデル（鍵なしで呼べる・`upstage/solar-mini-4-5-free`）。名簿に無かった Upstage 系。本番条件3/3（1.4〜5.2秒）、実会議と同じ経路で200・1.9秒。昇格は「7日以上空けた実会議2回でFAILEDゼロ」 |
+| nvidia/qwen4-35b-a3b | 汎用 | 3 | liveProbe。2026-12-29 追加。名簿で初めての Qwen 4 世代（無料一覧に出たのは NVIDIA が初）。**推論オフ必須**（既定は3/3失敗）。推論オフで3/3（9.6〜19.9秒・800〜926字）。昇格は「7日以上空けた実会議2回でFAILEDゼロ」 |
+| anthropic/claude-opus-5-6 | 統合（先頭） | — | 名簿（LINEUP）の席ではなく `meeting.mjs` が統合の先頭に置く。2026-12-29 追加。払いは Ultra の月$200 APIクレジット（鍵 `ANTHROPIC_CREDIT_API_KEY`・`scripts/council-claude-credit.mjs`）。帳簿と上限は `claude_credit.py` と共有（18日始まりで$140・1回$0.50）。上限・鍵なしなら席に着かず従来の統合順へ落ちる。`ANTHROPIC_API_KEY` は使わない |
 
 **2026-11-03 に試して見送った新顔**（`tsuioku-no-kirameki.com/scripts/council-trial.mjs` で本番条件の実測。詳細は `council-lineup.mjs` のコメント）: Gemini 4 Argon・3.1 Pro（無料枠では呼べない）、gemini-3.8-flash（4回とも混雑503。空いたら 3.7-flash と入れ替え候補）、Mistral Large 4（本文空・タイムアウト）、Kimi K2.6/K2.7・GLM 5.3・MiniMax M3.1・Step 5（推論で上限を使い切り空）、cloudflare/glm-5.2（推論オフなら合格だが、無料で呼べているか未確認のため保留）。
 **2026-11-05 の入れ替え**: `sambanova/deepseek-v3.1` を撤去（410＝SambaNova での提供終了。キーの作り直しでは戻らない）。見送り: Kimi K3.1 Pro・Muse Spark Open・Qwen3.8-Max（無料で呼べる経路なし）、gemini-3.8-flash（1回OKのあと503が2回。3.7-flashも同日503）、Mistral Large 4（両経路で本文空）、GLM 5.3・MiniMax M3.1（推論オフでも空）、cloudflare/qwen3.8-27b（groq に同じモデルが主力で居る）、muse-glimmer-30b（25〜159秒と遅い）。
@@ -68,6 +70,8 @@
 **2026-12-14 の点検**（tsuioku-no-kirameki.com PR #1309・5bef48a、名簿ファイルに点検メモを足しただけで動きは変わらない）: 名簿21体を本番条件で試し20体OK。落ちたのは gemini-3.5-flash-lite の503（混雑）だけで、試し直し3回中2回OK（2.4〜8.2秒）なので主力のまま。410・402・404 は0件で撤去なし。新顔73件も全部試したが追加なし。Web で確かめた 12月の新顔 Qwen4-35B-A3B（12/4）・MiniMax M4（12/3）・GLM 5.4（12/2）は、groq・NVIDIA・Cloudflare・さくら・OpenRouter・Gemini のどの無料一覧にもまだ無い。mistral/codestral は 11/26 の402が解けて4/4（3.9〜4.5秒・971〜1212字）だが、無料に戻ったのか課金が効いたのか確かめられず、実装レビューも3体いるので戻さない。Gemini の新顔 gemini-omni-1.2-flash は無料枠の外（429）。見送りの再確認: Kimi K3.1 Pro（120秒切れ・94秒で不安定）、Mistral Large 4・GLM 5.3 Flash・Step 5（本文空）、Cloudflare の新顔（課金）、OpenRouter 無料（本文空・429）、SambaNova（402）。昇格なし（12/09 の実会議4回に呼ばれたのは主力の4〜5体だけで、予備は一度も出ていない）。★次の点検で見ること: cloudflare/gpt-oss-20b が 12/09 の実会議2回で finish=length の FAILED（記録の reasoning_len=88 と小さすぎるので、上限の設定か数え方の不具合の疑い。単発試験は5.9秒・1952字で正常）。一斉試験のカタログ読み込みで「取得失敗: {}」が1件出て、どの社か表示されない（新顔は6社分出ているので影響は小さい）。
 
 **2026-12-22 の点検**（tsuioku-no-kirameki.com PR #1703）: 名簿21体を本番条件で試し19体OK。410・402・404 は0件。撤去 nvidia/minimax-m3.1-flash（今日4回とも120秒で時間切れ・12/20 の実会議でも2回とも失敗）。追加 kilo/solar-mini-4.5（上の表）。昇格 3→2: groq/gpt-oss-20b・nvidia/nemotron-3.5-lightning・sakura/deepseek-v4.1-flash・sakura/qwen3.6-35b-a3b（7日以上空けた実会議2回で FAILED ゼロ）。昇格の判定は新しい道具 `scripts/council-promotion-check.mjs` が実会議の記録から数える。Cloudflare の4席も条件を満たしたが課金経路なので予備のまま。gemini-4-hydrogen は 2/3（503＝残す）。新顔97件中18件OKだが追加は上の1件だけ。見送り: Qwen4-35B-A3B・MiniMax M4・GLM 5.4（まだどの一覧にも無い）、OpenCode Zen の無料5モデル（API からは429「subscribe」＝使えない）、Z.ai GLM-4.7-Flash（鍵なし）、Kilo の nemotron-3-ultra（6/6だが名簿と同じモデル）・intellect-4（429）、gemini-3.1-flash-lite・gemini-4-helium・nemotron-3-nano-omni（汎用は足りている）、Cloudflare の新顔7件（課金）、codestral（12/14 と同じ）、SambaNova（402・503）。Cohere の試用鍵は商用不可なので使わない。★12/14 の宿題: (a) cloudflare/gpt-oss-20b の finish=length は同じ形の問い15回で再現せず（同じ朝に60秒の時間切れもあり Cloudflare 側の一時不調の可能性が高い、未証明）→ `meeting.mjs` の失敗記録に実際の出力トークン数と上限を足し、次は記録だけで原因を分けられるようにした。(b) 「取得失敗: {}」は200以外の応答を失敗として扱っていなかったのが原因 → `council-trial.mjs` を「社名: HTTP 番号 本文」で出すよう直した。実会議（`COUNCIL_SYNTH=1`）1回で使える席21/21・召集4体＋統合・FAILED 0・19.2秒。
+
+**2026-12-29 の点検**（tsuioku-no-kirameki.com PR #2326）: 名簿18体を本番条件で試し17体OK（落ちたのは gemini-4-hydrogen の503＝残す）。撤去なし。追加 nvidia/qwen4-35b-a3b（上の表）。★統合の先頭に Claude Opus 5.6（12/21 発表）を APIクレジットで置いた: 過去の実会議2件の digest で比べ、Opus 5.6 は 2/2 で手順4つ＋4見出し（44秒/$0.12・25秒/$0.08）、根拠の無い「規約違反」の主張を退けて1案に絞った（groq・gemini は鵜呑みにして採用）。groq/gpt-oss-120b は大きい digest で 413、gemini-3.5-flash-lite は 2/2・5〜7秒。出力上限 3000 だと途中切れしたので統合は 6000。上限を$0.3に下げた試験で席を外れ groq が引き継ぐのを確認。昇格なし（条件を満たしたのは課金経路の Cloudflare だけ）。council-trial の候補から mistral-large-4（12/15 に410）を外した。見送り: particle-1・gemma-4-26b・glm-5.3 の :free（429）、flint-v1.1（本文空）、Kimi K3.2 Flash・Hy4.1 Flash・MiniMax M4・GLM 5.4（有料の口だけ）、Ling 3.3 Flash（どこにも無い）、gemini-4-helium（57.8秒）。実会議（`COUNCIL_SYNTH=1`）1回で使える席19/19・召集4体＋統合・FAILED 0・統合 Opus 5.6 が18秒・全体34.1秒・$0.09。未確認: 引かれたのがクレジットか購入残高か（Console 未確認）。
 
 新顔を探すときは `node scripts/council-trial.mjs`（全カタログの新顔を一斉に試す）か `--models プロバイダ:モデル,...`（指定だけ）。Mistral は `--delay 30000` でも429が出やすい。
 
