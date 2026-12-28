@@ -1,10 +1,13 @@
 # 更新したページを Bing などへ知らせる（IndexNow）
 
-Google 以外の検索エンジン（Bing・Yahoo! JAPAN の検索結果の元・Yandex・Naver など）に、
+Google 以外の検索エンジン（Bing・Yandex・Naver・Seznam・Yep など）に、
 「このページが変わった」をすぐ知らせる仕組み。無料・登録不要・鍵はサイトに公開する値なので秘密の管理も要らない
 （2026-12-28 採用。出どころは下の「経緯」）。
 
-Google はこの仕組みに入っていない。Google には sitemap.xml を Search Console に出しておく。
+Google はこの仕組みに入っていない。**Yahoo! JAPAN にも届かない**（Yahoo! JAPAN の検索結果は Google の技術で作られているため）。
+日本の検索の大半を占める Google と Yahoo! JAPAN には、sitemap.xml を Search Console に出しておく方が効く。
+IndexNow で増えるのは Bing（と Bing の結果を使う DuckDuckGo・Yahoo! の海外版など）からの分。
+参加している検索エンジンの一覧（公式）: https://www.indexnow.org/searchengines.json
 
 ## 仕組み
 

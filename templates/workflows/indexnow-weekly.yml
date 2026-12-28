@@ -1,4 +1,4 @@
-# 【金型テンプレート】更新したページを毎週 IndexNow（Bing・Yahoo! JAPAN・Yandex・Naver など）へ知らせる
+# 【金型テンプレート】更新したページを毎週 IndexNow（Bing・Yandex・Naver・Seznam・Yep など）へ知らせる
 #
 # 出どころ: 2026-12-28、Claude Code で作ったサイトを半年で月10万表示にした運用記録（X の記事）から採用。
 #   Google 以外の検索エンジンには IndexNow で更新を知らせ、毎週月曜に直近8日の更新だけ送っていた。

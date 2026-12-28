@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 更新したページを IndexNow（Bing・Yahoo! JAPAN の検索結果の元・Yandex・Naver など）へ知らせる共通の道具。
+// 更新したページを IndexNow（Bing・Yandex・Naver・Seznam・Yep など）へ知らせる共通の道具。
+// Yahoo! JAPAN と Google には届かない（Yahoo! JAPAN の検索は Google の技術。README-indexnow.md）。
 // 使い方・考え方: templates/scripts/README-indexnow.md
 //
 //   node templates/scripts/indexnow-submit.mjs --base https://reviewcheck.jp --key <鍵> [--days 8] [--dry-run]
