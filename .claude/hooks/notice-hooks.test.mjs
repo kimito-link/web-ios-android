@@ -1,7 +1,7 @@
-// 注意だけ（非ブロッキング）の hook 4本の最小回帰テスト（2026-12-05 追加。lib へ寄せたリファクタで壊していないことの確認）。
-// check-new-rule-has-machine-check / check-write-preceded-by-search / check-target-file-reachability
-// 何を守るか: 条件を満たす入力では黙り、満たさない入力では allow＋注意を出し、台帳に decision:'warn' で1行残す。
-// warn-large-tool-output は warn-large-tool-output.test.mjs。
+// 注意だけの hook の回帰テスト（2026-12-05）。
+// 2026-12-30 Issue #321: check-write-preceded-by-search は拒否へ格上げ。
+// check-target-file-reachability は台帳14日0件で廃止。check-new-rule の注意の枝も廃止（拒否は別テスト）。
+// 何を守るか: 検索のあとなら黙る。検索が無ければ拒否し、台帳に decision:'deny' で1行残す。
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
@@ -32,38 +32,19 @@ function ledger(dir) {
   return existsSync(p) ? readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
 }
 
-const CASES = [
-  {
-    name: "check-new-rule-has-machine-check",
-    quiet: (d) => ["Edit", { file_path: join(d, "docs/ai-rules/x.md"), new_string: "こうすること（check-foo.mjs が見る）" }],
-    warn: (d) => ["Edit", { file_path: join(d, "docs/ai-rules/x.md"), new_string: "こうすること" }],
-  },
-  {
-    name: "check-write-preceded-by-search",
-    quiet: (d) => ["Edit", { file_path: join(d, "a.mjs"), new_string: "function foo() {}" }, [{ name: "Grep" }]],
-    warn: (d) => ["Edit", { file_path: join(d, "a.mjs"), new_string: "function foo() {}" }, [{ name: "Read" }]],
-  },
-  {
-    name: "check-target-file-reachability",
-    quiet: (d) => ["Edit", { file_path: join(d, "a.html"), new_string: "x".repeat(600) }, [{ name: "Grep", input: { pattern: "app.get" } }]],
-    warn: (d) => ["Edit", { file_path: join(d, "a.html"), new_string: "x".repeat(600) }, [{ name: "Read" }]],
-  },
-];
-
-describe.each(CASES)("$name", ({ name, quiet, warn }) => {
-  it("条件を満たしていれば黙る", () => {
+describe("check-write-preceded-by-search", () => {
+  const name = "check-write-preceded-by-search";
+  it("Grep か Glob のあとなら通す", () => {
     const d = repo();
-    const [tool, input, uses] = quiet(d);
-    expect(run(name, d, tool, input, uses)).toBeNull();
+    expect(run(name, d, "Edit", { file_path: join(d, "a.mjs"), new_string: "function foo() {}" }, [{ name: "Grep" }])).toBeNull();
     expect(ledger(d)).toEqual([]);
   });
-  it("満たしていなければ allow＋注意を出し、台帳に warn で残す", () => {
+  it("検索が無ければ拒否し、台帳に deny で残す", () => {
     const d = repo();
-    const [tool, input, uses] = warn(d);
-    const o = run(name, d, tool, input, uses);
-    expect(o.permissionDecision).toBe("allow");
-    expect(o.additionalContext).toMatch(/★/);
-    expect(o.systemMessage).toBeUndefined();
-    expect(ledger(d)).toEqual([expect.objectContaining({ hook: name, decision: "warn", sessionId: "s1", toolUseId: "toolu_1" })]);
+    const o = run(name, d, "Edit", { file_path: join(d, "a.mjs"), new_string: "function foo() {}" }, [{ name: "Read" }]);
+    expect(o.permissionDecision).toBe("deny");
+    expect(o.permissionDecisionReason).toMatch(/Grep/);
+    expect(o.additionalContext).toBeUndefined();
+    expect(ledger(d)).toEqual([expect.objectContaining({ hook: name, decision: "deny", sessionId: "s1", toolUseId: "toolu_1", reasonCategory: "no-search" })]);
   });
 });

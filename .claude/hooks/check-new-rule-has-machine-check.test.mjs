@@ -1,5 +1,5 @@
 // check-new-rule-has-machine-check の「決めたこと台帳」部分（拒否）のテスト（2026-12-05）。
-// 注意だけの部分は notice-hooks.test.mjs が見る。
+// 注意の枝（規範文への警告）は 2026-12-30 に廃止。ここは拒否だけを見る。
 // 何を守るか: decisions.json のあるリポで、CLAUDE.md の核に日付つきの本人決定を足すのに台帳に件が無ければ deny、
 // 件があれば・既にあった決定・核の外・台帳の無いリポでは止めない。
 import { describe, expect, it } from "vitest";

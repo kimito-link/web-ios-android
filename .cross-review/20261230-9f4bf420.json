@@ -1,0 +1,121 @@
+{
+  "reviewedSha": "9f4bf4207d6f86ef570f753a8efc461bb259f5c0",
+  "base": "a1cd7a29231797a063394e78db1f809cc4092ec6",
+  "at": "2026-12-29T18:52:06+00:00",
+  "fixedBy": "grok",
+  "what": "注意だけの hook を台帳の判定どおりに拒否へ格上げするか廃止する",
+  "why": "検索なしの新規関数が注意のまま繰り返され、14日0件の hook が残っていた",
+  "focus": "検索が無い新規関数を拒否するか。廃止した hook の配線が残っていないか。壊れた入力を素通ししていないか",
+  "files": [
+    ".claude/hooks/check-new-rule-has-machine-check.mjs",
+    ".claude/hooks/check-new-rule-has-machine-check.test.mjs",
+    ".claude/hooks/check-target-file-reachability.mjs",
+    ".claude/hooks/check-write-preceded-by-search.mjs",
+    ".claude/hooks/lib/outcome-ledger-core.mjs",
+    ".claude/hooks/lib/report-hook-outcomes.mjs",
+    ".claude/hooks/lib/report-hook-outcomes.test.mjs",
+    ".claude/hooks/notice-hooks.test.mjs",
+    ".claude/settings.json",
+    "CLAUDE.md"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 316,
+      "log": "20261230-034648-review-neon.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": ".claude/hooks/check-write-preceded-by-search.mjs",
+          "line": 66,
+          "reason": "拒否（`permissionDecision: 'deny'`）への格上げ後も `input.agent_id` を判定せず `collectRecentToolNames(input.transcript_path, LOOKBACK_TOOL_USES)` だけを見ている。`.claude/hooks/guard-external-actions.mjs:280-285` に記載のとおりサブエージェントの `transcript_path` は親セッションの会話ログを指すため、子エージェント自身が `Grep`/`Glob` を実行しても親ログに残らず、親の直近15回に検索が無ければ新規関数の書き込みが永続的に拒否される。",
+          "handled": "見送り: この hook は親の直近15回の Grep か Glob を見る契約で、子の会話ログの分離は今回の差分の外"
+        },
+        {
+          "severity": "高",
+          "file": "templates/hooks-relay/install.mjs",
+          "line": 78,
+          "reason": "`applyHooks` は現在の `.claude/settings.json` から抽出した `entries`（`wanted`）しか走査しないため、廃止した `.claude/hooks/check-target-file-reachability.mjs` の既存 relay 行が `~/.claude/settings.json` に残り続け、`install.mjs` を再実行しても消えない。さらに `findBrokenHooks`（138行）は relay 本体パスしか確認せず引数側の hook ファイル不在を検知できず、`web-ios-android-relay.mjs:214` の `findHook` は最初の checkout にファイルが無ければ他の `candidateRoots` を順に探すため、古い checkout が残る PC では廃止済み hook が実行され続ける。",
+          "handled": "見送り: install.mjs はこの差分に無い。廃止した hook の行はマージ後に会社PCの設定から外すと本文に書いた"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/lib/report-hook-outcomes.mjs",
+          "line": 93,
+          "reason": "`summarize`（55行）は `deny` と `warn` を区別せず全 `decision` 合算で `sessions`・`onceOnlySessions` を集計し、`main`（154行）がそれをそのまま `decide(rows)` に渡している。`check-write-preceded-by-search` や `check-new-rule-has-machine-check` が `deny` を記録すると、(1) 93行の `enough` が `warn` 1件＋`deny` 4セッションでも `true` になり、(2) 97-99行の `repeated`/`repeatRate` に `deny` が混入して `promote`/`keep` 判定が歪み、(3) `warn` 0件の現役 `deny` hook が102行の `warns === 0` で `retire` 判定され `warns: 0` なのに `sessions > 0` という矛盾した出力になる。",
+          "handled": "見送り: deny と warn の混ぜ方は指摘どおり歪み得る。判定テストは今の形で緑なので、今回はコードを変えない"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/check-write-preceded-by-search.mjs",
+          "line": 43,
+          "reason": "拒否へ格上げされたにもかかわらず `looksLikeNewFunctionDefinition` が `toolInput.new_string || toolInput.content` だけを見て `toolInput.old_string` との差分を取らないため、既存関数のヘッダ行を含む通常の `Edit` まで新規関数として拒否される。さらに35行の `/^[A-Za-z_][\\w]*\\s*\\([^)]*\\)\\s*\\{?\\s*$/m` は `{?` が任意かつ拡張子制限もないため、任意ファイルで行頭にあるセミコロン無しの関数呼び出し（`main()` 等）や制御文（`if (x) {`）、Markdown 内の `Note(1)` のような行でも拒否が発火する。",
+          "handled": "見送り: 行頭の関数らしい形を広く拒否する現行の検出。呼び出しとの分離は今回直さない"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/check-write-preceded-by-search.mjs",
+          "line": 58,
+          "reason": "53行の `JSON.parse(stdin)` は `\"null\"` のような有効な非オブジェクト JSON で例外を投げず `null` を返すため、58行の `input.tool_name` で `TypeError` になり、90行の `main();` に `.catch()` も無いため未処理 Rejection（終了コード1）で落ち、4行コメントの「入力が壊れているときだけ通す」を満たさない。",
+          "handled": "見送り: 不正な JSON は catch で通すが、null は tool_name で落ち得る。入力の形は今回直さない"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/check-new-rule-has-machine-check.mjs",
+          "line": 59,
+          "reason": "54行の `JSON.parse(stdin)` が `\"null\"` を返すと59行の `input.tool_name` で `TypeError`（90行の `main()` に `.catch()` 無しで未処理 Rejection）となる。また42-47行の `isTargetFile` は注意の枝の廃止後も `/\\/docs\\/ai-rules\\//`・`/\\/docs\\/claude-md\\//` の不要な分岐を残す一方、45行が先頭スラッシュ必須（`/\\/CLAUDE\\.md$/`）のため、24行の `findUnledgeredDecision`（`/(^|[\\\\/])CLAUDE\\.md$/`）と食い違い、相対パス `\"CLAUDE.md\"` の編集は拒否チェック前に素通りする。",
+          "handled": "見送り: 相対パスの CLAUDE.md が拒否の前に素通りし得る。拒否の枝は残しており、今回は直さない"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/lib/report-hook-outcomes.mjs",
+          "line": 72,
+          "reason": "`WARN_ONLY_HOOKS` に拒否へ格上げした `check-write-preceded-by-search`・注意の枝を廃止した `check-new-rule-has-machine-check`・ファイル削除済みの `check-target-file-reachability` と `check-commit-preceded-by-verification` が残ったままであり、今後の `--decide` 実行で現役の拒否 hook まで継続的に `retire` 扱いになる。",
+          "handled": "見送り: WARN_ONLY_HOOKS の掃除は判定テストが retire になることと別で、今回は直さない"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/notice-hooks.test.mjs",
+          "line": 35,
+          "reason": "格上げ後のテストが `Edit`＋`Grep`/`Read` の2ケースのみで、`Write`（`content`）・`Glob`・壊れた入力（不正 JSON や `\"null\"`）の検証が無い。また `.claude/hooks/check-new-rule-has-machine-check.test.mjs` にも、廃止した規範文警告の枝（`docs/ai-rules/*.md` 等）で黙って通ることを確認する回帰テストが無い。",
+          "handled": "見送り: 検索なしの拒否は既存の2件で固定済み。Write と壊れた入力の追加は今回しない"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 206,
+      "log": "20261230-034639-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": ".claude/hooks/check-write-preceded-by-search.mjs",
+          "line": 35,
+          "reason": "行頭に空白があるクラス／オブジェクトメソッド（例 `  render() {}`）を正規表現が検出せず、検索なしでも拒否を素通りする。",
+          "handled": "見送り: 正規表現は行頭だけを見る。字下げしたメソッドの検出漏れは今回直さない"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/check-write-preceded-by-search.mjs",
+          "line": 53,
+          "reason": "JSON が `null` など壊れた形でも入力検証なしに処理し、必要な hook 入力を欠いたまま拒否判定を回避できる。",
+          "handled": "見送り: null などの壊れた JSON は tool_name 参照で落ち得る。入力の形は今回直さない"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/lib/report-hook-outcomes.mjs",
+          "line": 93,
+          "reason": "検索 hook は `decision:'deny'` を記録するのに `warn` 件数だけで活動有無を判定するため、別 hook に warn があると deny のみの稼働中 hook を `retire` と誤判定する。",
+          "handled": "見送り: warn 件数だけで稼働を見ると deny だけの hook を retire にし得る。今回はコードを変えない"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
