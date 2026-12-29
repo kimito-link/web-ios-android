@@ -1,0 +1,33 @@
+{
+  "reviewedSha": "5a364a63ce63427e4de50e024b01fcb83cde8199",
+  "base": "b852632247ef3766cb2fb6ef458c612e505e0a4c",
+  "at": "2026-12-29T08:11:01+00:00",
+  "fixedBy": "claude",
+  "what": "job-runner の verify 行のバッククォート外しと check-shift-left の git 環境変数の組外し",
+  "why": "#587 の不合格と S4 の誤判定",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261229-9cf7489a.json",
+    "docs/ai-workflows/tools/job-runner.py",
+    "docs/ai-workflows/tools/test_job_runner_issues.py",
+    "templates/diagnostics/check-shift-left.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
