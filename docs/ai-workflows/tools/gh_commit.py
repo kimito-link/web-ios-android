@@ -12,6 +12,7 @@ main に入るのは GitHub が作って署名する squash merge の commit な
 - 成功すると手元の <branch> は GitHub 上の同じ commit を指す。あとの push は「最新」になるだけ。
 """
 import base64
+import hashlib
 import json
 import os
 import re
@@ -95,6 +96,13 @@ def _blob_bytes(cwd, sha):
     return r.stdout
 
 
+def _base_blob_bytes(cwd, base_sha, path):
+    """base commit の同じパスの blob を返す。存在しないパスは None。"""
+    r = win_subprocess.run(["git", "cat-file", "blob", "%s:%s" % (base_sha, path)],
+                           cwd=cwd, capture_output=True, timeout=120)
+    return r.stdout if r.returncode == 0 else None
+
+
 def commit_via_api(cwd, branch, base_sha, message, api=None):
     """index の差分を GitHub 上で base_sha の子 commit にし、refs/heads/<branch> をそこへ向ける。
     手元の <branch> もその commit に合わせる（作業ツリーはそのまま）。返り値 (new_sha, error)。"""
@@ -119,11 +127,15 @@ def commit_via_api(cwd, branch, base_sha, message, api=None):
             data = _blob_bytes(cwd, sha)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
             return None, str(e)
+        base_data = _base_blob_bytes(cwd, base_sha, path)
+        if base_data is not None and b"\r\n" not in base_data and b"\r\n" in data:
+            data = data.replace(b"\r\n", b"\n")
         rc, blob, err = api("POST", "repos/%s/git/blobs" % repo,
                             {"content": base64.b64encode(data).decode("ascii"), "encoding": "base64"})
-        if rc != 0 or not blob or blob.get("sha") != sha:
+        expected = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        if rc != 0 or not blob or blob.get("sha") != expected:
             return None, "blob upload failed for %s: %s" % (path, (err or str(blob))[-300:])
-        tree.append({"path": path, "mode": mode, "type": "blob", "sha": sha})
+        tree.append({"path": path, "mode": mode, "type": "blob", "sha": blob["sha"]})
     rc, base_commit, err = api("GET", "repos/%s/git/commits/%s" % (repo, base_sha))
     if rc != 0 or not base_commit:
         return None, "base commit %s is not on GitHub: %s" % (base_sha[:12], err[-300:])
