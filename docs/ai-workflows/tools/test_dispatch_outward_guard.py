@@ -81,10 +81,10 @@ class AbsolutePathGuard(unittest.TestCase):
                 values.add("/" + letter + tail.replace("\\", "/"))
         return sorted(values)
 
-    def bash(self, cwd, runs):
+    def bash(self, cwd, runs, windows=None):
         env = {}
         with mock.patch.object(dispatch, "RUNS", runs), mock.patch.object(dispatch.os, "makedirs"):
-            dispatch.opencode_guard(env, cwd=cwd)
+            dispatch.opencode_guard(env, cwd=cwd, windows=windows)
         return json.loads(env["OPENCODE_CONFIG_CONTENT"])["permission"]["bash"]
 
     def test_ls_outside_the_allowed_roots_is_denied(self):
@@ -118,12 +118,21 @@ class AbsolutePathGuard(unittest.TestCase):
 
     def test_windows_absolute_path_spellings_not_covered_by_drive_glob_are_denied(self):
         cwd, runs, _scratch, _worktrees, _github = self.fixture()
-        bash = self.bash(cwd, runs)
+        # CI runs on Linux, but this config is also generated for Windows
+        # OpenCode shells.  Select the target shell explicitly instead of
+        # inferring it from the generator's host paths.
+        bash = self.bash(cwd, runs, windows=True)
         for command in [
             r"ls C:..\outside", r"ls /tmp", r"ls /cygdrive/c/outside",
             r"ls \\server\share", r"ls \\?\C:\outside",
         ]:
             self.assertEqual(decide(bash, command), "deny", command)
+
+    def test_windows_rules_follow_os_name_when_target_is_not_explicit(self):
+        cwd, runs, _scratch, _worktrees, _github = self.fixture()
+        with mock.patch.object(dispatch.os, "name", "nt"):
+            bash = self.bash(cwd, runs)
+        self.assertEqual(decide(bash, r"ls C:..\outside"), "deny")
 
 
 SCRATCH_DENY = [
