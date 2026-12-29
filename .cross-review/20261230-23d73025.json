@@ -1,0 +1,35 @@
+{
+  "reviewedSha": "23d73025b95c4cbeef7fcce61c0b63bc162449ff",
+  "base": "adaf32c0680fd6ae07a924ac602fa6fbe0ca0322",
+  "at": "2026-12-29T18:54:50+00:00",
+  "fixedBy": "grok",
+  "what": "作業フォルダの外を bash の ls で見せない",
+  "why": "許可ルートの glob が外のパスを allow にし、引用符付きの .. と ~ も止まらなかった",
+  "focus": "許可した作業フォルダの外を ls で見せないか。引用符付きの .. と ~ 。文章専用の冷却が、正答のあとに文が付いても残るか",
+  "files": [
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_billing.py",
+    "docs/ai-workflows/tools/test_dispatch_outward_guard.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 480,
+      "log": "20261230-034648-review-neon.log",
+      "fenced": false,
+      "status": "unavailable",
+      "reason": "答えが決まった形 ([重さ] ファイル:行 — 理由 / 指摘なし) で返らなかった"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 168,
+      "log": "20261230-034639-review-codex.log",
+      "fenced": false,
+      "status": "unavailable",
+      "reason": "答えが決まった形 ([重さ] ファイル:行 — 理由 / 指摘なし) で返らなかった"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
