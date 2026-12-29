@@ -6,6 +6,7 @@
     "test": "npx --yes vitest@5.1.2 run",
     "verify": "node scripts/verify-all.mjs",
     "verify:selftest": "node scripts/verify-all.mjs --selftest",
+    "real-verification-records:selftest": "node --test templates/diagnostics/check-real-verification-records.test.mjs",
     "zip:cws": "node scripts/chrome/build-zip-node.mjs",
     "publish:cws": "node scripts/chrome/build-zip-node.mjs && node scripts/chrome/publish-cws-node.mjs",
     "publish:cws:check": "node scripts/chrome/publish-cws-node.mjs --check",
