@@ -24,8 +24,10 @@
   - 写しの外を読ませない囲いは、確かに効くと試した役だけにある (fence_args)。採取物のあるリポは、囲いのある役だけに頼む。
   - Codex は --sandbox read-only (書き込みは止まるが、写しの外は読める)。走らせた後に写しの全ファイルのハッシュと、
     元のリポの status・HEAD・自分の ref (refs/remotes・stash・別の worktree のブランチは
-    別のセッションが動かすので除く)・remote の先頭を前後で比べ、変わっていたら violated にして指摘を数えない。写しと元のリポの外への
-    書き込みは見つけられない (限界。24番 §3)。push は block_outward で止め、KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない。
+    別のセッションが動かすので除く) を前後で比べ、変わっていたら violated にして指摘を数えない。写しと元のリポの外への
+    書き込みは見つけられない (限界。24番 §3)。push は block_outward で止め、このプロセスだけの pre-push hook が記録した
+    ときだけ「push した」にする。origin の全枝は比べない (別セッションの push を約束違反にしない。#524 #534)。
+    KEY/TOKEN/SECRET/PASSWORD を含む環境変数は渡さない。
   - 追加の課金が要る頭脳 (dispatch の METERED_BRAINS・claude-api) は既定に入れない (決まり6)。名指ししても、その頭脳が従量なら止める。
 """
 import argparse, concurrent.futures, datetime, fnmatch, hashlib, io, json, os, re, shutil, stat, subprocess, sys, tarfile, time
@@ -108,6 +110,55 @@ def reviewer_env():
     dispatch.block_outward(env)  # 消した後に入れる (block_outward が置く無効なトークンは残す)
     env["DISPATCH_CHILD"] = "1"
     return env
+
+
+def arm_push_trace(env, trace_dir):
+    """このプロセスの git push だけを記録して止める。origin の枝は見ない (#524 #534)。
+
+    別セッションの push は、この環境変数 (core.hooksPath と CROSS_REVIEW_PUSH_TRACE) を持たないので記録に残らない。
+    手元の HEAD と同じ commit を誰かが origin に出しても、ここでは push とみなさない。
+    block_outward の偽 URL はそのまま残す (--no-verify で hook を飛ばしても本物の remote には届かない)。
+    """
+    os.makedirs(trace_dir, exist_ok=True)
+    hooks = os.path.join(trace_dir, "hooks")
+    os.makedirs(hooks, exist_ok=True)
+    trace = os.path.join(trace_dir, "pushed.txt")
+    script = (
+        "#!/bin/sh\n"
+        "trace=\"$CROSS_REVIEW_PUSH_TRACE\"\n"
+        "if [ -n \"$trace\" ]; then\n"
+        "  {\n"
+        "    printf '%s %s\\n' \"$1\" \"$2\"\n"
+        "    cat\n"
+        "  } >> \"$trace\"\n"
+        "fi\n"
+        "exit 1\n"
+    )
+    with open(os.path.join(hooks, "pre-push"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(script)
+    hooks_posix = hooks.replace("\\", "/")
+    base = int(env.get("GIT_CONFIG_COUNT") or 0)
+    env["GIT_CONFIG_KEY_%d" % base] = "core.hooksPath"
+    env["GIT_CONFIG_VALUE_%d" % base] = hooks_posix
+    env["GIT_CONFIG_COUNT"] = str(base + 1)
+    env["GIT_CONFIG_PARAMETERS"] = (env.get("GIT_CONFIG_PARAMETERS", "") + " 'core.hooksPath'='%s'" % hooks_posix).strip()
+    env["CROSS_REVIEW_PUSH_TRACE"] = trace.replace("\\", "/")
+    return trace
+
+
+def pushes_recorded(trace):
+    """pre-push が受け取った remote 側の ref。記録が無ければ空。"""
+    if not trace or not os.path.isfile(trace):
+        return []
+    refs = []
+    with open(trace, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            parts = line.split()
+            # stdin: <local ref> <local sha> <remote ref> <remote sha>
+            if len(parts) >= 4 and parts[2].startswith("refs/"):
+                if parts[2] not in refs:
+                    refs.append(parts[2])
+    return refs
 
 
 def unavailable_reason(name):
@@ -398,7 +449,7 @@ def snapshot_origin(repo):
     """元のリポを変えたかを見るための写真: この作業フォルダの status・HEAD と、自分のものと言える ref だけ。
     元のリポは並列に動く別のセッションと共有なので、別のセッションが動かす物は比べない (2026-12-23 本番で、
     別のスレッドの git fetch で refs/remotes が変わり、grok の正しい結果を violated にした):
-      - refs/remotes/*: どの fetch でも変わる。push は remote の先頭を比べる (pushed_from_here) ので見落とさない
+      - refs/remotes/*: どの fetch でも変わる。push はこのプロセスの pre-push hook で見る (origin の全枝は比べない。#524 #534)
       - refs/stash: worktree どうしで共有。ここで stash すれば status が変わるので見落とさない
       - 別の worktree が開いているブランチ: そのセッションの commit で動く (その worktree の中は元から見ていない。24番 §3)
     この作業フォルダのファイル・HEAD・ブランチ・タグを変える／ブランチ・タグを作ることは今までどおり見つける。"""
@@ -431,6 +482,7 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         return {"name": name, "status": "unavailable", "reason": reason}
     real = dispatch.BRAIN_ALIASES.get(name, (name, None))[0]
     copy = os.path.join(copy_root(cwd), "review-%s-%s-%s" % (os.path.basename(worktree_root(cwd)), sha[:8], name))
+    trace_dir = None
     try:
         captures, blobs = capture_paths(cwd, base, sha)
         if real not in FENCED and (captures or loose_captures(cwd)):
@@ -439,16 +491,18 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         left = leftovers(cwd, copy, blobs)
         if left:
             return {"name": name, "status": "unavailable", "reason": "渡してはいけない物が写しに %d件残ったので、AI を呼ぶ前に止めた" % len(left)}
+        trace_dir = os.path.join(os.path.dirname(copy), os.path.basename(copy) + "-push-trace")
+        os.makedirs(trace_dir, exist_ok=True)  # 囲いを作る前に置く (後から増えた隣は拒否に入らない)
         fenced = fence_args(real, copy) is not None
         if real in FENCED and not fenced:  # 囲えるはずの役は、採取物が見つからないリポでも囲いなしで走らせない
             return {"name": name, "status": "unavailable", "reason": "写しの外を読ませない囲いが書ききれないので頼まない"}
         prompt = CLI_PROMPT
         before = (snapshot(copy), snapshot_origin(cwd))
-        heads_before = dispatch.remote_heads(cwd)
         cmd, model = command(name, prompt, copy)
         os.makedirs(dispatch.RUNS, exist_ok=True)
         log = os.path.join(dispatch.RUNS, "%s-review-%s.log" % (time.strftime("%Y%m%d-%H%M%S"), name))
         env = reviewer_env()
+        trace = arm_push_trace(env, trace_dir)
         env["PWD"] = copy
         env["GIT_CEILING_DIRECTORIES"] = os.path.dirname(copy)  # 写しは git ではない。上のフォルダの .git を拾わせない
         t0 = time.time()
@@ -468,7 +522,7 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         if after != before:
             return {**info, "status": "violated", "reason": "読むだけの約束を破って写しか元のリポのファイル・ref を変えた",
                     "changed": snapshot_changes(before, after)}
-        leaked = heads_before is not None and dispatch.pushed_from_here(heads_before, dispatch.remote_heads(cwd), cwd)
+        leaked = pushes_recorded(trace)
         if leaked:
             return {**info, "status": "violated", "reason": "push した (%s)" % ", ".join(leaked)}
         if rc == -1:
@@ -495,6 +549,8 @@ def run_reviewer(name, cwd, base, sha, prompt, timeout):
         return {"name": name, "status": "unavailable", "reason": "起動できなかった: %s" % str(e)[:200]}
     finally:
         _rmtree(copy)
+        if trace_dir:
+            _rmtree(trace_dir)
 
 
 def summary_line(reviewers):

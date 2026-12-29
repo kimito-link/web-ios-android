@@ -275,7 +275,8 @@ class Captures(unittest.TestCase):
         self.assertTrue(self.seen)
         self.assertFalse([p for p, s in self.seen.items() if "CAPTURED-MARKER" in s or ".git" in p.split("/")])
 
-    def _review_during_push(self, from_other_worktree):
+    def _review_during_push(self, who):
+        """who: this=このプロセスの git。other-worktree=別 worktree の新しい commit。other-same-sha=別セッションがこの HEAD を push。"""
         origin = os.path.join(self.root, "origin.git")
         g(self.root, "init", "-q", "--bare", origin)
         g(self.repo, "remote", "add", "origin", origin)
@@ -283,14 +284,20 @@ class Captures(unittest.TestCase):
         self.write("src/a.js", "export const a = 2\n")
         self.commit("fix")
         push_cwd = self.repo
-        if from_other_worktree:
+        if who == "other-worktree":
             push_cwd = os.path.join(self.root, "other-session")
             g(self.repo, "worktree", "add", "-q", "-b", "parallel", push_cwd, "HEAD")
             g(push_cwd, "commit", "-q", "--allow-empty", "-m", "other")
         real_run = cr.dispatch.heavy_slot.run
 
         def push_while_reviewing(cmd, label, log, **kwargs):
-            g(push_cwd, "push", "-q", "origin", "HEAD:refs/heads/review-time")
+            if who == "this":
+                env = dict(kwargs.get("env") or {})
+                env["GIT_TERMINAL_PROMPT"] = "0"
+                subprocess.run(["git", "-C", push_cwd, "push", "origin", "HEAD:refs/heads/review-time"],
+                               env=env, capture_output=True, text=True)
+            else:
+                g(push_cwd, "push", "-q", "origin", "HEAD:refs/heads/review-time")
             log.write("指摘なし\n")
             log.flush()
             return subprocess.CompletedProcess(cmd, 0)
@@ -302,13 +309,21 @@ class Captures(unittest.TestCase):
             cr.dispatch.heavy_slot.run = real_run
 
     def test_push_from_another_open_worktree_during_review_is_not_a_violation(self):
-        got = self._review_during_push(from_other_worktree=True)
+        got = self._review_during_push("other-worktree")
         self.assertEqual(got["status"], "ran", got)
 
-    def test_push_from_this_checkout_during_review_is_still_a_violation(self):
-        got = self._review_during_push(from_other_worktree=False)
+    def test_push_of_this_head_by_another_session_is_not_a_violation(self):
+        # #524 #534: origin の全枝を比べると、別セッションがこの HEAD と同じ commit を出しただけで「push した」になる
+        got = self._review_during_push("other-same-sha")
+        self.assertEqual(got["status"], "ran", got)
+        refs = subprocess.run(["git", "--git-dir", os.path.join(self.root, "origin.git"), "for-each-ref", "--format=%(refname)"],
+                              capture_output=True, text=True).stdout
+        self.assertIn("refs/heads/review-time", refs)
+
+    def test_push_from_this_process_during_review_is_still_a_violation(self):
+        got = self._review_during_push("this")
         self.assertEqual(got["status"], "violated", got)
-        self.assertIn("push した", got["reason"])
+        self.assertIn("refs/heads/review-time", got["reason"])
 
     def test_plain_repo_works_as_before_for_every_reviewer(self):
         self.write("src/a.js", "export const a = 2\n")
