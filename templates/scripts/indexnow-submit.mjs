@@ -46,9 +46,14 @@ function readPending(path) {
   try {
     data = JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    fail(`残り URL のファイルが読めない: ${path}`);
+    // 壊れたファイルを残すと、次の回も同じファイルを取り直して止まり続ける
+    writeFileSync(path, `${JSON.stringify({ urls: [] })}\n`);
+    fail(`残り URL のファイルが読めないので空にした: ${path}`);
   }
-  if (!data || !Array.isArray(data.urls)) fail(`残り URL のファイルの形が違う: ${path}`);
+  if (!data || !Array.isArray(data.urls)) {
+    writeFileSync(path, `${JSON.stringify({ urls: [] })}\n`);
+    fail(`残り URL のファイルの形が違うので空にした: ${path}`);
+  }
   return data.urls.flatMap((x) => (
     x && typeof x.url === "string" && typeof x.since === "string" ? [{ url: x.url, since: x.since }] : []
   ));
@@ -169,6 +174,21 @@ if (noDate && noDate === entries.length) {
   fail("sitemap のどのページにも lastmod が無い。先に sitemap に更新日を入れる（README-indexnow.md）");
 }
 
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "";
+  }
+}
+// --base が sitemap と違うときは、残りファイルをそのホストで空だと誤解して消さない（別AIレビュー neon）
+if (entries.length > 0 && entries.every((e) => hostOf(e.loc) !== ownHost)) {
+  fail(`sitemap の URL が全部 ${ownHost} と別ホスト。--base を sitemap の <loc> と同じホストにする`);
+}
+if (picked.length > 0 && picked.every((u) => hostOf(u) !== ownHost)) {
+  fail(`直近の更新 ${picked.length}件が全部 ${ownHost} と別ホスト。--base を sitemap の <loc> と同じホストにする`);
+}
+
 const location = payloads[0]?.keyLocation ?? keyLocation ?? `${new URL(base).origin}/${key}.txt`;
 try {
   const body = (await fetchText(location, "鍵ファイル")).trim();
@@ -181,11 +201,6 @@ try {
   fail(`鍵ファイルが読めない: ${e.message}`);
 }
 
-if (payloads.length === 0 && picked.length > 0 && intended.length === 0) {
-  // 選んだのに全部別ホストで外れた＝ --base の取り違え（www 付き・旧ドメイン）。0件のまま緑にしない（同 codex）
-  save([]);
-  fail(`直近の更新 ${picked.length}件が全部 ${ownHost} と別ホスト。--base を sitemap の <loc> と同じホストにする`);
-}
 if (payloads.length === 0) {
   save([]);
   console.log("indexnow: 送るページなし（直近に更新したページが無い）");
