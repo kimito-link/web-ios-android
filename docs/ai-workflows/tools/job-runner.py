@@ -19,6 +19,8 @@ Result: <root>/_jobs/done/<name>.md   + <name>.result.md   when the job really d
 Running marker: <root>/_jobs/running/<name>.md while it executes (so a second runner instance skips it).
 Pause marker:   <root>/_jobs/paused.md is written when every brain failed (quota/billing). While it exists the
                 runner does nothing, so one outage does not drain the whole inbox into failed/. Delete it to resume.
+                Its resume_at: line is the earliest "back in XhYm" / "resets in XhYm" in the dispatch output
+                (2026-12-29 #587); only when no such time can be read does it fall back to --pause-hours (6h).
 
 "Did its work" (2026-10-18): the old runner moved every job to done/ whatever happened. 15 jobs (10-24, 2026-10-17)
 landed in done/ with no commit at all (opencode auto-rejected paths outside cwd and still exited 0; Grok/Qwen were
@@ -232,6 +234,40 @@ def pr_request(meta, branch, base, summary, did_brain="", host="", files=None, r
 
 def pause_expired(mtime, now, hours):
     return (now - mtime) > hours * 3600
+
+
+# ---- Pause resume time (2026-12-29 #587) ----
+# dispatch prints a brain's return as "back in 4h21m" (Codex) / "resets in 96h00m" (agy). The old runner
+# ignored those and always waited a fixed 6h from paused.md's mtime, so a brain back in 1h still idled the
+# queue for 6h. Take the earliest readable wait; only fall back to the fixed hours when none can be read.
+BACK_IN_RE = re.compile(r"(?:back in|resets?\s+in)\s+(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?", re.I)
+
+
+def earliest_back_in_seconds(text):
+    """Smallest "back in/resets in XhYm" wait in text, in seconds; None when nothing readable."""
+    waits = []
+    for m in BACK_IN_RE.finditer(text or ""):
+        if m.group(1) is None and m.group(2) is None:
+            continue
+        waits.append(int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60)
+    return min(waits) if waits else None
+
+
+def pause_resume_at(text, now, fallback_hours=6):
+    """When to resume after every brain failed: now + earliest readable wait, else now + fallback_hours."""
+    wait = earliest_back_in_seconds(text)
+    return now + (wait if wait is not None else fallback_hours * 3600)
+
+
+def paused_file_resume_at(text, mtime, fallback_hours=6):
+    """Resume epoch stored in paused.md (`resume_at: <epoch>`); old files without it use mtime + fallback."""
+    m = re.search(r"^resume_at:\s*(\d+(?:\.\d+)?)\s*$", text or "", re.M)
+    if m:
+        try:
+            return float(m.group(1))
+        except ValueError:
+            pass
+    return mtime + fallback_hours * 3600
 
 
 # ---- Stale "running" markers (2026-12-16) ----
@@ -904,7 +940,7 @@ def main():
     ap.add_argument("--github-root", default=None, help="folder with cloned repos (default: parent of --root)")
     ap.add_argument("--host", default=None, help="name written on the claim comment (default: this PC's hostname)")
     ap.add_argument("--brains", default="", help="comma list of brains this PC runs; Issues for others are left for the other PC (default: all)")
-    ap.add_argument("--pause-hours", type=float, default=6, help="auto-expire paused.md after this many hours (default: 6)")
+    ap.add_argument("--pause-hours", type=float, default=6, help="fallback pause length when no back-in time can be read from the dispatch output (default: 6)")
     a = ap.parse_args()
     mark_checkout_kept()
     jobs = os.path.join(a.root, "_jobs")
@@ -913,11 +949,17 @@ def main():
         os.makedirs(d, exist_ok=True)
     paused = os.path.join(jobs, "paused.md")
     if os.path.exists(paused):
-        if pause_expired(os.path.getmtime(paused), time.time(), a.pause_hours):
+        try:
+            paused_text = open(paused, encoding="utf-8", errors="replace").read()
+        except OSError:
+            paused_text = ""
+        resume_at = paused_file_resume_at(paused_text, os.path.getmtime(paused), a.pause_hours)
+        if time.time() >= resume_at:
             os.remove(paused)
-            print("pause expired (>%sh); removed %s and resuming" % (a.pause_hours, paused))
+            print("pause expired (resume_at %s); removed %s and resuming"
+                  % (time.strftime("%Y-%m-%d %H:%M", time.localtime(resume_at)), paused))
         else:
-            print("paused (%s exists); skip" % paused)
+            print("paused until %s (%s exists); skip" % (time.strftime("%Y-%m-%d %H:%M", time.localtime(resume_at)), paused))
             return 0
     if scan_running(running, failed):
         print("another job is running; skip")
@@ -1060,10 +1102,14 @@ def main():
     shutil.move(run, os.path.join(dest, name))
     open(os.path.join(dest, name[:-3] + ".result.md"), "w", encoding="utf-8").write("\n".join(result) + "\n")
     if ALL_FAILED in out and not (allowed_here and meta.get("issue")):
+        resume_at = pause_resume_at(out, time.time(), a.pause_hours)
         open(paused, "w", encoding="utf-8").write(
-            "# paused %s\n\nEvery brain failed on %s (see failed/%s.result.md).\n"
+            "# paused %s\n\nresume_at: %s\nresume_after: %s\n\nEvery brain failed on %s (see failed/%s.result.md).\n"
             "Fix the quota/billing/auth, move the job back to inbox/, then delete this file.\n"
-            % (time.strftime("%Y-%m-%d %H:%M"), name, name[:-3]))
+            "The runner resumes at resume_after on its own (earliest brain back-in in the dispatch output;\n"
+            "fixed %sh only when no back-in time could be read).\n"
+            % (time.strftime("%Y-%m-%d %H:%M"), int(resume_at),
+               time.strftime("%Y-%m-%d %H:%M", time.localtime(resume_at)), name, name[:-3], a.pause_hours))
     print("%s: %s exit %s %.0fs (%s)" % (status, name, rc, sec, reason))
     return 0
 

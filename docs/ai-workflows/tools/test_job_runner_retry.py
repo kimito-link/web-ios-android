@@ -72,5 +72,31 @@ class BrainsToTry(unittest.TestCase):
         self.assertEqual(jr.fallback_flags("local", 2), [])
 
 
+class PauseResume(unittest.TestCase):
+    """2026-12-29 (#587): 枠切れで止めるとき一律6時間でなく、一番早く戻る頭脳の時刻まで止める。"""
+
+    def test_back_in_4h21m_gives_that_resume_time(self):
+        out = "Codex usage limit, back in 4h21m"
+        self.assertEqual(jr.pause_resume_at(out, now=1000), 1000 + 4 * 3600 + 21 * 60)
+
+    def test_earliest_of_several_back_ins_wins(self):
+        out = ("Codex usage limit, back in 12h00m\n"
+               "Antigravity quota spent, resets in 1h05m\n"
+               "Resets in 45m")
+        self.assertEqual(jr.earliest_back_in_seconds(out), 45 * 60)
+        self.assertEqual(jr.pause_resume_at(out, now=1000), 1000 + 45 * 60)
+
+    def test_unreadable_falls_back_to_six_hours(self):
+        self.assertEqual(jr.pause_resume_at("ALL BRAINS FAILED: quota", now=1000), 1000 + 6 * 3600)
+        self.assertEqual(jr.pause_resume_at("", now=1000, fallback_hours=2), 1000 + 2 * 3600)
+        self.assertIsNone(jr.earliest_back_in_seconds("back in later, whenever"))
+
+    def test_stored_resume_at_in_paused_file_wins_over_fixed_six_hours(self):
+        text = "# paused 2026-12-29 09:44\nresume_at: 12345\n"
+        self.assertEqual(jr.paused_file_resume_at(text, mtime=1000, fallback_hours=6), 12345)
+        # 旧形式の paused.md（再開時刻なし）は従来どおり mtime + 6時間
+        self.assertEqual(jr.paused_file_resume_at("# paused old\n", mtime=1000, fallback_hours=6), 1000 + 6 * 3600)
+
+
 if __name__ == "__main__":
     unittest.main()
