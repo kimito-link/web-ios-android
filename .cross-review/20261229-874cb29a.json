@@ -1,0 +1,45 @@
+{
+  "reviewedSha": "874cb29a0f40fb597010e79716e3c951d1f9c14f",
+  "base": "dff329c6efe5e9dc14ec701f31c62135db7139c6",
+  "at": "2026-12-29T10:29:00+00:00",
+  "fixedBy": "sakura",
+  "what": "節約の自動切り替え: 記録が1回抜けても古いと判定せず、週の%を低く読む",
+  "why": "Issue kimito-link/web-ios-android#585 の自動実装（job-runner）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".claude/hooks/inject-ai-budget-mode.test.mjs",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "scripts/lib/budget-mode.test.mjs",
+    "site/hub/usage/budget-mode.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 3h18m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 205,
+      "log": "20261229-192527-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "site/hub/usage/budget-mode.mjs",
+          "line": 26,
+          "reason": "「1回抜けても古いと判定しない」という要件に反し、4時間周期の記録を5時間で stale 扱いにし、週%や尽きる予測を出さなくなっています。",
+          "handled": ""
+        }
+      ]
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "残高切れの記録あり (あと 9h)"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
