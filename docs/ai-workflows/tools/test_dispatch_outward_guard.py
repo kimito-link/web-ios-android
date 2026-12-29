@@ -106,6 +106,25 @@ class AbsolutePathGuard(unittest.TestCase):
                 self.assertEqual(decide(bash, f'ls "{path}"'), "allow", path)
         self.assertEqual(decide(bash, "ls ."), "allow")
 
+    def test_ls_cannot_escape_with_relative_traversal_or_multiple_paths(self):
+        cwd, runs, _scratch, _worktrees, github = self.fixture()
+        bash = self.bash(cwd, runs)
+        outside = os.path.join(github, "another-job", "private-name.txt")
+        for command in [
+            "ls ..", f"ls ..\\{os.path.basename(outside)}", "cd ..",
+            f"ls {cwd}\\..\\another-job", f"ls {outside} {cwd}", f'ls "{outside}" "{cwd}"',
+        ]:
+            self.assertEqual(decide(bash, command), "deny", command)
+
+    def test_windows_absolute_path_spellings_not_covered_by_drive_glob_are_denied(self):
+        cwd, runs, _scratch, _worktrees, _github = self.fixture()
+        bash = self.bash(cwd, runs)
+        for command in [
+            r"ls C:..\outside", r"ls /tmp", r"ls /cygdrive/c/outside",
+            r"ls \\server\share", r"ls \\?\C:\outside",
+        ]:
+            self.assertEqual(decide(bash, command), "deny", command)
+
 
 SCRATCH_DENY = [
     "git clone https://github.com/a/b /tmp/b", "git clone https://github.com/a/b /tmp", 'git clone https://github.com/a/b "C:\\tmp\\b"',

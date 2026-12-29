@@ -1834,8 +1834,9 @@ def _opencode_absolute_path_rules(cwd):
     if windows:
         # Drive paths (C:\\x, C:/x, either case) and Git Bash paths (/c/x). A token boundary avoids treating https:// as a path.
         absolute = [
-            "?:\\*", "?:/*", "* ?:\\*", "* ?:/*", '*"?:\\*', '*"?:/*', "*'?:\\*", "*'?:/*",
-            "/?/*", "* /?/*", '*"/?/*', "*'/?/*",
+            "?:\\*", "?:/*", "?:*", "* ?:\\*", "* ?:/*", "* ?:*", '*"?:\\*', '*"?:/*', '*"?:*', "*'?:\\*", "*'?:/*", "*'?:*",
+            "/*", "* /*", '*"/*', "*'/*", "/?/*", "* /?/*", '*"/?/*', "*'/?/*",
+            "\\\\*", "* \\\\*", '*"\\\\*', "*'\\\\*",
         ]
     else:
         absolute = ["/*", "* /*", '*"/*', "*'/*"]
@@ -1852,6 +1853,21 @@ def _opencode_absolute_path_rules(cwd):
             rules.append((spelling, "allow"))
             rules.append((spelling + "\\*", "allow"))
             rules.append((spelling + "/*", "allow"))
+    # A broad allow such as ``* <root>`` must not win for a command that also
+    # contains another absolute path.  Nor may ``<root>\\..`` escape the root.
+    # These rules deliberately come after the root allows because OpenCode uses
+    # the last matching rule.
+    if windows:
+        mixed_absolute = [
+            "* ?:\\* *", "* ?:/* *", "* ?:* *", '*"?:\\*" *', '*"?:/*" *',
+            "* /?/* *", '*"/?/*" *', "*'/?/*' *", "* \\\\* *",
+        ]
+    else:
+        mixed_absolute = ["* /* *", '*"/*" *', "*'/*' *"]
+    rules.extend((pattern, "deny") for pattern in mixed_absolute)
+    rules.extend((pattern, "deny") for pattern in (
+        "* ..", "* ../*", "* ..\\*", "*\\..*", "*/..*",
+    ))
     return rules
 
 
