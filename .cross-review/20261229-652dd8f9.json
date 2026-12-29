@@ -1,0 +1,47 @@
+{
+  "reviewedSha": "652dd8f97b5795979a3c950ead026c84049b7765",
+  "base": "b852632247ef3766cb2fb6ef458c612e505e0a4c",
+  "at": "2026-12-29T08:11:00+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch の free 経路に AIHubMix の無料モデル(-free)を4つ目の入口として追加",
+  "why": "追加料金なしで使える無料LLMを増やす",
+  "focus": "無料でないモデルへ誤って課金されないか・鍵が無いときの扱い・テスト",
+  "files": [
+    "docs/ai-workflows/FREE-RESOURCES-HOWTO.md",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/probe-free-models.py",
+    "docs/ai-workflows/tools/test_dispatch_free.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 0h33m)"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "残高切れの記録あり (あと 11h)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 7,
+      "log": "20261229-171048-review-codex.log",
+      "fenced": false,
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)",
+  "claudeCheck": [
+    {
+      "finding": "probe の aihubmix_free_ids は名前（-free）だけで選び、一覧に載る値段・種類を見ていなかった。実一覧（12/29、820件）で -free は41件、うち種類 decision の3件（span-01-lite-free・mammoth-1-free・elephant-1-free）は文章を書けず試すだけ無駄。値段が付いた -free 行が出ても通っていた",
+      "handled": "直した: 値段が載っていれば input・output とも0、種類が載っていれば llm のものだけにした（aihubmix_is_zero_price を追加）。テストに値段付き・decision の行を足し、直しを外すと赤・戻すと緑を確かめた。実一覧では41→38件"
+    },
+    {
+      "finding": "dispatch.is_free_model は aihubmix/ でも名前の -free だけで判定する（値段は見ない）",
+      "handled": "見送り: dispatch は一覧を読まずに動くため名前で止めるのが限度。probe が値段0のものだけを free-models.json に入れるので、自動の経路は二重に守られる。名指しの -free 誤記は AIHubMix 側の無料経路の扱いに依存（上限超えで課金に回るかは鍵が無く未確認）"
+    }
+  ]
+}
