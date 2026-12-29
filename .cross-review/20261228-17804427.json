@@ -1,0 +1,38 @@
+{
+  "reviewedSha": "17804427545d6865d7dac779a4dc46650e76b30b",
+  "base": "67e620d2ce141d3f998d7aadbb66862cdba2ee4d",
+  "at": "2026-12-28T21:08:20+00:00",
+  "fixedBy": "claude",
+  "what": "check-shift-left の依存の入れ方を lock に合わせ、テストを shift-left-install.test.mjs にした",
+  "why": "pnpm のリポで測れないで赤になっていたため",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261228-1fc931ff.json",
+    ".cross-review/20261228-9d78b888.json",
+    ".decision-receipts.json",
+    "_docs/instruments/check-drift.mjs",
+    "templates/diagnostics/check-shift-left.mjs",
+    "templates/diagnostics/shift-left-install.test.mjs",
+    "templates/scripts/README-indexnow.md",
+    "templates/scripts/sitemap-lastmod.mjs",
+    "templates/scripts/sitemap-lastmod.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

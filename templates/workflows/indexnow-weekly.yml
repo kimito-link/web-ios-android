@@ -1,0 +1,42 @@
+# 【金型テンプレート】更新したページを毎週 IndexNow（Bing・Yandex・Naver・Seznam・Yep など）へ知らせる
+#
+# 出どころ: 2026-12-28、Claude Code で作ったサイトを半年で月10万表示にした運用記録（X の記事）から採用。
+#   Google 以外の検索エンジンには IndexNow で更新を知らせ、毎週月曜に直近8日の更新だけ送っていた。
+#   考え方と鍵の置き方: templates/scripts/README-indexnow.md
+#
+# ── このテンプレの使い方 ──────────────────────────────────────────
+# 1. このファイルをサイトのリポの `.github/workflows/indexnow-weekly.yml` にコピー。
+# 2. 次の2本をサイトのリポの `scripts/` にコピーする（キットの templates/scripts/ から）:
+#      indexnow-submit.mjs / lib/indexnow-core.mjs（lib/ ごと）
+# 3. 鍵ファイル `<鍵>.txt`（中身は鍵だけ）をサイトの公開フォルダの一番上に置き、本番で開けることを確かめる。
+# 4. リポの Variables（Secrets ではない。鍵はサイトに公開する値）に次の2つを入れる:
+#      SITE_URL     = https://<本番ドメイン>
+#      INDEXNOW_KEY = <鍵>
+#
+# ── 必要な GitHub Secrets ────────────────────────────────────────
+#   なし
+name: indexnow-weekly
+
+on:
+  schedule:
+    - cron: "0 0 * * 1" # 毎週月曜 9:00 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 直近8日に更新したページを IndexNow へ送る
+        env:
+          INDEXNOW_KEY: ${{ vars.INDEXNOW_KEY }}
+          # run の中へ ${{ }} で直接入れない（値がシェルの文として読まれる。2026-12-29 別AIレビュー neon・codex）
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: node scripts/indexnow-submit.mjs --base "$SITE_URL" --days 8

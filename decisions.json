@@ -565,6 +565,21 @@
       }
     },
     {
+      "id": "shift-left",
+      "date": "2026-12-28",
+      "quote": "修正がなければ失敗することを見せて（「これを直して、左へシフトしてください。私が気づく前に、何があればこれを検出できましたか？ それを追加し、あなたの修正がなければ失敗することを見せてください。…チェックがチェックとして機能するのは、失敗するのを実際に確認したときだけです。全体設計に」）",
+      "rule": "不具合を直すたびに、本人が気づく前に見つけられた検査を同じ PR に足し、直しを外すと赤になるのを見てから「検出:」「直す前は赤:」を書く",
+      "source": "docs/ai-rules/30_SHIFT_LEFT.md",
+      "enforcedBy": [
+        { "kind": "ci", "path": "templates/diagnostics/check-shift-left.mjs", "mode": "gate" },
+        { "kind": "hook", "path": ".claude/hooks/guard-root-cause.mjs", "mode": "deny" }
+      ],
+      "triggers": {
+        "prompt": ["直して", "なおして", "なおってない", "直ってない", "不具合", "バグ", "エラー", "動かない", "(検査|チェック|CI|テスト)が?赤", "再発", "左へシフト", "シフトレフト", "shift.?left", "検出"],
+        "command": ["\\b(vitest|jest|pytest|playwright)\\b", "npm\\s+(run\\s+)?test"]
+      }
+    },
+    {
       "id": "review-demo-account",
       "date": "2026-12-25",
       "quote": "すれちがいでやったみたいなことできる？／appleにあるテスト環境でやって／できるならキットにも伝えてこの方針を",

@@ -124,7 +124,7 @@ def main():
     stamp = time.strftime("%Y%m%d-%H%M%S")
     report = {"at": stamp, "codex_version": run(["codex", "--version"], shell=True)[1].strip(), "repo": a.repo, "results": []}
     for mode in [m.strip() for m in a.modes.split(",") if m.strip() in MODES]:
-        report["results"].append(probe(a.repo, mode, a.model or dispatch.CODEX_DEFAULT_MODEL, a.keep, stamp, dispatch))
+        report["results"].append(probe(a.repo, mode, a.model or dispatch.codex_model(), a.keep, stamp, dispatch))
     path = os.path.join(dispatch.RUNS, "codex-write-probe-%s.json" % stamp)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=1)

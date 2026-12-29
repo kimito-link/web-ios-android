@@ -769,6 +769,22 @@ export const PAIRS = [
     copies: [
       resolve(GH_ROOT, 'ouenmovie/bin/check-video.mjs')
     ]
+  },
+  {
+    /*
+     * ★2026-12-28 登録（Issue #574）。sitemap の lastmod を「中身が変わった日」にする道具。
+     *   それまでは「正本: web-ios-android/templates/scripts/sitemap-lastmod.mjs」とコメントに書いたコピーが
+     *   2リポにあるだけで、キットに正本が無かった（ビルド日を入れる版）。サイトごとの違いは各リポの対応表 JSON に置き、
+     *   このファイル自体は全リポで同じにする。
+     */
+    label: 'sitemap の更新日（sitemap-lastmod）',
+    canonical: resolve(KIT_ROOT, 'templates/scripts/sitemap-lastmod.mjs'),
+    copies: [
+      resolve(GH_ROOT, 'surechigai-romi.link/scripts/sitemap-lastmod.mjs'),
+      resolve(GH_ROOT, 'doin-challenge.com/scripts/sitemap-lastmod.mjs'),
+      resolve(GH_ROOT, 'kimitolink-linktree/scripts/sitemap-lastmod.mjs'),
+      resolve(GH_ROOT, 'yukkuri-exosome.link/scripts/sitemap-lastmod.mjs')
+    ]
   }
 ];
 

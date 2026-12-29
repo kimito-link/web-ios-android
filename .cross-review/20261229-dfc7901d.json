@@ -1,0 +1,39 @@
+{
+  "reviewedSha": "dfc7901d42bfacc1851ce5f1ebf61816fa32829f",
+  "base": "2e7e00a9c05e4cd266af6217ca3a08cf13d31c81",
+  "at": "2026-12-29T00:14:54+00:00",
+  "fixedBy": "claude",
+  "what": "検査の試験を検査の一覧に数えない",
+  "why": "CI の verify が赤",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261229-49e23bd7.json",
+    ".cross-review/20261229-59e6c28c.json",
+    ".cross-review/20261229-67e620d2.json",
+    ".cross-review/20261229-ac6e3ab9.json",
+    "package.json",
+    "templates/diagnostics/check-real-verification-records.test.mjs",
+    "templates/diagnostics/check-real-verification.mjs",
+    "templates/diagnostics/check-runner-registers-all.mjs",
+    "templates/diagnostics/check-selftest-coverage.mjs",
+    "vitest.config.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

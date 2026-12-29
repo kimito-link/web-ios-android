@@ -14,9 +14,18 @@ def git(cwd, *args, env=None, input=None):
                           env=env, input=input).stdout
 
 
+def git_bytes(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True).stdout
+
+
 def write_file(path, text):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
+
+
+def write_bytes(path, data):
+    with open(path, "wb") as f:
+        f.write(data)
 
 
 class FakeGitHub:
@@ -24,19 +33,25 @@ class FakeGitHub:
 
     def __init__(self, bare):
         self.bare, self.calls = bare, []
+        self.blob_contents, self.blob_shas, self.tree_entries = [], [], []
 
     def __call__(self, method, path, body=None):
         self.calls.append((method, path))
         tail = path.split("/git/", 1)[1]
         if method == "POST" and tail == "blobs":
             import base64
-            p = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.bare, input=base64.b64decode(body["content"]),
+            content = base64.b64decode(body["content"])
+            self.blob_contents.append(content)
+            p = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.bare, input=content,
                                capture_output=True, check=True)
-            return 0, {"sha": p.stdout.decode().strip()}, ""
+            sha = p.stdout.decode().strip()
+            self.blob_shas.append(sha)
+            return 0, {"sha": sha}, ""
         if method == "GET" and tail.startswith("commits/"):
             sha = tail.split("/", 1)[1]
             return 0, {"sha": sha, "tree": {"sha": git(self.bare, "rev-parse", sha + "^{tree}").strip()}}, ""
         if method == "POST" and tail == "trees":
+            self.tree_entries = body["tree"]
             idx = os.path.join(self.bare, "fake-index")
             env = dict(os.environ, GIT_INDEX_FILE=idx)
             git(self.bare, "read-tree", body["base_tree"], env=env)
@@ -99,8 +114,9 @@ class CommitViaApi(unittest.TestCase):
         seed, self.d = os.path.join(root, "seed"), os.path.join(root, "work")
         git(root, "init", "-q", "--bare", self.bare)
         git(root, "init", "-q", "-b", "main", seed)
-        write_file(os.path.join(seed, "a.txt"), "a\n")
-        write_file(os.path.join(seed, "gone.txt"), "x\n")
+        write_bytes(os.path.join(seed, "a.txt"), b"a\n")
+        write_bytes(os.path.join(seed, "gone.txt"), b"x\n")
+        write_bytes(os.path.join(seed, "crlf.txt"), b"base\r\n")
         git(seed, "add", "-A"); git(seed, "commit", "-q", "-m", "init")
         git(seed, "push", "-q", self.bare, "main")
         git(root, "clone", "-q", self.bare, self.d)
@@ -115,11 +131,12 @@ class CommitViaApi(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_staged_add_modify_delete_becomes_one_commit_and_the_local_branch_follows(self):
-        write_file(os.path.join(self.d, "a.txt"), "a2\n")
-        write_file(os.path.join(self.d, "new.txt"), "n\n")
+        write_bytes(os.path.join(self.d, "a.txt"), b"a2\n")
+        write_bytes(os.path.join(self.d, "new.txt"), b"n\n")
         os.remove(os.path.join(self.d, "gone.txt"))
         write_file(os.path.join(self.d, "left.txt"), "not staged\n")
-        git(self.d, "add", "a.txt", "new.txt", "gone.txt")
+        os.remove(os.path.join(self.d, "crlf.txt"))
+        git(self.d, "add", "a.txt", "new.txt", "gone.txt", "crlf.txt")
         sha, err = gh_commit.commit_via_api(self.d, "agy/issue-7", self.base, "work\n", api=self.api)
         self.assertIsNone(err)
         self.assertEqual(git(self.bare, "rev-parse", "refs/heads/agy/issue-7").strip(), sha)
@@ -145,6 +162,38 @@ class CommitViaApi(unittest.TestCase):
         self.assertIsNone(sha)
         self.assertEqual(err, "nothing staged")
         self.assertEqual(self.api.calls, [])
+
+    def test_lf_base_normalizes_crlf_staged_content_before_upload(self):
+        write_bytes(os.path.join(self.d, "a.txt"), b"a2\r\n")
+        git(self.d, "add", "a.txt")
+
+        sha, err = gh_commit.commit_via_api(self.d, "agy/issue-7", self.base, "work\n", api=self.api)
+
+        self.assertIsNone(err)
+        self.assertEqual(self.api.blob_contents, [b"a2\n"])
+        self.assertEqual(git_bytes(self.bare, "show", "%s:a.txt" % sha), b"a2\n")
+        self.assertEqual(self.api.tree_entries[0]["sha"], self.api.blob_shas[0])
+        self.assertEqual(self.api.tree_entries[0]["sha"], git(self.bare, "rev-parse", "%s^{tree}:a.txt" % sha).strip())
+
+    def test_crlf_base_keeps_crlf_staged_content(self):
+        write_bytes(os.path.join(self.d, "crlf.txt"), b"updated\r\n")
+        git(self.d, "add", "crlf.txt")
+
+        sha, err = gh_commit.commit_via_api(self.d, "agy/issue-7", self.base, "work\n", api=self.api)
+
+        self.assertIsNone(err)
+        self.assertEqual(self.api.blob_contents, [b"updated\r\n"])
+        self.assertEqual(git_bytes(self.bare, "show", "%s:crlf.txt" % sha), b"updated\r\n")
+
+    def test_new_file_keeps_crlf_staged_content(self):
+        write_bytes(os.path.join(self.d, "new-crlf.txt"), b"new\r\n")
+        git(self.d, "add", "new-crlf.txt")
+
+        sha, err = gh_commit.commit_via_api(self.d, "agy/issue-7", self.base, "work\n", api=self.api)
+
+        self.assertIsNone(err)
+        self.assertEqual(self.api.blob_contents, [b"new\r\n"])
+        self.assertEqual(git_bytes(self.bare, "show", "%s:new-crlf.txt" % sha), b"new\r\n")
 
 
 class OriginRepo(unittest.TestCase):

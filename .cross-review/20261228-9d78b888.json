@@ -1,0 +1,37 @@
+{
+  "reviewedSha": "9d78b8883a3fd1cb1e51248f36180f3943495337",
+  "base": "67e620d2ce141d3f998d7aadbb66862cdba2ee4d",
+  "at": "2026-12-28T21:05:06+00:00",
+  "fixedBy": "claude",
+  "what": "check-shift-left の依存の入れ方を lock のファイルに合わせた",
+  "why": "pnpm のリポで npm install が失敗して測れないで赤になっていたため",
+  "focus": "packageManager の版の取り出し、npx で pnpm を呼ぶこと",
+  "files": [
+    ".cross-review/20261228-1fc931ff.json",
+    ".decision-receipts.json",
+    "_docs/instruments/check-drift.mjs",
+    "templates/diagnostics/check-shift-left-install.test.mjs",
+    "templates/diagnostics/check-shift-left.mjs",
+    "templates/scripts/README-indexnow.md",
+    "templates/scripts/sitemap-lastmod.mjs",
+    "templates/scripts/sitemap-lastmod.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

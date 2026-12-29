@@ -388,6 +388,27 @@ def brief_task(brain, task, verify):
 
 
 CODEX_DEFAULT_MODEL = "gpt-5.6-sol"  # ChatGPT-login models on 2026-11-12: gpt-5.6-sol / terra / luna
+CODEX_MODEL_PREFERENCE = ("gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna")
+
+
+def codex_model(cache_path=None):
+    """The Codex model this login can use now. The catalog changes per account and over time
+    (2026-12-29 note PC: only gpt-5.6-luna was offered, so the fixed gpt-5.6-sol got model_not_found,
+    which reads as "out of quota" and skipped Codex while it had quota). Codex CLI keeps the login's
+    catalog in ~/.codex/models_cache.json: take the first preferred model in it, else its first gpt-5 model."""
+    path = cache_path or os.path.join(os.path.expanduser("~"), ".codex", "models_cache.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return CODEX_DEFAULT_MODEL
+    items = data.get("models", data) if isinstance(data, dict) else data
+    slugs = [m.get("slug") or m.get("id") for m in items if isinstance(m, dict)] if isinstance(items, list) else []
+    slugs = [m for m in slugs if isinstance(m, str)]  # a broken catalog falls back instead of raising
+    for name in CODEX_MODEL_PREFERENCE:
+        if name in slugs:
+            return name
+    return next((m for m in slugs if m.startswith("gpt-5")), CODEX_DEFAULT_MODEL)
 # Unattended runs must not reach for the screen: on 2026-11-12, when the sandbox refused a write, Codex read its
 # computer-use skill and tried to drive git-gui.exe (it failed to start, so no harm). PC-measured the same day:
 # "--disable plugins" removes every computer/browser/chrome/cua tool and skill (per-plugin -c did not remove cua_repl),
@@ -1458,7 +1479,7 @@ def build(brain, task, allowed, model=None, cwd=None):
         #   (GIT_CONFIG_PARAMETERS survives Codex's default env filter, which drops names containing KEY/TOKEN/SECRET).
         # - Rules reach it through AGENTS.md (repo + ~/.codex/AGENTS.md); it does not read CLAUDE.md.
         # - Each run spends ~1-2 min warming up: send one batched task, not many tiny ones.
-        model = model or CODEX_DEFAULT_MODEL
+        model = model or codex_model()
         # -C is required (PC 2026-11-12): without it the sandbox refused .git/index.lock, and Codex "committed" into a
         # copied .git-codex instead while reporting success. With -C the commit landed in the real repo.
         # --json (#339): one event per line, so the verdict reads Codex's own error events, not file text it printed.
@@ -2459,11 +2480,15 @@ def main():
     ap.add_argument("--context", action="append", default=[], help="file to show the brain in a --out job (repeatable)")
     ap.add_argument("--allow-check-edits", action="store_true", help="the task itself is to change tests/CI/hooks (otherwise such edits fail the run)")
     ap.add_argument("--delegate-anyway", default=None, metavar="REASON", help="run a job dispatch would keep for Claude; the reason goes to the log")
+    ap.add_argument("--keep-rinku-share", action="store_true",
+                    help="with --brain codex: still leave the share above the auto line to rinku (a machine fallback, not a person)")
     ap.add_argument("task")
     a = ap.parse_args()
     global ALLOW_OUTWARD, ALLOW_CF, ALLOW_METERED, VERIFY_CMD, ALLOW_CHECK_EDITS, CODEX_NAMED
     ALLOW_OUTWARD = a.allow_outward
-    CODEX_NAMED = a.brain == "codex"
+    # 2026-12-29: job-runner on the notebook tries codex after free. It names --brain codex but is a machine, so it
+    # passes --keep-rinku-share and the auto share line still holds (5h window went 4% -> 93% in an hour that day).
+    CODEX_NAMED = a.brain == "codex" and not a.keep_rinku_share
     VERIFY_CMD = a.verify
     ALLOW_CHECK_EDITS = a.allow_check_edits
     # Delegate only what a machine can judge (2026-11-26). Explicit --brain x (job-runner, agy queue) still runs without
