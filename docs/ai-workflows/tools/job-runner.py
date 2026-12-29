@@ -804,6 +804,40 @@ def dispatch_summary(out, limit=15):
     return "\n".join(lines[-limit:])
 
 
+# ---- 枠を集めるリポ（2026-12-29 りんく「リソースを全部健康診断にまわしたい」「ノートPCのリソースも」） ----
+# 両PCの job-runner が Issue を取る順番だけを変える。ほかのリポの Issue は消さず・ラベルも変えず、集める先の
+# 仕事が無いときにいつもどおり取る。急ぎのラベル（公開中のサイトが止まっている等）はどのリポでも一番先。
+# 戻すときは job-focus.json の focus_repos を空にするだけ（コードは触らない）。
+FOCUS_FILE = os.path.join(HERE, "job-focus.json")
+
+
+def load_focus(path=None):
+    """{"focus_repos": [...], "urgent_labels": [...]} を読む。無い・壊れているときは空（今までどおりの順）。"""
+    try:
+        with open(path or FOCUS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {"focus_repos": [], "urgent_labels": []}
+    return {
+        "focus_repos": [r.lower() for r in data.get("focus_repos") or [] if isinstance(r, str)],
+        "urgent_labels": [l.lower() for l in data.get("urgent_labels") or [] if isinstance(l, str)],
+    }
+
+
+def order_issues(items, focus):
+    """急ぎのラベル → 集める先のリポ → そのほか、の順に並べる（同じ段の中は検索の順のまま）。"""
+    repos = focus.get("focus_repos") or []
+    urgent = set(focus.get("urgent_labels") or [])
+
+    def rank(issue):
+        labels = {(l.get("name") or "").lower() for l in issue.get("labels") or [] if isinstance(l, dict)}
+        if labels & urgent:
+            return 0
+        return 1 if repo_of(issue).lower() in repos else 2
+
+    return sorted(items, key=rank)
+
+
 def intake_issues(label, github_root, inbox, host=None, allowed=None, limit=1, tried_dir=None):
     """Issue を取り込む。2台で分けるため、1回に取るのは limit 件（既定1）で、札を出して勝ったものだけ。
     この PC に無いリポ・この PC で回せない頭脳の Issue は、失敗にせず残す（もう1台が取る）。"""
@@ -811,7 +845,7 @@ def intake_issues(label, github_root, inbox, host=None, allowed=None, limit=1, t
     rc, out, err = gh_api(
         "-X", "GET", "search/issues",
         "-f", "q=org:kimito-link label:%s is:issue is:open" % label,
-        "-f", "per_page=50",
+        "-f", "per_page=100",
     )
     if rc != 0:
         print("issue intake failed: %s" % (err or out).strip()[-300:])
@@ -821,6 +855,7 @@ def intake_issues(label, github_root, inbox, host=None, allowed=None, limit=1, t
     except ValueError as e:
         print("issue intake json error: %s" % e)
         return 0
+    items = order_issues(items, load_focus())
     queued = 0
     for issue in items:
         repo_full = repo_of(issue)

@@ -129,6 +129,7 @@ Claude Code の hook（`.claude/hooks/`）は Antigravity には効かない。T
 - **出す（スクリプト）**: 合否のコマンドが通り、新しい `agy/issue-<n>` ブランチがちょうど1本できたときだけ、job-runner 自身が push して**下書きPR**（本文先頭4行・`Closes #n`）を出し、Issue に URL を書いて `agy-pr` に。失敗は理由をコメントして `agy-failed`。
 - **締める（Claude）**: `agy-pr` の下書きを検品してマージ。ここだけが Claude の枠を使う。
 - **2台で回す（2026-12-14）**: レッツノートでも同じ job-runner を定期実行する（`--brains free,muse`＝鍵の要らない無料の頭脳だけ。会社PCは `--brains` なし＝全部）。どちらも手元の仕事が空のときだけ1件取り、Issue に `job-runner claim: host=… id=…` の札を出して、直近10分で一番早い札の PC だけが実行する（負けた札は消す）。この PC で回せない `brain:`・手元に無いリポの Issue は失敗にせず、もう1台に残す。レッツノートに回したい仕事は Issue に `brain: free` と書く。
+- **取る順番（2026-12-29）**: 両PCとも `docs/ai-workflows/tools/job-focus.json` の `urgent_labels`（どのリポでも先）→ `focus_repos`（今は WEB健康診断の app・lp）→ そのほか、の順に Issue を取る。ほかのリポの Issue は消さず後回しになるだけ。集める先を変える・戻すときはこの JSON だけを直す（`focus_repos` を `[]` にすると元の順）。
 - 全頭脳が枠切れなら `_jobs/paused.md` で止まり、6時間（`--pause-hours`）で自動で再開する。
 - 正本: `tools/job-runner.py`、仕様は `tools/test_job_runner_issues.py`。cmd.exe の特別な文字（`" < > | & ^ % !`）を含む本文は dispatch が Windows では必ずファイルで渡す（`tools/test_dispatch_spool.py`）。
 
