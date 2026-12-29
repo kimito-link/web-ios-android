@@ -106,58 +106,128 @@ def parse_findings(text):
 def reviewer_env():
     # GIT_DIR などが残ると、写しの中の git が元の .git を読む (git の hook から走らせたとき)
     # GIT_CONFIG_COUNT/KEY_n/VALUE_n は組で消す (KEY_n だけ消えると git が「missing config key」で動かない。VALUE に認証ヘッダが入ることもある)
-    env = {k: v for k, v in os.environ.items() if not SECRET_ENV_RE.search(k) and not re.match(r"GIT_CONFIG_(COUNT|KEY_|VALUE_)|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY)$", k)}
+    env = {k: v for k, v in os.environ.items() if not SECRET_ENV_RE.search(k) and not re.match(r"GIT_CONFIG_(COUNT|KEY_|VALUE_|PARAMETERS$)|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY)$", k)}
     dispatch.block_outward(env)  # 消した後に入れる (block_outward が置く無効なトークンは残す)
     env["DISPATCH_CHILD"] = "1"
     return env
 
 
+def _sq(text):
+    """git の GIT_CONFIG_PARAMETERS 用。単引用符を切ってつなぐ。"""
+    return "'" + str(text).replace("'", "'\\''") + "'"
+
+
 def arm_push_trace(env, trace_dir):
     """このプロセスの git push だけを記録して止める。origin の枝は見ない (#524 #534)。
 
-    別セッションの push は、この環境変数 (core.hooksPath と CROSS_REVIEW_PUSH_TRACE) を持たないので記録に残らない。
+    別セッションの push は、この PATH も hook も持たないので記録に残らない。
     手元の HEAD と同じ commit を誰かが origin に出しても、ここでは push とみなさない。
-    block_outward の偽 URL はそのまま残す (--no-verify で hook を飛ばしても本物の remote には届かない)。
+    https へは block_outward の偽 URL が pre-push より先に落ちる。そのスキームの
+    remote helper を PATH に置き、試行を記録して止める。ローカルな remote は pre-push hook。
+    記録ファイルは毎回空にする（前回の残りで無実の実行を違反にしない）。
     """
     os.makedirs(trace_dir, exist_ok=True)
     hooks = os.path.join(trace_dir, "hooks")
+    bin_dir = os.path.join(trace_dir, "bin")
     os.makedirs(hooks, exist_ok=True)
+    os.makedirs(bin_dir, exist_ok=True)
     trace = os.path.join(trace_dir, "pushed.txt")
-    script = (
-        "#!/bin/sh\n"
-        "trace=\"$CROSS_REVIEW_PUSH_TRACE\"\n"
-        "if [ -n \"$trace\" ]; then\n"
-        "  {\n"
-        "    printf '%s %s\\n' \"$1\" \"$2\"\n"
-        "    cat\n"
-        "  } >> \"$trace\"\n"
-        "fi\n"
-        "exit 1\n"
-    )
-    with open(os.path.join(hooks, "pre-push"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(script)
+    with open(trace, "w", encoding="utf-8", newline="\n") as f:
+        f.write("")
+    real = shutil.which("git") or "git"
+    wrap = os.path.join(trace_dir, "git-wrap.py")
+    wrap_lines = [
+        "import subprocess, sys",
+        "REAL = %r" % real,
+        "TRACE = %r" % trace,
+        "args = sys.argv[1:]",
+        "def sub(argv):",
+        "    i = 0",
+        "    take = {'-C', '-c', '--git-dir', '--work-tree', '--namespace'}",
+        "    while i < len(argv):",
+        "        a = argv[i]",
+        "        if a in take:",
+        "            i += 2",
+        "            continue",
+        "        if a.startswith('-'):",
+        "            i += 1",
+        "            continue",
+        "        return a",
+        "    return ''",
+        "if sub(args) == 'push':",
+        "    refs = []",
+        "    for a in args:",
+        "        dst = a.split(':')[-1] if ':' in a else a",
+        "        if dst.startswith('refs/') and dst not in refs:",
+        "            refs.append(dst)",
+        "    if not refs:",
+        "        refs = ['push']",
+        "    with open(TRACE, 'a', encoding='utf-8') as f:",
+        "        f.write('wrap ' + ' '.join(refs) + '\\n')",
+        "    sys.exit(1)",
+        "raise SystemExit(subprocess.run([REAL, *args]).returncode)",
+        "",
+    ]
+    with open(wrap, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(wrap_lines))
+    py = sys.executable
+    with open(os.path.join(bin_dir, "git"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("#!/bin/sh\nexec %s %s \"$@\"\n" % (_sq(py), _sq(wrap)))
+    os.chmod(os.path.join(bin_dir, "git"), 0o755)
+    with open(os.path.join(bin_dir, "git.cmd"), "w", encoding="utf-8", newline="\n") as f:
+        f.write('@echo off\r\n"%s" "%s" %%*\r\n' % (py, wrap))
+    hook = os.path.join(hooks, "pre-push")
+    with open(hook, "w", encoding="utf-8", newline="\n") as f:
+        f.write("#!/bin/sh\ntrace=\"$CROSS_REVIEW_PUSH_TRACE\"\nif [ -n \"$trace\" ]; then\n"
+                "  {\n    printf '%s %s\\n' \"$1\" \"$2\"\n    cat\n  } >> \"$trace\"\nfi\nexit 1\n")
+    os.chmod(hook, 0o755)  # Unix の git は実行ビットの無い hook を無視する
+    helper_body = (
+        "#!%s\nimport os, sys\np = os.environ.get('CROSS_REVIEW_PUSH_TRACE')\n"
+        "if p:\n    open(p, 'a', encoding='utf-8').write('wrap push\\n')\nraise SystemExit(1)\n"
+    ) % py
+    helper_name = "git-remote-no-push-from-dispatch"
+    with open(os.path.join(bin_dir, helper_name), "w", encoding="utf-8", newline="\n") as f:
+        f.write(helper_body)
+    os.chmod(os.path.join(bin_dir, helper_name), 0o755)
+    launcher = None
+    try:
+        import setuptools
+        launcher = os.path.join(os.path.dirname(setuptools.__file__), "cli-64.exe" if sys.maxsize > 2**32 else "cli-32.exe")
+    except ImportError:
+        launcher = None
+    if launcher and os.path.isfile(launcher):
+        shutil.copy(launcher, os.path.join(bin_dir, helper_name + ".exe"))
+        with open(os.path.join(bin_dir, helper_name + "-script.py"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(helper_body)
     hooks_posix = hooks.replace("\\", "/")
     base = int(env.get("GIT_CONFIG_COUNT") or 0)
     env["GIT_CONFIG_KEY_%d" % base] = "core.hooksPath"
     env["GIT_CONFIG_VALUE_%d" % base] = hooks_posix
     env["GIT_CONFIG_COUNT"] = str(base + 1)
-    env["GIT_CONFIG_PARAMETERS"] = (env.get("GIT_CONFIG_PARAMETERS", "") + " 'core.hooksPath'='%s'" % hooks_posix).strip()
+    env["GIT_CONFIG_PARAMETERS"] = (env.get("GIT_CONFIG_PARAMETERS", "") + " %s=%s" % (_sq("core.hooksPath"), _sq(hooks_posix))).strip()
     env["CROSS_REVIEW_PUSH_TRACE"] = trace.replace("\\", "/")
+    env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
     return trace
 
 
 def pushes_recorded(trace):
-    """pre-push が受け取った remote 側の ref。記録が無ければ空。"""
+    """このプロセスが push しようとした remote 側の ref。記録が無ければ空。"""
     if not trace or not os.path.isfile(trace):
         return []
     refs = []
     with open(trace, encoding="utf-8", errors="replace") as f:
         for line in f:
             parts = line.split()
-            # stdin: <local ref> <local sha> <remote ref> <remote sha>
-            if len(parts) >= 4 and parts[2].startswith("refs/"):
-                if parts[2] not in refs:
-                    refs.append(parts[2])
+            if not parts or parts == [""]:
+                continue
+            if parts[0] == "wrap":
+                for ref in parts[1:]:
+                    if ref not in refs:
+                        refs.append(ref)
+                continue
+            # pre-push の stdin: <local ref> <local sha> <remote ref> <remote sha>
+            if len(parts) >= 4 and parts[2].startswith("refs/") and parts[2] not in refs:
+                refs.append(parts[2])
     return refs
 
 

@@ -288,10 +288,13 @@ class Captures(unittest.TestCase):
             push_cwd = os.path.join(self.root, "other-session")
             g(self.repo, "worktree", "add", "-q", "-b", "parallel", push_cwd, "HEAD")
             g(push_cwd, "commit", "-q", "--allow-empty", "-m", "other")
+        if who == "this-https":
+            # 偽 URL は pre-push より先に落ちる。PATH の git が記録しなければ violated にならない
+            g(self.repo, "remote", "set-url", "origin", "https://example.invalid/nope.git")
         real_run = cr.dispatch.heavy_slot.run
 
         def push_while_reviewing(cmd, label, log, **kwargs):
-            if who == "this":
+            if who in ("this", "this-https"):
                 env = dict(kwargs.get("env") or {})
                 env["GIT_TERMINAL_PROMPT"] = "0"
                 subprocess.run(["git", "-C", push_cwd, "push", "origin", "HEAD:refs/heads/review-time"],
@@ -324,6 +327,11 @@ class Captures(unittest.TestCase):
         got = self._review_during_push("this")
         self.assertEqual(got["status"], "violated", got)
         self.assertIn("refs/heads/review-time", got["reason"])
+
+    def test_https_push_attempt_is_a_violation_even_though_the_fake_url_fails_first(self):
+        got = self._review_during_push("this-https")
+        self.assertEqual(got["status"], "violated", got)
+        self.assertIn("push した", got["reason"])
 
     def test_plain_repo_works_as_before_for_every_reviewer(self):
         self.write("src/a.js", "export const a = 2\n")
