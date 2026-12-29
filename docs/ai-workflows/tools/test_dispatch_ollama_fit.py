@@ -109,3 +109,12 @@ def test_loaded_model_with_small_context_is_checked_again(monkeypatch):
     sizes = {"qwen4:35b-a3b": BIG}
     assert dispatch.ollama_fit_now("qwen4:35b-a3b", sizes, {"qwen4:35b-a3b": 16384}) is None
     assert dispatch.ollama_fit_now("qwen4:35b-a3b", sizes, {"qwen4:35b-a3b": 4096})
+
+
+def test_bad_remote_vram_setting_refuses_instead_of_passing(monkeypatch):
+    for bad in ("nan", "abc", "-1"):
+        monkeypatch.setenv("DISPATCH_OLLAMA_REMOTE_VRAM_GB", bad)
+        assert dispatch.remote_vram_gb() == 0.0
+    monkeypatch.setenv("DISPATCH_OLLAMA_URL", "http://100.64.0.1:11434")
+    monkeypatch.setenv("DISPATCH_OLLAMA_REMOTE_VRAM_GB", "nan")
+    assert dispatch.ollama_fit_now("qwen3:8b", {"qwen3:8b": 5.2}, {})

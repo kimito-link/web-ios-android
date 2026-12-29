@@ -31,7 +31,7 @@ Failure signatures treated as "try the next brain": non-zero exit, timeout, or o
 Full output: %LOCALAPPDATA%\\llm-proxy\\runs\\<timestamp>-<brain>.log. Canonical copy: web-ios-android/docs/ai-workflows/tools/.
 Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_AI_TOKEN / OPENCODE_API_KEY etc.
 """
-import argparse, contextlib, datetime, json, os, re, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import argparse, contextlib, datetime, json, math, os, re, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import win_subprocess  # child processes without a black console window (Issue #482)
 import gh_commit  # 署名鍵が無い PC では GitHub 側で commit する（#454・2026-12-24 ノートPC）
@@ -2479,6 +2479,16 @@ def ollama_fit_reason(model, size_gb, local, vram_gb, memory, remote_vram_gb):
     return None
 
 
+def remote_vram_gb():
+    """DISPATCH_OLLAMA_REMOTE_VRAM_GB (default 12 = the company PC). A value that is not a positive number counts as 0,
+    so every model is refused with a message naming the size instead of slipping through as nan (codex 2026-12-30)."""
+    try:
+        v = float(os.environ.get("DISPATCH_OLLAMA_REMOTE_VRAM_GB", "12"))
+    except ValueError:
+        return 0.0
+    return v if math.isfinite(v) and v > 0 else 0.0
+
+
 def ollama_fit_now(model, sizes=None, loaded=None):
     """ollama_fit_reason with this run's real values."""
     sizes = ollama_model_sizes() if sizes is None else sizes
@@ -2491,7 +2501,7 @@ def ollama_fit_now(model, sizes=None, loaded=None):
         # context, Ollama reloads it with a bigger KV cache, so it is checked like a new load (codex 2026-12-30)
         return None
     return ollama_fit_reason(model, size, local, local_vram_gb() if local else 0, local_memory() if local else None,
-                             float(os.environ.get("DISPATCH_OLLAMA_REMOTE_VRAM_GB", "12")))
+                             remote_vram_gb())
 
 
 @contextlib.contextmanager
