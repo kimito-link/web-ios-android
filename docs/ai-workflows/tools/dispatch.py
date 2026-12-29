@@ -2449,7 +2449,7 @@ def local_memory():
 def ollama_fit_reason(model, size_gb, local, vram_gb, memory, remote_vram_gb):
     """Why this model must not be loaded now, or None when it may. Pure: every input is given."""
     if not size_gb:
-        return None  # unknown size: Ollama will report a missing model itself
+        return f"{model}: Ollama reported no size, so it cannot be checked against memory (#589)"  # fail closed (codex)
     if not local:
         if size_gb > remote_vram_gb:
             return (f"{model} is {size_gb:.0f}GB but the remote GPU holds {remote_vram_gb:.0f}GB; it would spill "

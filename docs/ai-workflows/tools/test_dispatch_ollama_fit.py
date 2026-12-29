@@ -60,3 +60,7 @@ def test_local_small_spill_still_checked_against_memory():
 def test_named_model_not_installed_is_refused():
     model, why = dispatch.pick_fitting_model(["qwen3:8b"], "qwen9:999b", {"qwen3:8b": 5.2})
     assert model is None and "not installed" in why
+
+
+def test_unknown_size_is_refused():
+    assert R("m", 0, True, 12, (60, 10, 100), 12)
