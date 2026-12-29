@@ -2394,6 +2394,7 @@ OLLAMA_COMMIT_LIMIT_PCT = 85  # same as ollama-memory-guard.ps1 UnloadCommitPct
 # The weights are not all a model needs: the KV cache for num_ctx 16384 (ollama_chat) and CUDA buffers come on top
 # (codex 2026-12-29). Counted as a fixed margin so an 11GB model is not sent to a 12GB GPU.
 OLLAMA_RUNTIME_GB = 2
+OLLAMA_NUM_CTX = 16384  # ollama_chat asks for this context; a model loaded with less is reloaded bigger
 
 
 def ollama_is_local(url=None):
@@ -2411,12 +2412,12 @@ def ollama_model_sizes(fetch=None):
 
 
 def ollama_loaded(fetch=None):
-    """Names of models Ollama holds in memory now (/api/ps); empty when down."""
+    """{name: context_length} of models Ollama holds in memory now (/api/ps); empty when down."""
     try:
         raw = (fetch or (lambda u: urllib.request.urlopen(u, timeout=5).read().decode("utf-8")))(ollama_url() + "/api/ps")
-        return {m.get("name", "") for m in json.loads(raw).get("models", [])}
+        return {m.get("name", ""): m.get("context_length") or 0 for m in json.loads(raw).get("models", [])}
     except Exception:
-        return set()
+        return {}
 
 
 def local_vram_gb(run=None):
@@ -2478,14 +2479,17 @@ def ollama_fit_reason(model, size_gb, local, vram_gb, memory, remote_vram_gb):
     return None
 
 
-def ollama_fit_now(model, sizes=None):
+def ollama_fit_now(model, sizes=None, loaded=None):
     """ollama_fit_reason with this run's real values."""
     sizes = ollama_model_sizes() if sizes is None else sizes
     norm = lambda n: n if ":" in n else n + ":latest"
     size = next((s for n, s in sizes.items() if norm(n) == norm(model)), 0)
     local = ollama_is_local()
-    if local and norm(model) in ollama_loaded():
-        return None  # already in memory: its RAM is already counted in "free", loading it again costs nothing
+    loaded = ollama_loaded() if loaded is None else loaded
+    if local and loaded.get(norm(model), 0) >= OLLAMA_NUM_CTX:
+        # already in memory with a big enough context: its RAM is already counted in "free". Loaded with a smaller
+        # context, Ollama reloads it with a bigger KV cache, so it is checked like a new load (codex 2026-12-30)
+        return None
     return ollama_fit_reason(model, size, local, local_vram_gb() if local else 0, local_memory() if local else None,
                              float(os.environ.get("DISPATCH_OLLAMA_REMOTE_VRAM_GB", "12")))
 
@@ -2535,7 +2539,7 @@ def pick_fitting_model(chain, preferred=None, sizes=None):
 
 def ollama_chat(model, prompt):
     body = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False,
-            "options": {"temperature": 0.2, "num_ctx": 16384}}
+            "options": {"temperature": 0.2, "num_ctx": OLLAMA_NUM_CTX}}
     req = urllib.request.Request(ollama_url() + "/api/chat", data=json.dumps(body).encode(), headers={"content-type": "application/json"})
     r = json.load(urllib.request.urlopen(req, timeout=TIMEOUTS["ollama"]))
     return r["message"]["content"]

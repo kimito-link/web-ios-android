@@ -1,0 +1,65 @@
+{
+  "reviewedSha": "8aff04c8bc1ae246e9a0f552900a056ce833299b",
+  "base": "04f5082d81c9b5d4d57007fda0c8f212b95a08e3",
+  "at": "2026-12-29T16:05:14+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch.py に Ollama のメモリ判定(ollama_fit_reason/pick_fitting_model・文脈2GBの上乗せ・空きVRAM)と1枠の鍵 ollama_gate を足した",
+  "why": "ノートPCの dispatch --brain local が会社PCの12GB GPUに入らない35bモデルを読ませ、RAMにあふれてPCが固まった(#589)。読ませる前に入口で断る",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261229-508895c2.json",
+    ".cross-review/20261229-d503a7af.json",
+    ".cross-review/20261229-e58ceff5.json",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_ollama_fit.py"
+  ],
+  "reviewers": [
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 935,
+      "log": "20261230-004934-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2464,
+          "reason": "遠隔GPUの総容量しか見ず使用中VRAM・他モデルの占有分を取得しないため、空きVRAMを超えてRAM退避し得る。",
+          "handled": "見送り: 離れたPCの空きは呼ぶ側から読めない。Ollama 本体は、GPU全体に入るモデルなら他のモデルを外すか終わるのを待ってから読み込み、RAMへ逃がすのはGPU全体に入らないときだけ。だからGPU全体(12GB)に入らないものを送らない、が入口で止められる限界。あふれた分は会社PCの ollama-memory-guard が外す"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2429,
+          "reason": "`nvidia-smi` の失敗を空きVRAM 0GBとして扱い、RAMが十分ならGPU計測不能時でも巨大モデルのRAMロードを許可し得る。",
+          "handled": "見送り: 測れないとき0GBにするのは、モデル全部をRAMに置く前提で空きRAMと比べる一番厳しい扱い。実際はGPUに一部載るのでRAMの使用はそれより少なく、許可しすぎにはならない"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2487,
+          "reason": "ロード済みモデルを無条件で通すため、`num_ctx=16384` の追加KVキャッシュ分の空きVRAM・RAM検査を回避し得る。",
+          "handled": "直した: 読み込み済みでも /api/ps の context_length が 16384 未満なら、Ollama がより大きな文脈で読み直すので新しく読むのと同じ判定にかける。テスト test_loaded_model_with_small_context_is_checked_again"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2498,
+          "reason": "遠隔Ollamaではゲートを使わず、並行ジョブが個別には適合するモデルを同時ロードしてVRAM・RAMを超過し得る。",
+          "handled": "見送り: 離れたPCでは並行の仕事どうしの合計はOllama本体が順番待ちで捌く(GPU全体に入るモデルは他を外すか待ってから載せる)。呼ぶ側に鍵を置いても別のPCからの呼び出しは止められないので、止める場所は会社PC側の見張り"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2394,
+          "reason": "KVキャッシュとCUDAバッファを一律2GBで見積もるため、モデル構造や設定によって実使用量が上回ってもロードを許可し得る。",
+          "handled": "見送り: 7Bを16384文脈で読んだ実測は tags 4.7GB → ps 5.2GB(+0.5GB)。35bの判定は2GBの上乗せより大きな16GBの予備と85%の上限で決まっており、2GBが外れてもその予備の中に収まる。モデルごとの計算は /api/show の形が版で変わるので固定の余裕にした"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

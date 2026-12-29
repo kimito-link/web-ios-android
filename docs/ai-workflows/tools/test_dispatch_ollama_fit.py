@@ -100,3 +100,12 @@ def test_gate_not_used_for_remote(monkeypatch, tmp_path):
     with dispatch.ollama_gate():
         with dispatch.ollama_gate(wait_timeout=0.1, poll=0.05):
             pass
+
+
+def test_loaded_model_with_small_context_is_checked_again(monkeypatch):
+    monkeypatch.setenv("DISPATCH_OLLAMA_URL", "http://127.0.0.1:11434")
+    monkeypatch.setattr(dispatch, "local_vram_gb", lambda: 12)
+    monkeypatch.setattr(dispatch, "local_memory", lambda: (15.8, 90, 100))
+    sizes = {"qwen4:35b-a3b": BIG}
+    assert dispatch.ollama_fit_now("qwen4:35b-a3b", sizes, {"qwen4:35b-a3b": 16384}) is None
+    assert dispatch.ollama_fit_now("qwen4:35b-a3b", sizes, {"qwen4:35b-a3b": 4096})
