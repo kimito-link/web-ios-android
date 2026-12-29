@@ -2391,6 +2391,9 @@ def pick_local_agent_model(installed=None):
 # templates/pc-janitor/ollama-memory-guard.ps1 on the GPU PC unloads a spilled model later; this gate stops the load.
 OLLAMA_RESERVE_GB = 16       # same as ollama-memory-guard.ps1 ReserveGB
 OLLAMA_COMMIT_LIMIT_PCT = 85  # same as ollama-memory-guard.ps1 UnloadCommitPct
+# The weights are not all a model needs: the KV cache for num_ctx 16384 (ollama_chat) and CUDA buffers come on top
+# (codex 2026-12-29). Counted as a fixed margin so an 11GB model is not sent to a 12GB GPU.
+OLLAMA_RUNTIME_GB = 2
 
 
 def ollama_is_local(url=None):
@@ -2417,9 +2420,10 @@ def ollama_loaded(fetch=None):
 
 
 def local_vram_gb(run=None):
-    """Total VRAM of this PC's first NVIDIA GPU in GB; 0 when there is none (then a model lives in RAM entirely)."""
+    """Free VRAM of this PC's first NVIDIA GPU in GB (the desktop and other apps hold some; codex 2026-12-29);
+    0 when there is none (then a model lives in RAM entirely)."""
     try:
-        r = (run or win_subprocess.run)(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+        r = (run or win_subprocess.run)(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
                                         capture_output=True, text=True, timeout=10)
         return float(r.stdout.strip().splitlines()[0]) / 1024 if r.returncode == 0 and r.stdout.strip() else 0.0
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
@@ -2456,12 +2460,13 @@ def ollama_fit_reason(model, size_gb, local, vram_gb, memory, remote_vram_gb):
     """Why this model must not be loaded now, or None when it may. Pure: every input is given."""
     if not size_gb:
         return f"{model}: Ollama reported no size, so it cannot be checked against memory (#589)"  # fail closed (codex)
+    need = size_gb + OLLAMA_RUNTIME_GB
     if not local:
-        if size_gb > remote_vram_gb:
-            return (f"{model} is {size_gb:.0f}GB but the remote GPU holds {remote_vram_gb:.0f}GB; it would spill "
-                    f"{size_gb - remote_vram_gb:.0f}GB into that PC's RAM (#589). Use a model that fits, or run on that PC")
+        if need > remote_vram_gb:
+            return (f"{model} needs {need:.0f}GB with its context but the remote GPU holds {remote_vram_gb:.0f}GB; it would "
+                    f"spill {need - remote_vram_gb:.0f}GB into that PC's RAM (#589). Use a model that fits, or run on that PC")
         return None
-    spill = size_gb - vram_gb
+    spill = need - vram_gb
     if spill <= 0:
         return None  # fits the GPU entirely; any spill at all is checked against free memory (codex 2026-12-29)
     if memory is None:

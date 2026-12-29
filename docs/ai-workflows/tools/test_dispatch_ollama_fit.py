@@ -14,6 +14,20 @@ def test_remote_allows_model_that_fits_remote_gpu():
     assert R("qwen3:14b", SMALL, False, 0, None, 12) is None
 
 
+def test_remote_counts_context_on_top_of_weights():
+    # 11GB of weights + KV cache for num_ctx 16384 does not fit a 12GB GPU (codex 2026-12-29)
+    assert R("qwen3:14b-q8", 11.0, False, 0, None, 12)
+
+
+def test_local_vram_reads_free_not_total():
+    class Run:
+        def __call__(self, cmd, **kw):
+            self.cmd = cmd
+            return type("R", (), {"returncode": 0, "stdout": "8192\n"})()
+    run = Run()
+    assert dispatch.local_vram_gb(run) == 8.0 and "--query-gpu=memory.free" in run.cmd
+
+
 def test_local_spill_refused_when_memory_short():
     # company PC before the freeze: 15.8GB free, commit 90/100GB
     assert R("qwen4:35b-a3b", BIG, True, 12, (15.8, 90, 100), 12)
