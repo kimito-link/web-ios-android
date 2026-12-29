@@ -53,6 +53,11 @@ def parse_issue_meta(body):
         m = re.match(r"^(verify|brain|base|timeout):\s*(.*)$", ln.strip(), re.I)
         if m:
             k, v = m.group(1).lower(), m.group(2).strip()
+            # Markdown のコード（`…`）で書いた値は囲いを外す。外さないと cmd が「'`python' は認識されていません」で
+            # どの頭脳の直しも不合格にしていた（2026-12-29 #587）
+            q = re.fullmatch(r"(`+)\s*(.*?)\s*\1", v)
+            if q:
+                v = q.group(2)
             if v:
                 meta[k] = v
             continue

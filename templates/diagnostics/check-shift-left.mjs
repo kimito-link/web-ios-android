@@ -191,8 +191,12 @@ function resolveBase(root, base) {
 
 // PR が書いた検査に秘密を渡さない（GITHUB_TOKEN・*_KEY・*_SECRET など。2026-12-29 codex）
 const SECRET_ENV_RE = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE|(^|_)KEY$|_KEY_|API_?KEY|(^|_)AUTH($|_)|COOKIE|^ACTIONS_(ID_TOKEN|RUNTIME)|^GH_|_AUTH$/i;
+// git の環境変数での設定（GIT_CONFIG_COUNT と GIT_CONFIG_KEY_n / VALUE_n）は組で1つ。KEY_n だけ消して COUNT を残すと、
+// 検査の中の git が「missing config key GIT_CONFIG_KEY_0」で終了コード 128 になり、正しい直しも S4 で赤になる
+// （2026-12-29 クラウドで test_job_runner_issues.py の git init が落ちた）。値に鍵が入りうるので組ごと外す。
+const GIT_ENV_CONFIG_RE = /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/;
 export function safeEnv(env = process.env) {
-  return Object.fromEntries(Object.entries(env).filter(([k]) => !SECRET_ENV_RE.test(k)));
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !SECRET_ENV_RE.test(k) && !GIT_ENV_CONFIG_RE.test(k)));
 }
 
 function exec(argv, cwd, timeoutSec = 600) {
@@ -340,6 +344,7 @@ export function runSelftest() {
     check('★空の「検出不要:」は次の行を理由に読まない（赤 S1）', EXIT.FAIL, { 'app/add.mjs': FIXED }, { body: '原因: x\n検出不要:\nこの行は理由ではありません\n', re: /S1/ });
     check('★日本語のファイル名の直しも戻せる → 緑', EXIT.PASS, { 'app/足し算.mjs': FIXED, 'test/add.test.mjs': GOOD_TEST.replace('../app/add.mjs', '../app/足し算.mjs') }, { body: BODY, pre: { 'app/足し算.mjs': BUGGY } });
     cases.push({ name: '★npm run は検査の名前だけ（deploy:site は不可）', ok: Boolean(parseCommand('npm run deploy:site').error) && Boolean(parseCommand('npm run publish:cws').error) && !parseCommand('npm run test:add').error && !parseCommand('npm run shift-left:selftest').error && !parseCommand('npm test').error });
+    cases.push({ name: '★git の環境変数での設定は組ごと外す（COUNT だけ残すと git が 128 で落ちる）', ok: (() => { const e = safeEnv({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraheader', GIT_CONFIG_VALUE_0: 'x', GIT_SSL_CAINFO: '/c', PATH: '/bin' }); return Object.keys(e).sort().join(',') === 'GIT_SSL_CAINFO,PATH'; })() });
     cases.push({ name: '★走らせる検査に秘密の環境変数を渡さない', ok: (() => { const e = safeEnv({ GITHUB_TOKEN: 'x', OPENAI_API_KEY: 'x', AWS_SECRET_ACCESS_KEY: 'x', GH_TOKEN: 'x', PATH: '/bin', HOME: '/h', GIT_AUTHOR_NAME: 'a' }); return Object.keys(e).sort().join(',') === 'GIT_AUTHOR_NAME,HOME,PATH'; })() });
     cases.push({ name: '★直す前の木で時間切れ・起動失敗なら赤と数えない（S5）', ok: judgeRuns([{ text: 'x' }], [{ code: 0 }], [{ code: 124, broken: '600秒で時間切れ' }]).some((p) => p.startsWith('S5')) && judgeRuns([{ text: 'x' }], [{ code: 0 }], [{ code: 1, broken: '' }]).length === 0 });
     cases.push({ name: 'parseCommand: npx vitest は可・curl は不可・.. は不可', ok: !parseCommand('npx --yes vitest@5.1.2 run a.test.mjs').error && parseCommand('curl x').error && parseCommand('node ../x.mjs').error });

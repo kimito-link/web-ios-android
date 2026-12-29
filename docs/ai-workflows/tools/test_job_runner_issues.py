@@ -23,6 +23,16 @@ ISSUE = {
 
 
 class IssueMeta(unittest.TestCase):
+    def test_backticked_value_is_unwrapped(self):
+        # 2026-12-29 #587: 「verify: `python -m pytest …`」を囲いごと cmd に渡し、どの直しも不合格になった
+        meta, _ = jr.parse_issue_meta("verify: `python -m pytest docs/ai-workflows/tools/test_job_runner_retry.py -q`\nbrain: ``neon``\n")
+        self.assertEqual(meta["verify"], "python -m pytest docs/ai-workflows/tools/test_job_runner_retry.py -q")
+        self.assertEqual(meta["brain"], "neon")
+
+    def test_backtick_inside_value_is_kept(self):
+        meta, _ = jr.parse_issue_meta("verify: node -e `x` --check\n")
+        self.assertEqual(meta["verify"], "node -e `x` --check")
+
     def test_reads_known_keys_and_removes_them_from_the_body(self):
         meta, rest = jr.parse_issue_meta(ISSUE["body"])
         self.assertEqual(meta, {"verify": "node --test templates/vercel/", "brain": "neon"})
