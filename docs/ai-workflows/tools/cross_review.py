@@ -214,7 +214,7 @@ def fence_args(real, copy):
     """写しの外を読めなくする引数。囲えない役・囲いが書ききれないときは None。
     grok: --sandbox は Windows で効かない (公式の説明)。道具はファイルを読む1つだけにし (シェル・書き込みなし)、外を拒否する。
     フォルダをたどる道具 (list_dir・grep) は渡さない: 上のフォルダ (..) は拒否に書けず (写しも入る)、2026-12-26 に list_dir .. で外の名前が見えた。
-    代わりに中のファイル名は FILES.txt で渡す。
+    代わりに中のファイル名は FILES.txt で渡す。2026-12-30 会社PC grok 1.0.116 で、この形のまま read_file は ../ と絶対パスの目印を DENIED にし、写しの中は読めた (#552)。
     codex: Windows の read-only は外も読める (codex sandbox で目印を読めた)。agy: この回だけの --settings の拒否は未確認。"""
     if real not in FENCED:
         return None
