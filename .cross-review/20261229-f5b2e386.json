@@ -25,28 +25,28 @@
           "file": "docs/ai-workflows/tools/job-runner.py",
           "line": 256,
           "reason": "pause_resume_at に上限（--pause-hours 等）が無く、1つのジョブが --verify 失敗等で ALL BRAINS FAILED になった際に agy の Claude 枠切れ出力（dispatch.py:1650/2608 の \"resets in 96h00m\" 等、直後に Gemini 枠へフォールバック済み）しか拾えないと、他の頭脳が使える状態でもキュー全体が数日間停止し、L963 の早期 return により L973-979 の start_free_probe / start_spent_probe / refresh_hooks_mirror も数日間止まる。",
-          "handled": ""
+          "handled": "直した: pause_resume_at・paused_file_resume_at の上限を --pause-hours（既定6時間）にした。遠い時刻しか読めなくても6時間で一度起きて試す（test_a_far_reset_is_capped_at_the_fallback_hours）"
         },
         {
           "severity": "高",
           "file": "docs/ai-workflows/tools/job-runner.py",
           "line": 243,
           "reason": "BACK_IN_RE は \"back in\" と \"resets in\" しか拾わず、dispatch.py が出す \"balance spent, retry in XhYm\"（dispatch.py:2599）や当回枠切れ時の \"kept off until MM/DD HH:MM\"（dispatch.py:1733）・\"auto skips it until YYYY-MM-DD HH:MM\"（dispatch.py:2629）を見落とす。より早く戻る頭脳（例: grok の retry in 1h30m）を無視して agy の resets in 96h00m や 6h フォールバックが選ばれる。",
-          "handled": ""
+          "handled": "直した: \"retry in\"（grok の残高切れ）も読む。\"kept off until <日時>\" などの日時の書き方は見送り: 上限6時間を入れたので、読めなくても前と同じ6時間より長く止まらない"
         },
         {
           "severity": "中",
           "file": "docs/ai-workflows/tools/job-runner.py",
           "line": 246,
           "reason": "earliest_back_in_seconds は [dispatch] 行に絞らず標準出力・標準エラー全体（L1105 の out）を走査し、BACK_IN_RE に単語境界・単位終端・改行除外が無いため、\"fallback in 5m\" や \"back in 3 months\"（3m 誤認）・\"resets in 50ms\"（50m 誤認）等の無関係な文字列にも一致して最小値として採用され得る。",
-          "handled": ""
+          "handled": "直した: 読むのは \"[dispatch]\" で始まる行だけ、単位 h/m のあとに英字が続くもの（50ms・3 months）は読まない（test_only_dispatch_lines_and_real_units_are_read）"
         },
         {
           "severity": "低",
           "file": "docs/ai-workflows/tools/job-runner.py",
           "line": 956,
           "reason": "L952-955 で open(paused) の OSError を握り潰して続行しているが、直後の os.path.getmtime(paused) は try 外のため paused.md が消えた競合で FileNotFoundError で落ちる。また paused_file_resume_at（L262）に値域検査が無く、破損した巨大な resume_at があると Windows の time.localtime(resume_at)（L960/L962/L1112）が OSError/OverflowError を起こし手動削除まで毎回停止する。",
-          "handled": ""
+          "handled": "直した: getmtime も try の中に入れ、消えていたら待たない。os.remove の FileNotFoundError も無視。壊れた巨大な resume_at は上限で mtime+6時間に丸める"
         }
       ]
     },

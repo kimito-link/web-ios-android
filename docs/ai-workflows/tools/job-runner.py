@@ -240,34 +240,45 @@ def pause_expired(mtime, now, hours):
 # dispatch prints a brain's return as "back in 4h21m" (Codex) / "resets in 96h00m" (agy). The old runner
 # ignored those and always waited a fixed 6h from paused.md's mtime, so a brain back in 1h still idled the
 # queue for 6h. Take the earliest readable wait; only fall back to the fixed hours when none can be read.
-BACK_IN_RE = re.compile(r"(?:back in|resets?\s+in)\s+(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?", re.I)
+# 2026-12-29 PR 594 のレビュー（neon）で直した3点:
+#  - 読むのは dispatch 自身の行（"[dispatch] …"）だけ。頭脳の出力の "fallback in 5m" などを拾わない。
+#  - 単位は h / m のあとに英字が続かないものだけ（"50ms"・"3 months" を分と読まない）。"retry in"（grok の残高切れ）も読む。
+#  - 上限は --pause-hours。読めた時刻がそれより先でも、そこで一度起きて試す（agy の "resets in 96h00m" だけ読めて、
+#    使える頭脳があるのに何日も止まる・hook の写しの更新まで止まるのを防ぐ）。早く起きても全滅ならまた止まるだけで、お金はかからない。
+BACK_IN_RE = re.compile(r"\b(?:back|resets?|retry)\s+in\s+(?:(\d+)\s*h(?![a-z]))?\s*(?:(\d+)\s*m(?![a-z]))?", re.I)
 
 
 def earliest_back_in_seconds(text):
-    """Smallest "back in/resets in XhYm" wait in text, in seconds; None when nothing readable."""
+    """Smallest "back in/resets in/retry in XhYm" wait on the [dispatch] lines, in seconds; None when nothing readable."""
     waits = []
-    for m in BACK_IN_RE.finditer(text or ""):
-        if m.group(1) is None and m.group(2) is None:
+    for line in (text or "").splitlines():
+        if not line.lstrip().startswith("[dispatch]"):
             continue
-        waits.append(int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60)
+        for m in BACK_IN_RE.finditer(line):
+            if m.group(1) is None and m.group(2) is None:
+                continue
+            waits.append(int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60)
     return min(waits) if waits else None
 
 
 def pause_resume_at(text, now, fallback_hours=6):
-    """When to resume after every brain failed: now + earliest readable wait, else now + fallback_hours."""
+    """When to resume after every brain failed: now + earliest readable wait, never later than now + fallback_hours."""
+    cap = fallback_hours * 3600
     wait = earliest_back_in_seconds(text)
-    return now + (wait if wait is not None else fallback_hours * 3600)
+    return now + (min(wait, cap) if wait is not None else cap)
 
 
 def paused_file_resume_at(text, mtime, fallback_hours=6):
-    """Resume epoch stored in paused.md (`resume_at: <epoch>`); old files without it use mtime + fallback."""
+    """Resume epoch stored in paused.md (`resume_at: <epoch>`), never later than mtime + fallback_hours
+    (a broken huge value would otherwise stop the runner for good and overflow time.localtime on Windows)."""
+    cap = mtime + fallback_hours * 3600
     m = re.search(r"^resume_at:\s*(\d+(?:\.\d+)?)\s*$", text or "", re.M)
     if m:
         try:
-            return float(m.group(1))
+            return min(float(m.group(1)), cap)
         except ValueError:
             pass
-    return mtime + fallback_hours * 3600
+    return cap
 
 
 # ---- Stale "running" markers (2026-12-16) ----
@@ -986,11 +997,15 @@ def main():
     if os.path.exists(paused):
         try:
             paused_text = open(paused, encoding="utf-8", errors="replace").read()
-        except OSError:
-            paused_text = ""
-        resume_at = paused_file_resume_at(paused_text, os.path.getmtime(paused), a.pause_hours)
+            paused_mtime = os.path.getmtime(paused)
+        except OSError:  # removed by hand between exists() and here: nothing to wait for
+            paused_text, paused_mtime = "", 0
+        resume_at = paused_file_resume_at(paused_text, paused_mtime, a.pause_hours)
         if time.time() >= resume_at:
-            os.remove(paused)
+            try:
+                os.remove(paused)
+            except FileNotFoundError:
+                pass
             print("pause expired (resume_at %s); removed %s and resuming"
                   % (time.strftime("%Y-%m-%d %H:%M", time.localtime(resume_at)), paused))
         else:

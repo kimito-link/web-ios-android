@@ -11,12 +11,12 @@
 
 ## 最新作業: job-runner の停止は一律6時間でなく一番早く戻る頭脳の時刻まで（2026-12-29, #587）
 
-STATUS: 作業ブランチ `agy/issue-587`。push していない。
+STATUS: free の作業（agy/issue-587・PR 594）を Claude が PR で取り込み、レビュー（neon 4件）を直してマージ。
 WORKED_BY: 無料AI（agy / Muse Ember 経由の dispatch）
 FILES_CHANGED: docs/ai-workflows/tools/job-runner.py; docs/ai-workflows/tools/test_job_runner_retry.py; handoff.md
 TESTS_RUN: `python -m pytest docs/ai-workflows/tools/test_job_runner_retry.py -q` → 直す前は 4 failed（pause_resume_at なし）・6 passed → 直した後は 10 passed。`test_job_runner_issues.py -k Pause` → 1 passed。
 TEST_RESULT: dispatch 出力の "back in 4h21m" / "resets in X" のうち一番早い待ち時間から paused.md の resume_at（epoch）と resume_after（日時）を書き、runner はその時刻を過ぎたら再開する。読めないときだけ --pause-hours（既定6時間、mtime 起点）に落ちる。旧 paused.md（resume_at なし）も従来どおり。
-REMAINING_RISKS: resume_at が6時間より先の頭脳しか読めない場合はその時刻まで止まる（仕様どおり。早すぎる再開で全滅を繰り返すより、戻る時刻まで待つ）。dispatch が新しい書式で戻り時刻を出すようになったら正規表現を足すこと。
+REMAINING_RISKS: 上限は --pause-hours（6時間）。それより先の時刻しか読めないときも6時間で一度起きて試す（PR 594 のレビューで変更）。dispatch が新しい書式で戻り時刻を出すようになったら正規表現を足すこと。
 NEXT_ACTION: dispatch が検査の後に commit/push を代行し、Claude が検品してマージ。
 
 ## 最新作業: hook の写しを job-runner が1時間に1回 origin/main に合わせる（2026-12-24, #452）

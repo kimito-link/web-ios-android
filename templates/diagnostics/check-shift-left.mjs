@@ -222,8 +222,29 @@ export function installCommand(root) {
   return ['npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund'];
 }
 
-/** 後の木に依存が無ければ入れる（node のコマンドがあり、lock があり、node_modules が無いとき）。 */
+/**
+ * pytest で走らせるコマンドの python。無ければ null。
+ * ★2026-12-29: *.py の検査は既定で「python -m pytest」だが、CI の python に pytest が無く「No module named pytest」で
+ *   正しい直しも S4 で赤になった（PR 594）。走らせる前にこの python へ pytest を入れる。
+ */
+export function pytestPython(commands) {
+  for (const c of commands) {
+    const a = c.argv;
+    if (a[0] === 'pytest') return 'python3';
+    if (/^python3?$/.test(a[0]) && a[1] === '-m' && a[2] === 'pytest') return a[0];
+  }
+  return null;
+}
+
+/** 後の木に依存が無ければ入れる（node のコマンドがあり、lock があり、node_modules が無いとき。pytest が無いとき）。 */
 function prepare(root, commands) {
+  const py = pytestPython(commands);
+  if (py && exec([py, '-c', 'import pytest'], root, 60).code !== 0) {
+    // CI の python は OS の持ち物（PEP 668）なので --user と --break-system-packages で利用者の場所に入れる
+    const argv = [py, '-m', 'pip', 'install', '--quiet', '--user', '--break-system-packages', 'pytest'];
+    const r = exec(argv, root, 600);
+    if (r.code !== 0) return `pytest を入れられない（${argv.join(' ')}）\n${tail(r.out)}`;
+  }
   const needsNode = commands.some((c) => ['npx', 'npm', 'node'].includes(c.argv[0]));
   if (!needsNode || existsSync(join(root, 'node_modules')) || !existsSync(join(root, 'package.json'))) return null;
   const argv = installCommand(root);
@@ -347,6 +368,7 @@ export function runSelftest() {
     cases.push({ name: '★git の環境変数での設定は組ごと外す（COUNT だけ残すと git が 128 で落ちる）', ok: (() => { const e = safeEnv({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraheader', GIT_CONFIG_VALUE_0: 'x', GIT_SSL_CAINFO: '/c', PATH: '/bin' }); return Object.keys(e).sort().join(',') === 'GIT_SSL_CAINFO,PATH'; })() });
     cases.push({ name: '★走らせる検査に秘密の環境変数を渡さない', ok: (() => { const e = safeEnv({ GITHUB_TOKEN: 'x', OPENAI_API_KEY: 'x', AWS_SECRET_ACCESS_KEY: 'x', GH_TOKEN: 'x', PATH: '/bin', HOME: '/h', GIT_AUTHOR_NAME: 'a' }); return Object.keys(e).sort().join(',') === 'GIT_AUTHOR_NAME,HOME,PATH'; })() });
     cases.push({ name: '★直す前の木で時間切れ・起動失敗なら赤と数えない（S5）', ok: judgeRuns([{ text: 'x' }], [{ code: 0 }], [{ code: 124, broken: '600秒で時間切れ' }]).some((p) => p.startsWith('S5')) && judgeRuns([{ text: 'x' }], [{ code: 0 }], [{ code: 1, broken: '' }]).length === 0 });
+    cases.push({ name: '★pytest で走らせるコマンドは先に pytest を入れる（python -m pytest・pytest。python a.py は入れない）', ok: pytestPython([{ argv: ['python', '-m', 'pytest', 'a.py'] }]) === 'python' && pytestPython([{ argv: ['pytest', 'a.py'] }]) === 'python3' && pytestPython([{ argv: ['python3', 'a.py'] }]) === null });
     cases.push({ name: 'parseCommand: npx vitest は可・curl は不可・.. は不可', ok: !parseCommand('npx --yes vitest@5.1.2 run a.test.mjs').error && parseCommand('curl x').error && parseCommand('node ../x.mjs').error });
     cases.push({ name: 'defaultCommand: vitest の依存があれば vitest・無ければ node --test・py は pytest', ok: defaultCommand('a.test.mjs', '{"devDependencies":{"vitest":"1"}}').startsWith('npx --yes vitest run') && defaultCommand('a.test.mjs', '{}') === 'node --test a.test.mjs' && defaultCommand('tests/test_a.py') === 'python -m pytest tests/test_a.py' && defaultCommand('a.test.mjs', '{"scripts":{"test":"npx --yes vitest@5.1.2 run"}}') === 'npx --yes vitest@5.1.2 run a.test.mjs' });
   } finally {

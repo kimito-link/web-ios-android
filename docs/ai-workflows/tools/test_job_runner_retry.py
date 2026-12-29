@@ -76,24 +76,37 @@ class PauseResume(unittest.TestCase):
     """2026-12-29 (#587): 枠切れで止めるとき一律6時間でなく、一番早く戻る頭脳の時刻まで止める。"""
 
     def test_back_in_4h21m_gives_that_resume_time(self):
-        out = "Codex usage limit, back in 4h21m"
+        out = "[dispatch] codex: skipped (Codex usage limit, back in 4h21m)"
         self.assertEqual(jr.pause_resume_at(out, now=1000), 1000 + 4 * 3600 + 21 * 60)
 
     def test_earliest_of_several_back_ins_wins(self):
-        out = ("Codex usage limit, back in 12h00m\n"
-               "Antigravity quota spent, resets in 1h05m\n"
-               "Resets in 45m")
+        out = ("[dispatch] codex: skipped (Codex usage limit, back in 12h00m)\n"
+               "[dispatch] agy: skipped (Antigravity quota spent, resets in 1h05m)\n"
+               "[dispatch] grok: skipped (balance spent, retry in 0h45m)")
         self.assertEqual(jr.earliest_back_in_seconds(out), 45 * 60)
         self.assertEqual(jr.pause_resume_at(out, now=1000), 1000 + 45 * 60)
 
     def test_unreadable_falls_back_to_six_hours(self):
         self.assertEqual(jr.pause_resume_at("ALL BRAINS FAILED: quota", now=1000), 1000 + 6 * 3600)
         self.assertEqual(jr.pause_resume_at("", now=1000, fallback_hours=2), 1000 + 2 * 3600)
-        self.assertIsNone(jr.earliest_back_in_seconds("back in later, whenever"))
+        self.assertIsNone(jr.earliest_back_in_seconds("[dispatch] x: back in later, whenever"))
+
+    def test_a_far_reset_is_capped_at_the_fallback_hours(self):
+        # PR 594 レビュー: agy の "resets in 96h00m" しか読めなくても、6時間で一度起きて試す
+        out = "[dispatch] agy: skipped (Antigravity quota spent, resets in 96h00m)"
+        self.assertEqual(jr.pause_resume_at(out, now=1000), 1000 + 6 * 3600)
+        self.assertEqual(jr.paused_file_resume_at("resume_at: 99999999999999\n", mtime=1000), 1000 + 6 * 3600)
+
+    def test_only_dispatch_lines_and_real_units_are_read(self):
+        # PR 594 レビュー: 頭脳の出力の文や "50ms"・"3 months" を待ち時間と読まない
+        out = ("the model said: fallback in 5m, back in 1m\n"
+               "[dispatch] x: resets in 50ms\n"
+               "[dispatch] y: back in 3 months\n")
+        self.assertIsNone(jr.earliest_back_in_seconds(out))
 
     def test_stored_resume_at_in_paused_file_wins_over_fixed_six_hours(self):
         text = "# paused 2026-12-29 09:44\nresume_at: 12345\n"
-        self.assertEqual(jr.paused_file_resume_at(text, mtime=1000, fallback_hours=6), 12345)
+        self.assertEqual(jr.paused_file_resume_at(text, mtime=10000, fallback_hours=6), 12345)
         # 旧形式の paused.md（再開時刻なし）は従来どおり mtime + 6時間
         self.assertEqual(jr.paused_file_resume_at("# paused old\n", mtime=1000, fallback_hours=6), 1000 + 6 * 3600)
 
