@@ -1,0 +1,50 @@
+{
+  "reviewedSha": "310a8628725d2da51c1f19eb0f7b8c1a3fc79736",
+  "base": "04f5082d81c9b5d4d57007fda0c8f212b95a08e3",
+  "at": "2026-12-29T14:53:17+00:00",
+  "fixedBy": "claude",
+  "what": "pc-janitor の試験に、中で待つ pwsh の時間と同じ120秒の上限を渡した",
+  "why": "CI で pwsh の起動が5秒を超えると vitest の既定5秒で落ち、ほかの PR の verify まで赤にしていた",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "templates/pc-janitor/ollama-memory-guard.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 157,
+      "log": "20261229-234341-review-neon.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "低",
+          "file": "templates/pc-janitor/ollama-memory-guard.test.mjs",
+          "line": 22,
+          "reason": "17行目の `spawnSync` の `timeout: 120000` と22行目の vitest テスト上限 `120000` が完全に同値で余裕がない。`existsSync`・子プロセスの終了処理・18〜21行目の `assert` 等の分だけ経過時間が120秒を超えるため、`pwsh` が実際にタイムアウトした際（または直前で完走した際）に `r.error` や `out` の診断より先に vitest のタイムアウトと競合する。vitest 側を `spawnSync` より少し長くする（例: `130000`）など余裕を取るべき。",
+          "handled": "直した: vitest 側を 130000 にし、pwsh の時間切れ（spawnSync の 120秒）が先に r.error として出るようにした"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 347,
+      "log": "20261229-234341-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": []
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 574,
+      "log": "20261229-234341-review-grok.log",
+      "fenced": true,
+      "status": "ran",
+      "findings": []
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
