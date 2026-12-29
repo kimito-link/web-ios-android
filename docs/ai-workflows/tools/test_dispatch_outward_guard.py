@@ -3,6 +3,7 @@
 なぜ要るか: 2026-11-18 --brain sakura が環境変数での止めを自分で外し、push・PR・マージまで行った。
 環境変数だけの止めは頭脳に外せる。OpenCode のツール側の権限で拒否し、それでも出たら検知して失敗にする。"""
 import importlib.util, json, os, subprocess, tempfile, unittest, fnmatch
+from unittest import mock
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import git_test_isolation  # noqa: E402  手元の git の署名設定などに左右されないように（#485）
@@ -44,9 +45,10 @@ class OpencodeGuard(unittest.TestCase):
 
     def test_spooled_task_file_is_readable_but_nothing_else_outside(self):
         # 2026-12-09 PC: 依頼ファイル(RUNS/task-*.txt)を external_directory で自動拒否され、依頼を読めないまま rc=0 で終わっていた
-        ext = self.guarded()["permission"]["external_directory"]
-        self.assertEqual(ext, {os.path.join(dispatch.RUNS, "*"): "allow"})
-        self.assertTrue(dispatch.spool_task('x "y"', "sakura", nt=True).count(dispatch.RUNS))
+        with tempfile.TemporaryDirectory() as runs, mock.patch.object(dispatch, "RUNS", runs):
+            ext = self.guarded()["permission"]["external_directory"]
+            self.assertEqual(ext, {os.path.join(runs, "*"): "allow"})
+            self.assertTrue(dispatch.spool_task('x "y"', "sakura", nt=True).count(runs))
 
     def test_keeps_sakura_provider(self):
         _, env, _ = dispatch.build("sakura", "do x", "", None)
@@ -54,6 +56,83 @@ class OpencodeGuard(unittest.TestCase):
         conf = json.loads(env["OPENCODE_CONFIG_CONTENT"])
         self.assertIn("sakura", conf["provider"])
         self.assertEqual(conf["permission"]["bash"]["*git push*"], "deny")
+
+
+class AbsolutePathGuard(unittest.TestCase):
+    """bash からは cwd と dispatch 専用の3置き場だけを絶対パスで参照できる。"""
+
+    def fixture(self):
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "_absolute-path-fixture"))
+        github = os.path.join(root, "github")
+        cwd = os.path.join(github, "_worktrees", "demo", "job")
+        runs = os.path.join(root, "runs")
+        scratch, worktrees = dispatch.github_shared_dirs(cwd)
+        return cwd, runs, scratch, worktrees, github
+
+    @staticmethod
+    def spellings(path):
+        """Windows のドライブ文字大小と区切り2種（Git Bash の /c/ も含む）。"""
+        values = {path, path.replace("\\", "/")}
+        drive, tail = os.path.splitdrive(path)
+        if drive:
+            for letter in (drive[0].lower(), drive[0].upper()):
+                values.add(letter + ":" + tail)
+                values.add((letter + ":" + tail).replace("\\", "/"))
+                values.add("/" + letter + tail.replace("\\", "/"))
+        return sorted(values)
+
+    def bash(self, cwd, runs, windows=None):
+        env = {}
+        with mock.patch.object(dispatch, "RUNS", runs), mock.patch.object(dispatch.os, "makedirs"):
+            dispatch.opencode_guard(env, cwd=cwd, windows=windows)
+        return json.loads(env["OPENCODE_CONFIG_CONTENT"])["permission"]["bash"]
+
+    def test_ls_outside_the_allowed_roots_is_denied(self):
+        cwd, runs, _scratch, _worktrees, github = self.fixture()
+        bash = self.bash(cwd, runs)
+        outside = os.path.join(github, "another-job", "private-name.txt")
+        for path in self.spellings(outside):
+            self.assertEqual(decide(bash, f"ls {path}"), "deny", path)
+            self.assertEqual(decide(bash, f'ls "{path}"'), "deny", path)
+
+    def test_ls_inside_cwd_and_dispatch_roots_is_allowed(self):
+        cwd, runs, scratch, worktrees, _github = self.fixture()
+        bash = self.bash(cwd, runs)
+        for root in (cwd, runs, scratch, worktrees):
+            for path in self.spellings(root):
+                self.assertEqual(decide(bash, f"ls {path}"), "allow", path)
+                self.assertEqual(decide(bash, f'ls "{path}"'), "allow", path)
+            for path in self.spellings(os.path.join(root, "visible.txt")):
+                self.assertEqual(decide(bash, f'ls "{path}"'), "allow", path)
+        self.assertEqual(decide(bash, "ls ."), "allow")
+
+    def test_ls_cannot_escape_with_relative_traversal_or_multiple_paths(self):
+        cwd, runs, _scratch, _worktrees, github = self.fixture()
+        bash = self.bash(cwd, runs)
+        outside = os.path.join(github, "another-job", "private-name.txt")
+        for command in [
+            "ls ..", f"ls ..\\{os.path.basename(outside)}", "cd ..",
+            f"ls {cwd}\\..\\another-job", f"ls {outside} {cwd}", f'ls "{outside}" "{cwd}"',
+        ]:
+            self.assertEqual(decide(bash, command), "deny", command)
+
+    def test_windows_absolute_path_spellings_not_covered_by_drive_glob_are_denied(self):
+        cwd, runs, _scratch, _worktrees, _github = self.fixture()
+        # CI runs on Linux, but this config is also generated for Windows
+        # OpenCode shells.  Select the target shell explicitly instead of
+        # inferring it from the generator's host paths.
+        bash = self.bash(cwd, runs, windows=True)
+        for command in [
+            r"ls C:..\outside", r"ls /tmp", r"ls /cygdrive/c/outside",
+            r"ls \\server\share", r"ls \\?\C:\outside",
+        ]:
+            self.assertEqual(decide(bash, command), "deny", command)
+
+    def test_windows_rules_follow_os_name_when_target_is_not_explicit(self):
+        cwd, runs, _scratch, _worktrees, _github = self.fixture()
+        with mock.patch.object(dispatch.os, "name", "nt"):
+            bash = self.bash(cwd, runs)
+        self.assertEqual(decide(bash, r"ls C:..\outside"), "deny")
 
 
 SCRATCH_DENY = [
