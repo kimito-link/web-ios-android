@@ -34,6 +34,22 @@ export function parseSitemap(xml) {
   return { kind, entries };
 }
 
+/**
+ * robots.txt の「Sitemap: <URL>」を全部取る（大文字小文字は問わない・# 以降は読まない）。
+ * サイトは sitemap.xml の外にも sitemap を持つことがある（doin の sitemap-events.xml。web-ios-android#575）。
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function sitemapsFromRobots(text) {
+  const out = [];
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "").trim();
+    const m = line.match(/^sitemap\s*:\s*(\S+)$/i);
+    if (m && !out.includes(m[1])) out.push(m[1]);
+  }
+  return out;
+}
+
 /** <![CDATA[…]]> を外し、XML の実体参照を戻す。 */
 export function decodeXml(v) {
   const m = String(v).trim().match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);

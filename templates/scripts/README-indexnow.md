@@ -27,9 +27,11 @@ node templates/scripts/indexnow-submit.mjs --base https://reviewcheck.jp --key <
 node templates/scripts/indexnow-submit.mjs --base https://reviewcheck.jp --key <鍵> --days 8
 ```
 
-- sitemap.xml の `<lastmod>` が直近 `--days` 日（既定 8 日）のページだけ送る。sitemap index なら中の sitemap も読む。
+- sitemap.xml と、robots.txt の `Sitemap:` に書いた sitemap を全部読み、`<lastmod>` が直近 `--days` 日（既定 8 日）のページだけ送る。sitemap index なら中の sitemap も読む（`--sitemap` を渡したときはその1本だけ）。
+  ★sitemap.xml の外に sitemap を足したら robots.txt に書く。2026-12-28 まで道具は sitemap.xml しか読まず、doin の `sitemap-events.xml`（チャレンジのページ）は一度も送られていなかった（#575）。
+- 1本まるごと `<lastmod>` が無い sitemap があると、そこで止める（終了コード 2）。そのページは一度も送られないので、黙って飛ばさない。
 - 送る前に `<鍵>.txt` が本番で開けて中身が鍵と同じかを確かめ、違えば送らずに終了コード 2 で止める。
-- 終了コード: 0=送った・送るものが無かった / 1=はねられた / 2=前提が欠けている（sitemap・鍵ファイルが読めない、lastmod がどのページにも無い）。
+- 終了コード: 0=送った・送るものが無かった / 1=はねられた / 2=前提が欠けている（sitemap・鍵ファイルが読めない、lastmod が1本まるごと無い）。
 - 判定は `lib/indexnow-core.mjs`（テスト: `lib/indexnow-core.test.mjs`）。
 - 毎週回す金型: [`templates/workflows/indexnow-weekly.yml`](../workflows/indexnow-weekly.yml)（毎週月曜 9:00 JST・Secrets 不要）。
 
