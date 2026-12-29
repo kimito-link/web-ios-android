@@ -1,0 +1,32 @@
+{
+  "reviewedSha": "a1cf0828e7be77c0618f686567543d0d3a7ee511",
+  "base": "cd506896f1ee88c59945584bc2b04e3dc6192acb",
+  "at": "2026-12-29T07:17:56+00:00",
+  "fixedBy": "claude",
+  "what": "win_subprocess で git の出力を UTF-8 で読む",
+  "why": "日本語のパスで job-runner が毎回落ちた",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_win_subprocess_text.py",
+    "docs/ai-workflows/tools/win_subprocess.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
