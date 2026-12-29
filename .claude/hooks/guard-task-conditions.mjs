@@ -82,7 +82,10 @@ export function judgeStop(entries, lastAssistantMessage = '') {
   let i = entries.length - 1;
   for (; i >= 0; i--) if (humanText(entries[i]) !== null) break;
   if (i < 0) return { block: false };
-  const head = ownWords(humanText(entries[i])).slice(0, 600);
+  const own = ownWords(humanText(entries[i])).trim();
+  // 条件は短い指示の頭に出る。見出しで始まる貼り付け・他のAIの報告の転送は見ない（2026-12-29 会社PC 14日の再生で、誤りはほぼこの形だった）
+  if (/^(#|<pasted_content|GrokBotより|grokbot 回答)/i.test(own)) return { block: false };
+  const head = own.slice(0, 250);
   const m = head.match(CONDITION_RE);
   if (!m) return { block: false };
   if (DECLARED_RE.test(lastAssistantMessage || '')) return { block: false };

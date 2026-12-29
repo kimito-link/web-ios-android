@@ -19,11 +19,12 @@ import { recordOutcome } from './lib/record-outcome.mjs';
 import { extract } from './guard-done-claim.mjs';
 
 export const WATCHED = new Set(['mcp__hearthbot__post_message', 'mcp__hearthbot__edit_message', 'mcp__hearthbot__request_decision']);
-export const LIMIT_RE = /(上限|無料|枠|1日|一日|毎日|毎月|月に|月額|年額|残高|クレジット|料金|値段|価格|プラン|リクエスト|レート|制限|クォータ|まで使え|使える回数)/;
+export const LIMIT_RE = /(上限|無料枠|無料で|無料の|枠|1日|一日|毎日|毎月|月に|残高|クレジット|リクエスト|レート制限|制限|クォータ|使える回数|まで使え|回まで)/; // 値段・料金は外す（買い物の画面の価格まで止めた。2026-12-29 再生）
 const UNIT = String.raw`(回|件|リクエスト|トークン|円|ドル|GB|MB|TB|万|%|％|req|RPM|RPD|TPM)`;
 export const CLAIM_NUM_RE = new RegExp(String.raw`([0-9０-９][0-9０-９,，.]*)\s*(?:[〜~\-–ー]\s*([0-9０-９][0-9０-９,，.]*))?\s*` + UNIT + String.raw`|[$＄]\s*([0-9][0-9,.]*)`, 'g');
+// 「これで終わり」と言い切る形だけ（「残り2件は未解明」のような途中の内訳は止めない。2026-12-29 再生で誤りが多かった）
 export const REMAINING_RE =
-  /(残り(は)?(これ|あと)?\s*([0-9０-９]+|一|ひと)\s*(つ|件|個|か所|箇所)|残りはこれ(だけ)?|これ(で|が)(最後|全部|すべて|ぜんぶ)(です|の|に|。|$)|あと(これ)?\s*([0-9０-９]+|一|ひと)\s*(つ|件|回|個)(だけ)?で(終わり|完了|おしまい|済み|すべて))/;
+  /(残りは(これ|あと)?\s*(だけ|1つ|ひとつ|一つ|1件|一件)|残り(は)?(1|１|一|ひと)(つ|件)(だけ)?(です|で終わり|で全部)|これ(で|が)(最後|全部|すべて|ぜんぶ)(です|の(お願い|承認|作業)|。|$)|あと(これ)?\s*(1|１|一|ひと)(つ|件|回)(だけ)?(です|で(終わり|完了|おしまい|済み|すべて)))/;
 const PENDING_RE = /未確認\s*[:：]\s*\S/;
 const SOURCE_RE = /出典\s*[:：]\s*(\S+)/;
 const BASIS_RE = /根拠\s*[:：]\s*\S/;
@@ -41,6 +42,15 @@ export function collect(entries) {
   let lookedThisTurn = false;
   for (const e of entries || []) {
     const c = e?.message?.content;
+    // hook の差し込み（週の枠の % など）・添付・システムの行も材料に入れる（本人やAIが見た情報。2026-12-29 再生で「週の枠は99%」を誤って止めた）
+    if (e && e.type !== 'assistant' && e.type !== 'user') {
+      texts.push(JSON.stringify(e));
+      continue;
+    }
+    if (e?.type === 'user' && e.isMeta) {
+      texts.push(typeof c === 'string' ? c : JSON.stringify(c ?? ''));
+      continue;
+    }
     if (e?.type === 'user' && !e.isMeta && (typeof c === 'string' || (Array.isArray(c) && !c.some((b) => b?.type === 'tool_result')))) {
       lookedThisTurn = false; // 本人の発言・wake でターンが変わる
       texts.push(typeof c === 'string' ? c : c.map((b) => b?.text || '').join('\n'));
