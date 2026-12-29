@@ -66,6 +66,11 @@ class BrainsToTry(unittest.TestCase):
         self.assertEqual(jr.brains_to_try("free", allowed), ["free", "local"])
         self.assertEqual(jr.brains_to_try("free", {"free", "local"}, verified=True), ["free", "local"])
 
+    def test_codex_as_fallback_keeps_rinku_share(self):
+        self.assertEqual(jr.fallback_flags("codex", 1), ["--keep-rinku-share"])
+        self.assertEqual(jr.fallback_flags("codex", 0), [])
+        self.assertEqual(jr.fallback_flags("local", 2), [])
+
 
 if __name__ == "__main__":
     unittest.main()

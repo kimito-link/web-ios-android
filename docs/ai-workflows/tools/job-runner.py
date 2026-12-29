@@ -627,6 +627,12 @@ def brains_to_try(brain, allowed, verified=False):
     return seq
 
 
+def fallback_flags(brain, attempt):
+    """後詰めで回す頭脳に dispatch へ足す引数。codex は機械の後詰めなので、りんくの手作業用の残り
+    （auto のしきい値より上）には手を付けない（--keep-rinku-share）。1番目に名指しされた codex はそのまま。"""
+    return ["--keep-rinku-share"] if attempt and brain == "codex" else []
+
+
 CONTEXT_DIR = ".job-context"
 
 
@@ -968,6 +974,7 @@ def main():
                 git(workdir, "clean", "-q", "-fd")
                 os.utime(run, None)
             cmd = [sys.executable, DISPATCH, "--brain", brain, "--timeout", str(timeout), "--cwd", workdir]
+            cmd += fallback_flags(brain, i)
             if meta.get("verify"):
                 cmd += ["--verify", meta["verify"]]
             if meta.get("issue"):

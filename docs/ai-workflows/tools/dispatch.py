@@ -2417,11 +2417,15 @@ def main():
     ap.add_argument("--context", action="append", default=[], help="file to show the brain in a --out job (repeatable)")
     ap.add_argument("--allow-check-edits", action="store_true", help="the task itself is to change tests/CI/hooks (otherwise such edits fail the run)")
     ap.add_argument("--delegate-anyway", default=None, metavar="REASON", help="run a job dispatch would keep for Claude; the reason goes to the log")
+    ap.add_argument("--keep-rinku-share", action="store_true",
+                    help="with --brain codex: still leave the share above the auto line to rinku (a machine fallback, not a person)")
     ap.add_argument("task")
     a = ap.parse_args()
     global ALLOW_OUTWARD, ALLOW_CF, ALLOW_METERED, VERIFY_CMD, ALLOW_CHECK_EDITS, CODEX_NAMED
     ALLOW_OUTWARD = a.allow_outward
-    CODEX_NAMED = a.brain == "codex"
+    # 2026-12-29: job-runner on the notebook tries codex after free. It names --brain codex but is a machine, so it
+    # passes --keep-rinku-share and the auto share line still holds (5h window went 4% -> 93% in an hour that day).
+    CODEX_NAMED = a.brain == "codex" and not a.keep_rinku_share
     VERIFY_CMD = a.verify
     ALLOW_CHECK_EDITS = a.allow_check_edits
     # Delegate only what a machine can judge (2026-11-26). Explicit --brain x (job-runner, agy queue) still runs without
