@@ -1,0 +1,16 @@
+import { describe, expect, it } from 'vitest';
+import { safeEnv } from './check-shift-left.mjs';
+
+// 検査に渡す環境変数。git の環境変数での設定（GIT_CONFIG_COUNT と KEY_n / VALUE_n）は組で1つなので、
+// KEY_n だけ消して COUNT を残すと git が「missing config key」で 128 になる（2026-12-29 の再発防止）。
+describe('safeEnv', () => {
+  it('git の環境変数での設定は組ごと外す', () => {
+    const e = safeEnv({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.extraheader', GIT_CONFIG_VALUE_0: 'AUTHORIZATION: x', GIT_CONFIG_KEY_1: 'a.b', GIT_CONFIG_VALUE_1: 'c', GIT_SSL_CAINFO: '/c', PATH: '/bin' });
+    expect(Object.keys(e).sort()).toEqual(['GIT_SSL_CAINFO', 'PATH']);
+  });
+
+  it('秘密の名前の環境変数は渡さない', () => {
+    const e = safeEnv({ GITHUB_TOKEN: 'x', OPENAI_API_KEY: 'x', HOME: '/h' });
+    expect(Object.keys(e)).toEqual(['HOME']);
+  });
+});
