@@ -90,13 +90,13 @@ export function ensureSelfIgnored(/** @type {string} */ dir) {
  * @returns {{ recorded: boolean, reason: string }}
  */
 /** 共有フォルダ（既定 /mnt/project-files。HOOK_OUTCOME_SHARED_DIR で変える・空で止める）があれば .agent/hook-outcomes.jsonl に追記。 */
-export function appendShared(record, repoRoot) {
+export function appendShared(record) {
   try {
     const dir = process.env.HOOK_OUTCOME_SHARED_DIR ?? '/mnt/project-files';
     if (!dir || process.env.VITEST || !existsSync(dir)) return false; // テストの記録で本物の台帳を汚さない
     const p = join(dir, '.agent', 'hook-outcomes.jsonl');
     mkdirSync(dirname(p), { recursive: true });
-    appendFileSync(p, JSON.stringify({ ...record, repo: repoRoot ? repoRoot.split(/[\\/]/).pop() : null }) + '\n', 'utf8');
+    appendFileSync(p, JSON.stringify(record) + '\n', 'utf8'); // 台帳の形（KEYS）を変えない＝report-hook-outcomes でそのまま数えられる
     return true;
   } catch {
     return false;
@@ -123,8 +123,11 @@ export function recordOutcome(input, meta) {
     });
     if (!made.ok || !made.record) return { recorded: false, reason: 'invalid-record' };
     // クラウドのスレッドは作業のリポが使い捨てなので、プロジェクトの共有フォルダにも残す（2026-12-29: クラウドで hook が効いたか測れなかった）。
-    appendShared(made.record, repoRoot);
-    if (!repoRoot) return { recorded: false, reason: 'no-repo' };
+    // リポの台帳で重複と分かったものは共有にも書かない（下の appendIfNew の後で書く）。リポが無いときだけここで書く。
+    if (!repoRoot) {
+      appendShared(made.record);
+      return { recorded: false, reason: 'no-repo' };
+    }
 
     const ledgerPath = join(repoRoot, '.loop', 'hook-outcomes.jsonl');
     let existing = [];
@@ -140,6 +143,7 @@ export function recordOutcome(input, meta) {
     mkdirSync(dirname(ledgerPath), { recursive: true });
     ensureSelfIgnored(dirname(ledgerPath));
     appendFileSync(ledgerPath, JSON.stringify(made.record) + '\n', 'utf8');
+    appendShared(made.record);
     return { recorded: true, reason: 'ok' };
   } catch {
     // 記録は観測。失敗しても hook の判定は止めない。

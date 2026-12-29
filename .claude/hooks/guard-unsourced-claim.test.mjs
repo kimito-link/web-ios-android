@@ -27,4 +27,19 @@ describe('guard-unsourced-claim（2026-12-29 AIHubMix「1日100〜500回」・�
   it('数字の話でなければ見ない', () => {
     expect(judge('画面の色を変えました。', collect([user('x')]))).toBeNull();
   });
+  it('別AIレビューの穴: 全角チルダ・全角数字・2件・12月1日・小数・未確認の範囲', () => {
+    const ctx = collect([user('x'), use('Bash', { command: 'ls' }), result('line 100 in a/b.js 10.5% helper')]);
+    expect(judge('無料枠は1日100～500回です。', ctx)).toMatch(/^\(N\)/);
+    expect(judge('上限は10%です。', ctx)).toMatch(/^\(N\)/);
+    expect(judge('12月1日に3件直しました。', ctx)).toBeNull();
+    expect(judge('入力枠を100%にしました。', ctx)).toBeNull();
+    expect(judge('あと2件で終わりです。', collect([user('x')]))).toMatch(/^\(R\)/);
+    expect(judge('残りはこれ１つです。', collect([user('x')]))).toMatch(/^\(R\)/);
+    expect(judge('残りはこれ1つです。\n\n別件。\n\n未確認: 本番の表示（PC が切れていた）', collect([user('x')]))).toMatch(/^\(R\)/);
+  });
+  it('Markdown のリンクの出典・コードの例は主張に数えない', () => {
+    const ctx = collect([user('x'), use('WebFetch', { url: 'https://example.com/p' }), result('ok')]);
+    expect(judge('無料枠は1日50回です。\n出典: [公式](https://example.com/p)', ctx)).toBeNull();
+    expect(judge('```\nrate limit: 1日500回\n```\n上の設定例です。', ctx)).toBeNull();
+  });
 });

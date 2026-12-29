@@ -131,3 +131,21 @@ describe('makeRecord', () => {
     expect(r.record).toBe(null);
   });
 });
+
+describe('許可一覧の漏れ（2026-12-29: guard-done-claim 等の記録が黙って捨てられていた）', () => {
+  it('recordOutcome を呼ぶ hook は全部 HOOKS にある', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join, dirname } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const { HOOKS } = await import('./outcome-ledger-core.mjs');
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const missing = [];
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))) {
+      const src = readFileSync(join(dir, f), 'utf8');
+      if (!/recordOutcome\(/.test(src)) continue;
+      const names = [...src.matchAll(/hook:\s*'([a-z-]+)'/g), ...src.matchAll(/const HOOK\s*=\s*'([a-z-]+)'/g)].map((m) => m[1]);
+      for (const n of names) if (!HOOKS.includes(n)) missing.push(`${f}: ${n}`);
+    }
+    expect(missing).toEqual([]);
+  });
+});

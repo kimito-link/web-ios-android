@@ -527,7 +527,7 @@
         ]
       },
       {
-        "matcher": "Bash|PowerShell|AskUserQuestion|mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision|mcp__hearthbot__message_thread|mcp__hearthbot__message_coordinator|mcp__hearthbot__start_remote_control|mcp__claude-code-remote__send_message|mcp__claude-in-chrome__.*|mcp__remote-devices__Claude_Browser__.*|mcp__remote-devices__computer_.*",
+        "matcher": "Bash|PowerShell|AskUserQuestion|mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision|mcp__hearthbot__message_thread|mcp__hearthbot__message_coordinator|mcp__hearthbot__start_remote_control|mcp__claude-code-remote__send_message|mcp__claude-in-chrome__.*|mcp__remote-devices__Claude_Browser__.*|mcp__remote-devices__computer_.*|mcp__remote-devices__device_bash|mcp__Claude_Browser__.*|mcp__computer-use__.*",
         "hooks": [
           {
             "type": "command",

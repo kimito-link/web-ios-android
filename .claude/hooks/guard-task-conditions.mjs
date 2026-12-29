@@ -19,7 +19,7 @@
 //     書く必要が無いとき（一度きりの順番で、もう済んだ等）は返事に「条件不要: <理由>」か「条件記録済み: <id>」を1行。
 // 無効化: 環境変数 TASK_CONDITIONS_CHECK_OFF=1。
 import { pathToFileURL } from 'node:url';
-import { readStdin, readTranscriptEntries } from './lib/transcript-reads.mjs';
+import { readStdin, readTranscriptEntries, normalizeWindowsPath } from './lib/transcript-reads.mjs';
 import { recordOutcome } from './lib/record-outcome.mjs';
 import { ownWords } from './lib/decision-triggers.mjs';
 import { humanText } from './guard-decision-recorded.mjs';
@@ -29,7 +29,8 @@ export const CONDITION_RE =
   /(してから|やってから|終わってから|おわってから|済んでから|すんでから|できてから|そろってから|揃ってから|通ってから|確かめてから|たしかめてから|確認してから|かくにんしてから|完全にして|完璧にして|かんぜんにして|かんぺきにして|(まで|までは)[^。\n]{0,6}(待って|まって|しない|やらない|出さない|ださない|触らない|さわらない|進めない|すすめない)|より先に|の前に[^。\n]{0,12}(確認|確かめ|たしかめ|終わらせ|済ませ)|まだ[^。\n]{0,12}(しないで|やらないで|出さないで|ださないで|申請しないで|マージしないで|公開しないで|出さない|申請しない))/;
 export const DECLARED_RE = /(条件不要|条件記録済み)\s*[:：]\s*\S/;
 export const ADD_RE = /task-conditions\.mjs["']?\s+add\b/;
-export const SELF_RE = /task-conditions\.mjs/;
+// 道具だけを呼ぶコマンド（つなぎの ; && || | ` $( を含まない）だけを通す（2026-12-29 別AIレビュー: 「…list && 申請」で迂回できた）
+export const SELF_RE = /^\s*node\s+("[^"]*|'[^']*|\S*)task-conditions\.mjs["']?\s+(add|done|drop|list)\b(?![^\n]*(;|&&|\|\||\||`|\$\())[^\n]*$/;
 const MESSAGE_TOOLS = new Set([
   'mcp__hearthbot__post_message',
   'mcp__hearthbot__edit_message',
@@ -40,8 +41,10 @@ const MESSAGE_TOOLS = new Set([
   'mcp__hearthbot__start_remote_control',
   'AskUserQuestion',
 ]);
-const FORWARD_RE = /(進め|進み|すすめ|始め|はじめ|入り|入る|着手|提出し|送信し|行い|行います|やります|かけます|出します|出しました|します|しました|移ります|取りかか|取り掛か)/;
-const HOLD_RE = /(止め|とめ|待|しない|しません|やらない|まだ|あとで|後で|残って|終わってから|済んでから|してから|保留|見送)/;
+const FORWARD_RE = /(進め|進み|すすめ|始め|はじめ|入り|入る|着手|提出し|送信し|送り(ます|まし)|行い|行います|やります|かけます|出します|出しました|移ります|取りかか|取り掛か|^(を|に|の作業を|へ)?(し|やり)?ます|^(を|に|の作業を|へ)?(し|やり)?ました|^\s*(submit|send|publish|upload))/i;
+const HOLD_RE = /(止め|とめ|待ち|待って|待つ|しない|しません|やらない|あとで|後で|終わってから|済んでから|保留|見送)/;
+// 「申請してから確認します」のように、条件の操作を先にやると言う形（2026-12-29 別AIレビュー）
+const DO_FIRST_RE = /^(を|の作業を)?\s*(して|し|やって|出して)から/;
 
 /** 返事の文が、条件の操作へ「進む」と言っているか。 */
 export function saysGoForward(text, re) {
@@ -49,6 +52,7 @@ export function saysGoForward(text, re) {
     const m = s.match(re);
     if (!m) continue;
     const after = s.slice(m.index + m[0].length, m.index + m[0].length + 24);
+    if (DO_FIRST_RE.test(after)) return s.trim();
     if (FORWARD_RE.test(after) && !HOLD_RE.test(s)) return s.trim();
   }
   return null;
@@ -58,9 +62,17 @@ export function saysGoForward(text, re) {
 export function judgeTool(toolName, toolInput, open) {
   if (!open.length || !toolName) return null;
   const inp = toolInput || {};
-  if (toolName === 'Bash' && SELF_RE.test(String(inp.command || ''))) return null;
+  const cmd = inp.command ?? inp.script;
+  if (typeof cmd === 'string' && SELF_RE.test(cmd)) return null;
   const isMessage = MESSAGE_TOOLS.has(toolName);
-  const hay = isMessage ? String(inp.text ?? inp.message ?? inp.instructions ?? inp.question ?? JSON.stringify(inp)) : JSON.stringify(inp);
+  // 説明の欄（description・statusMessage）は操作ではないので見ない（「申請前の動作確認」で止めていた。2026-12-29 別AIレビュー）
+  const { description, statusMessage, ...rest } = inp;
+  const opts = Array.isArray(inp.options) ? inp.options.map((o) => `${o?.label ?? ''} ${o?.consequence ?? ''}`).join('\n') : '';
+  const hay = isMessage
+    ? [inp.text ?? inp.message ?? inp.instructions ?? inp.question ?? '', opts].join('\n')
+    : typeof cmd === 'string'
+      ? cmd
+      : JSON.stringify(rest);
   for (const c of open) {
     const re = blocksRegex(c.blocks);
     const hit = isMessage ? saysGoForward(hay, re) : re.test(hay) ? hay.match(re)[0] : null;
@@ -77,10 +89,24 @@ export function judgeTool(toolName, toolInput, open) {
   return null;
 }
 
+function addSucceeded(entries, id) {
+  for (const e of entries) {
+    const c = e?.message?.content;
+    if (!Array.isArray(c)) continue;
+    for (const b of c) {
+      if (b?.type !== 'tool_result' || b.tool_use_id !== id) continue;
+      const t = typeof b.content === 'string' ? b.content : Array.isArray(b.content) ? b.content.map((x) => x?.text || '').join('\n') : '';
+      return !b.is_error && /条件を記録しました/.test(t);
+    }
+  }
+  return false;
+}
+
 /** Stop の判定（純関数）。entries=会話ログ（古い順）。 */
 export function judgeStop(entries, lastAssistantMessage = '') {
+  // 本人の言葉がある最後の行（通知・本人の言葉の無い伝言は飛ばす。2026-12-29 別AIレビュー）
   let i = entries.length - 1;
-  for (; i >= 0; i--) if (humanText(entries[i]) !== null) break;
+  for (; i >= 0; i--) if (humanText(entries[i]) !== null && ownWords(humanText(entries[i])).trim()) break;
   if (i < 0) return { block: false };
   const own = ownWords(humanText(entries[i])).trim();
   // 条件は短い指示の頭に出る。見出しで始まる貼り付け・他のAIの報告の転送は見ない（2026-12-29 会社PC 14日の再生で、誤りはほぼこの形だった）
@@ -88,6 +114,8 @@ export function judgeStop(entries, lastAssistantMessage = '') {
   const head = own.slice(0, 250);
   const m = head.match(CONDITION_RE);
   if (!m) return { block: false };
+  // 「更新してから動かなくなった」のような、条件でなく不具合の報告は見ない
+  if (/^[^。\n]{0,10}(動かな|真っ白|まっしろ|おかし|壊れ|こわれ|出な|でな|エラー|変わっ|かわっ|落ち|止まっ|とまっ)/.test(head.slice(m.index + m[0].length))) return { block: false };
   if (DECLARED_RE.test(lastAssistantMessage || '')) return { block: false };
   for (const e of entries.slice(i + 1)) {
     const c = e && e.message && e.message.content;
@@ -97,7 +125,8 @@ export function judgeStop(entries, lastAssistantMessage = '') {
       if (b.type === 'text' && e.type === 'assistant' && DECLARED_RE.test(b.text || '')) return { block: false };
       if (b.type !== 'tool_use') continue;
       const inp = b.input || {};
-      if ((b.name === 'Bash' || b.name === 'PowerShell') && ADD_RE.test(String(inp.command || ''))) return { block: false };
+      // 道具の add が成功した（結果に「条件を記録しました」が出た）ときだけ数える（失敗した add で通さない。2026-12-29 別AIレビュー）
+      if ((b.name === 'Bash' || b.name === 'PowerShell') && ADD_RE.test(String(inp.command || '')) && addSucceeded(entries, b.id)) return { block: false };
       if (typeof inp.text === 'string' && DECLARED_RE.test(inp.text)) return { block: false };
     }
   }
@@ -122,7 +151,7 @@ export function main(raw = readStdin(), env = process.env) {
     return null;
   }
   const ev = input.hook_event_name || (input.tool_name ? 'PreToolUse' : 'last_assistant_message' in input ? 'Stop' : 'UserPromptSubmit');
-  const cwd = typeof input.cwd === 'string' ? input.cwd : process.cwd();
+  const cwd = typeof input.cwd === 'string' ? normalizeWindowsPath(input.cwd) : process.cwd();
   if (ev === 'Stop') {
     if (input.stop_hook_active) return null;
     const entries = readTranscriptEntries(input.transcript_path);

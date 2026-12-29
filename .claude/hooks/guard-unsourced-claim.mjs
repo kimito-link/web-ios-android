@@ -17,18 +17,22 @@ import { pathToFileURL } from 'node:url';
 import { readStdin, readTranscriptEntries } from './lib/transcript-reads.mjs';
 import { recordOutcome } from './lib/record-outcome.mjs';
 import { extract } from './guard-done-claim.mjs';
+import { ownWords } from './lib/decision-triggers.mjs';
 
 export const WATCHED = new Set(['mcp__hearthbot__post_message', 'mcp__hearthbot__edit_message', 'mcp__hearthbot__request_decision']);
-export const LIMIT_RE = /(上限|無料枠|無料で|無料の|枠|1日|一日|毎日|毎月|月に|残高|クレジット|リクエスト|レート制限|制限|クォータ|使える回数|まで使え|回まで)/; // 値段・料金は外す（買い物の画面の価格まで止めた。2026-12-29 再生）
+export const LIMIT_RE = /(上限|無料枠|無料で|無料の|(?<!入力|外|窓|表示|点線の|赤い)枠(?!線|組|内|の中)|(?<![0-9０-９月])(1|１|一)日(あたり|に|で|の上限|最大)|毎日|毎月|(?<![0-9０-９先今来前])月に|残高|クレジット|リクエスト|レート制限|制限|クォータ|使える回数|まで使え|回まで)/; // 値段・料金は外す（買い物の画面の価格まで止めた。2026-12-29 再生）。「12月1日」「入力枠」は除く（別AIレビュー）
 const UNIT = String.raw`(回|件|リクエスト|トークン|円|ドル|GB|MB|TB|万|%|％|req|RPM|RPD|TPM)`;
-export const CLAIM_NUM_RE = new RegExp(String.raw`([0-9０-９][0-9０-９,，.]*)\s*(?:[〜~\-–ー]\s*([0-9０-９][0-9０-９,，.]*))?\s*` + UNIT + String.raw`|[$＄]\s*([0-9][0-9,.]*)`, 'g');
+export const CLAIM_NUM_RE = new RegExp(String.raw`([0-9０-９][0-9０-９,，.]*)\s*(?:[〜~～\-－–ー]\s*([0-9０-９][0-9０-９,，.]*))?\s*` + UNIT + String.raw`|[$＄¥￥]\s*([0-9０-９][0-9０-９,，.]*)(?:\s*[〜~～\-－–]\s*[$＄¥￥]?\s*([0-9０-９][0-9０-９,，.]*))?`, 'gi');
 // 「これで終わり」と言い切る形だけ（「残り2件は未解明」のような途中の内訳は止めない。2026-12-29 再生で誤りが多かった）
-export const REMAINING_RE =
-  /(残りは(これ|あと)?\s*(だけ|1つ|ひとつ|一つ|1件|一件)|残り(は)?(1|１|一|ひと)(つ|件)(だけ)?(です|で終わり|で全部)|これ(で|が)(最後|全部|すべて|ぜんぶ)(です|の(お願い|承認|作業)|。|$)|あと(これ)?\s*(1|１|一|ひと)(つ|件|回)(だけ)?(です|で(終わり|完了|おしまい|済み|すべて)))/;
+const N = String.raw`([0-9０-９]+|一|ひと|ふた|二|三)`;
+export const REMAINING_RE = new RegExp(
+  String.raw`(残りは(これ|あと)?\s*(だけ|` + N + String.raw`\s*(つ|件|個))|残り(は)?` + N + String.raw`\s*(つ|件|個)(だけ)?(です|で終わり|で全部)|これ(で|が)(最後|全部|すべて|ぜんぶ|終わり)(です|の|に|。|$)|あと(これ)?\s*` + N + String.raw`\s*(つ|件|回|個)(だけ)?(です|で(終わり|完了|おしまい|済み|すべて)))`,
+);
 const PENDING_RE = /未確認\s*[:：]\s*\S/;
 const SOURCE_RE = /出典\s*[:：]\s*(\S+)/;
 const BASIS_RE = /根拠\s*[:：]\s*\S/;
-const CORPUS_UNIT = String.raw`(回|件|リクエスト|トークン|円|ドル|req|call|per|\/|day|日|month|月|yen|usd|dollar|token|%|％|gb|mb|tb|万|times|credit|クレジット|limit|上限|rpm|rpd|tpm)`;
+// 単位は語の境目つき（「helper」「callback」「line 500 in a/b.js」に当たらないように。2026-12-29 別AIレビュー）
+const CORPUS_UNIT = String.raw`(回|件|リクエスト|トークン|円|ドル|\breq(uests?)?\b|\bcalls?\b|\bper\b|\/(day|日|month|月|min)|\bday\b|日|\bmonth\b|月|\byen\b|\busd\b|\bdollars?\b|\btokens?\b|%|％|\bgb\b|\bmb\b|\btb\b|万|\btimes\b|\bcredits?\b|クレジット|\blimit\b|上限|\brpm\b|\brpd\b|\btpm\b)`;
 const PASSIVE_TOOLS = /^(mcp__hearthbot__|mcp__memory__|TodoWrite|Task(Create|Update|List|Get))/;
 
 const toHalf = (s) => String(s).replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/[,，]/g, '');
@@ -52,8 +56,9 @@ export function collect(entries) {
       continue;
     }
     if (e?.type === 'user' && !e.isMeta && (typeof c === 'string' || (Array.isArray(c) && !c.some((b) => b?.type === 'tool_result')))) {
-      lookedThisTurn = false; // 本人の発言・wake でターンが変わる
-      texts.push(typeof c === 'string' ? c : c.map((b) => b?.text || '').join('\n'));
+      const t = typeof c === 'string' ? c : c.map((b) => b?.text || '').join('\n');
+      if (!e.isCompactSummary && ownWords(t).trim()) lookedThisTurn = false; // 本人の言葉でだけターンが変わる（通知・要約では戻さない）
+      texts.push(t);
       continue;
     }
     if (!Array.isArray(c)) continue;
@@ -77,26 +82,27 @@ export function collect(entries) {
 export function numberSeen(num, corpus) {
   const n = esc(toHalf(num));
   if (!n || n.length === 0) return true;
-  const re = new RegExp(String.raw`(^|[^0-9.])` + n + String.raw`(?![0-9])[^\n]{0,14}?` + CORPUS_UNIT + String.raw`|[$＄¥]\s?` + n + String.raw`(?![0-9])`, 'i');
+  const re = new RegExp(String.raw`(^|[^0-9.])` + n + String.raw`(?![0-9]|\.[0-9])[^\n]{0,14}?` + CORPUS_UNIT + String.raw`|[$＄¥]\s?` + n + String.raw`(?![0-9]|\.[0-9])`, 'i');
   return re.test(corpus);
 }
 
 /** 判定（純関数）。null=通す、文字列=拒否の理由。ctx=null は会話ログが読めない（fail-open）。 */
 export function judge(text, ctx) {
   if (!ctx || !text) return null;
-  const whole = String(text);
-  const src = whole.match(SOURCE_RE);
+  const whole = String(text).replace(/```[\s\S]*?```/g, ''); // コードの例は主張ではない
+  const srcRaw = whole.match(SOURCE_RE);
+  const src = srcRaw && [srcRaw[0], (srcRaw[1].match(/\((https?:\/\/[^)\s]+)\)/) || srcRaw[1].match(/(https?:\/\/[^\s`)>]+)/) || [null, srcRaw[1]])[1]]; // Markdown のリンク・` で囲んだ URL
   const sourced = src && ((/^(画像|スクショ|スクリーンショット|画面)/.test(src[1]) && ctx.image) || (/^(実測|集計|記録|ログ|コマンド)/.test(src[1]) && ctx.lookedThisTurn) || (/^https?:\/\//.test(src[1]) && (ctx.inputs.includes(src[1].replace(/[)）。、]+$/, '')) || ctx.corpus.includes(src[1].replace(/[)）。、]+$/, '')))));
   const ss = whole.split(/(?<=[。！？!?\n])/);
   for (let k = 0; k < ss.length; k++) {
     const s = ss[k];
     if (PENDING_RE.test(s) || PENDING_RE.test(ss[k + 1] || '')) continue; // その文か直後の文で「未確認: …」と書いた
-    if (REMAINING_RE.test(s) && !(BASIS_RE.test(whole) && ctx.lookedThisTurn) && !PENDING_RE.test(whole)) {
+    if (REMAINING_RE.test(s) && !(BASIS_RE.test(whole) && ctx.lookedThisTurn)) {
       return `(R) 「${s.trim().slice(0, 50)}」と残りを言い切っているが、このターンに残りを数えた形跡（道具で一覧を見た＋「根拠: <何を数えたか>」）が無い。全部を洗い出してから言う。数えきれないなら「未確認: 残りの件数（理由）」`;
     }
     if (!LIMIT_RE.test(s) || sourced) continue;
     for (const m of s.matchAll(CLAIM_NUM_RE)) {
-      const nums = [m[1], m[2], m[4]].filter(Boolean);
+      const nums = [m[1], m[2], m[4], m[5]].filter(Boolean);
       const missing = nums.find((n) => !numberSeen(n, ctx.corpus));
       if (missing) {
         return `(N) 「${s.trim().slice(0, 60)}」の数字「${missing}」が、会話で開いた資料・道具の結果・本人の発言のどこにも出てこない（出典を見ずに書いている）。公式の資料を開いて確かめてから書き、「出典: <開いたURL>」を添える。画面の画像から読んだなら「出典: 画像」。調べきれないなら「未確認: <何を>（理由）」`;

@@ -7,7 +7,8 @@ import { run } from './lib/task-conditions.mjs';
 
 process.env.HOOK_OUTCOME_LEDGER_OFF = '1';
 const user = (text) => ({ type: 'user', message: { role: 'user', content: text } });
-const use = (name, input) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'x', name, input }] } });
+const use = (name, input, id = 'x') => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id, name, input }] } });
+const res = (text, id = 'x', is_error = false) => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text, is_error }] } });
 const said = (text) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } });
 const cond = { id: 'c1', text: '拡張を完全にしてから申請', blocks: '申請|webstore|submit', until: '会社PCの動作検査が最後まで通る', status: 'open' };
 
@@ -16,7 +17,16 @@ describe('guard-task-conditions Stop（2026-12-29 返信サジェスト「完全
     expect(judgeStop([user('拡張を完全にしてから申請して'), said('了解です')]).block).toBe(true);
   });
   it('task-conditions.mjs add を呼べば通す', () => {
-    expect(judgeStop([user('完全にしてから申請して'), use('Bash', { command: 'node .claude/hooks/lib/task-conditions.mjs add --text "完全にしてから申請" --blocks "申請"' })]).block).toBe(false);
+    const add = use('Bash', { command: 'node .claude/hooks/lib/task-conditions.mjs add --text "完全にしてから申請" --blocks "申請"' });
+    expect(judgeStop([user('完全にしてから申請して'), add, res('条件を記録しました: c1')]).block).toBe(false);
+  });
+  it('失敗した add では通さない（別AIレビュー）', () => {
+    const add = use('Bash', { command: 'node .claude/hooks/lib/task-conditions.mjs add --text "x"' });
+    expect(judgeStop([user('完全にしてから申請して'), add, res('add には --text と --blocks が要ります', 'x', true)]).block).toBe(true);
+  });
+  it('本人の言葉の無い通知の後でも、本人の条件を見る・不具合の報告は見ない', () => {
+    expect(judgeStop([user('完全にしてから申請して'), user('<task-notification>done</task-notification>'), said('了解')]).block).toBe(true);
+    expect(judgeStop([user('更新してから動かなくなった'), said('見ます')]).block).toBe(false);
   });
   it('「条件不要: 理由」で通す', () => {
     expect(judgeStop([user('ログインしてから見て'), said('見ました。条件不要: 一度きりの順番で今済んだ')]).block).toBe(false);
@@ -38,6 +48,13 @@ describe('guard-task-conditions PreToolUse', () => {
     expect(judgeTool('mcp__hearthbot__post_message', { text: '申請の作業は止めます。先に確認を終わらせます。' }, [cond])).toBeNull();
     expect(judgeTool('mcp__hearthbot__post_message', { text: '動作の検査が済んでから申請します。' }, [cond])).toBeNull();
   });
+  it('説明の欄・逆順・つなぎの迂回（別AIレビュー）', () => {
+    expect(judgeTool('Bash', { command: 'npm run verify:extension', description: '申請前の動作確認' }, [cond])).toBeNull();
+    expect(judgeTool('mcp__hearthbot__post_message', { text: '申請してから確認します。' }, [cond])).not.toBeNull();
+    expect(judgeTool('mcp__hearthbot__post_message', { text: '申請の条件を記録しました。' }, [cond])).toBeNull();
+    expect(judgeTool('Bash', { command: 'node lib/task-conditions.mjs list && npx chrome-webstore-upload submit' }, [cond])).not.toBeNull();
+    expect(judgeTool('PowerShell', { command: 'node lib/task-conditions.mjs done --id c1 --check "npm run submit-check"' }, [cond])).toBeNull();
+  });
   it('道具そのものの呼び出しは止めない・条件が無ければ止めない', () => {
     expect(judgeTool('Bash', { command: 'node lib/task-conditions.mjs done --id c1 --check "npm run verify:extension"' }, [cond])).toBeNull();
     expect(judgeTool('Bash', { command: 'npx chrome-webstore-upload' }, [])).toBeNull();
@@ -53,6 +70,7 @@ describe('task-conditions 台帳', () => {
     expect(ctx.text).toContain('完全にしてから申請');
     expect(run(['done', '--id', id, '--check', 'exit 1'], { env }).code).toBe(1);
     expect(run(['drop', '--id', id, '--reason', 'もういい'], { env }).code).toBe(1);
+    expect(run(['add', '--text', 'x', '--blocks', '|申請'], { env }).code).toBe(1);
     expect(run(['done', '--id', id, '--check', 'exit 0'], { env }).code).toBe(0);
     expect(run(['list'], { env }).out).toBe('開いている条件はありません');
   });

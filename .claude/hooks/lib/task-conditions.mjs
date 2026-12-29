@@ -56,6 +56,9 @@ export function load(path) {
 
 function save(path, conditions) {
   mkdirSync(dirname(path), { recursive: true });
+  // 他のリポに置いたときに作業ツリーを汚さない（未追跡ファイルにしない）
+  const gi = join(dirname(path), '.gitignore');
+  if (!existsSync(gi)) writeFileSync(gi, 'task-conditions.json\n*.tmp\n', 'utf8');
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify({ schema: 1, conditions }, null, 1) + '\n', 'utf8');
   renameSync(tmp, path);
@@ -66,10 +69,12 @@ export const openConditions = (list) => list.filter((c) => c && c.status === 'op
 
 /** 正規表現として使えるか（使えない blocks は文字そのままで当てる）。 */
 export function blocksRegex(blocks) {
+  const literal = () => new RegExp(String(blocks ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') || '(?!)', 'i');
   try {
-    return new RegExp(blocks, 'i');
+    const re = new RegExp(blocks, 'i');
+    return re.test('') ? literal() : re; // 空に当たる形（"|申請" など）は全部に当たる／何にも当たらないので、文字そのままで当てる
   } catch {
-    return new RegExp(String(blocks).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    return literal();
   }
 }
 
@@ -93,8 +98,13 @@ export function run(argv, { cwd = process.cwd(), env = process.env, now = () => 
     return { code: 0, out: open.length ? open.map((c) => `${c.id}: ${c.text}（止める操作: /${c.blocks}/${c.until ? `・外れる条件: ${c.until}` : ''}）`).join('\n') : '開いている条件はありません' };
   }
   if (cmd === 'add') {
+    let empty = false;
+    try {
+      empty = !!a.blocks && new RegExp(a.blocks).test('');
+    } catch {}
+    if (empty) return { code: 1, out: '--blocks が空の文字に当たります（"|申請" の形）。"申請|submit" のように書いてください' };
     if (!a.text || !a.blocks) return { code: 1, out: 'add には --text（本人の言葉）と --blocks（止める操作の正規表現。例: "申請|submit|審査|webstore"）が要ります' };
-    const id = `c${Date.now().toString(36)}`;
+    const id = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
     list.push({ id, text: a.text, blocks: a.blocks, until: a.until || '', status: 'open', at: now(), cwd });
     save(path, list);
     return { code: 0, out: `条件を記録しました: ${id}（${path}）` };
