@@ -610,14 +610,27 @@ def retire_stale_attempt(cwd, name, branch, stamp=None):
     return done
 
 
-def brains_to_try(brain, allowed):
-    """この PC で順に試す頭脳。free が全滅したら、許されていれば local（Ollama。DISPATCH_OLLAMA_URL で会社PCの GPU を借りる）。
+def brains_to_try(brain, allowed, verified=False):
+    """この PC で順に試す頭脳。free が全滅したら、許されていれば codex（verify: のある仕事だけ）、次に local
+    （Ollama。DISPATCH_OLLAMA_URL で会社PCの GPU を借りる）。
     2026-12-25 ノートPC: 無料モデルだけで落ちた仕事を会社PCに回すと、そちらは grok から順に試して1時間止まった（#474）。
-    会社PCの GPU（qwen4:35b-a3b）は Tailscale 越しにノートPCから届き、たいてい空いている。"""
+    会社PCの GPU（qwen4:35b-a3b）は Tailscale 越しにノートPCから届き、たいてい空いている。
+    2026-12-29 ノートPC: Codex（ChatGPT の定額、週1%しか使っていなかった）がこの PC で動くのに、auto は free に
+    読み替えられて Codex まで届かなかった。AUTO_CHAIN と同じく free の次に codex。合否を機械が決められる仕事だけ。"""
+    allowed = allowed or ()
     seq = [brain]
-    if brain == "free" and "local" in (allowed or ()):
-        seq.append("local")
+    if brain == "free":
+        if verified and "codex" in allowed:
+            seq.append("codex")
+        if "local" in allowed:
+            seq.append("local")
     return seq
+
+
+def fallback_flags(brain, attempt):
+    """後詰めで回す頭脳に dispatch へ足す引数。codex は機械の後詰めなので、りんくの手作業用の残り
+    （auto のしきい値より上）には手を付けない（--keep-rinku-share）。1番目に名指しされた codex はそのまま。"""
+    return ["--keep-rinku-share"] if attempt and brain == "codex" else []
 
 
 CONTEXT_DIR = ".job-context"
@@ -951,7 +964,7 @@ def main():
                     % (task, workdir, base))
     if workdir:
         earlier, prev = "", brain
-        for i, brain in enumerate(brains_to_try(brain, allowed_here)):
+        for i, brain in enumerate(brains_to_try(brain, allowed_here, verified=bool(meta.get("verify")))):
             if i:
                 # 前の頭脳の経過は Issue のコメントに残す（全滅の印は外す: 判定は最後の頭脳の結果で行う）
                 earlier = "".join(ln + "\n" for ln in dispatch_summary(out, limit=50).splitlines() if ALL_FAILED not in ln)
@@ -961,6 +974,7 @@ def main():
                 git(workdir, "clean", "-q", "-fd")
                 os.utime(run, None)
             cmd = [sys.executable, DISPATCH, "--brain", brain, "--timeout", str(timeout), "--cwd", workdir]
+            cmd += fallback_flags(brain, i)
             if meta.get("verify"):
                 cmd += ["--verify", meta["verify"]]
             if meta.get("issue"):

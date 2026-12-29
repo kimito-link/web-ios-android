@@ -70,6 +70,12 @@ export const EXCLUDED = Object.freeze([
     why: '★PR が触ったファイルと直す前の分かれ目（--base）が要り、機能ごとの probe（ブラウザを開くものもある）を前後で走らせる重い検査。'
        + '手元の run.mjs から引数なしで呼ぶと比べる相手が無い。PR・週1は必須チェック no-regression の入口 no-regression-all.mjs から呼び、'
        + 'selftest は npm script `behavior-kept:selftest` で verify-all が毎回走らせる'
+  },
+  {
+    name: 'check-shift-left',
+    why: '★判定の材料が PR 本文（「検出:」「直す前は赤:」）と直す前の分かれ目（--base）で、直しを外した木を作って検査を走らせる。'
+       + '手元の run.mjs から引数なしで呼ぶと比べる相手が無い。PR では必須チェック no-regression の入口 no-regression-all.mjs から呼び、'
+       + 'selftest は npm script `shift-left:selftest` で verify-all が毎回走らせる'
   }
 ]);
 
@@ -182,7 +188,8 @@ if (isMain) {
     process.exit(EXIT.INCONCLUSIVE);
   }
 
-  const files = readdirSync(diagDir).filter((n) => /^check-.*\.mjs$/.test(n));
+  // 検査の試験（check-*.test.mjs）は検査ではない。vitest か node --test が走らせる（2026-12-29 #580）
+  const files = readdirSync(diagDir).filter((n) => /^check-.*\.mjs$/.test(n) && !/\.(test|spec)\.mjs$/.test(n));
   const r = judgeRunnerCoverage(files, readFileSync(runnerPath, 'utf8'));
   const mark = r.verdict === 'pass' ? '✅' : r.verdict === 'fail' ? '🔴' : '🟡';
 

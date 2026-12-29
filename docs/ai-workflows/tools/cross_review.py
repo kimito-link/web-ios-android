@@ -182,7 +182,7 @@ def command(name, prompt, wt):
         return [dispatch.agy_exe(), "-p", dispatch.agy_one_line(dispatch.AGY_PREAMBLE + prompt), "--model", model,
                 "--output-format", "json"], model
     if real == "codex":
-        model = dispatch.CODEX_DEFAULT_MODEL
+        model = dispatch.codex_model()
         return (["codex", "exec", "-m", model, "--sandbox", "read-only", "--skip-git-repo-check", "-C", wt, "--json"]
                 + dispatch.CODEX_UNATTENDED_ARGS + [prompt]), model
     if real == "grok":

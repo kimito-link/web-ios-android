@@ -59,6 +59,18 @@ class BrainsToTry(unittest.TestCase):
         self.assertEqual(jr.brains_to_try("free", set()), ["free"])
         self.assertEqual(jr.brains_to_try("grok", {"grok", "local"}), ["grok"])
 
+    def test_free_then_codex_only_for_verified_work(self):
+        # 2026-12-29 notebook: Codex ran there with quota left, but auto was read as free and never reached it
+        allowed = {"free", "codex", "muse", "local"}
+        self.assertEqual(jr.brains_to_try("free", allowed, verified=True), ["free", "codex", "local"])
+        self.assertEqual(jr.brains_to_try("free", allowed), ["free", "local"])
+        self.assertEqual(jr.brains_to_try("free", {"free", "local"}, verified=True), ["free", "local"])
+
+    def test_codex_as_fallback_keeps_rinku_share(self):
+        self.assertEqual(jr.fallback_flags("codex", 1), ["--keep-rinku-share"])
+        self.assertEqual(jr.fallback_flags("codex", 0), [])
+        self.assertEqual(jr.fallback_flags("local", 2), [])
+
 
 if __name__ == "__main__":
     unittest.main()

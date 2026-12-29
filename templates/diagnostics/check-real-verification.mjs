@@ -74,6 +74,9 @@ export const DOC_ONLY_RE = /\.(md|txt)$|(^|\/)(LICENSE|CHANGELOG)(\.\w+)?$/i;
 //   最初に返る HTML の更新が止まる（partnership_program_website#471 が 12/7〜12/23 止まった・#509）。
 //   削除の検査（check-unrequested-removal）・AIスロップの検査と同じ置き場所を対象外にそろえる。
 export const GENERATED_RE = /(^|\/)(dist|build|\.next|\.vercel|out|prerendered)\//;
+// ★2026-12-29: 別AIレビューの記録（.cross-review/*.json）と決めたことの記録は、動きを変えない記録。
+//   記録だけの PR（#580）で「実地」を求めて赤になっていた。記録を作った実地は、元の直しの PR で確かめる。
+export const RECORD_RE = /(^|\/)\.cross-review\/[^/]+\.json$|(^|\/)\.decision-receipts\.json$/;
 // 文書でも AI の動きを変えるもの（読まれて行動が変わる）
 export const BEHAVIOR_DOC_RE = /(^|\/)(CLAUDE|AGENTS|SKILL)\.md$|(^|\/)\.claude\//;
 // 検査・hook・CI 設定（その検査を本物のデータに当てた結果を実地に数える）
@@ -272,8 +275,8 @@ export function isStalePending(i, now = Date.now(), ageExclude = null) {
 
 export function judge({ files, text, uiAdded = [], openPending = null, now = Date.now(), jsUiWithText = [], addedFiles = [], ageExclude = null }) {
   const problems = [];
-  const behavior = files.filter((f) => (!DOC_ONLY_RE.test(f) || BEHAVIOR_DOC_RE.test(f)) && !GENERATED_RE.test(f));
-  if (behavior.length === 0) return { exit: EXIT.PASS, problems, note: `文書か生成物だけの変更（${files.length}ファイル）なので実地の確認は求めない` };
+  const behavior = files.filter((f) => (!DOC_ONLY_RE.test(f) || BEHAVIOR_DOC_RE.test(f)) && !GENERATED_RE.test(f) && !RECORD_RE.test(f));
+  if (behavior.length === 0) return { exit: EXIT.PASS, problems, note: `文書・生成物・記録だけの変更（${files.length}ファイル）なので実地の確認は求めない` };
   const ui = behavior.filter((f) => UI_FILE_RE.test(f) && !GENERATED_DOC_UI_RE.test(f));
   for (const f of jsUiWithText) if (behavior.includes(f) && !ui.includes(f)) ui.push(f);
   const names = [...new Set(behavior.map(nameOf).filter((n) => n.length >= 3))];
@@ -414,6 +417,8 @@ export function runSelftest() {
   const cases = [
     ['文書だけは見ない', () => J(['docs/a.md', 'README.md'], '').exit === EXIT.PASS],
     ['生成物(prerendered/)だけの作り直しは見ない（#509）', () => J(['prerendered/index.html', 'prerendered/lp/a/index.html'], '').exit === EXIT.PASS],
+    ['別AIレビューの記録（.cross-review/*.json）だけは見ない（#580）', () => J(['.cross-review/20261229-67e620d2.json'], '').exit === EXIT.PASS],
+    ['記録と一緒にコードが変われば赤のまま', () => ids(J(['.cross-review/a.json', 'src/app.mjs'], '')).includes('R1')],
     ['生成物と一緒にソースの画面が変われば赤のまま', () => ids(J(['prerendered/index.html', 'client/src/pages/A.tsx'], '')).includes('R1')],
     ['CLAUDE.md・SKILL.md は動きが変わるに数える', () => ids(J(['CLAUDE.md'], '')).includes('R1') && ids(J(['.claude/skills/x/SKILL.md'], '')).includes('R1')],
     ['R1 証拠なしは赤（#405 の形）', () => ids(J(['.claude/hooks/a.mjs'], '## 確かめたこと\n- `npx vitest run` 全部緑')).includes('R1')],
