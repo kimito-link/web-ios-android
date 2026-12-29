@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPayloads, interpretStatus, isValidKey, parseSitemap, pickRecent } from "./indexnow-core.mjs";
+import { buildPayloads, interpretStatus, isValidKey, parseSitemap, pickRecent, sitemapsFromRobots } from "./indexnow-core.mjs";
 
 describe("isValidKey", () => {
   it("8〜128文字の英数字とダッシュだけ通す", () => {
@@ -94,5 +94,26 @@ describe("interpretStatus", () => {
     expect(interpretStatus(200).ok).toBe(true);
     expect(interpretStatus(202).ok).toBe(true);
     for (const s of [400, 403, 422, 429, 500]) expect(interpretStatus(s).ok).toBe(false);
+  });
+});
+
+describe("sitemapsFromRobots", () => {
+  it("robots.txt の Sitemap: を全部取る（sitemap.xml の外の sitemap を読み落とさない。#575）", () => {
+    const robots = [
+      "User-agent: *",
+      "Disallow: /api/",
+      "Sitemap: https://doin.kimito.link/sitemap.xml",
+      "sitemap:https://doin.kimito.link/sitemap-events.xml  # チャレンジ",
+      "# Sitemap: https://doin.kimito.link/old.xml",
+      "SITEMAP: https://doin.kimito.link/sitemap.xml",
+    ].join("\r\n");
+    expect(sitemapsFromRobots(robots)).toEqual([
+      "https://doin.kimito.link/sitemap.xml",
+      "https://doin.kimito.link/sitemap-events.xml",
+    ]);
+  });
+
+  it("Sitemap: が無ければ空", () => {
+    expect(sitemapsFromRobots("User-agent: *\nAllow: /")).toEqual([]);
   });
 });

@@ -5,13 +5,14 @@
 //
 //   node templates/scripts/indexnow-submit.mjs --base https://reviewcheck.jp --key <鍵> [--days 8] [--dry-run]
 //
-// 手順: <base>/sitemap.xml（sitemap index なら中の各 sitemap も）から lastmod が直近 --days 日のページを選ぶ
+// 手順: <base>/sitemap.xml と robots.txt の「Sitemap:」に書かれた sitemap（sitemap index なら中の各 sitemap も）から
+//       lastmod が直近 --days 日のページを選ぶ（--sitemap を渡したときはその1本だけ）
 //       → <base>/<鍵>.txt の中身が鍵と同じか確かめる → api.indexnow.org へ POST。
 // 鍵は --key か環境変数 INDEXNOW_KEY。鍵は「サイトに公開する前提の値」なので秘密ではない（GitHub の vars でよい）。
 // 終了コード: 0=送った／送るものが無かった / 1=送ったがはねられた / 2=前提が欠けている（sitemap・鍵ファイルが読めない等）
 //   前提が欠けたまま「0件でした」と見せないため、読めないものは 2 で止める。
 
-import { buildPayloads, ENDPOINT, interpretStatus, isValidKey, parseSitemap, pickRecent } from "./lib/indexnow-core.mjs";
+import { buildPayloads, ENDPOINT, interpretStatus, isValidKey, parseSitemap, pickRecent, sitemapsFromRobots } from "./lib/indexnow-core.mjs";
 
 const argv = process.argv.slice(2);
 const get = (name) => {
@@ -21,7 +22,7 @@ const get = (name) => {
 const base = (get("--base") ?? "").replace(/\/$/, "");
 const key = get("--key") ?? process.env.INDEXNOW_KEY ?? "";
 const days = Number(get("--days") ?? 8);
-const sitemapUrl = get("--sitemap") ?? `${base}/sitemap.xml`;
+const explicitSitemap = get("--sitemap");
 const keyLocation = get("--key-location");
 const dryRun = argv.includes("--dry-run");
 
@@ -64,18 +65,50 @@ async function collectEntries(url, depth = 0) {
   return all;
 }
 
-let entries;
+// 読む sitemap の一覧。robots.txt に書いた sitemap を読み落とすと、そこのページは一度も送られない
+// （2026-12-29 doin の sitemap-events.xml がそうだった。web-ios-android#575）
+async function sitemapList() {
+  if (explicitSitemap) return [explicitSitemap];
+  const list = [`${base}/sitemap.xml`];
+  const robotsUrl = `${base}/robots.txt`;
+  assertOwn(robotsUrl, "robots.txt");
+  const res = await fetch(robotsUrl, { headers: { "user-agent": UA }, redirect: "follow", signal: AbortSignal.timeout(30_000) });
+  if (res.status === 404) return list; // robots.txt が無いサイトは sitemap.xml だけ
+  assertOwn(res.url || robotsUrl, "robots.txt（リダイレクト先）");
+  if (!res.ok) throw new Error(`${robotsUrl} が ${res.status}`);
+  for (const u of sitemapsFromRobots(await res.text())) {
+    try {
+      assertOwn(u, "robots.txt の Sitemap");
+    } catch (e) {
+      console.log(`indexnow: ${e.message}`);
+      continue;
+    }
+    if (!list.includes(u)) list.push(u);
+  }
+  return list;
+}
+
+let sitemaps;
+let entries = [];
 try {
-  entries = await collectEntries(sitemapUrl);
+  sitemaps = await sitemapList();
+  for (const url of sitemaps) {
+    const got = await collectEntries(url);
+    // 1本まるごと lastmod が無い sitemap は、そこのページが一度も送られない。黙って飛ばさず止める
+    if (got.length > 0 && got.every((e) => !e.lastmod)) {
+      fail(`${url} のどのページにも lastmod が無い（${got.length}件が一度も送られない）。先に更新日を入れる（README-indexnow.md）`);
+    }
+    entries.push(...got);
+  }
 } catch (e) {
   fail(`sitemap が読めない: ${e.message}`);
 }
-if (entries.length === 0) fail(`${sitemapUrl} にページが1件も無い`);
+if (entries.length === 0) fail(`${sitemaps.join(" / ")} にページが1件も無い`);
 
 const { picked, noDate } = pickRecent(entries, { days, now: new Date() });
 const { payloads, foreign } = buildPayloads({ base, key, keyLocation, urls: picked });
 console.log(
-  `indexnow: sitemap ${entries.length}件 / 直近${days}日の更新 ${picked.length}件` +
+  `indexnow: sitemap ${sitemaps.length}本 ${entries.length}件 / 直近${days}日の更新 ${picked.length}件` +
     (noDate ? ` / 更新日なし ${noDate}件（送らない）` : "") +
     (foreign ? ` / 別ホスト ${foreign}件（外した）` : ""),
 );
