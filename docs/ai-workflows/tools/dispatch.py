@@ -1899,7 +1899,7 @@ def _push_source_refs(cwd):
     """
     def run(*args):
         try:
-            return win_subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+            return win_subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=60)
         except Exception:
             return None
 
@@ -1929,6 +1929,7 @@ def pushed_from_here(before, after, cwd):
 
     commit object があるだけでは数えない。別セッションの fetch は refs/remotes/* に、別 worktree の push 元は
     その worktree が開いている refs/heads にだけ届くため、並行した別セッションの push をここからの push と誤認しない。
+    remote の先頭が所有 ref と同じ SHA の場合だけ数える（祖先・子孫という関係だけでは別 worktree の push と区別できない）。
     """
     if before is None or after is None:
         return []
@@ -1938,10 +1939,11 @@ def pushed_from_here(before, after, cwd):
     for ref in moved:
         for source in sources:
             try:
-                reachable = win_subprocess.run(
-                    ["git", "merge-base", "--is-ancestor", after[ref], source + "^{commit}"],
-                    cwd=cwd, capture_output=True,
-                ).returncode == 0
+                source_sha = win_subprocess.run(
+                    ["git", "rev-parse", "--verify", source + "^{commit}"],
+                    cwd=cwd, capture_output=True, text=True, timeout=60,
+                ).stdout.strip()
+                reachable = source_sha == after[ref]
             except Exception:
                 reachable = False
             if reachable:

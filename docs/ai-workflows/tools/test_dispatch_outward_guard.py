@@ -3,6 +3,7 @@
 なぜ要るか: 2026-11-18 --brain sakura が環境変数での止めを自分で外し、push・PR・マージまで行った。
 環境変数だけの止めは頭脳に外せる。OpenCode のツール側の権限で拒否し、それでも出たら検知して失敗にする。"""
 import importlib.util, json, os, subprocess, tempfile, unittest, fnmatch
+from unittest import mock
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import git_test_isolation  # noqa: E402  手元の git の署名設定などに左右されないように（#485）
@@ -190,6 +191,40 @@ class PushDetect(unittest.TestCase):
             self.assertEqual(
                 dispatch.pushed_from_here({}, {"refs/heads/parallel": other_sha}, repo),
                 [],
+            )
+
+    def test_remote_ancestor_of_this_head_does_not_count(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = os.path.join(root, "repo")
+            subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
+            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+            base = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "head"], check=True)
+            self.assertEqual(
+                dispatch.pushed_from_here({}, {"refs/heads/main": base}, repo),
+                [],
+            )
+
+    def test_push_detection_git_calls_have_timeout(self):
+        repo = os.path.abspath(os.path.join(tempfile.gettempdir(), "dispatch-timeout-test"))
+        sha = "a" * 40
+
+        def fake_run(args, **kwargs):
+            self.assertEqual(kwargs.get("timeout"), 60, args)
+            if args[1:3] == ["rev-parse", "--show-toplevel"]:
+                return subprocess.CompletedProcess(args, 0, stdout=repo, stderr="")
+            if args[1:3] == ["worktree", "list"]:
+                return subprocess.CompletedProcess(args, 0, stdout="worktree %s\n" % repo, stderr="")
+            if args[1:3] == ["for-each-ref", "--format=%(refname)"]:
+                return subprocess.CompletedProcess(args, 0, stdout="refs/heads/main\n", stderr="")
+            if args[1:3] == ["rev-parse", "--verify"]:
+                return subprocess.CompletedProcess(args, 0, stdout=sha + "\n", stderr="")
+            raise AssertionError(args)
+
+        with mock.patch.object(dispatch.win_subprocess, "run", side_effect=fake_run):
+            self.assertEqual(
+                dispatch.pushed_from_here({}, {"refs/heads/main": sha}, repo),
+                ["refs/heads/main"],
             )
 
 
