@@ -143,6 +143,32 @@ class AbsolutePathGuard(unittest.TestCase):
             bash = self.bash(cwd, runs)
         self.assertEqual(decide(bash, r"ls C:..\outside"), "deny")
 
+    def test_quoted_parent_tilde_and_outside_before_a_root_are_denied(self):
+        # 2026-12-30 (#549): a root allow of the form ``* <root>\*`` matches
+        # ``ls /outside <root>`` because ``*`` consumes the outside path.
+        # Quoted ``..`` and ``~`` never looked like a drive path.
+        cwd, runs, _scratch, _worktrees, github = self.fixture()
+        bash = self.bash(cwd, runs, windows=True)
+        outside = os.path.join(github, "another-job")
+        denied = [
+            'ls ".."', "ls '..'", 'ls "../secret"', "ls '..\\secret'",
+            "Get-ChildItem .. -Name", "ls .. -Force",
+            "ls ~", "ls ~/secret", 'ls "~"', 'ls "~/secret"',
+            "ls /outside " + cwd, "ls /tmp " + cwd,
+            'ls "/outside" "' + cwd + '"',
+            "ln -s " + outside + " link",
+            "cmd /c mklink link " + outside,
+        ]
+        for command in denied:
+            self.assertEqual(decide(bash, command), "deny", command)
+        self.assertEqual(decide(bash, "ls " + cwd), "allow")
+        self.assertEqual(decide(bash, 'ls "' + cwd + '\\visible.txt"'), "allow")
+        self.assertEqual(decide(bash, "ls ."), "allow")
+        self.assertEqual(decide(bash, "git status"), "allow")
+        self.assertEqual(decide(bash, "git diff main...feature"), "allow")
+        self.assertEqual(decide(bash, "git show HEAD~1"), "allow")
+        self.assertEqual(decide(bash, 'git commit -m "fix"'), "allow")
+
 
 SCRATCH_DENY = [
     "git clone https://github.com/a/b /tmp/b", "git clone https://github.com/a/b /tmp", 'git clone https://github.com/a/b "C:\\tmp\\b"',
