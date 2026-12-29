@@ -26,7 +26,7 @@
           "file": "templates/pc-janitor/runaway-guard.ps1",
           "line": 217,
           "reason": "子スクリプトの `FAILED`・`PENDING`・`WOULD-UNLOAD` まで `$stopped` に追加するため、失敗や試運転でも `stopped`／`alerts.log` に停止成功として誤記録される。",
-          "handled": ""
+          "handled": "直した: 子スクリプトの出力は $llm に分け、alerts は「local llm: …」の行で出す（$stopped に混ぜない）。c6e643e"
         }
       ]
     }
