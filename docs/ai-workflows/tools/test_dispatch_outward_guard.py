@@ -24,6 +24,15 @@ def decide(rules, command):
 
 
 class OpencodeGuard(unittest.TestCase):
+    def setUp(self):
+        self.runs = tempfile.mkdtemp()
+        self.saved_runs, dispatch.RUNS = dispatch.RUNS, self.runs
+
+    def tearDown(self):
+        dispatch.RUNS = self.saved_runs
+        import shutil
+        shutil.rmtree(self.runs, ignore_errors=True)
+
     def guarded(self, base=None):
         env = {}
         if base is not None:
@@ -219,15 +228,82 @@ class DistributedOpencodeConfig(unittest.TestCase):
 
 
 class PushDetect(unittest.TestCase):
-    def test_only_shas_present_here_count(self):
-        with tempfile.TemporaryDirectory() as d:
-            subprocess.run(["git", "init", "-q", d], check=True)
-            subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-            here = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    def test_only_commits_reachable_from_owned_refs_count(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = os.path.join(root, "repo")
+            subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
+            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+            here = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            fetched = subprocess.run(
+                ["git", "-C", repo, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "fetched"],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+            subprocess.run(["git", "-C", repo, "update-ref", "refs/remotes/origin/fetched", fetched], check=True)
+            tagged = subprocess.run(
+                ["git", "-C", repo, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "tagged"],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+            subprocess.run(["git", "-C", repo, "tag", "release-source", tagged], check=True)
             before = {"refs/heads/main": "1" * 40}
-            after = {"refs/heads/main": "1" * 40, "refs/heads/agy/x": here, "refs/heads/other": "2" * 40}
-            self.assertEqual(dispatch.pushed_from_here(before, after, d), ["refs/heads/agy/x"])
-            self.assertEqual(dispatch.pushed_from_here(None, after, d), [])
+            after = {
+                "refs/heads/main": "1" * 40,
+                "refs/heads/from-head": here,
+                "refs/heads/from-tag": tagged,
+                "refs/heads/fetched-elsewhere": fetched,
+                "refs/heads/missing": "2" * 40,
+            }
+            self.assertEqual(
+                dispatch.pushed_from_here(before, after, repo),
+                ["refs/heads/from-head", "refs/heads/from-tag"],
+            )
+            self.assertEqual(dispatch.pushed_from_here(None, after, repo), [])
+
+    def test_commit_on_another_open_worktree_does_not_count(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo, other = os.path.join(root, "repo"), os.path.join(root, "other")
+            subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
+            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+            subprocess.run(["git", "-C", repo, "worktree", "add", "-q", "-b", "parallel", other, "HEAD"], check=True)
+            subprocess.run(["git", "-C", other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "other"], check=True)
+            other_sha = subprocess.run(["git", "-C", other, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+            self.assertEqual(
+                dispatch.pushed_from_here({}, {"refs/heads/parallel": other_sha}, repo),
+                [],
+            )
+
+    def test_remote_ancestor_of_this_head_does_not_count(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = os.path.join(root, "repo")
+            subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
+            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+            base = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "head"], check=True)
+            self.assertEqual(
+                dispatch.pushed_from_here({}, {"refs/heads/main": base}, repo),
+                [],
+            )
+
+    def test_push_detection_git_calls_have_timeout(self):
+        repo = os.path.abspath(os.path.join(tempfile.gettempdir(), "dispatch-timeout-test"))
+        sha = "a" * 40
+
+        def fake_run(args, **kwargs):
+            self.assertEqual(kwargs.get("timeout"), 60, args)
+            if args[1:3] == ["rev-parse", "--show-toplevel"]:
+                return subprocess.CompletedProcess(args, 0, stdout=repo, stderr="")
+            if args[1:3] == ["worktree", "list"]:
+                return subprocess.CompletedProcess(args, 0, stdout="worktree %s\n" % repo, stderr="")
+            if args[1:3] == ["for-each-ref", "--format=%(refname)"]:
+                return subprocess.CompletedProcess(args, 0, stdout="refs/heads/main\n", stderr="")
+            if args[1:3] == ["rev-parse", "--verify"]:
+                return subprocess.CompletedProcess(args, 0, stdout=sha + "\n", stderr="")
+            raise AssertionError(args)
+
+        with mock.patch.object(dispatch.win_subprocess, "run", side_effect=fake_run):
+            self.assertEqual(
+                dispatch.pushed_from_here({}, {"refs/heads/main": sha}, repo),
+                ["refs/heads/main"],
+            )
 
 
 if __name__ == "__main__":
