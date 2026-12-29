@@ -19,7 +19,7 @@ test('ollama-memory-guard -SelfTest passes (unload only spilled models, only whe
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   assert.equal(r.status, 0, out);
   assert.match(out, /selftest: 5\/5 ok/, out);
-});
+}, 120000); // pwsh の起動は CI で5秒を超えることがある（vitest の既定 5000ms で落ちていた）。spawnSync の timeout と同じだけ待つ
 
 test('runaway-guard.ps1 calls ollama-memory-guard and reports it apart from stopped processes', () => {
   const src = readFileSync(runaway, 'utf8');
