@@ -35,6 +35,7 @@ function selftest() {
     ['共有・フォローの URL は数えない', { 'components/Share.tsx': '<a href={`https://x.com/intent/tweet?text=${t}`} />\n<a href={`https://twitter.com/intent/follow?screen_name=${u}`} />\n' }, 'skip'],
     ['コメントの中は数えない', { 'components/A.tsx': '// 例: https://x.com/${name}\nconst a = 1\n' }, 'skip'],
     ['投稿の URL（x.com/${名前}/status/）を見分けるだけの形は数えない（健康診断の掲示板の関連づけ）', { 'src/lib/relevance.ts': 'return url.includes(`x.com/${h}/status/`) || url.includes(`twitter.com/${h}/status/`);\n' }, 'skip'],
+    ['${ で改行して次の行で閉じるプロフィールの URL は fail のまま', { 'lib/person-link.mjs': canon, 'test/person-link.test.mjs': test, 'components/Card.tsx': '<a href={`https://x.com/${\n  encodeURIComponent(h)\n}`}>\n' }, 'fail'],
     ['サーバーの中は数えない', { 'server/og.ts': 'const u = `https://x.com/${name}`\n' }, 'skip'],
     ['部品の試験が無ければ warn', { 'lib/person-link.mjs': canon }, 'warn'],
     ['@ID とフォロワー数を出すのに部品が無ければ warn（Voice の形）', { 'js/lp-voices.js': "el.textContent = '@' + v.handle; f.textContent = 'フォロワー ' + v.followers;\n" }, 'warn'],
