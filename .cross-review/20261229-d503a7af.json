@@ -1,0 +1,50 @@
+{
+  "reviewedSha": "d503a7af496282a62474a63afa57703db5c41f37",
+  "base": "04f5082d81c9b5d4d57007fda0c8f212b95a08e3",
+  "at": "2026-12-29T13:28:03+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch.py のモデル読み込み前メモリ門（指摘3件を反映済み）",
+  "why": "会社PCで35bが26GBをRAMにあふれさせ固まった。読み込ませたのはノートPCの dispatch --brain local",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261229-508895c2.json",
+    ".cross-review/20261229-e58ceff5.json",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_ollama_fit.py"
+  ],
+  "reviewers": [
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 375,
+      "log": "20261229-222124-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2416,
+          "reason": "総VRAMだけを取得し使用中VRAMを差し引かないため、実空きVRAMを超えるモデルを許可してRAM退避し得る。",
+          "handled": "直した: 自分のPCの Ollama では ollama_gate（1枠の鍵）を取ってから判定し、仕事が終わるまで持つ。--brain local は run_one 全体、1ファイル仕事は ask の中で鍵の下で判定し直す。離れたPCへはあふれるモデルを送らないので鍵は不要。テスト test_gate_lets_only_one_local_job_through"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2399,
+          "reason": "モデル容量だけを判定し、`num_ctx=16384` のKVキャッシュや実行時オーバーヘッドを加味しないため、実行時にRAMへあふれ得る。",
+          "handled": ""
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 1686,
+          "reason": "判定結果を予約・ロックせず後続の1730行で実行するため、並行dispatchが同時に通過して合計メモリ使用量が閾値を超え得る。",
+          "handled": ""
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

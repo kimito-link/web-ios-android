@@ -64,3 +64,25 @@ def test_named_model_not_installed_is_refused():
 
 def test_unknown_size_is_refused():
     assert R("m", 0, True, 12, (60, 10, 100), 12)
+
+
+def test_gate_lets_only_one_local_job_through(monkeypatch, tmp_path):
+    # two dispatches must not both pass the memory check before either loads (codex 2026-12-29)
+    monkeypatch.setenv("DISPATCH_OLLAMA_URL", "http://127.0.0.1:11434")
+    monkeypatch.setattr(dispatch.tempfile, "gettempdir", lambda: str(tmp_path))
+    with dispatch.ollama_gate():
+        try:
+            with dispatch.ollama_gate(wait_timeout=0.3, poll=0.1):
+                raise AssertionError("second job got the gate while the first held it")
+        except RuntimeError as e:
+            assert "held the gate" in str(e)
+    with dispatch.ollama_gate(wait_timeout=0.3, poll=0.1):
+        pass  # free again after the first job ends
+
+
+def test_gate_not_used_for_remote(monkeypatch, tmp_path):
+    monkeypatch.setenv("DISPATCH_OLLAMA_URL", "http://100.64.0.1:11434")
+    monkeypatch.setattr(dispatch.tempfile, "gettempdir", lambda: str(tmp_path))
+    with dispatch.ollama_gate():
+        with dispatch.ollama_gate(wait_timeout=0.1, poll=0.05):
+            pass

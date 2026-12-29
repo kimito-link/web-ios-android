@@ -31,7 +31,7 @@ Failure signatures treated as "try the next brain": non-zero exit, timeout, or o
 Full output: %LOCALAPPDATA%\\llm-proxy\\runs\\<timestamp>-<brain>.log. Canonical copy: web-ios-android/docs/ai-workflows/tools/.
 Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_AI_TOKEN / OPENCODE_API_KEY etc.
 """
-import argparse, datetime, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
+import argparse, contextlib, datetime, json, os, re, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import win_subprocess  # child processes without a black console window (Issue #482)
 import gh_commit  # 署名鍵が無い PC では GitHub 側で commit する（#454・2026-12-24 ノートPC）
@@ -1645,8 +1645,14 @@ def auto_chain(now=None, ledger=None):
     return chain
 
 
-def run_one(brain, task, cwd, allowed, timeout, model=None):
+def run_one(brain, task, cwd, allowed, timeout, model=None, _gated=False):
     """Returns (ok, info, output, model). ok is None when the brain was skipped before running."""
+    if brain == "local" and not _gated:
+        try:
+            with ollama_gate():  # memory check and run under one lock (#589)
+                return run_one(brain, task, cwd, allowed, timeout, model, _gated=True)
+        except RuntimeError as e:
+            return None, "local: " + str(e), "", None
     if brain == "muse":
         reason = muse_unavailable(model)
         if reason:
@@ -2479,6 +2485,28 @@ def ollama_fit_now(model, sizes=None):
                              float(os.environ.get("DISPATCH_OLLAMA_REMOTE_VRAM_GB", "12")))
 
 
+@contextlib.contextmanager
+def ollama_gate(wait_timeout=7200, poll=2.0):
+    """One Ollama job at a time on this PC, held from the memory check until the job ends, so two dispatches cannot
+    both pass the check and then load two spilling models together (codex 2026-12-29). Remote Ollama needs no gate:
+    nothing that spills is ever sent there."""
+    if not ollama_is_local():
+        yield
+        return
+    d = os.path.join(tempfile.gettempdir(), "ollama-gate")
+    t0 = time.time()
+    path = heavy_slot.try_acquire(1, "ollama-gate", d=d)
+    while path is None and time.time() - t0 < wait_timeout:
+        time.sleep(poll)
+        path = heavy_slot.try_acquire(1, "ollama-gate", d=d)
+    if path is None:
+        raise RuntimeError(f"another Ollama job held the gate for {wait_timeout}s ({d})")
+    try:
+        yield
+    finally:
+        heavy_slot.release(path)
+
+
 def pick_fitting_model(chain, preferred=None, sizes=None):
     """(model, None) for the first installed model that may load now, else (None, why). A named model is not swapped."""
     sizes = ollama_model_sizes() if sizes is None else sizes
@@ -2531,7 +2559,14 @@ def file_brain(brain, model=None):
         m, why = pick_fitting_model(OLLAMA_CODER_CHAIN, model)  # memory gate before the model loads (#589)
         if not m:
             return None, why
-        return (lambda p: ollama_chat(m, p)), m
+
+        def ask(prompt):
+            with ollama_gate():  # check again under the lock: another job may have loaded a model meanwhile
+                again = ollama_fit_now(m)
+                if again:
+                    raise RuntimeError(again)
+                return ollama_chat(m, prompt)
+        return ask, m
     if brain == "groq":
         if not os.environ.get("GROQ_API_KEY"):
             return None, "GROQ_API_KEY not set"
