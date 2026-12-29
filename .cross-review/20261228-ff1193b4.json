@@ -1,0 +1,35 @@
+{
+  "reviewedSha": "ff1193b465481d83012559abe1217e596c1c137c",
+  "base": "5c43213959773cda7c9c641904fb36b88eb57b72",
+  "at": "2026-12-28T21:37:46+00:00",
+  "fixedBy": "claude",
+  "what": "別AIレビュー(codex)の指摘を直す: check-shift-left の抜け道と IndexNow 送信の甘さ",
+  "why": "Issue 573・575 のあと追いレビューで出た指摘",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".claude/hooks/guard-root-cause.mjs",
+    ".claude/hooks/guard-root-cause.test.mjs",
+    "templates/diagnostics/check-shift-left.mjs",
+    "templates/scripts/indexnow-submit.mjs",
+    "templates/scripts/lib/indexnow-core.mjs",
+    "templates/scripts/lib/indexnow-core.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

@@ -31,6 +31,11 @@ export const NOT_RUN_BY_VITEST = [
     why: 'node:test で書かれている（auto-debug-watch.yml も node --test で走らせる）',
   },
   {
+    file: 'templates/diagnostics/check-real-verification-records.test.mjs',
+    runBy: 'npm run real-verification-records:selftest',
+    why: 'node:test で書かれている（check-shift-left の検出コマンドで node --test として走らせる）',
+  },
+  {
     file: 'templates/diagnosis-shell/diagnosis-shell.test.mjs',
     runBy: 'npm run diagnosis-shell:selftest',
     why: 'node:test で書かれている',

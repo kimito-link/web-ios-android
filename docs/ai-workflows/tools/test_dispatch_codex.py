@@ -3,7 +3,7 @@ codex は起動しない（コマンドの組み立て・順番・失敗の合�
 なぜ要るか: Codex は Claude の週間上限と別の財布（ChatGPT の定額）で動く「手を動かす係」の先頭。
 既定モデルが外れる（PC の config.toml の既定は ChatGPT ログインで model_not_found）・安全装置を外すフラグが
 混ざる・push 止めが Codex の環境変数フィルタで消える、のどれかが起きると、黙って失敗するか、勝手に push される。"""
-import importlib.util, json, os, shlex, subprocess, sys, tempfile, time, unittest
+import importlib.util, json, os, shlex, subprocess, sys, tempfile, time, unittest, unittest.mock
 
 spec = importlib.util.spec_from_file_location("dispatch", os.path.join(os.path.dirname(__file__), "dispatch.py"))
 dispatch = importlib.util.module_from_spec(spec)
@@ -12,9 +12,16 @@ spec.loader.exec_module(dispatch)
 
 class CodexBuild(unittest.TestCase):
     def test_pins_a_chatgpt_login_model(self):
-        cmd, _, model = dispatch.build("codex", "do x", "", None)
-        self.assertEqual(model, "gpt-5.6-sol")
-        self.assertEqual(cmd[:4], ["codex", "exec", "-m", "gpt-5.6-sol"])
+        # The model comes from this login's catalog (~/.codex/models_cache.json); it is always pinned with -m.
+        # A fake home keeps the result off this PC's real catalog.
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(os.path.join(home, ".codex"))
+            with open(os.path.join(home, ".codex", "models_cache.json"), "w", encoding="utf-8") as f:
+                json.dump({"models": [{"slug": "gpt-reserve"}, {"slug": "gpt-5.6-luna"}]}, f)
+            with unittest.mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
+                cmd, _, model = dispatch.build("codex", "do x", "", None)
+        self.assertEqual(model, "gpt-5.6-luna")
+        self.assertEqual(cmd[:4], ["codex", "exec", "-m", model])
 
     def test_sandbox_stays_on(self):
         cmd, _, _ = dispatch.build("codex", "do x", "", None)

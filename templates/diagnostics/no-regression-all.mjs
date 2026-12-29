@@ -37,6 +37,7 @@ export function plan({ event, root, base, declareEnv, smoke }) {
     steps.push({ name: '直しを別の AI がレビューしたか', file: 'check-cross-review.mjs', args: diffArgs });
     steps.push({ name: '決めたこと台帳', file: 'check-decisions-enforced.mjs', args: diffArgs });
     steps.push({ name: '触った機能の動きが前と同じか', file: 'check-behavior-kept.mjs', args: diffArgs });
+    steps.push({ name: '直した不具合を先に見つける検査が、直しを外すと赤になるか（左へシフト）', file: 'check-shift-left.mjs', args: diffArgs });
   }
   if (event === 'schedule') {
     steps.push({ name: '7日を超えた未確認', file: 'check-real-verification.mjs', args: ['--weekly'] });

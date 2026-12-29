@@ -1,0 +1,51 @@
+{
+ "reviewedSha": "7f32f530e61f0791c820d319c1b69365c217a708",
+ "base": "67e620d2ce141d3f998d7aadbb66862cdba2ee4d",
+ "at": "2026-12-29T00:24:52+00:00",
+ "fixedBy": "claude",
+ "what": "Codex のモデルを ~/.codex/models_cache.json の一覧から選ぶ codex_model() を dispatch に追加し、cross_review・codex-write-probe も使う",
+ "why": "固定の gpt-5.6-sol が一覧から消え model_not_found を枠切れと誤読して Codex を飛ばしていた",
+ "focus": "一覧が読めない・形が違うときの戻り方、テストが PC の実ファイルに依存していないか",
+ "files": [
+  "docs/ai-workflows/tools/dispatch.py",
+  "docs/ai-workflows/tools/test_dispatch_codex.py",
+  "docs/ai-workflows/tools/test_dispatch_codex_model.py"
+ ],
+ "reviewers": [
+  {
+   "name": "neon",
+   "status": "unavailable",
+   "reason": "この環境に Antigravity (agy) が無い"
+  },
+  {
+   "name": "codex",
+   "model": "gpt-5.6-luna",
+   "seconds": 75,
+   "log": "20261229-092335-review-codex.log",
+   "fenced": false,
+   "status": "ran",
+   "findings": [
+    {
+     "severity": "高",
+     "file": "docs/ai-workflows/tools/test_dispatch_codex.py",
+     "line": 16,
+     "reason": "`codex_model()` を引数なしで呼ぶため、テストが実PCの `~/.codex/models_cache.json` に依存し、環境によって結果や合否が変わります。",
+     "handled": "直した: test_pins_a_chatgpt_login_model は一時フォルダを HOME/USERPROFILE にして作った一覧から選ばせ、gpt-5.6-luna を期待する（PC の実ファイルに依存しない）"
+    },
+    {
+     "severity": "中",
+     "file": "docs/ai-workflows/tools/dispatch.py",
+     "line": 400,
+     "reason": "UTF-8不正やモデル要素の異常型を処理せず、一覧が壊れている場合に既定モデルへ戻らず `UnicodeDecodeError`／`AttributeError` で停止します。",
+     "handled": "直した: 一覧の要素が文字列でないものを捨てて既定に戻す。UTF-8 不正は UnicodeDecodeError(ValueError の子) で既に既定に戻っていたが、両方をテストに足した"
+    }
+   ]
+  },
+  {
+   "name": "grok",
+   "status": "unavailable",
+   "reason": "この環境に Grok Build が無い"
+  }
+ ],
+ "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

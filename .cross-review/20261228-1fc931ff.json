@@ -1,0 +1,34 @@
+{
+  "reviewedSha": "1fc931ffa557d87e6c9c9e5820e978d14f451100",
+  "base": "67e620d2ce141d3f998d7aadbb66862cdba2ee4d",
+  "at": "2026-12-28T21:00:05+00:00",
+  "fixedBy": "claude",
+  "what": "sitemap の lastmod を中身が変わった日にする道具 templates/scripts/sitemap-lastmod.mjs を正本として足した",
+  "why": "IndexNow がビルド日で全ページを送る・lastmod の無いページを送れない問題を4サイト共通で直すため。誤り・抜けを探してほしい",
+  "focus": "浅い clone の見分け、CRLF のハッシュ、対応表に無いページで止まること、--update-table の日付",
+  "files": [
+    ".decision-receipts.json",
+    "_docs/instruments/check-drift.mjs",
+    "templates/scripts/README-indexnow.md",
+    "templates/scripts/sitemap-lastmod.mjs",
+    "templates/scripts/sitemap-lastmod.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

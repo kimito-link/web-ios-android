@@ -1,0 +1,33 @@
+{
+  "reviewedSha": "2924a46a94b9630e5563f5f5cd00edbf727117be",
+  "base": "d0f1a88468089cf86afb868fd4d084f89e4c3a25",
+  "at": "2026-12-29T00:55:52+00:00",
+  "fixedBy": "claude",
+  "what": "IndexNow の道具が robots.txt の Sitemap: も読む・lastmod が1本まるごと無い sitemap で止める",
+  "why": "doin の sitemap-events.xml が一度も送られていなかった（#575）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "templates/scripts/README-indexnow.md",
+    "templates/scripts/indexnow-submit.mjs",
+    "templates/scripts/lib/indexnow-core.mjs",
+    "templates/scripts/lib/indexnow-core.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
