@@ -126,3 +126,48 @@ export function interpretStatus(status) {
       return { ok: false, message: `想定外の応答（${status}）` };
   }
 }
+
+/** 送れなかった URL を残す上限。毎週失敗し続ける URL を、窓の外で送り続けない（#575）。 */
+export const PENDING_MAX_AGE_DAYS = 28;
+
+/**
+ * 次回へ残す URL。accepted は落とす。pending の since は残し、fresh で初めて残すものは now。
+ * since が maxAgeDays より古いものは、fresh に無いときだけ落とす（fresh はまだ窓の中なので残す）。
+ * @param {{ pending?: { url: string, since: string }[], fresh?: string[], accepted?: string[], now: Date, maxAgeDays?: number }} p
+ * @returns {{ urls: { url: string, since: string }[], dropped: number }}
+ */
+export function nextPending({ pending = [], fresh = [], accepted = [], now, maxAgeDays = PENDING_MAX_AGE_DAYS }) {
+  const ok = new Set(accepted);
+  const freshSet = new Set(fresh);
+  const maxMs = maxAgeDays * 24 * 60 * 60 * 1000;
+  const seen = new Set();
+  const urls = [];
+  let dropped = 0;
+  for (const item of pending) {
+    const url = item?.url;
+    const since = item?.since;
+    if (typeof url !== "string" || !url || seen.has(url)) continue;
+    if (ok.has(url)) {
+      seen.add(url);
+      continue;
+    }
+    const t = Date.parse(since);
+    const tooOld = Number.isNaN(t) || now.getTime() - t > maxMs;
+    if (tooOld) {
+      if (!freshSet.has(url)) {
+        dropped += 1;
+        seen.add(url);
+      }
+      continue;
+    }
+    seen.add(url);
+    urls.push({ url, since: new Date(t).toISOString() });
+  }
+  const sinceNow = now.toISOString();
+  for (const url of fresh) {
+    if (typeof url !== "string" || !url || seen.has(url) || ok.has(url)) continue;
+    seen.add(url);
+    urls.push({ url, since: sinceNow });
+  }
+  return { urls, dropped };
+}

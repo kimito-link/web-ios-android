@@ -3,16 +3,18 @@
 // Yahoo! JAPAN と Google には届かない（Yahoo! JAPAN の検索は Google の技術。README-indexnow.md）。
 // 使い方・考え方: templates/scripts/README-indexnow.md
 //
-//   node templates/scripts/indexnow-submit.mjs --base https://reviewcheck.jp --key <鍵> [--days 8] [--dry-run]
+//   node templates/scripts/indexnow-submit.mjs --base https://reviewcheck.jp --key <鍵> [--days 8] [--dry-run] [--pending <ファイル>]
 //
 // 手順: <base>/sitemap.xml と robots.txt の「Sitemap:」に書かれた sitemap（sitemap index なら中の各 sitemap も）から
 //       lastmod が直近 --days 日のページを選ぶ（--sitemap を渡したときはその1本だけ）
 //       → <base>/<鍵>.txt の中身が鍵と同じか確かめる → api.indexnow.org へ POST。
+//       送れなかった URL は --pending に残し、次の回は直近 --days 日から外れていても先に送る（#575）。
 // 鍵は --key か環境変数 INDEXNOW_KEY。鍵は「サイトに公開する前提の値」なので秘密ではない（GitHub の vars でよい）。
 // 終了コード: 0=送った／送るものが無かった / 1=送ったがはねられた / 2=前提が欠けている（sitemap・鍵ファイルが読めない等）
 //   前提が欠けたまま「0件でした」と見せないため、読めないものは 2 で止める。
 
-import { buildPayloads, ENDPOINT, interpretStatus, isValidKey, parseSitemap, pickRecent, sitemapsFromRobots } from "./lib/indexnow-core.mjs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { buildPayloads, ENDPOINT, interpretStatus, isValidKey, nextPending, parseSitemap, pickRecent, sitemapsFromRobots } from "./lib/indexnow-core.mjs";
 
 const argv = process.argv.slice(2);
 const get = (name) => {
@@ -25,6 +27,7 @@ const days = Number(get("--days") ?? 8);
 const explicitSitemap = get("--sitemap");
 const keyLocation = get("--key-location");
 const dryRun = argv.includes("--dry-run");
+const pendingPath = get("--pending");
 
 function fail(msg) {
   console.error(`indexnow: ${msg}`);
@@ -36,6 +39,22 @@ if (!isValidKey(key)) fail("鍵（--key か INDEXNOW_KEY）は 8〜128 文字の
 if (!Number.isFinite(days) || days <= 0) fail("--days は正の数");
 
 const UA = "web-ios-android-indexnow/1.0";
+
+function readPending(path) {
+  if (!existsSync(path)) return [];
+  let data;
+  try {
+    data = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    fail(`残り URL のファイルが読めない: ${path}`);
+  }
+  if (!data || !Array.isArray(data.urls)) fail(`残り URL のファイルの形が違う: ${path}`);
+  return data.urls.flatMap((x) => (
+    x && typeof x.url === "string" && typeof x.since === "string" ? [{ url: x.url, since: x.since }] : []
+  ));
+}
+
+const loadedPending = pendingPath ? readPending(pendingPath) : [];
 
 // sitemap と鍵ファイルは base と同じホストからだけ読む（子 sitemap の <loc> やリダイレクトで社内の住所などへ行かない。2026-12-29 別AIレビュー codex）
 const ownHost = new URL(base).host;
@@ -105,10 +124,44 @@ try {
 }
 if (entries.length === 0) fail(`${sitemaps.join(" / ")} にページが1件も無い`);
 
-const { picked, noDate } = pickRecent(entries, { days, now: new Date() });
-const { payloads, foreign } = buildPayloads({ base, key, keyLocation, urls: picked });
+const now = new Date();
+const { picked, noDate } = pickRecent(entries, { days, now });
+const ownPending = loadedPending.filter((p) => {
+  try {
+    return new URL(p.url).host === ownHost;
+  } catch {
+    return false;
+  }
+});
+// 前回送れなかった URL を先に。直近の窓から外れても、ここで残っていれば送る（#575）
+const carry = nextPending({ pending: ownPending, fresh: [], accepted: [], now });
+const ordered = [];
+const seen = new Set();
+for (const p of carry.urls) {
+  if (!seen.has(p.url)) {
+    seen.add(p.url);
+    ordered.push(p.url);
+  }
+}
+for (const u of picked) {
+  if (!seen.has(u)) {
+    seen.add(u);
+    ordered.push(u);
+  }
+}
+const { payloads, foreign } = buildPayloads({ base, key, keyLocation, urls: ordered });
+const intended = payloads.flatMap((p) => p.urlList);
+function save(accepted) {
+  if (!pendingPath || dryRun) return;
+  const next = nextPending({ pending: ownPending, fresh: intended, accepted, now });
+  writeFileSync(pendingPath, `${JSON.stringify({ urls: next.urls }, null, 2)}\n`);
+  if (next.urls.length || next.dropped) {
+    console.log(`indexnow: 次回に回す ${next.urls.length}件` + (next.dropped ? ` / 古すぎて外した ${next.dropped}件` : ""));
+  }
+}
 console.log(
   `indexnow: sitemap ${sitemaps.length}本 ${entries.length}件 / 直近${days}日の更新 ${picked.length}件` +
+    (carry.urls.length ? ` / 前回の残り ${carry.urls.length}件` : "") +
     (noDate ? ` / 更新日なし ${noDate}件（送らない）` : "") +
     (foreign ? ` / 別ホスト ${foreign}件（外した）` : ""),
 );
@@ -119,16 +172,22 @@ if (noDate && noDate === entries.length) {
 const location = payloads[0]?.keyLocation ?? keyLocation ?? `${new URL(base).origin}/${key}.txt`;
 try {
   const body = (await fetchText(location, "鍵ファイル")).trim();
-  if (body !== key) fail(`鍵ファイル ${location} の中身が鍵と違う`);
+  if (body !== key) {
+    save([]);
+    fail(`鍵ファイル ${location} の中身が鍵と違う`);
+  }
 } catch (e) {
+  save([]);
   fail(`鍵ファイルが読めない: ${e.message}`);
 }
 
-if (payloads.length === 0 && picked.length > 0) {
+if (payloads.length === 0 && picked.length > 0 && intended.length === 0) {
   // 選んだのに全部別ホストで外れた＝ --base の取り違え（www 付き・旧ドメイン）。0件のまま緑にしない（同 codex）
+  save([]);
   fail(`直近の更新 ${picked.length}件が全部 ${ownHost} と別ホスト。--base を sitemap の <loc> と同じホストにする`);
 }
 if (payloads.length === 0) {
+  save([]);
   console.log("indexnow: 送るページなし（直近に更新したページが無い）");
   process.exit(0);
 }
@@ -139,6 +198,7 @@ if (dryRun) {
 }
 
 let failed = false;
+const accepted = [];
 for (const p of payloads) {
   let res;
   try {
@@ -157,11 +217,13 @@ for (const p of payloads) {
   const r = interpretStatus(res.status);
   const detail = r.ok ? "" : ` / 応答: ${(await res.text().catch(() => "")).slice(0, 200)}`;
   console.log(`indexnow: ${p.urlList.length}件 → ${r.message}${detail}`);
-  if (!r.ok) failed = true;
+  if (r.ok) accepted.push(...p.urlList);
+  else failed = true;
   if (res.status === 429) {
     // 送りすぎと言われたら残りは送らない（続けるとスパム扱いの元。同 codex）
     console.log("indexnow: 429 のため残りは次回に回す");
     break;
   }
 }
+save(accepted);
 process.exit(failed ? 1 : 0);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPayloads, interpretStatus, isValidKey, parseSitemap, pickRecent, sitemapsFromRobots } from "./indexnow-core.mjs";
+import { buildPayloads, interpretStatus, isValidKey, nextPending, parseSitemap, pickRecent, sitemapsFromRobots } from "./indexnow-core.mjs";
 
 describe("isValidKey", () => {
   it("8〜128文字の英数字とダッシュだけ通す", () => {
@@ -94,6 +94,52 @@ describe("interpretStatus", () => {
     expect(interpretStatus(200).ok).toBe(true);
     expect(interpretStatus(202).ok).toBe(true);
     for (const s of [400, 403, 422, 429, 500]) expect(interpretStatus(s).ok).toBe(false);
+  });
+});
+
+describe("nextPending（送れなかった週を次の回へ残す。#575）", () => {
+  const now = new Date("2026-12-28T00:00:00.000Z");
+  const days = (n) => new Date(now.getTime() - n * 24 * 60 * 60 * 1000).toISOString();
+
+  it("受け付けた URL は落とし、送れなかった fresh を now で足す。残りは先", () => {
+    const r = nextPending({
+      pending: [
+        { url: "https://x.jp/old-fail/", since: days(10) },
+        { url: "https://x.jp/sent/", since: days(10) },
+      ],
+      fresh: ["https://x.jp/sent/", "https://x.jp/new-fail/"],
+      accepted: ["https://x.jp/sent/"],
+      now,
+    });
+    expect(r.dropped).toBe(0);
+    expect(r.urls).toEqual([
+      { url: "https://x.jp/old-fail/", since: days(10) },
+      { url: "https://x.jp/new-fail/", since: now.toISOString() },
+    ]);
+  });
+
+  it("28日を超えた残りは捨てる。同じ URL が fresh なら窓の中なので残す", () => {
+    const r = nextPending({
+      pending: [
+        { url: "https://x.jp/stale/", since: days(29) },
+        { url: "https://x.jp/still/", since: days(29) },
+      ],
+      fresh: ["https://x.jp/still/"],
+      accepted: [],
+      now,
+    });
+    expect(r.dropped).toBe(1);
+    expect(r.urls).toEqual([{ url: "https://x.jp/still/", since: now.toISOString() }]);
+  });
+
+  it("ちょうど28日は残す", () => {
+    const r = nextPending({
+      pending: [{ url: "https://x.jp/edge/", since: days(28) }],
+      fresh: [],
+      accepted: [],
+      now,
+    });
+    expect(r).toEqual({ urls: [{ url: "https://x.jp/edge/", since: days(28) }], dropped: 0 });
   });
 });
 

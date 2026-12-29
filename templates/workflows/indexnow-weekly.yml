@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: read
+  actions: write # 送れなかった URL を artifact で次の回へ残す（#575）。鍵は入れない
 
 jobs:
   submit:
@@ -34,9 +35,50 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: 前回送れなかった URL を取る
+        id: load
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=indexnow-pending&per_page=20" > artifacts.json
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const j = JSON.parse(readFileSync("artifacts.json", "utf8"));
+            const cur = process.env.GITHUB_RUN_ID;
+            const hit = (j.artifacts || [])
+              .filter((a) => a.name === "indexnow-pending" && !a.expired && String(a.workflow_run?.id) !== String(cur))
+              .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+            writeFileSync("artifact-id.txt", hit ? String(hit.id) : "");
+          '
+          rm -f artifacts.json
+          id=$(cat artifact-id.txt)
+          rm -f artifact-id.txt
+          if [ -z "$id" ]; then
+            echo "indexnow: 前回の残りは無い"
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > indexnow-pending.zip
+          unzip -qo indexnow-pending.zip indexnow-pending.json
+          rm -f indexnow-pending.zip
+          echo "indexnow: 前回の残りを取った"
       - name: 直近8日に更新したページを IndexNow へ送る
+        id: submit
+        continue-on-error: true
         env:
           INDEXNOW_KEY: ${{ vars.INDEXNOW_KEY }}
           # run の中へ ${{ }} で直接入れない（値がシェルの文として読まれる。2026-12-29 別AIレビュー neon・codex）
           SITE_URL: ${{ vars.SITE_URL }}
-        run: node scripts/indexnow-submit.mjs --base "$SITE_URL" --days 8
+        run: node scripts/indexnow-submit.mjs --base "$SITE_URL" --days 8 --pending indexnow-pending.json
+      - name: 送れなかった URL を次の回へ残す
+        if: always() && steps.load.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: indexnow-pending
+          path: indexnow-pending.json
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: 送れなかったら赤にする
+        if: steps.submit.outcome == 'failure'
+        run: exit 1
