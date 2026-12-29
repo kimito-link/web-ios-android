@@ -28,6 +28,7 @@ param(
   [string]$LogPath = ''
 )
 $ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'  # Invoke-RestMethod hangs without a console otherwise (check-silent-hang-guard)
 
 # Pure decision: which loaded models to unload. Models are objects with name, size, size_vram (bytes).
 function Get-UnloadTargets($models, [double]$freeGB, [double]$commitPct, [int]$commitLimit, [double]$reserve, [double]$minSpill) {
