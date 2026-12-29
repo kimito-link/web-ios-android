@@ -592,6 +592,20 @@
         "prompt": ["デモアカウント", "デモ垢", "審査用", "テスト環境", "レビュー用", "demo account", "ログインの詳細"],
         "path": ["(review-demo|sign-in|login)"]
       }
+    },
+    {
+      "id": "keep-task-conditions",
+      "date": "2026-12-29",
+      "quote": "いったことが守られないのが続出調査して会議で／申請作業なんていつでもできる　完全にしてからとつたえたはず",
+      "rule": "本人が言った作業の条件・順番（〜してから・〜までは〜しない・完全にして）は task-conditions に書き、済むまでその条件が止める操作に進まない。済みの印は検査コマンドの成功でだけ付く。数字・上限・残り件数は出典を見てから伝える",
+      "source": "docs/ai-rules/11_NO_REGRESSION.md",
+      "enforcedBy": [
+        { "kind": "hook", "path": ".claude/hooks/guard-task-conditions.mjs", "mode": "deny" },
+        { "kind": "hook", "path": ".claude/hooks/guard-unsourced-claim.mjs", "mode": "deny" }
+      ],
+      "triggers": {
+        "prompt": ["してから", "完全にして", "までは", "申請", "提出", "残り", "上限", "無料枠"]
+      }
     }
   ]
 }
