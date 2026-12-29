@@ -188,7 +188,8 @@ if (isMain) {
     process.exit(EXIT.INCONCLUSIVE);
   }
 
-  const files = readdirSync(diagDir).filter((n) => /^check-.*\.mjs$/.test(n));
+  // 検査の試験（check-*.test.mjs）は検査ではない。vitest か node --test が走らせる（2026-12-29 #580）
+  const files = readdirSync(diagDir).filter((n) => /^check-.*\.mjs$/.test(n) && !/\.(test|spec)\.mjs$/.test(n));
   const r = judgeRunnerCoverage(files, readFileSync(runnerPath, 'utf8'));
   const mark = r.verdict === 'pass' ? '✅' : r.verdict === 'fail' ? '🔴' : '🟡';
 
