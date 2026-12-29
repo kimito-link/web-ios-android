@@ -1,0 +1,8 @@
+{
+  "why": "2026-12-29 りんく「リソースを全部健康診断にまわしたい」「ノートPCのリソースも」。会社PC・ノートPCの job-runner が、ここに書いたリポの Issue を先に取る。ほかのリポは消さず後回しにするだけ。戻すときは focus_repos を空の [] にする。",
+  "focus_repos": [
+    "kimito-link/web-health-check-app",
+    "kimito-link/web-health-check-lp"
+  ],
+  "urgent_labels": ["urgent", "prod-down"]
+}

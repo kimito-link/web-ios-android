@@ -1,0 +1,33 @@
+{
+  "reviewedSha": "d206d340a67902b9ecf481ed1b137e2bcfc21d36",
+  "base": "dff329c6efe5e9dc14ec701f31c62135db7139c6",
+  "at": "2026-12-29T09:59:36+00:00",
+  "fixedBy": "claude",
+  "what": "job-runner が job-focus.json の順で Issue を取る",
+  "why": "りんく: リソースを全部健康診断にまわしたい",
+  "focus": "ほかのリポの Issue を落とさないか・ファイルが無いとき元の順か",
+  "files": [
+    "docs/ai-workflows/ANTIGRAVITY-HOWTO.md",
+    "docs/ai-workflows/tools/job-focus.json",
+    "docs/ai-workflows/tools/job-runner.py",
+    "docs/ai-workflows/tools/test_job_runner_focus.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
