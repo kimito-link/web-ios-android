@@ -36,6 +36,30 @@ class BillingCooldown(unittest.TestCase):
         dispatch.billing_clear("grok", path=self.path)
         self.assertFalse(os.path.exists(self.path))
 
+    def test_grok_home_keeps_its_own_record(self):
+        # 2026-12-29: Ultra (~/.grok) ran out; the premium account (GROK_HOME=...\.grok-premium) must not inherit that wait
+        premium = os.path.join(self.d, ".grok-premium")
+        with mock.patch.dict(os.environ, {"GROK_HOME": ""}):
+            default_path = dispatch.billing_file("grok")
+        with mock.patch.dict(os.environ, {"GROK_HOME": premium}):
+            premium_path = dispatch.billing_file("grok")
+        self.assertNotEqual(default_path, premium_path)
+        self.assertTrue(premium_path.startswith(os.path.normcase(os.path.normpath(premium))))
+        with mock.patch.dict(os.environ, {"GROK_HOME": os.path.expanduser("~/.grok")}):
+            self.assertEqual(dispatch.billing_file("grok"), default_path)  # naming the default home is the default record
+        with mock.patch.dict(os.environ, {"GROK_HOME": premium}):
+            self.assertEqual(dispatch.billing_file("codex"), os.path.join(dispatch.RUNS, "brain-cooldown-codex.json"))
+
+    def test_premium_is_not_blocked_by_ultras_402(self):
+        now = 1_800_000_000
+        premium = os.path.join(self.d, ".grok-premium")
+        os.makedirs(premium)
+        with mock.patch.object(dispatch, "RUNS", self.d), mock.patch.dict(os.environ, {"GROK_HOME": ""}):
+            dispatch.billing_remember("grok", "402", now=now)
+            self.assertGreater(dispatch.billing_wait("grok", now=now + 60), 0)
+        with mock.patch.object(dispatch, "RUNS", self.d), mock.patch.dict(os.environ, {"GROK_HOME": premium}):
+            self.assertEqual(dispatch.billing_wait("grok", now=now + 60), 0)
+
     def test_wait_caps(self):
         now = 1_800_000_000
         for _ in range(10):

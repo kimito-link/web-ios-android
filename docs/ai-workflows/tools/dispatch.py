@@ -668,7 +668,26 @@ BILLING_TAIL_LINES = 40
 BILLING_OWN_RECORDS = ("codex", "agy")
 
 
+# 2026-12-29: grok has more than one account on the PC (Ultra in ~/.grok, premium in C:\Users\info\.grok-premium,
+# picked with GROK_HOME). One shared record let Ultra's 402 keep the premium account out too: cross_review.py stopped
+# before calling grok at all ("残高切れの記録あり"), so a balance that may have been there was never tried.
+# A non-default GROK_HOME now keeps its own record inside that home. billing_records still scans only RUNS, so the
+# idle probe keeps looking after the default account; a named run on the other home clears its own record on success.
+def grok_home_extra():
+    """The GROK_HOME that is not the default ~/.grok (normalised), else ""."""
+    home = os.environ.get("GROK_HOME", "").strip()
+    if not home:
+        return ""
+    norm = os.path.normcase(os.path.normpath(os.path.expanduser(home)))
+    default = os.path.normcase(os.path.normpath(os.path.expanduser("~/.grok")))
+    return "" if norm == default else norm
+
+
 def billing_file(brain):
+    if brain == "grok":
+        extra = grok_home_extra()
+        if extra:
+            return os.path.join(extra, "dispatch-brain-cooldown-grok.json")
     return os.path.join(RUNS, "brain-cooldown-%s.json" % brain)
 
 
