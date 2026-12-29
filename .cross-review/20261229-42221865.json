@@ -1,0 +1,35 @@
+{
+  "reviewedSha": "42221865bcfb3061b61dda59418f8517c67a543b",
+  "base": "a4098253936fd2783f7864235ecfe87067dd5ac3",
+  "at": "2026-12-29T12:25:48+00:00",
+  "fixedBy": "claude",
+  "what": "runaway-guard から Ollama のグラボからあふれたモデルを、メモリ不足時だけ keep_alive:0 で外す ollama-memory-guard.ps1 を追加（前回指摘の ErrorAction と読み直しを反映済み）",
+  "why": "会社PCで35bモデルが26GBをRAMに置きタスクバーが固まった。読み込み元はノートPCで呼び側heavy_slotでは守れない",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "templates/pc-janitor/README.md",
+    "templates/pc-janitor/ollama-memory-guard.ps1",
+    "templates/pc-janitor/register-disk-janitor.ps1",
+    "templates/pc-janitor/runaway-guard.ps1"
+  ],
+  "reviewers": [
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 679,
+      "log": "20261229-211427-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "中",
+          "file": "templates/pc-janitor/runaway-guard.ps1",
+          "line": 217,
+          "reason": "子スクリプトの `FAILED`・`PENDING`・`WOULD-UNLOAD` まで `$stopped` に追加するため、失敗や試運転でも `stopped`／`alerts.log` に停止成功として誤記録される。",
+          "handled": "直した: 子スクリプトの出力は $llm に分け、alerts は「local llm: …」の行で出す（$stopped に混ぜない）。c6e643e"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

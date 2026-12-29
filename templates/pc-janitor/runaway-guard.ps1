@@ -211,6 +211,12 @@ if ($freeGB -lt $JanitorFreeGB) {
 $hp = Join-Path $PSScriptRoot 'heavy-priority.ps1'
 if (Test-Path -LiteralPath $hp) { & $hp -DryRun:$DryRun | Out-Null }
 
+# A local LLM that spills out of the GPU is unloaded while memory is short (2026-12-29: qwen4:35b-a3b held ~26GB of
+# system memory, commit 94%, the taskbar froze; it was loaded by the second PC, out of reach of that PC's heavy_slot).
+$og = Join-Path $PSScriptRoot 'ollama-memory-guard.ps1'
+$llm = @()
+if (Test-Path -LiteralPath $og) { $llm = @(& $og -DryRun:$DryRun -LogPath $LogPath | Where-Object { "$_" }) }
+
 # No console windows from scheduled tasks (2026-12-14: tasks registered as "pwsh -WindowStyle Hidden" or a bare
 # .cmd popped a window every 15 minutes). Any AI on this PC may register such a task again, so rewrap them here.
 $ht = Join-Path $PSScriptRoot 'hidden-task.ps1'
@@ -220,14 +226,15 @@ if ((Test-Path -LiteralPath $ht) -and -not $DryRun) {
 
 foreach ($w in $warned) { Write-Log "WARN $w" | Out-Null }
 "stopped: $($stopped.Count)  warned: $($warned.Count)  commit: ${commitPct}%  dryRun=$([bool]$DryRun)"
-$stopped; $warned
+$stopped; $warned; $llm
 
 # No dialog (2026-12-03): the stop is already done automatically, and a popup only interrupts the
 # person. Results go to alerts.log next to the log, which the AI side reads. -NoPopup is kept for old callers.
-if ($stopped.Count -or $warned.Count) {
+if ($stopped.Count -or $warned.Count -or $llm.Count) {
   $alerts = Join-Path (Split-Path $LogPath) 'alerts.log'
   $msg = @()
   if ($stopped.Count) { $msg += "stopped: " + ($stopped -join '; ') }
   if ($warned.Count) { $msg += "high memory: " + ($warned -join '; ') }
+  if ($llm.Count) { $msg += "local llm: " + ($llm -join '; ') }
   Add-Content -LiteralPath $alerts -Encoding utf8 -Value ("[{0}] runaway-guard {1}" -f $now.ToString('s'), ($msg -join ' | '))
 }

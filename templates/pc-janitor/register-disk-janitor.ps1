@@ -26,6 +26,8 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'runaway-guard.ps1') -Destinatio
 # (HKLM, so it only takes effect when this script runs as admin; otherwise the 15-minute layer still works).
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'heavy-priority.ps1') -Destination (Join-Path $dest 'heavy-priority.ps1') -Force
 & (Join-Path $dest 'heavy-priority.ps1') -Install
+# ollama-memory-guard: runaway-guard unloads a local LLM that spills out of the GPU while memory is short (2026-12-29)
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ollama-memory-guard.ps1') -Destination (Join-Path $dest 'ollama-memory-guard.ps1') -Force
 $rgAction = New-HiddenTaskAction -Name 'ClaudeRunawayGuard' -Command "`"$pwsh`" -NoProfile -ExecutionPolicy Bypass -File `"$dest\runaway-guard.ps1`""
 $rgTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
 $rgSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
