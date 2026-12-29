@@ -1,0 +1,29 @@
+{
+  "reviewedSha": "7a0747380a4ec87a337a30137bfeb77f25346cbe",
+  "base": "a4098253936fd2783f7864235ecfe87067dd5ac3",
+  "at": "2026-12-29T12:48:48+00:00",
+  "fixedBy": "claude",
+  "what": "Ollama のグラボからあふれたモデルをメモリ不足時だけ外す ollama-memory-guard.ps1 と runaway-guard からの呼び出し・node テスト（2回の指摘を反映済み）",
+  "why": "会社PCで35bモデルが26GBをRAMに置きタスクバーが固まった。読み込み元はノートPCで呼び側heavy_slotでは守れない",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261229-42221865.json",
+    "templates/pc-janitor/README.md",
+    "templates/pc-janitor/ollama-memory-guard.ps1",
+    "templates/pc-janitor/ollama-memory-guard.test.mjs",
+    "templates/pc-janitor/register-disk-janitor.ps1",
+    "templates/pc-janitor/runaway-guard.ps1"
+  ],
+  "reviewers": [
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 1185,
+      "log": "20261229-212901-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": []
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
