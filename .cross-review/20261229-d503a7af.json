@@ -27,21 +27,21 @@
           "file": "docs/ai-workflows/tools/dispatch.py",
           "line": 2416,
           "reason": "総VRAMだけを取得し使用中VRAMを差し引かないため、実空きVRAMを超えるモデルを許可してRAM退避し得る。",
-          "handled": "直した: 自分のPCの Ollama では ollama_gate（1枠の鍵）を取ってから判定し、仕事が終わるまで持つ。--brain local は run_one 全体、1ファイル仕事は ask の中で鍵の下で判定し直す。離れたPCへはあふれるモデルを送らないので鍵は不要。テスト test_gate_lets_only_one_local_job_through"
+          "handled": "直した: 自分のPCでは nvidia-smi の memory.free（空きVRAM）で測る。テスト test_local_vram_reads_free_not_total。離れたPCの空きは読めないので、GPU全体に入らないものを送らない（20261230-8aff04c8.json の handled 参照）"
         },
         {
           "severity": "高",
           "file": "docs/ai-workflows/tools/dispatch.py",
           "line": 2399,
           "reason": "モデル容量だけを判定し、`num_ctx=16384` のKVキャッシュや実行時オーバーヘッドを加味しないため、実行時にRAMへあふれ得る。",
-          "handled": ""
+          "handled": "直した: OLLAMA_RUNTIME_GB=2 を重みに足して判定（num_ctx 16384 の KV キャッシュと CUDA の分）。テスト test_remote_counts_context_on_top_of_weights"
         },
         {
           "severity": "中",
           "file": "docs/ai-workflows/tools/dispatch.py",
           "line": 1686,
           "reason": "判定結果を予約・ロックせず後続の1730行で実行するため、並行dispatchが同時に通過して合計メモリ使用量が閾値を超え得る。",
-          "handled": ""
+          "handled": "直した: 自分のPCの Ollama では ollama_gate（1枠の鍵）を取ってから判定し、仕事が終わるまで持つ。テスト test_gate_lets_only_one_local_job_through"
         }
       ]
     }
