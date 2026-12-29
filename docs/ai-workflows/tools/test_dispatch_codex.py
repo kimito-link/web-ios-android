@@ -12,9 +12,11 @@ spec.loader.exec_module(dispatch)
 
 class CodexBuild(unittest.TestCase):
     def test_pins_a_chatgpt_login_model(self):
+        # The model comes from this login's catalog (dispatch.codex_model); it is always pinned with -m.
         cmd, _, model = dispatch.build("codex", "do x", "", None)
-        self.assertEqual(model, "gpt-5.6-sol")
-        self.assertEqual(cmd[:4], ["codex", "exec", "-m", "gpt-5.6-sol"])
+        self.assertEqual(model, dispatch.codex_model())
+        self.assertTrue(model.startswith("gpt-5"))
+        self.assertEqual(cmd[:4], ["codex", "exec", "-m", model])
 
     def test_sandbox_stays_on(self):
         cmd, _, _ = dispatch.build("codex", "do x", "", None)
