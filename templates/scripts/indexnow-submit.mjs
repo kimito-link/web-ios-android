@@ -56,7 +56,7 @@ async function fetchText(url, what = "sitemap") {
 
 async function collectEntries(url, depth = 0) {
   const { kind, entries } = parseSitemap(await fetchText(url));
-  // HTML や壊れた XML を「0件」として成功にしない（同 codex）
+  // HTML や壊れた XML を「0件」として緑にしない（同 codex）
   if (kind === "unknown") throw new Error(`${url} は sitemap の XML でない（urlset も sitemapindex も無い）`);
   if (kind === "urlset") return entries;
   if (depth >= 1) throw new Error(`${url}: sitemap index が入れ子になっている`);
@@ -125,7 +125,7 @@ try {
 }
 
 if (payloads.length === 0 && picked.length > 0) {
-  // 選んだのに全部別ホストで外れた＝ --base の取り違え（www 付き・旧ドメイン）。0件のまま成功にしない（同 codex）
+  // 選んだのに全部別ホストで外れた＝ --base の取り違え（www 付き・旧ドメイン）。0件のまま緑にしない（同 codex）
   fail(`直近の更新 ${picked.length}件が全部 ${ownHost} と別ホスト。--base を sitemap の <loc> と同じホストにする`);
 }
 if (payloads.length === 0) {
