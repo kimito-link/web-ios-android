@@ -1,0 +1,39 @@
+{
+  "reviewedSha": "5f1751f3194dd9750d1f8e1c24eece5abb65a174",
+  "base": "67e620d2ce141d3f998d7aadbb66862cdba2ee4d",
+  "at": "2026-12-29T00:29:29+00:00",
+  "fixedBy": "claude",
+  "what": "Codex のモデル選び codex_model() を dispatch に入れ、cross_review・codex-write-probe もそれを使う。前回レビューの指摘2件(テストの実ファイル依存・壊れた一覧)も直した",
+  "why": "固定の gpt-5.6-sol が一覧から消え model_not_found を枠切れと誤読して Codex を飛ばしていた",
+  "focus": "cross_review と codex-write-probe の呼び出しが正しいか、壊れた一覧で既定に戻るか",
+  "files": [
+    ".cross-review/20261229-7f32f530.json",
+    "docs/ai-workflows/tools/codex-write-probe.py",
+    "docs/ai-workflows/tools/cross_review.py",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_codex.py",
+    "docs/ai-workflows/tools/test_dispatch_codex_model.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 56,
+      "log": "20261229-092831-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": []
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
