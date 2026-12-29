@@ -1,0 +1,69 @@
+{
+  "reviewedSha": "f5b2e3866fd19715b71d86810990d432f30018b8",
+  "base": "dff329c6efe5e9dc14ec701f31c62135db7139c6",
+  "at": "2026-12-29T09:28:03+00:00",
+  "fixedBy": "free",
+  "what": "job-runner: 枠切れで止めるとき、一律6時間でなく、一番早く戻る頭脳の時刻まで止める",
+  "why": "Issue kimito-link/web-ios-android#587 の自動実装（job-runner）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/tools/job-runner.py",
+    "docs/ai-workflows/tools/test_job_runner_retry.py",
+    "handoff.md"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 221,
+      "log": "20261229-182410-review-neon.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/job-runner.py",
+          "line": 256,
+          "reason": "pause_resume_at に上限（--pause-hours 等）が無く、1つのジョブが --verify 失敗等で ALL BRAINS FAILED になった際に agy の Claude 枠切れ出力（dispatch.py:1650/2608 の \"resets in 96h00m\" 等、直後に Gemini 枠へフォールバック済み）しか拾えないと、他の頭脳が使える状態でもキュー全体が数日間停止し、L963 の早期 return により L973-979 の start_free_probe / start_spent_probe / refresh_hooks_mirror も数日間止まる。",
+          "handled": ""
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/job-runner.py",
+          "line": 243,
+          "reason": "BACK_IN_RE は \"back in\" と \"resets in\" しか拾わず、dispatch.py が出す \"balance spent, retry in XhYm\"（dispatch.py:2599）や当回枠切れ時の \"kept off until MM/DD HH:MM\"（dispatch.py:1733）・\"auto skips it until YYYY-MM-DD HH:MM\"（dispatch.py:2629）を見落とす。より早く戻る頭脳（例: grok の retry in 1h30m）を無視して agy の resets in 96h00m や 6h フォールバックが選ばれる。",
+          "handled": ""
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/job-runner.py",
+          "line": 246,
+          "reason": "earliest_back_in_seconds は [dispatch] 行に絞らず標準出力・標準エラー全体（L1105 の out）を走査し、BACK_IN_RE に単語境界・単位終端・改行除外が無いため、\"fallback in 5m\" や \"back in 3 months\"（3m 誤認）・\"resets in 50ms\"（50m 誤認）等の無関係な文字列にも一致して最小値として採用され得る。",
+          "handled": ""
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/tools/job-runner.py",
+          "line": 956,
+          "reason": "L952-955 で open(paused) の OSError を握り潰して続行しているが、直後の os.path.getmtime(paused) は try 外のため paused.md が消えた競合で FileNotFoundError で落ちる。また paused_file_resume_at（L262）に値域検査が無く、破損した巨大な resume_at があると Windows の time.localtime(resume_at)（L960/L962/L1112）が OSError/OverflowError を起こし手動削除まで毎回停止する。",
+          "handled": ""
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 9,
+      "log": "20261229-182404-review-codex.log",
+      "fenced": false,
+      "status": "unavailable",
+      "reason": "rc=1 arted\"} {\"type\":\"error\",\"message\":\"Your workspace is out of credits. Add credits to continue.\"} {\"type\":\"turn.failed\",\"error\":{\"message\":\"Your workspace is out of credits. Add credits to continue.\"}}"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "残高切れの記録あり (あと 10h)"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
