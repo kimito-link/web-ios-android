@@ -139,6 +139,8 @@ gemini-cli は自分でメモリの上限を「RAMの半分」（ここでは40G
 メモリの予約が85%を超えたときは、止めずに `claude-ops\alerts.log` に書く。記録は `claude-ops\runaway-guard.log` で、頼んだ文が残らないよう名前・番号・時間・メモリ量だけを書く。軽い親の下で子だけが重いときも、木全体のメモリで判定する。止める直前に番号と起動時刻を確かめ直し、止まったかも読み直す。`-SelfTest` で判定の見本12件を試せる。
 膨らんだ pagefile.sys は、メモリが空いても再起動するまで小さくならない。
 
+★グラボに収まらないローカルAIは、メモリが足りないときに外す（2026-12-29、`ollama-memory-guard.ps1`）。会社PCで qwen4:35b-a3b（34GB、グラボに入るのは8GB）が約26GBをメインメモリに置き、メモリの予約が94%になってタスクバーが反応しなくなった。読み込ませていたのはノートPCの `dispatch --brain local`（Tailscale 経由）で、ノートPC側の heavy_slot では止められない。そこで Ollama を動かしている PC 側で、runaway-guard が15分ごとに `/api/ps` を見て、グラボからあふれた分が4GB以上のモデルを、予約が85%以上か空きメモリが16GB未満のときだけ `keep_alive: 0` で外す。グラボに収まるモデルと、メモリに余裕があるときは触らない。記録は `runaway-guard.log` の `UNLOAD-LLM`。`-SelfTest` で判定の見本5件を試せる。
+
 ★置き去りの自動ブラウザも止める（2026-12-05）。AI のセッションやスクリプトが Playwright・Puppeteer・headless で開いたブラウザは、開いた側が先に終わると残り続けて CPU を食う（12/5 は chrome.exe が43本あり、自動のものが CPU 上位に入っていた）。
 止めるのは、起動の印（`--headless`・`--remote-debugging-pipe`・一時フォルダや ms-playwright のプロフィール）があって、親のプロセスがもう無く、30分（`-OrphanBrowserMinutes`）を超えたものだけ。
 りんくの普段の Chrome（こうした印が無い）と、AI 専用の `.chrome-devtools-live` は止めない。判定の見本は `-SelfTest` に入っている。

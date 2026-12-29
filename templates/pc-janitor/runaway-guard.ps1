@@ -211,6 +211,11 @@ if ($freeGB -lt $JanitorFreeGB) {
 $hp = Join-Path $PSScriptRoot 'heavy-priority.ps1'
 if (Test-Path -LiteralPath $hp) { & $hp -DryRun:$DryRun | Out-Null }
 
+# A local LLM that spills out of the GPU is unloaded while memory is short (2026-12-29: qwen4:35b-a3b held ~26GB of
+# system memory, commit 94%, the taskbar froze; it was loaded by the second PC, out of reach of that PC's heavy_slot).
+$og = Join-Path $PSScriptRoot 'ollama-memory-guard.ps1'
+if (Test-Path -LiteralPath $og) { foreach ($line in @(& $og -DryRun:$DryRun -LogPath $LogPath)) { if ("$line") { $stopped += "$line" } } }
+
 # No console windows from scheduled tasks (2026-12-14: tasks registered as "pwsh -WindowStyle Hidden" or a bare
 # .cmd popped a window every 15 minutes). Any AI on this PC may register such a task again, so rewrap them here.
 $ht = Join-Path $PSScriptRoot 'hidden-task.ps1'
