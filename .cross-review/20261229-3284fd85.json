@@ -1,0 +1,32 @@
+{
+  "reviewedSha": "3284fd853dc50b0213ba4e8632a11421d4e18bf8",
+  "base": "4cc3bee7f448cbc1480c4edd0f1af73d981605f9",
+  "at": "2026-12-29T05:37:14+00:00",
+  "fixedBy": "codex",
+  "what": "gh_commit の commit_via_api で、LF のファイルが CRLF で来たら LF に直して上げ、blob の sha を自分で計算して照合する。dispatch.py は改行だけ LF に戻す",
+  "why": "ノートPCの API commit で dispatch.py 全体が CRLF に変わり、dispatch.py を触る全ブランチが全体衝突したため",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/gh_commit.py",
+    "docs/ai-workflows/tools/test_gh_commit.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "直した AI (codex) と同じ系統なので頼まない"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
