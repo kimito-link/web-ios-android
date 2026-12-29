@@ -2459,7 +2459,7 @@ def local_memory():
 
 def ollama_fit_reason(model, size_gb, local, vram_gb, memory, remote_vram_gb):
     """Why this model must not be loaded now, or None when it may. Pure: every input is given."""
-    if not size_gb:
+    if not (isinstance(size_gb, (int, float)) and math.isfinite(size_gb) and size_gb > 0):  # 0, None, nan (codex)
         return f"{model}: Ollama reported no size, so it cannot be checked against memory (#589)"  # fail closed (codex)
     need = size_gb + OLLAMA_RUNTIME_GB
     if not local:

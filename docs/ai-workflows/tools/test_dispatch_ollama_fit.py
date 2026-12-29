@@ -118,3 +118,8 @@ def test_bad_remote_vram_setting_refuses_instead_of_passing(monkeypatch):
     monkeypatch.setenv("DISPATCH_OLLAMA_URL", "http://100.64.0.1:11434")
     monkeypatch.setenv("DISPATCH_OLLAMA_REMOTE_VRAM_GB", "nan")
     assert dispatch.ollama_fit_now("qwen3:8b", {"qwen3:8b": 5.2}, {})
+
+
+def test_nan_size_is_refused():
+    assert R("qwen3:8b", float("nan"), False, 0, None, 12)
+    assert R("qwen3:8b", float("nan"), True, 12, (60, 10, 100), 12)
