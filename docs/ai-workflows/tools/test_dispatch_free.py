@@ -89,6 +89,11 @@ class AIHubMixFree(unittest.TestCase):
                             {"id": "meta-llama/llama-3.1-8b-instruct:free"}, {"model_id": "xiaomi-mimo-v2.6-pro-free"}]}
         self.assertEqual(probe.aihubmix_free_ids(listing),
                          ["aihubmix/coding-glm-5.4-free", "aihubmix/gpt-5.5-free", "aihubmix/xiaomi-mimo-v2.6-pro-free"])
+        # 名前が -free でも、値段が付いた行と文章を書けない種類（decision）は入れない
+        listing = {"data": [{"model_id": "a-free", "pricing": {"input": 0, "output": 0}, "types": "llm"},
+                            {"model_id": "b-free", "pricing": {"input": 0.5, "output": 2}, "types": "llm"},
+                            {"model_id": "c-free", "pricing": {"input": 0, "output": 0}, "types": "decision"}]}
+        self.assertEqual(probe.aihubmix_free_ids(listing), ["aihubmix/a-free"])
         env = probe.opencode_env("aihubmix/coding-glm-5.4-free")
         self.assertIn("aihubmix", json.loads(env["OPENCODE_CONFIG_CONTENT"])["provider"])
 

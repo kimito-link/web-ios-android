@@ -77,10 +77,32 @@ def free_models():
 
 
 def aihubmix_free_ids(listing):
-    """AIHubMix の一覧から -free で終わる名前だけ（:free の古い行や有料の双子は入れない）。"""
+    """AIHubMix の一覧から -free で終わる名前だけ（:free の古い行や有料の双子は入れない）。
+    名前に加えて、一覧に値段が載っていれば入出力とも 0、種類が載っていれば llm のものだけ（2026-12-29 の別AIレビュー:
+    名前だけだと、-free の名前のまま値段が付いた行も通る。種類 decision の span-01-lite-free などは文章を書けず試すだけ無駄）。"""
     rows = listing.get("data", listing) if isinstance(listing, dict) else listing
-    ids = [(m.get("id") or m.get("model_id") or "") for m in rows if isinstance(m, dict)]
-    return [dispatch.AIHUBMIX_PREFIX + i for i in ids if i.endswith("-free") and "/" not in i]
+    out = []
+    for m in rows:
+        if not isinstance(m, dict):
+            continue
+        i = m.get("id") or m.get("model_id") or ""
+        if not i.endswith("-free") or "/" in i:
+            continue
+        if "pricing" in m and not aihubmix_is_zero_price(m):
+            continue
+        if m.get("types") and "llm" not in str(m["types"]).split(","):
+            continue
+        out.append(dispatch.AIHUBMIX_PREFIX + i)
+    return out
+
+
+def aihubmix_is_zero_price(m):
+    """AIHubMix の値段は input・output（Kilo の prompt・completion とは名前が違う）。読めなければ有料扱い。"""
+    p = m.get("pricing") or {}
+    try:
+        return float(p.get("input", 1)) == 0 and float(p.get("output", 1)) == 0
+    except (TypeError, ValueError):
+        return False
 
 
 def kilo_is_zero_price(m):
