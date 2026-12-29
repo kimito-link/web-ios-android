@@ -59,7 +59,7 @@ if (-not $LogPath) { $LogPath = Join-Path $env:USERPROFILE 'claude-ops\runaway-g
 $now = Get-Date
 function Write-Log([string]$m) { Add-Content -LiteralPath $LogPath -Value ("[{0}] {1}" -f $now.ToString('s'), $m) -Encoding utf8; $m }
 
-try { $ps = Invoke-RestMethod -Uri ($OllamaUrl.TrimEnd('/') + '/api/ps') -TimeoutSec 3 } catch { return }  # Ollama not running: nothing to do
+try { $ps = Invoke-RestMethod -Uri ($OllamaUrl.TrimEnd('/') + '/api/ps') -TimeoutSec 3 -ErrorAction Stop } catch { return }  # Ollama not running: nothing to do
 $models = @($ps.models)
 if (-not $models.Count) { return }
 
@@ -72,7 +72,11 @@ foreach ($name in (Get-UnloadTargets $models $freeGB $commitPct $UnloadCommitPct
   if ($DryRun) { Write-Log "WOULD-UNLOAD-LLM $line"; continue }
   try {
     $body = @{ model = $name; keep_alive = 0 } | ConvertTo-Json -Compress
-    Invoke-RestMethod -Uri ($OllamaUrl.TrimEnd('/') + '/api/generate') -Method Post -Body $body -ContentType 'application/json' -TimeoutSec 30 | Out-Null
-    Write-Log "UNLOAD-LLM OK $line"
+    Invoke-RestMethod -Uri ($OllamaUrl.TrimEnd('/') + '/api/generate') -Method Post -Body $body -ContentType 'application/json' -TimeoutSec 30 -ErrorAction Stop | Out-Null
+    # read back: report OK only when the model is gone or no longer spills (a running job keeps it until it ends)
+    Start-Sleep -Seconds 2
+    $after = @((Invoke-RestMethod -Uri ($OllamaUrl.TrimEnd('/') + '/api/ps') -TimeoutSec 3 -ErrorAction Stop).models | Where-Object name -eq $name)
+    $res = if ($after.Count) { 'PENDING (still loaded, in use?)' } else { 'OK' }
+    Write-Log "UNLOAD-LLM $res $line"
   } catch { Write-Log "UNLOAD-LLM FAILED $line :: $($_.Exception.Message)" }
 }
