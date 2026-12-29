@@ -37,4 +37,6 @@ jobs:
       - name: 直近8日に更新したページを IndexNow へ送る
         env:
           INDEXNOW_KEY: ${{ vars.INDEXNOW_KEY }}
-        run: node scripts/indexnow-submit.mjs --base "${{ vars.SITE_URL }}" --days 8
+          # run の中へ ${{ }} で直接入れない（値がシェルの文として読まれる。2026-12-29 別AIレビュー neon・codex）
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: node scripts/indexnow-submit.mjs --base "$SITE_URL" --days 8

@@ -46,7 +46,8 @@ function assertOwn(url, what) {
 
 async function fetchText(url, what = "sitemap") {
   assertOwn(url, what);
-  const res = await fetch(url, { headers: { "user-agent": UA }, redirect: "follow" });
+  // 30秒で打ち切る（止まったまま Actions の5分を使い切らない。2026-12-29 別AIレビュー）
+  const res = await fetch(url, { headers: { "user-agent": UA }, redirect: "follow", signal: AbortSignal.timeout(30_000) });
   assertOwn(res.url || url, `${what}（リダイレクト先）`);
   if (!res.ok) throw new Error(`${url} が ${res.status}`);
   return res.text();
@@ -106,13 +107,23 @@ if (dryRun) {
 
 let failed = false;
 for (const p of payloads) {
-  const res = await fetch(ENDPOINT, {
-    method: "POST",
-    headers: { "content-type": "application/json; charset=utf-8", "user-agent": UA },
-    body: JSON.stringify(p),
-  });
+  let res;
+  try {
+    res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/json; charset=utf-8", "user-agent": UA },
+      body: JSON.stringify(p),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (e) {
+    // 通信の失敗は「はねられた」と同じく赤にして、残りは次回へ（2026-12-29 別AIレビュー）
+    console.log(`indexnow: ${p.urlList.length}件 → 送れなかった（${e.message}）`);
+    failed = true;
+    break;
+  }
   const r = interpretStatus(res.status);
-  console.log(`indexnow: ${p.urlList.length}件 → ${r.message}`);
+  const detail = r.ok ? "" : ` / 応答: ${(await res.text().catch(() => "")).slice(0, 200)}`;
+  console.log(`indexnow: ${p.urlList.length}件 → ${r.message}${detail}`);
   if (!r.ok) failed = true;
   if (res.status === 429) {
     // 送りすぎと言われたら残りは送らない（続けるとスパム扱いの元。同 codex）
