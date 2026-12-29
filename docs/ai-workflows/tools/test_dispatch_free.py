@@ -49,6 +49,50 @@ class FreePool(unittest.TestCase):
         self.assertEqual(cmd[:4], ["opencode", "run", "-m", "opencode/a-free"])
 
 
+class AIHubMixFree(unittest.TestCase):
+    """AIHubMix は鍵を渡す接続先。-free で終わる名前以外を通すと課金の道が開くので、名前と設定の両方で止める。"""
+    def test_only_dash_free_names_count_as_free(self):
+        self.assertTrue(dispatch.is_free_model("aihubmix/coding-glm-5.4-free"))
+        self.assertFalse(dispatch.is_free_model("aihubmix/coding-glm-5.4"))
+        self.assertFalse(dispatch.is_free_model("aihubmix/gpt-5.5"))
+
+    def test_paid_name_is_refused_before_running(self):
+        ok, info, _, _ = dispatch.run_one("free", "x", ".", "", 5, model="aihubmix/glm-5.3")
+        self.assertIsNone(ok)
+        self.assertIn("refusing", info)
+
+    def test_config_references_the_key_and_never_inlines_it(self):
+        os.environ["AIHUBMIX_API_KEY"] = "sk-should-not-appear"
+        try:
+            conf = dispatch.aihubmix_opencode_config("coding-glm-5.4-free")
+        finally:
+            os.environ.pop("AIHUBMIX_API_KEY")
+        prov = conf["provider"]["aihubmix"]
+        self.assertEqual(prov["options"]["apiKey"], "{env:AIHUBMIX_API_KEY}")
+        self.assertEqual(prov["options"]["baseURL"], dispatch.AIHUBMIX_BASE_URL)
+        self.assertNotIn("sk-should-not-appear", json.dumps(conf))
+        self.assertIn("coding-glm-5.4-free", prov["models"])
+
+    def test_build_adds_the_provider_for_aihubmix(self):
+        os.environ.pop("OPENCODE_CONFIG_CONTENT", None)
+        _, env, cmd = dispatch.build("free", "do x", "", "aihubmix/coding-glm-5.4-free")
+        conf = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+        self.assertIn("coding-glm-5.4-free", conf["provider"]["aihubmix"]["models"])
+        self.assertIn("aihubmix/coding-glm-5.4-free", cmd)
+
+    def test_probe_lists_only_dash_free_ids(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("probe", os.path.join(os.path.dirname(os.path.abspath(__file__)), "probe-free-models.py"))
+        probe = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(probe)
+        listing = {"data": [{"id": "coding-glm-5.4-free"}, {"id": "coding-glm-5.4"}, {"id": "gpt-5.5-free"},
+                            {"id": "meta-llama/llama-3.1-8b-instruct:free"}, {"model_id": "xiaomi-mimo-v2.6-pro-free"}]}
+        self.assertEqual(probe.aihubmix_free_ids(listing),
+                         ["aihubmix/coding-glm-5.4-free", "aihubmix/gpt-5.5-free", "aihubmix/xiaomi-mimo-v2.6-pro-free"])
+        env = probe.opencode_env("aihubmix/coding-glm-5.4-free")
+        self.assertIn("aihubmix", json.loads(env["OPENCODE_CONFIG_CONTENT"])["provider"])
+
+
 class KiloFree(unittest.TestCase):
     """Kilo Gateway は鍵を渡さない＝有料モデルは断られる、が前提。鍵が設定に混ざったら課金の道が開くので止める。"""
     def test_kilofree_names_count_as_free(self):
