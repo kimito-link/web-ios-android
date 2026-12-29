@@ -9,6 +9,9 @@
 2026-12-14: 3つ目の入口に Kilo Gateway（鍵なし・匿名・IP あたり 200回/時）を足した。値段が入出力とも 0 のものを
   kilofree/<id> として試す。鍵を渡さないので有料のモデルは断られる（課金されない）。鍵が無いクラウドでも probe できる。
 
+2026-12-29: 4つ目の入口に AIHubMix（メールか OAuth で登録・カード不要）を足した。鍵 AIHUBMIX_API_KEY があるときだけ、
+  名前が -free で終わるものを aihubmix/<id> として試す（coding 系は1モデルあたり 100〜500回/日。probe の数回は収まる）。
+
 使い方（会社PC。鍵 OPENCODE_API_KEY・OPENROUTER_API_KEY は opencode が読む。Kilo は鍵なし）:
   python docs/ai-workflows/tools/probe-free-models.py            # 全部試して書く（1本最大120秒）
   python docs/ai-workflows/tools/probe-free-models.py --list     # 一覧だけ（試さない）
@@ -29,6 +32,7 @@ FREE_RANK_FILE = os.path.join(os.path.expanduser("~"), ".ai-runs", "free-models.
 ZEN_URL = "https://opencode.ai/zen/v1/models"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/models"
 KILO_URL = dispatch.KILO_FREE_BASE_URL + "/models"
+AIHUBMIX_URL = "https://aihubmix.com/api/v1/models"  # 鍵なしで読める。呼ぶのは鍵があるときだけ
 SKIP = re.compile(r"lyria|omni|nano|1\.7b|toolcall|openrouter/free$", re.I)  # 音楽・画像向け・小さすぎる・ルーター
 
 TASK = ("Write a Python function `merge_intervals(xs)` that takes a list of [start, end] integer pairs and returns the "
@@ -64,7 +68,19 @@ def free_models():
         out += [dispatch.KILO_FREE_PREFIX + m["id"] for m in _get(KILO_URL).get("data", []) if kilo_is_zero_price(m)]
     except Exception as e:
         print(f"[probe] Kilo の一覧が取れない: {e}", file=sys.stderr)
+    if os.environ.get("AIHUBMIX_API_KEY"):
+        try:
+            out += aihubmix_free_ids(_get(AIHUBMIX_URL))
+        except Exception as e:
+            print(f"[probe] AIHubMix の一覧が取れない: {e}", file=sys.stderr)
     return [m for m in out if not SKIP.search(m)]
+
+
+def aihubmix_free_ids(listing):
+    """AIHubMix の一覧から -free で終わる名前だけ（:free の古い行や有料の双子は入れない）。"""
+    rows = listing.get("data", listing) if isinstance(listing, dict) else listing
+    ids = [(m.get("id") or m.get("model_id") or "") for m in rows if isinstance(m, dict)]
+    return [dispatch.AIHUBMIX_PREFIX + i for i in ids if i.endswith("-free") and "/" not in i]
 
 
 def kilo_is_zero_price(m):
@@ -77,8 +93,9 @@ def kilo_is_zero_price(m):
 
 def opencode_env(model):
     env = dict(os.environ)
-    if model.startswith(dispatch.KILO_FREE_PREFIX):
-        env["OPENCODE_CONFIG_CONTENT"] = json.dumps(dispatch.kilo_free_opencode_config(model[len(dispatch.KILO_FREE_PREFIX):]))
+    conf = dispatch.free_provider_config(model)
+    if conf:
+        env["OPENCODE_CONFIG_CONTENT"] = json.dumps(conf)
     return env
 
 

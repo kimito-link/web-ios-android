@@ -155,6 +155,34 @@ def kilo_free_opencode_config(model_id):
                                       "models": {model_id: {"name": model_id}}}}}
 
 
+# 2026-12-29 りんく「絶対無料でフルにつかえる良い無料のLLMや無料APIがまだあるはず」: 4つ目の入口に AIHubMix を足す。
+# メールか OAuth の登録だけ（カード不要、https://docs.aihubmix.com/en/blogs/free-ai-models）で、名前が -free の経路は0円。
+# 12/29 の一覧（https://aihubmix.com/api/v1/models、鍵なしで読める）に coding-glm-5.4-free・xiaomi-mimo-v2.6-pro-free など
+# 無料の中で最も強い部類が並び、Zen・OpenRouter・Kilo には無い。coding 系は1モデルあたり 5回/分・100〜500回/日・100万トークン/日
+# （モデルごとに別枠）。AIHubMix 自身は本文を残さない（https://aihubmix.com/privacy）が、上流の無料提供元が学習に使う経路はある
+# ＝他の無料と同じく秘密・お客さんの情報は渡さない。鍵: ユーザー環境変数 AIHUBMIX_API_KEY（{env:...} で参照し本文に書かない）。
+# 課金の防ぎ: 名前が -free で終わらないものは is_free_model が断る（残高を入れても有料モデルは呼ばれない）。
+AIHUBMIX_BASE_URL = "https://aihubmix.com/v1"
+AIHUBMIX_PREFIX = "aihubmix/"
+
+
+def aihubmix_opencode_config(model_id):
+    """AIHubMix を OpenCode の接続先 aihubmix として足す設定。鍵は環境変数を参照するだけで本文に書かない。"""
+    return {"$schema": "https://opencode.ai/config.json",
+            "provider": {"aihubmix": {"npm": "@ai-sdk/openai-compatible", "name": "AIHubMix (-free routes only)",
+                                      "options": {"baseURL": AIHUBMIX_BASE_URL, "apiKey": "{env:AIHUBMIX_API_KEY}"},
+                                      "models": {model_id: {"name": model_id}}}}}
+
+
+def free_provider_config(model):
+    """無料の名前に、OpenCode が知らない接続先の設定が要れば返す（要らなければ None）。"""
+    if model.startswith(KILO_FREE_PREFIX):
+        return kilo_free_opencode_config(model[len(KILO_FREE_PREFIX):])
+    if model.startswith(AIHUBMIX_PREFIX):
+        return aihubmix_opencode_config(model[len(AIHUBMIX_PREFIX):])
+    return None
+
+
 # NVIDIA NIM: 2026-12-15 PC logs: all 3 nvidia runs since 12/01 got "410 Gone" because deepseek-ai/deepseek-v4.1-flash was
 # retired on 2026-11-16 and the name was fixed here. Now the first of these that NVIDIA's public catalog still lists is
 # used (catalog read 12/15: 33 models), so a retired model drops out by itself. Coding strength first.
@@ -1424,8 +1452,9 @@ def build(brain, task, allowed, model=None, cwd=None):
         cmd = ["opencode", "run", "-m", model, task]
     elif brain == "free":
         model = model or free_pool()[0]
-        if model.startswith(KILO_FREE_PREFIX):
-            env["OPENCODE_CONFIG_CONTENT"] = json.dumps(kilo_free_opencode_config(model[len(KILO_FREE_PREFIX):]))
+        conf = free_provider_config(model)
+        if conf:
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps(conf)
         cmd = ["opencode", "run", "-m", model, task]
     elif brain == "nvidia":
         # OpenCode + NVIDIA NIM (free trial endpoints, ~40 rpm). Key: user env NVIDIA_API_KEY. Commercial use needs an
