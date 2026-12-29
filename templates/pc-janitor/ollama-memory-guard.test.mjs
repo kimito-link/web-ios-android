@@ -1,7 +1,7 @@
 // ollama-memory-guard.test.mjs — runs the PowerShell guard's -SelfTest from node so CI (and check-shift-left) can see it.
 // Covers: the unload decision (5 cases inside -SelfTest) and that runaway-guard.ps1 actually calls the guard every run.
-// Run: node --test templates/pc-janitor/ollama-memory-guard.test.mjs
-import { test } from 'node:test';
+// Run: npx vitest run templates/pc-janitor/ollama-memory-guard.test.mjs
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
