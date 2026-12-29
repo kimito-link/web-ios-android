@@ -1,0 +1,35 @@
+{
+  "reviewedSha": "bdb83421aeaa8d0e9b9afde0a5f4f277bdf980bb",
+  "base": "fcf0b1482f7932957c7c001f6e49840270d140c3",
+  "at": "2026-12-29T10:31:19+00:00",
+  "fixedBy": "claude",
+  "what": "job-runner の停止を一番早く戻る頭脳の時刻まで（上限6時間）と check-shift-left の pytest 準備",
+  "why": "#587 と PR 594 のレビュー指摘",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261229-f5b2e386.json",
+    "docs/ai-workflows/tools/job-runner.py",
+    "docs/ai-workflows/tools/test_job_runner_retry.py",
+    "handoff.md",
+    "templates/diagnostics/check-shift-left.mjs",
+    "templates/diagnostics/shift-left-env.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
