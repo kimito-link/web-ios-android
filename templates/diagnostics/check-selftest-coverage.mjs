@@ -118,6 +118,7 @@ export function scanDirectory(dir, filePattern) {
   let total = 0;
   for (const name of readdirSync(dir)) {
     if (!re.test(name)) continue;
+    if (/\.(test|spec)\.(mjs|js)$/.test(name)) continue; // 検査の試験（check-*.test.mjs）は検査ではない（2026-12-29 #580）
     if (name === basename(new URL(import.meta.url).pathname)) continue; // 自分は除く
     total += 1;
     const src = readFileSync(join(dir, name), 'utf8');
