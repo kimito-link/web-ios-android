@@ -26,6 +26,12 @@ class CodexModel(unittest.TestCase):
         self.assertEqual(dispatch.codex_model(os.path.join(tempfile.gettempdir(), "no-such-dir-x", "m.json")),
                          dispatch.CODEX_DEFAULT_MODEL)
         self.assertEqual(self.pick("{broken"), dispatch.CODEX_DEFAULT_MODEL)
+        self.assertEqual(self.pick({"models": [{"slug": 5}, "x", None]}), dispatch.CODEX_DEFAULT_MODEL)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "m.json")
+            with open(p, "wb") as f:
+                f.write(b"\xff\xfe{")
+            self.assertEqual(dispatch.codex_model(p), dispatch.CODEX_DEFAULT_MODEL)
 
 
 if __name__ == "__main__":

@@ -404,10 +404,11 @@ def codex_model(cache_path=None):
         return CODEX_DEFAULT_MODEL
     items = data.get("models", data) if isinstance(data, dict) else data
     slugs = [m.get("slug") or m.get("id") for m in items if isinstance(m, dict)] if isinstance(items, list) else []
+    slugs = [m for m in slugs if isinstance(m, str)]  # a broken catalog falls back instead of raising
     for name in CODEX_MODEL_PREFERENCE:
         if name in slugs:
             return name
-    return next((m for m in slugs if m and m.startswith("gpt-5")), CODEX_DEFAULT_MODEL)
+    return next((m for m in slugs if m.startswith("gpt-5")), CODEX_DEFAULT_MODEL)
 # Unattended runs must not reach for the screen: on 2026-11-12, when the sandbox refused a write, Codex read its
 # computer-use skill and tried to drive git-gui.exe (it failed to start, so no harm). PC-measured the same day:
 # "--disable plugins" removes every computer/browser/chrome/cua tool and skill (per-plugin -c did not remove cua_repl),
