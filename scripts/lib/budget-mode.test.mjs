@@ -1,5 +1,26 @@
-import { describe, expect, it } from "vitest";
-import { budgetMode, budgetNotice, paceLine, brainsLine, freeResetsLeft, restartOf, workMs } from "../../site/hub/usage/budget-mode.mjs";
+// vitest（npm test）と node --test（dispatch の verify）の両方で走らせる。
+// VITEST が立っているときだけ vitest を読み、無ければ node:test＋最小の expect 代替え（assert だけ）に落とす。
+import assert from "node:assert/strict";
+import { STALE_MS, budgetMode, budgetNotice, paceLine, brainsLine, freeResetsLeft, restartOf, workMs } from "../../site/hub/usage/budget-mode.mjs";
+
+function shimExpect(actual) {
+  const show = (v) => String(JSON.stringify(v) ?? v).slice(0, 200);
+  const check = (pass, msg) => { if (!pass) throw new assert.AssertionError({ message: msg, actual }); };
+  const make = (neg) => ({
+    toBe: (e) => check(neg ? !Object.is(actual, e) : Object.is(actual, e), `expected ${show(actual)} ${neg ? "not " : ""}toBe ${show(e)}`),
+    toEqual: (e) => { let eq = true; try { assert.deepEqual(actual, e); } catch { eq = false; } check(neg ? !eq : eq, `expected ${show(actual)} ${neg ? "not " : ""}toEqual ${show(e)}`); },
+    toContain: (e) => { const has = typeof actual === "string" ? actual.includes(e) : actual?.includes?.(e); check(neg ? !has : !!has, `expected ${show(actual)} ${neg ? "not " : ""}toContain ${show(e)}`); },
+    toBeTruthy: () => check(neg ? !actual : !!actual, `expected ${show(actual)} toBeTruthy`),
+    toBeFalsy: () => check(neg ? !!actual : !actual, `expected ${show(actual)} toBeFalsy`),
+    toBeLessThan: (e) => check(neg ? !(actual < e) : actual < e, `expected ${show(actual)} toBeLessThan ${show(e)}`),
+  });
+  return { ...make(false), not: make(true) };
+}
+const vt = process.env.VITEST ? await import("vitest") : null;
+const nt = vt ? null : await import("node:test");
+const describe = vt?.describe ?? nt.describe;
+const it = vt?.it ?? nt.it;
+const expect = vt?.expect ?? shimExpect;
 
 const NOW = Date.parse("2026-11-26T00:00:00.000Z");
 const RESET = "2026-11-29T06:59:59.744Z"; // 11/25 の実際の戻り時刻
@@ -51,10 +72,35 @@ describe("budgetMode", () => {
     expect(m.level).toBe("normal");
     expect(m.fable).toBe("ok");
   });
-  it("12時間より古い記録・週の数字が空・読めない記録は stale", () => {
+  it("5時間より古い記録・週の数字が空・読めない記録は stale", () => {
     expect(budgetMode(usage(10, 10, { updatedAt: "2026-11-25T10:00:00.000Z" }), NOW).stale).toBe(true);
     expect(budgetMode(usage(null, null), NOW).stale).toBe(true);
     expect(budgetMode(null, NOW).stale).toBe(true);
+  });
+  it("記録が1回抜けたら古い（鮮度の上限5時間・#585。直しを12時間に戻すとこの検査が赤になる）", () => {
+    expect(STALE_MS).toBe(5 * 60 * 60 * 1000);
+    // 4時間前（ちょうど次の記録が来る頃）までは fresh、5時間ちょうども fresh
+    expect(budgetMode(usage(36, 10, { updatedAt: "2026-11-25T20:00:00.000Z" }), NOW).stale).toBe(false);
+    expect(budgetMode(usage(36, 10, { updatedAt: "2026-11-25T19:00:00.000Z" }), NOW).stale).toBe(false);
+    // 5時間を超えたら stale。8時間前＝4時間ごとの記録が1回抜けた状態（12/28 19:22Z の記録のあと 23:22Z が抜けた形）
+    expect(budgetMode(usage(36, 10, { updatedAt: "2026-11-25T18:59:00.000Z" }), NOW).stale).toBe(true);
+    expect(budgetMode(usage(36, 10, { updatedAt: "2026-11-25T16:00:00.000Z" }), NOW).stale).toBe(true);
+  });
+  it("1回抜けた古い記録では、古い%から尽きる日・1日の目安を言い切らない（#585 の実地形）", () => {
+    // 12/15 のペースが出る実数（週49%・1日9%）でも、記録が8時間前なら fresh として案内しない
+    const fresh = { updatedAt: "2026-12-15T01:20:00.000Z", current: { windows: { weekly: { percentUsed: 49, resetsAt: "2026-12-20T06:59:59.000Z" } } } };
+    const now = Date.parse("2026-12-15T01:27:00.000Z");
+    expect(paceLine(budgetMode(fresh, now))).toContain("1日あたり9%");
+    const missed = { ...fresh, updatedAt: "2026-12-14T17:27:00.000Z" };
+    const m = budgetMode(missed, now);
+    expect(m.stale).toBe(true);
+    expect(paceLine(m)).toBe("");
+    const t = budgetNotice(m);
+    expect(t).toContain("8時間前で止まっている");
+    expect(t).toContain("record-claude-usage");
+    expect(t).not.toContain("週 49%");
+    expect(t).not.toContain("1日あたり");
+    expect(t).not.toContain("尽きます");
   });
 });
 
