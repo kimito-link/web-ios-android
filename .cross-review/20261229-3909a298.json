@@ -1,0 +1,66 @@
+{
+  "reviewedSha": "3909a2986fd309556153fb8bb0b1b43f849d356b",
+  "base": "04f5082d81c9b5d4d57007fda0c8f212b95a08e3",
+  "at": "2026-12-29T14:38:18+00:00",
+  "fixedBy": "claude",
+  "what": " 人の表示の検査（lint CHECK 44）で、x.com/${...} の直後が /status/ の形（投稿の URL を見分けるだけ）をプロフィールの組み立てと数えないようにした",
+  "why": "web-health-check-app の掲示板の関連づけが誤って赤になり、アプリ提出前の点検を止めていた",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "templates/scripts/check-person-display.mjs",
+    "templates/scripts/lib/person-display-check.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 2522,
+      "log": "20261229-225603-review-neon.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "中",
+          "file": "templates/scripts/lib/person-display-check.mjs",
+          "line": 25,
+          "reason": "inlineProfileBuilds（60-66行目）が stripComments(text).split('\\n') で1行ずつ照合するため、同一行内の閉じ `}` を必須にする `/(?:x|twitter)\\.com\\/\\$\\{[^}]*\\}(?!\\/status\\/)/` では `https://x.com/${\\n  encodeURIComponent(h)\\n}` のような複数行テンプレート補間が変更前（`/(?:x|twitter)\\.com\\/\\$\\{/`）と異なり検出漏れになる。`/(?:x|twitter)\\.com\\/\\$\\{(?![^}]*\\}\\/status\\/)/` にすれば同一行の `/status/` 除外と複数行補間の検出を両立できる。",
+          "handled": "直した: 案のとおり `/(?:x|twitter)\\.com\\/\\$\\{(?![^}]*\\}\\/status\\/)/`（${ の後ろに同じ行で }/status/ が続くときだけ外す）にした。改行して閉じる形の selftest を足し、前の正規表現ではその1件が赤になるのを確かめた"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 929,
+      "log": "20261229-225603-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": []
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 1116,
+      "log": "20261229-225603-review-grok.log",
+      "fenced": true,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "中",
+          "file": "templates/scripts/lib/person-display-check.mjs",
+          "line": 25,
+          "reason": "25行の正規表現は同じ行に `}` があるときだけ `x.com/${...}` に当たる。70行の `inlineProfileBuilds` は `split('\\n')` した1行ずつに `test` しているので、`` `https://x.com/${ `` で改行し次の行で `encodeURIComponent(h)` と `}` を閉じるプロフィール URL は `PROFILE_BUILD_RES` のどれにも当たらない。部品が無ければ106行で skip、部品と試験があれば138行で ok になり、CHECK 44 は fail にならない。",
+          "handled": "直した: neon の指摘と同じ。否定の先読みに変えて、改行して閉じる形も fail になる"
+        },
+        {
+          "severity": "低",
+          "file": "templates/scripts/check-person-display.mjs",
+          "line": 37,
+          "reason": "追加した自己テストは `url.includes(`x.com/${h}/status/`)` の1行が skip になることだけを期待していて、`${` と `}` が別行のプロフィール URL が fail のままかは見ていない。",
+          "handled": "直した: 「${ で改行して次の行で閉じるプロフィールの URL は fail のまま」の selftest を足した"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

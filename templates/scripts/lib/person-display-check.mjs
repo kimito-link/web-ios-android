@@ -22,7 +22,7 @@ const X_HREF_CALL_RE = /\bxProfileHref\s*\(/;
 
 // x.com/<変数>・twitter.com/<変数>・twitter://user を組む形（共有・フォロー・ログインの URL は数えない）。
 const PROFILE_BUILD_RES = [
-  /(?:x|twitter)\.com\/\$\{/,                        // `https://x.com/${name}`
+  /(?:x|twitter)\.com\/\$\{(?![^}]*\}\/status\/)/,  // `https://x.com/${name}`（`x.com/${name}/status/` は投稿の URL を見分ける形なので数えない）
   /(?:x|twitter)\.com\/['"`]\s*\+/,                  // 'https://x.com/' + name
   /(?:x|twitter)\.com\/["'`]\s*,\s*\w/,              // ['https://x.com/', name].join
   /twitter:\/\/user\?screen_name=/,
