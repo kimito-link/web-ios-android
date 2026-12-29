@@ -1904,8 +1904,10 @@ def _opencode_absolute_path_rules(cwd, windows=None):
     else:
         absolute = ["/*", "* /*", '*"/*', "*'/*"]
     rules = [(pattern, "deny") for pattern in absolute]
+    spellings = []
     for root in roots:
         for spelling in _opencode_path_spellings(root):
+            spellings.append(spelling)
             rules.append(("* " + spelling, "allow"))
             rules.append(("* " + spelling + "\\*", "allow"))
             rules.append(("* " + spelling + "/*", "allow"))
@@ -1919,7 +1921,11 @@ def _opencode_absolute_path_rules(cwd, windows=None):
     # A broad allow such as ``* <root>`` must not win for a command that also
     # contains another absolute path.  Nor may ``<root>\\..`` escape the root.
     # These rules deliberately come after the root allows because OpenCode uses
-    # the last matching rule.
+    # the last matching rule.  2026-12-30 (#549): ``* <worktree>\*`` still
+    # matches ``ls /outside <root>`` (the star eats the outside path, and the
+    # Windows mixed list has no ``* /* *``).  Quoted ``..`` and ``~`` are not
+    # drive paths, so ``ls ".."``, ``ls ~/x`` and ``Get-ChildItem .. -Name``
+    # stayed allowed.  Those denies are last so they beat the root allows.
     if windows:
         mixed_absolute = [
             "* ?:\\* *", "* ?:/* *", "* ?:* *", '*"?:\\*" *', '*"?:/*" *',
@@ -1929,8 +1935,16 @@ def _opencode_absolute_path_rules(cwd, windows=None):
         mixed_absolute = ["* /* *", '*"/*" *', "*'/*' *"]
     rules.extend((pattern, "deny") for pattern in mixed_absolute)
     rules.extend((pattern, "deny") for pattern in (
-        "* ..", "* ../*", "* ..\\*", "*\\..*", "*/..*",
+        "* ..", "* .. *", "* ../*", "* ..\\*", "*\\..*", "*/..*",
+        '*".."*', "*'..'*", '*"../*', "*'../*", '*"..\\*', "*'..\\*",
+        "* ~", "* ~ *", "* ~/*", "* ~\\*", "* ~*",
+        '*"~"*', "*'~'*", '*"~/*', "*'~/*", '*"~\\*', "*'~\\*",
     ))
+    for spelling in spellings:
+        for lead in ("* /* ", '*"/*" ', "*'/*' "):
+            rules.append((lead + spelling + "*", "deny"))
+            rules.append((lead + '"' + spelling + '"*', "deny"))
+            rules.append((lead + "'" + spelling + "'*", "deny"))
     return rules
 
 

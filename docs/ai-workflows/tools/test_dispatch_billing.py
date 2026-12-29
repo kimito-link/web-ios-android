@@ -145,6 +145,26 @@ class BillingProbeShape(unittest.TestCase):
                 self.assertFalse(os.path.exists(path))
                 git_init.assert_not_called()
 
+    def test_text_only_brain_does_not_clear_when_the_answer_adds_text(self):
+        # Exact reply only. A correct line plus any other sentence stays cooled
+        # (the probe must not accept a partial match of the whole log).
+        with tempfile.TemporaryDirectory() as runs:
+            path = self.remember(runs, "gemini")
+
+            def run_one(brain, task, cwd, allowed, timeout, model=None):
+                out = "# brain=gemini model=test cwd=%s\n# task: %s\n\nbilling-probe-ok\nI created hello.py." % (cwd, task)
+                return True, "", out, model
+
+            with mock.patch.object(dispatch, "run_one", run_one):
+                result = dispatch.billing_probe(
+                    now=1_800_000_000 + dispatch.BILLING_PROBE_EVERY,
+                    runs=runs,
+                    workdir=runs,
+                )
+
+            self.assertEqual(result, [("gemini", "failed")])
+            self.assertTrue(os.path.exists(path))
+
     def test_text_only_brain_does_not_clear_on_a_different_reply(self):
         with tempfile.TemporaryDirectory() as runs:
             path = self.remember(runs, "groq")
