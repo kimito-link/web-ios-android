@@ -140,6 +140,28 @@ class BillingProbeShape(unittest.TestCase):
             self.assertEqual(result, [("groq", "failed")])
             self.assertTrue(os.path.exists(path))
 
+    def test_text_only_brain_ignores_heavy_slot_wait_message(self):
+        with tempfile.TemporaryDirectory() as runs:
+            path = self.remember(runs, "groq")
+
+            def run_one(brain, task, cwd, allowed, timeout, model=None):
+                out = (
+                    "# brain=groq model=test cwd=%s\n# task: %s\n\n"
+                    "[heavy-slot] all 2 slots busy; dispatch-groq waits its turn (%s)\n"
+                    "billing-probe-ok"
+                ) % (cwd, task, os.path.join(runs, "slots"))
+                return True, "", out, model
+
+            with mock.patch.object(dispatch, "run_one", run_one):
+                result = dispatch.billing_probe(
+                    now=1_800_000_000 + dispatch.BILLING_PROBE_EVERY,
+                    runs=runs,
+                    workdir=runs,
+                )
+
+            self.assertEqual(result, [("groq", "back")])
+            self.assertFalse(os.path.exists(path))
+
     def test_agent_probe_keeps_the_hello_commit_and_verify(self):
         for brain in ("qwen", "grok"):
             with self.subTest(brain=brain), tempfile.TemporaryDirectory() as runs:

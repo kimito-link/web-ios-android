@@ -29,7 +29,7 @@
           "file": "docs/ai-workflows/tools/dispatch.py",
           "line": 745,
           "reason": "文章頭脳はログ本文全体が `billing-probe-ok` と完全一致したときだけ `billing_clear`（747行）する。`run_one` は同じログを `heavy_slot.run` の `log` と `stdout` に渡し（1676行）、スロットが全部使用中のとき `heavy_slot.py:177` が本文の先頭に待ち行を書く。モデルが指定の1行だけ返しても一致が外れ、750–752行は `probed` だけ更新して cooldown を残す。",
-          "handled": ""
+          "handled": "直した: billing_probe が heavy_slot の待機診断行だけを除去してから文章頭脳の最終応答を完全一致比較するようにし、待機中でも billing-probe-ok なら cooldown を解除する回帰テストを追加した。"
         }
       ]
     },

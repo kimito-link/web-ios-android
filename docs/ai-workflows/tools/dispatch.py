@@ -688,6 +688,15 @@ BILLING_PROBE_TASK = "Create hello.py containing exactly: print(\"hello\")  Then
 BILLING_PROBE_VERIFY = "python hello.py"
 BILLING_TEXT_PROBE_REPLY = "billing-probe-ok"
 BILLING_TEXT_PROBE_TASK = "Reply with exactly this text and nothing else: " + BILLING_TEXT_PROBE_REPLY
+HEAVY_SLOT_LOG_RE = re.compile(
+    r"^\[heavy-slot\] (?:all \d+ slots busy; .* waits its turn \(.*\)|waited \d+s; running .* without a slot)$"
+)
+
+
+def billing_text_probe_body(out):
+    """Remove dispatch metadata and heavy-slot diagnostics before exact reply matching."""
+    body = out.partition("\n\n")[2] if out.startswith("# brain=") else out
+    return "\n".join(line for line in body.splitlines() if not HEAVY_SLOT_LOG_RE.match(line))
 
 
 def billing_records(runs=None):
@@ -741,7 +750,7 @@ def billing_probe(now=None, runs=None, runner=None, workdir=None):
         else:
             ok, info, out = runner(brain, d)
         if text_probe and ok:
-            body = out.partition("\n\n")[2] if out.startswith("# brain=") else out
+            body = billing_text_probe_body(out)
             ok = (brain_result_text(brain, body) or "").strip() == BILLING_TEXT_PROBE_REPLY
         if ok:
             billing_clear(brain, path=path)
