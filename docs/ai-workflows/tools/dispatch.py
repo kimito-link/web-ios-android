@@ -2007,7 +2007,7 @@ def _push_source_refs(cwd):
             return None
 
     top = run("rev-parse", "--show-toplevel")
-    here = os.path.normcase(os.path.realpath(top.stdout.strip())) if top and top.returncode == 0 else None
+    here = os.path.normcase(os.path.realpath(top.stdout.strip())) if top and top.returncode == 0 and top.stdout else None
     worktrees = run("worktree", "list", "--porcelain")
     other_branches, wt = set(), None
     worktrees_known = bool(here and worktrees and worktrees.returncode == 0)

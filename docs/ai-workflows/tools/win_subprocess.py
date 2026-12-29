@@ -22,12 +22,30 @@ def no_window_kwargs(**kw):
     return kw
 
 
+def _is_git(args, kw):
+    cmd = kw.get("args", args[0] if args else None)
+    head = cmd[0] if isinstance(cmd, (list, tuple)) and cmd else cmd
+    return isinstance(head, str) and os.path.splitext(head.replace("\\", "/").rsplit("/", 1)[-1])[0].lower() == "git"
+
+
+def text_kwargs(args, kw):
+    """text=True with no encoding decodes with the locale (cp932 on Japanese Windows).
+    git prints paths in UTF-8, so a path such as "デスクトップ" raised UnicodeDecodeError, stdout became None and the
+    caller crashed (2026-12-29, dispatch._push_source_refs: every job-runner run failed at the push check).
+    git output is read as UTF-8; other programs keep the locale but never raise on a byte they cannot decode."""
+    if (kw.get("text") or kw.get("universal_newlines")) and not kw.get("encoding"):
+        if _is_git(args, kw):
+            kw["encoding"] = "utf-8"
+        kw.setdefault("errors", "replace")
+    return kw
+
+
 def run(*args, **kw):
-    return subprocess.run(*args, **no_window_kwargs(**kw))
+    return subprocess.run(*args, **no_window_kwargs(**text_kwargs(args, kw)))
 
 
 def Popen(*args, **kw):
-    return subprocess.Popen(*args, **no_window_kwargs(**kw))
+    return subprocess.Popen(*args, **no_window_kwargs(**text_kwargs(args, kw)))
 
 
 def call(*args, **kw):
@@ -39,4 +57,4 @@ def check_call(*args, **kw):
 
 
 def check_output(*args, **kw):
-    return subprocess.check_output(*args, **no_window_kwargs(**kw))
+    return subprocess.check_output(*args, **no_window_kwargs(**text_kwargs(args, kw)))
