@@ -50,3 +50,13 @@ def test_pick_refuses_named_big_model_remotely(monkeypatch):
 
 def test_pick_reports_down_ollama():
     assert dispatch.pick_fitting_model(["qwen3:8b"], None, {})[0] is None
+
+
+def test_local_small_spill_still_checked_against_memory():
+    # 2GB over the GPU with almost no free RAM must be refused too (codex 2026-12-29)
+    assert R("m", 14.0, True, 12, (10, 84, 100), 12)
+
+
+def test_named_model_not_installed_is_refused():
+    model, why = dispatch.pick_fitting_model(["qwen3:8b"], "qwen9:999b", {"qwen3:8b": 5.2})
+    assert model is None and "not installed" in why

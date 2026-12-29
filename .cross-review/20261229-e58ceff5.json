@@ -1,0 +1,41 @@
+{
+  "reviewedSha": "e58ceff58e168a65c8eba4d7efe5602dc611ec28",
+  "base": "04f5082d81c9b5d4d57007fda0c8f212b95a08e3",
+  "at": "2026-12-29T13:08:23+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch.py にモデルを読み込ませる前のメモリ門を追加（離れたPCへはグラボに収まらないモデルを送らない・自分のPCは空き16GB/予約85%未満のときだけ）",
+  "why": "会社PCで35bが26GBをRAMにあふれさせ固まった。読み込ませたのはノートPCの dispatch --brain local。見張りは15分ごとで、その間の読み込みは止められない",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_ollama_fit.py"
+  ],
+  "reviewers": [
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 202,
+      "log": "20261229-220440-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2460,
+          "reason": "4GB未満のVRAM超過はメモリ検査を飛ばすため、空きRAMが16GB未満・予約率85%以上でも読み込みを許可し、文書の安全条件を満たさない。",
+          "handled": "直した: あふれが少しでもあれば空きメモリと予約を確かめる（spill<=0 のときだけ通す）。テスト test_local_small_spill_still_checked_against_memory"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2490,
+          "reason": "`preferred` を指定すると `/api/tags` に存在しなくても候補に採用し、未導入モデルを後続処理へ渡して実行失敗する。",
+          "handled": "直した: 名指しのモデルが /api/tags に無ければ「not installed」で止める。テスト test_named_model_not_installed_is_refused"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

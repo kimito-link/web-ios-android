@@ -2383,7 +2383,6 @@ def pick_local_agent_model(installed=None):
 #     The caller cannot see the remote PC's free memory, so a spilling model is never sent there.
 #   - this PC: a spilling model only when free RAM after the spill stays >= OLLAMA_RESERVE_GB and commit stays < 85%.
 # templates/pc-janitor/ollama-memory-guard.ps1 on the GPU PC unloads a spilled model later; this gate stops the load.
-OLLAMA_MIN_SPILL_GB = 4      # same as ollama-memory-guard.ps1 MinSpillGB
 OLLAMA_RESERVE_GB = 16       # same as ollama-memory-guard.ps1 ReserveGB
 OLLAMA_COMMIT_LIMIT_PCT = 85  # same as ollama-memory-guard.ps1 UnloadCommitPct
 
@@ -2457,8 +2456,8 @@ def ollama_fit_reason(model, size_gb, local, vram_gb, memory, remote_vram_gb):
                     f"{size_gb - remote_vram_gb:.0f}GB into that PC's RAM (#589). Use a model that fits, or run on that PC")
         return None
     spill = size_gb - vram_gb
-    if spill < OLLAMA_MIN_SPILL_GB:
-        return None
+    if spill <= 0:
+        return None  # fits the GPU entirely; any spill at all is checked against free memory (codex 2026-12-29)
     if memory is None:
         return f"{model} would spill {spill:.0f}GB into RAM and this PC's free memory cannot be read (#589)"
     free, used, limit = memory
@@ -2487,6 +2486,8 @@ def pick_fitting_model(chain, preferred=None, sizes=None):
         return None, f"Ollama at {ollama_url()} is down or has no models"
     norm = lambda n: n if ":" in n else n + ":latest"
     names = {norm(n) for n in sizes}
+    if preferred and norm(preferred) not in names:
+        return None, f"{preferred} is not installed in Ollama at {ollama_url()}"
     cands = [preferred] if preferred else [m for m in chain if norm(m) in names]
     if not cands:
         return None, "Ollama at %s has none of %s" % (ollama_url(), ", ".join(chain))
