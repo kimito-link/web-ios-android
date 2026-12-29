@@ -1,0 +1,31 @@
+{
+  "reviewedSha": "f8c797aaf76f917dcb8da95d701c4b7be4a6ad00",
+  "base": "6f7084f860b55424eb362cac7ff5345c5e9c0d53",
+  "at": "2026-12-29T11:36:56+00:00",
+  "fixedBy": "claude",
+  "what": "job-runner: 再起動で切れた仕事を inbox に戻す",
+  "why": "会社PCの再起動で #439 が取り残された",
+  "focus": "再起動していないのに戻してしまう誤判定・2回目で止まるか",
+  "files": [
+    "docs/ai-workflows/tools/job-runner.py",
+    "docs/ai-workflows/tools/test_job_runner_reboot.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

@@ -305,9 +305,88 @@ def running_state(entries, now):
     return active, stale, ignored
 
 
-def scan_running(running, failed, now=None):
-    """Move stale markers to failed/ with a result note; return the names of jobs really running."""
+# ---- A reboot must not strand a job (2026-12-29) ----
+# 会社PCが重くなり再起動した（12/29 20:30 JST、web-health-check-app #439 の作業中）。running/ の印は残り、
+# 次の回からは「another job is running」で timeout+15分（約75分）止まり、そのあと failed/ に移るだけで
+# Issue は agy-queued のまま誰も取り直さなかった。印に PC の起動時刻を書き、起動時刻が変わっていたら
+# その場で inbox/ に戻す（この PC が札で勝った仕事なので、そのままやり直す）。やり直しは1回だけ。
+BOOT_KEY = "runner-boot"
+REQUEUED_KEY = "reboot-requeued"
+BOOT_TOLERANCE_SEC = 120
+
+
+def boot_time():
+    """この PC が起動した時刻（epoch 秒）。分からなければ None。"""
+    try:
+        if os.name == "nt":
+            import ctypes
+            ticks = ctypes.windll.kernel32.GetTickCount64
+            ticks.restype = ctypes.c_ulonglong
+            return int(time.time() - ticks() / 1000.0)
+        with open("/proc/uptime", encoding="ascii") as f:
+            return int(time.time() - float(f.read().split()[0]))
+    except Exception:
+        return None
+
+
+def mark_boot(text, boot):
+    """running/ の印の先頭に起動時刻を書く（既にあれば書き換える）。"""
+    if boot is None:
+        return text
+    meta, _ = parse_job(text)
+    head, sep, rest = text.partition("\n\n")
+    if meta:
+        lines = [ln for ln in head.splitlines() if not ln.lower().startswith(BOOT_KEY + ":")]
+        return "%s: %d\n%s%s%s" % (BOOT_KEY, boot, "\n".join(lines), sep, rest)
+    return "%s: %d\n\n%s" % (BOOT_KEY, boot, text)
+
+
+def started_before_reboot(text, boot):
+    """印の起動時刻が今の起動時刻と違う（＝実行していた PC はもう再起動した）か。"""
+    if boot is None:
+        return False
+    meta, _ = parse_job(text or "")
+    try:
+        return abs(int(meta.get(BOOT_KEY, "")) - boot) > BOOT_TOLERANCE_SEC
+    except ValueError:
+        return False
+
+
+def requeue_text(text):
+    """inbox/ に戻すときの本文: 起動時刻を外し、やり直し済みの印を付ける。"""
+    head, sep, rest = text.partition("\n\n")
+    lines = [ln for ln in head.splitlines() if not ln.lower().startswith(BOOT_KEY + ":")]
+    lines.append("%s: 1" % REQUEUED_KEY)
+    return "\n".join(lines) + "\n\n" + rest
+
+
+def scan_running(running, failed, now=None, boot=None, inbox=None):
+    """Move stale markers to failed/ with a result note; return the names of jobs really running.
+    boot と inbox を渡すと、再起動の前から残っていた印を inbox/ に戻す（1回だけ。2回目は failed/）。"""
     now = time.time() if now is None else now
+    if inbox is not None:
+        for n in sorted(os.listdir(running)):
+            p = os.path.join(running, n)
+            if not (n.endswith(".md") and os.path.isfile(p)):
+                continue
+            try:
+                text = open(p, encoding="utf-8", errors="replace").read()
+            except OSError:
+                continue
+            if not started_before_reboot(text, boot):
+                continue
+            meta, _ = parse_job(text)
+            if meta.get(REQUEUED_KEY):
+                shutil.move(p, os.path.join(failed, n))
+                open(os.path.join(failed, n[:-3] + ".result.md"), "w", encoding="utf-8").write(
+                    "# result: %s\n\n- status: failed (the PC rebooted during this job twice; moved on %s)\n"
+                    % (n, time.strftime("%Y-%m-%d %H:%M")))
+                print("job cut by a reboot again; moved to failed/: %s" % n)
+                continue
+            with open(os.path.join(inbox, n), "w", encoding="utf-8", newline="\n") as f:
+                f.write(requeue_text(text))
+            os.remove(p)
+            print("job cut by a reboot; put back in inbox/ to run again: %s" % n)
     entries = []
     for n in os.listdir(running):
         p = os.path.join(running, n)
@@ -1011,7 +1090,8 @@ def main():
         else:
             print("paused until %s (%s exists); skip" % (time.strftime("%Y-%m-%d %H:%M", time.localtime(resume_at)), paused))
             return 0
-    if scan_running(running, failed):
+    boot = boot_time()
+    if scan_running(running, failed, boot=boot, inbox=inbox):
         print("another job is running; skip")
         return 0
     if a.issues:
@@ -1034,7 +1114,10 @@ def main():
     src = os.path.join(inbox, name); run = os.path.join(running, name)
     shutil.move(src, run)
     os.utime(run, None)  # a rename keeps the inbox file's old mtime; the stale check counts from the start of the run
-    meta, task = parse_job(open(run, encoding="utf-8").read())
+    run_text = open(run, encoding="utf-8").read()
+    meta, task = parse_job(run_text)
+    with open(run, "w", encoding="utf-8", newline="\n") as f:  # 再起動で切れたと次の回が分かるように（上の BOOT_KEY）
+        f.write(mark_boot(run_text, boot))
     orig_task = task
     cwd = meta.get("cwd") or a.root
     allowed_here = {b.strip() for b in (a.brains or "").split(",") if b.strip()}
