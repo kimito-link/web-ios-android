@@ -31,7 +31,7 @@ Failure signatures treated as "try the next brain": non-zero exit, timeout, or o
 Full output: %LOCALAPPDATA%\\llm-proxy\\runs\\<timestamp>-<brain>.log. Canonical copy: web-ios-android/docs/ai-workflows/tools/.
 Secrets: none here. Keys come from user env vars DASHSCOPE_API_KEY / CF_WORKERS_AI_TOKEN / OPENCODE_API_KEY etc.
 """
-import argparse, datetime, json, os, re, subprocess, sys, time, urllib.request
+import argparse, contextlib, datetime, json, math, os, re, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import win_subprocess  # child processes without a black console window (Issue #482)
 import gh_commit  # 署名鍵が無い PC では GitHub 側で commit する（#454・2026-12-24 ノートPC）
@@ -1645,8 +1645,14 @@ def auto_chain(now=None, ledger=None):
     return chain
 
 
-def run_one(brain, task, cwd, allowed, timeout, model=None):
+def run_one(brain, task, cwd, allowed, timeout, model=None, _gated=False):
     """Returns (ok, info, output, model). ok is None when the brain was skipped before running."""
+    if brain == "local" and not _gated:
+        try:
+            with ollama_gate():  # memory check and run under one lock (#589)
+                return run_one(brain, task, cwd, allowed, timeout, model, _gated=True)
+        except RuntimeError as e:
+            return None, "local: " + str(e), "", None
     if brain == "muse":
         reason = muse_unavailable(model)
         if reason:
@@ -1681,6 +1687,11 @@ def run_one(brain, task, cwd, allowed, timeout, model=None):
         model = pick_alibaba_model(model)
         if not model:
             return None, "all Alibaba quotas exhausted", "", None
+    if brain == "local":
+        # Memory gate before the model loads (#589): never spill a model into a remote PC's RAM, nor into ours when short.
+        model, why = pick_fitting_model(LOCAL_AGENT_CHAIN, model)
+        if not model:
+            return None, "local: " + why, "", None
     if brain == "hydrogen" and not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_GENERATIVE_AI_API_KEY")):
         return None, "GEMINI_API_KEY not set", "", None
     if brain == "sakura" and not os.environ.get("SAKURA_AI_ENGINE_TOKEN"):
@@ -2370,9 +2381,175 @@ def pick_local_agent_model(installed=None):
     return next((m for m in LOCAL_AGENT_CHAIN if norm(m) in names), LOCAL_AGENT_CHAIN[0])
 
 
+# ---- Memory gate for Ollama models (Issue #589, 2026-12-29) -----------------------------------------------------------
+# The company PC froze (taskbar dead, git/gh failing with 0xc0000142): qwen4:35b-a3b (34GB) fits only ~8GB in the
+# RTX 4070 Ti, so ~26GB spilled into RAM on top of Chrome, commit 94%. It was loaded by the notebook over Tailscale
+# (DISPATCH_OLLAMA_URL), and heavy_slot only guards the caller's PC. So the caller decides here, before the model loads:
+#   - remote Ollama: only models that fit the remote GPU (DISPATCH_OLLAMA_REMOTE_VRAM_GB, default 12 = the company PC).
+#     The caller cannot see the remote PC's free memory, so a spilling model is never sent there.
+#   - this PC: a spilling model only when free RAM after the spill stays >= OLLAMA_RESERVE_GB and commit stays < 85%.
+# templates/pc-janitor/ollama-memory-guard.ps1 on the GPU PC unloads a spilled model later; this gate stops the load.
+OLLAMA_RESERVE_GB = 16       # same as ollama-memory-guard.ps1 ReserveGB
+OLLAMA_COMMIT_LIMIT_PCT = 85  # same as ollama-memory-guard.ps1 UnloadCommitPct
+# The weights are not all a model needs: the KV cache for num_ctx 16384 (ollama_chat) and CUDA buffers come on top
+# (codex 2026-12-29). Counted as a fixed margin so an 11GB model is not sent to a 12GB GPU.
+OLLAMA_RUNTIME_GB = 2
+OLLAMA_NUM_CTX = 16384  # ollama_chat asks for this context; a model loaded with less is reloaded bigger
+
+
+def ollama_is_local(url=None):
+    host = urllib.parse.urlparse(url or ollama_url()).hostname or ""
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
+def ollama_model_sizes(fetch=None):
+    """{name: size in GB} from /api/tags; {} when Ollama is down."""
+    try:
+        raw = (fetch or (lambda u: urllib.request.urlopen(u, timeout=5).read().decode("utf-8")))(ollama_url() + "/api/tags")
+        return {m.get("name", ""): m.get("size", 0) / 1e9 for m in json.loads(raw).get("models", [])}
+    except Exception:
+        return {}
+
+
+def ollama_loaded(fetch=None):
+    """{name: context_length} of models Ollama holds in memory now (/api/ps); empty when down."""
+    try:
+        raw = (fetch or (lambda u: urllib.request.urlopen(u, timeout=5).read().decode("utf-8")))(ollama_url() + "/api/ps")
+        return {m.get("name", ""): m.get("context_length") or 0 for m in json.loads(raw).get("models", [])}
+    except Exception:
+        return {}
+
+
+def local_vram_gb(run=None):
+    """Free VRAM of this PC's first NVIDIA GPU in GB (the desktop and other apps hold some; codex 2026-12-29);
+    0 when there is none (then a model lives in RAM entirely)."""
+    try:
+        r = (run or win_subprocess.run)(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                                        capture_output=True, text=True, timeout=10)
+        return float(r.stdout.strip().splitlines()[0]) / 1024 if r.returncode == 0 and r.stdout.strip() else 0.0
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return 0.0
+
+
+def local_memory():
+    """(free RAM GB, commit GB used, commit GB limit) of this PC, or None when it cannot be read."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong), ("totalPhys", ctypes.c_ulonglong),
+                            ("availPhys", ctypes.c_ulonglong), ("totalPage", ctypes.c_ulonglong),
+                            ("availPage", ctypes.c_ulonglong), ("totalVirt", ctypes.c_ulonglong),
+                            ("availVirt", ctypes.c_ulonglong), ("availExtVirt", ctypes.c_ulonglong)]
+            ms = MS(); ms.len = ctypes.sizeof(MS)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+                return None
+            g = 1024 ** 3
+            return ms.availPhys / g, (ms.totalPage - ms.availPage) / g, ms.totalPage / g
+        info = {}
+        with open("/proc/meminfo") as fh:
+            for ln in fh:
+                k, v = ln.split(":", 1)
+                info[k] = int(v.split()[0]) / 1024 ** 2
+        return info["MemAvailable"], info["Committed_AS"], info["CommitLimit"]
+    except Exception:
+        return None
+
+
+def ollama_fit_reason(model, size_gb, local, vram_gb, memory, remote_vram_gb):
+    """Why this model must not be loaded now, or None when it may. Pure: every input is given."""
+    if not (isinstance(size_gb, (int, float)) and math.isfinite(size_gb) and size_gb > 0):  # 0, None, nan (codex)
+        return f"{model}: Ollama reported no size, so it cannot be checked against memory (#589)"  # fail closed (codex)
+    need = size_gb + OLLAMA_RUNTIME_GB
+    if not local:
+        if need > remote_vram_gb:
+            return (f"{model} needs {need:.0f}GB with its context but the remote GPU holds {remote_vram_gb:.0f}GB; it would "
+                    f"spill {need - remote_vram_gb:.0f}GB into that PC's RAM (#589). Use a model that fits, or run on that PC")
+        return None
+    spill = need - vram_gb
+    if spill <= 0:
+        return None  # fits the GPU entirely; any spill at all is checked against free memory (codex 2026-12-29)
+    if memory is None:
+        return f"{model} would spill {spill:.0f}GB into RAM and this PC's free memory cannot be read (#589)"
+    free, used, limit = memory
+    if free - spill < OLLAMA_RESERVE_GB or (limit and (used + spill) / limit * 100 >= OLLAMA_COMMIT_LIMIT_PCT):
+        return (f"{model} would spill {spill:.0f}GB into RAM; free {free:.0f}GB, commit {used:.0f}/{limit:.0f}GB "
+                f"would pass the {OLLAMA_RESERVE_GB}GB reserve or {OLLAMA_COMMIT_LIMIT_PCT}% (#589)")
+    return None
+
+
+def remote_vram_gb():
+    """DISPATCH_OLLAMA_REMOTE_VRAM_GB (default 12 = the company PC). A value that is not a positive number counts as 0,
+    so every model is refused with a message naming the size instead of slipping through as nan (codex 2026-12-30)."""
+    try:
+        v = float(os.environ.get("DISPATCH_OLLAMA_REMOTE_VRAM_GB", "12"))
+    except ValueError:
+        return 0.0
+    return v if math.isfinite(v) and v > 0 else 0.0
+
+
+def ollama_fit_now(model, sizes=None, loaded=None):
+    """ollama_fit_reason with this run's real values."""
+    sizes = ollama_model_sizes() if sizes is None else sizes
+    norm = lambda n: n if ":" in n else n + ":latest"
+    size = next((s for n, s in sizes.items() if norm(n) == norm(model)), 0)
+    local = ollama_is_local()
+    loaded = ollama_loaded() if loaded is None else loaded
+    if local and loaded.get(norm(model), 0) >= OLLAMA_NUM_CTX:
+        # already in memory with a big enough context: its RAM is already counted in "free". Loaded with a smaller
+        # context, Ollama reloads it with a bigger KV cache, so it is checked like a new load (codex 2026-12-30)
+        return None
+    return ollama_fit_reason(model, size, local, local_vram_gb() if local else 0, local_memory() if local else None,
+                             remote_vram_gb())
+
+
+@contextlib.contextmanager
+def ollama_gate(wait_timeout=7200, poll=2.0):
+    """One Ollama job at a time on this PC, held from the memory check until the job ends, so two dispatches cannot
+    both pass the check and then load two spilling models together (codex 2026-12-29). Remote Ollama needs no gate:
+    nothing that spills is ever sent there."""
+    if not ollama_is_local():
+        yield
+        return
+    d = os.path.join(tempfile.gettempdir(), "ollama-gate")
+    t0 = time.time()
+    path = heavy_slot.try_acquire(1, "ollama-gate", d=d)
+    while path is None and time.time() - t0 < wait_timeout:
+        time.sleep(poll)
+        path = heavy_slot.try_acquire(1, "ollama-gate", d=d)
+    if path is None:
+        raise RuntimeError(f"another Ollama job held the gate for {wait_timeout}s ({d})")
+    try:
+        yield
+    finally:
+        heavy_slot.release(path)
+
+
+def pick_fitting_model(chain, preferred=None, sizes=None):
+    """(model, None) for the first installed model that may load now, else (None, why). A named model is not swapped."""
+    sizes = ollama_model_sizes() if sizes is None else sizes
+    if not sizes:
+        return None, f"Ollama at {ollama_url()} is down or has no models"
+    norm = lambda n: n if ":" in n else n + ":latest"
+    names = {norm(n) for n in sizes}
+    if preferred and norm(preferred) not in names:
+        return None, f"{preferred} is not installed in Ollama at {ollama_url()}"
+    cands = [preferred] if preferred else [m for m in chain if norm(m) in names]
+    if not cands:
+        return None, "Ollama at %s has none of %s" % (ollama_url(), ", ".join(chain))
+    reasons = []
+    for m in cands:
+        why = ollama_fit_now(m, sizes)
+        if not why:
+            return m, None
+        reasons.append(why)
+    return None, "; ".join(reasons)
+
+
 def ollama_chat(model, prompt):
     body = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False,
-            "options": {"temperature": 0.2, "num_ctx": 16384}}
+            "options": {"temperature": 0.2, "num_ctx": OLLAMA_NUM_CTX}}
     req = urllib.request.Request(ollama_url() + "/api/chat", data=json.dumps(body).encode(), headers={"content-type": "application/json"})
     r = json.load(urllib.request.urlopen(req, timeout=TIMEOUTS["ollama"]))
     return r["message"]["content"]
@@ -2398,10 +2575,17 @@ def gemini_text(model, prompt):
 def file_brain(brain, model=None):
     """(ask(prompt)->text, model) for a FILE_CHAIN brain, or (None, reason) when it cannot run here."""
     if brain == "ollama":
-        m = pick_ollama_model(model)
+        m, why = pick_fitting_model(OLLAMA_CODER_CHAIN, model)  # memory gate before the model loads (#589)
         if not m:
-            return None, "Ollama at %s has none of %s" % (ollama_url(), ", ".join(OLLAMA_CODER_CHAIN))
-        return (lambda p: ollama_chat(m, p)), m
+            return None, why
+
+        def ask(prompt):
+            with ollama_gate():  # check again under the lock: another job may have loaded a model meanwhile
+                again = ollama_fit_now(m)
+                if again:
+                    raise RuntimeError(again)
+                return ollama_chat(m, prompt)
+        return ask, m
     if brain == "groq":
         if not os.environ.get("GROQ_API_KEY"):
             return None, "GROQ_API_KEY not set"

@@ -314,6 +314,7 @@ ChatGPT の team プラン（**もう払っている定額**・Claude と別の�
   5. 下の階層に書けない（#340、Windows のサンドボックス）の切り分けは `python docs/ai-workflows/tools/codex-write-probe.py`（AI が Remote Control で会社PCに走らせる。新しい worktree で3か所に書かせ、前後の icacls と結果を `runs\codex-write-probe-*.json` に残す。Windows 以外では何もしない）
   - チームの「ワークスペースの利用設定を確認」は、5時間・週の枠を使い切った後にワークスペースのクレジット（[Business のクレジットと上限](https://help.openai.com/en/articles/20001155-managing-credits-and-spend-controls-in-chatgpt-business)）も無い／上限に達したときの文と見ている（推測。戻り時刻が出ないので2の段階待ち）。クレジットはお金なので、自動がクレジットに入る前に2で止める。テスト: `test_dispatch_codex.py`
 - 2台目PC（レッツノート）で dispatch を回すときは、環境変数 `DISPATCH_OLLAMA_URL=http://<会社PCの Tailscale 名>:11434` で会社PCの GPU を借りる（レッツノート内蔵GPUの Qwen3-8B は 8.4tok/s と遅い）。
+  ★ただし借りられるのは**会社PCのグラボ（12GB）に収まるモデルだけ**（2026-12-29 #589）。35b はグラボから約26GBあふれて会社PCのメモリを食い、タスクバーまで固まった。dispatch はモデルを読み込ませる前に止める（離れたPCへは `DISPATCH_OLLAMA_REMOTE_VRAM_GB`（既定12）を超えるモデルを送らない。自分のPCでは、あふれる分を引いても空き16GB・予約85%未満のときだけ）。会社PC側では `templates/pc-janitor/ollama-memory-guard.ps1` が15分ごとに、あふれたモデルを外す。
 - 無料APIの枠を増やすための複数アカウントは規約違反なので使わない。
 
 **枠を見る目安**（「設定 > 使用量」 https://claude.ai/settings/usage ）。★2026-11-25 から下の50%・70%は hook が数字から自動で判定して各セッションに知らせる（§1g）。人も AI も画面を見に行かなくてよい

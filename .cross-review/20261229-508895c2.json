@@ -1,0 +1,49 @@
+{
+  "reviewedSha": "508895c2bbf0c9bce3300ebe7a6dba8373c21cea",
+  "base": "04f5082d81c9b5d4d57007fda0c8f212b95a08e3",
+  "at": "2026-12-29T13:17:21+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch.py のモデル読み込み前メモリ門（前回指摘2件を反映済み）",
+  "why": "会社PCで35bが26GBをRAMにあふれさせ固まった。読み込ませたのはノートPCの dispatch --brain local",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261229-e58ceff5.json",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_ollama_fit.py"
+  ],
+  "reviewers": [
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 366,
+      "log": "20261229-221101-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2416,
+          "reason": "`memory.total`（総VRAM）だけを使い、使用中VRAMや他モデルの占有分を差し引かないため、実空きVRAMを超えるモデルでもRAMへの退避を許可し得る。",
+          "handled": "直した: 自分のPCは nvidia-smi の memory.free で測る（テスト test_local_vram_reads_free_not_total）。離れたPCの空きは読めないので GPU 全体に入らないものを送らない（20261230-8aff04c8.json 参照）"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2399,
+          "reason": "`/api/tags` のモデル容量だけを判定し、`num_ctx=16384` のKVキャッシュなど実行時VRAM使用量を見積もらないため、容量がVRAM以下でもロード時にRAMへあふれ得る。",
+          "handled": "直した: OLLAMA_RUNTIME_GB=2 を重みに足して判定する。テスト test_remote_counts_context_on_top_of_weights"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2451,
+          "reason": "モデル容量が欠落・0の場合に安全と判定して検査を通すため、実サイズ不明のモデルが無検査で読み込まれ得る。",
+          "handled": "直した: 容量が無い・0のモデルは判定できないので断る（fail closed）。テスト test_unknown_size_is_refused"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

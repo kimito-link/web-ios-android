@@ -1,0 +1,53 @@
+{
+  "reviewedSha": "a3a89edc64fa51d52e6193a92d98716e9207fe08",
+  "base": "adaf32c0680fd6ae07a924ac602fa6fbe0ca0322",
+  "at": "2026-12-29T16:53:58+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch.py に Ollama のメモリ判定と1枠の鍵 ollama_gate を足した。前回までの指摘と扱いは .cross-review/2026122[9]-*.json と 20261230-*.json の handled 参照",
+  "why": "ノートPCの dispatch --brain local が会社PCの12GB GPUに入らない35bモデルを読ませ、RAMにあふれてPCが固まった(#589)。読ませる前に入口で断る",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261229-508895c2.json",
+    ".cross-review/20261229-d503a7af.json",
+    ".cross-review/20261229-e58ceff5.json",
+    ".cross-review/20261230-5982e490.json",
+    ".cross-review/20261230-8aff04c8.json",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_ollama_fit.py"
+  ],
+  "reviewers": [
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 229,
+      "log": "20261230-014959-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2466,
+          "reason": "遠隔GPUの実空きVRAMを見ず総容量だけで判定し、2512行で排他も無効なため、他プロセス使用中にRAM退避するロードを許可し得る。",
+          "handled": "見送り: 前回まで(20261230-8aff04c8.json ほか)と同じ。離れたPCの空きは呼ぶ側から読めず、Ollama 本体はGPU全体に入るモデルなら他を外すか待ってから載せる。GPU全体に入らないものを送らないのが入口の限界で、あふれた分は会社PCの ollama-memory-guard が外す"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2409,
+          "reason": "Ollamaの`size`を有限・正数検証しておらず、`NaN`では比較がすべて偽になり、容量不明モデルを安全と判定し得る。",
+          "handled": "直した: 容量が有限の正の数でなければ（0・None・nan）判定できないとして断る。テスト test_nan_size_is_refused"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2517,
+          "reason": "ゲートのロックに子プロセスPIDを記録しないため、親dispatch終了後も子が動く間にロックがstale扱いされ、同時ロードを許可し得る。",
+          "handled": "見送り: 親が先に終わって子が残っても、子が読ませたモデルは /api/ps と空きメモリに出るので、次の仕事の判定はその分を使用中として数える（読み込み済みは文脈が足りるときだけ素通し）。鍵が外れても、あふれる読み込みは判定で止まる"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

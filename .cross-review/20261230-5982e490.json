@@ -1,0 +1,45 @@
+{
+  "reviewedSha": "5982e490d27b52e906c12dfa7c422e110e9dcc3b",
+  "base": "04f5082d81c9b5d4d57007fda0c8f212b95a08e3",
+  "at": "2026-12-29T16:36:37+00:00",
+  "fixedBy": "claude",
+  "what": "dispatch.py に Ollama のメモリ判定(文脈2GBの上乗せ・空きVRAM・読み込み済みの文脈長)と1枠の鍵 ollama_gate を足した。前回の指摘は .cross-review/20261230-8aff04c8.json の handled 参照",
+  "why": "ノートPCの dispatch --brain local が会社PCの12GB GPUに入らない35bモデルを読ませ、RAMにあふれてPCが固まった(#589)。読ませる前に入口で断る",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261229-508895c2.json",
+    ".cross-review/20261229-d503a7af.json",
+    ".cross-review/20261229-e58ceff5.json",
+    ".cross-review/20261230-8aff04c8.json",
+    "docs/ai-workflows/MULTI-BRAIN-HOWTO.md",
+    "docs/ai-workflows/tools/dispatch.py",
+    "docs/ai-workflows/tools/test_dispatch_ollama_fit.py"
+  ],
+  "reviewers": [
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 1328,
+      "log": "20261230-011421-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2465,
+          "reason": "遠隔Ollamaでは総VRAMの固定値だけを比較し、既存モデルや同時実行による空きVRAMを検査せず、2502行で排他も無効にしているため、実際にはRAM退避するロードを許可し得る。",
+          "handled": "見送り: 前回(20261230-8aff04c8.json)と同じ。離れたPCの空きは呼ぶ側から読めず、Ollama 本体はGPU全体に入るモデルなら他を外すか待ってから載せる。GPU全体に入らないものを送らないのが入口の限界で、あふれた分は会社PCの ollama-memory-guard が外す"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/dispatch.py",
+          "line": 2494,
+          "reason": "`DISPATCH_OLLAMA_REMOTE_VRAM_GB` を検証せず `float()` 変換しており、無効値でdispatchが例外終了し、`nan` 等では遠隔モデルの容量判定をすり抜ける。",
+          "handled": "直した: remote_vram_gb() で数でない・nan・0以下を0GBとして扱い、全モデルを断る(すり抜けも例外終了もしない)。テスト test_bad_remote_vram_setting_refuses_instead_of_passing"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
