@@ -40,6 +40,14 @@ export const HOOKS = Object.freeze([
   'check-target-file-reachability',
   'check-new-rule-has-machine-check',
   'warn-large-tool-output',
+  // 2026-12-29: 下は recordOutcome を呼んでいたのに許可一覧に無く、記録が黙って捨てられていた（「12/24 の hook が止めた回数0回」は測れていなかっただけ）。
+  // 一覧の漏れは outcome-ledger-core.test.mjs の「recordOutcome を呼ぶ hook は全部ここにある」が赤にする。
+  'guard-decision-recorded',
+  'guard-done-claim',
+  'guard-root-cause',
+  'guard-task-conditions',
+  'guard-unsourced-claim',
+  'nudge-delegate-verifiable',
 ]);
 
 export const DECISIONS = Object.freeze(['deny', 'allow', 'ask', 'warn']);

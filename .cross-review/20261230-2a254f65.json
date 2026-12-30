@@ -1,0 +1,177 @@
+{
+  "reviewedSha": "2a254f65b90cb8014d48377ad8172f4b9889f0d9",
+  "base": "6326db652d40c25ffbbda12d88244a2990e24aac",
+  "at": "2026-12-29T15:58:17+00:00",
+  "fixedBy": "claude",
+  "what": "別AIレビューの指摘を直した: 迂回・止めすぎ・逆順・失敗した add・全角・Windows パス。outcome-ledger-core の許可一覧に記録が捨てられていた hook を足した",
+  "why": "前回のレビュー（.cross-review/20261230-6326db65.json）の指摘への対応",
+  "focus": "直しで新しい穴や誤検知が増えていないか",
+  "files": [
+    ".claude/hooks/guard-task-conditions.mjs",
+    ".claude/hooks/guard-task-conditions.test.mjs",
+    ".claude/hooks/guard-unsourced-claim.mjs",
+    ".claude/hooks/guard-unsourced-claim.test.mjs",
+    ".claude/hooks/lib/outcome-ledger-core.mjs",
+    ".claude/hooks/lib/outcome-ledger-core.test.mjs",
+    ".claude/hooks/lib/record-outcome.mjs",
+    ".claude/hooks/lib/task-conditions.mjs",
+    ".claude/settings.json",
+    ".cross-review/20261230-6326db65.json"
+  ],
+  "reviewers": [
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 944,
+      "log": "20261230-004221-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 33,
+          "reason": "`&` を禁止していないため、`node ... task-conditions.mjs list & submit` が自己呼び出しとして迂回されます。",
+          "handled": "直した: isSelfCall で引用符の外の ; & | 改行 < > と、二重引用符の中の ` $( を拒否（テスト追加）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 44,
+          "reason": "「申請の作業を開始します」「申請を実行します」などを進行文と認識せず、条件未達でも通します。",
+          "handled": "直した: FORWARD_RE に 開始し/実行し/実施し を追加（テスト追加）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 129,
+          "reason": "成功した `add` の内容を確認していないため、別件の条件を追加するだけで現在の条件を記録済みとして通します。",
+          "handled": "直した: add の --text が今の本人の発言と8文字以上続けて一致するときだけ記録済みと数える（addMatchesOwn・テスト追加）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/lib/task-conditions.mjs",
+          "line": 75,
+          "reason": "既存の `|申請` や `.*` など空文字に一致する条件を文字列化し、「申請」を止められなくなります。",
+          "handled": "直した: 空に当たる blocks は空の選択肢を外して使う（\"|申請\"→\"申請\"）。\".*\" のように外しても空に当たる形だけ文字そのまま（add は受け付けない）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 85,
+          "reason": "`CLAIM_NUM_RE` が受け付ける全角円記号 `￥` を `numberSeen` が認識せず、既出の `￥200` を未出典として誤検知します。",
+          "handled": "直した: toHalf で ￥→¥・＄→$ にそろえ、資料と返事の双方を同じ形で照合（テスト追加）"
+        }
+      ]
+    },
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 447,
+      "log": "20261230-004220-review-neon.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 33,
+          "reason": "SELF_RE の否定先読みが引用符内の | や && も一律に弾くため、条件が開いた状態で add --blocks \"申請|submit\" や done --check \"a && b\" を呼ぶと自分自身を拒否して詰まる。また単一の & やパス前の \\S* 内の ;/&&/| は通すため node lib/task-conditions.mjs list & npx chrome-webstore-upload submit 等で迂回できる。",
+          "handled": "直した: codex 1件目と同じ isSelfCall。引用符の中の | && は引数として通し、外の & は拒否（テスト追加）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 70,
+          "reason": "メッセージ系ツールのフォールバックを '' に変え inp.options のみ参照するようになったため、{ questions: [{ question, header, options }] } 形式の AskUserQuestion で hay が常に \"\\n\" になり完全に素通りする。",
+          "handled": "直した: AskUserQuestion の questions[].question・header・options[].label/description も見る（テスト追加）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 35,
+          "reason": "CORPUS_UNIT の英字単位に先頭 \\b を付けたため、空白なし表記（月10GB・500MB・60RPM・1000RPD・100req 等）で numberSeen が常に false になり、本人の発言や取得済み資料をそのまま書いても誤検知で止まる。",
+          "handled": "直した: 単位の前の \\b を (?<![a-z]) に替え、10GB・60RPM・100req も一致（テスト追加）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 23,
+          "reason": "LIMIT_RE が (1|１|一)日 の直後に (あたり|に|で|の上限|最大) を必須にしたため、「1日100〜500回使えます」「1日500回利用できます」のように 1日 の直後に数字が来る文が素通りする。",
+          "handled": "直した: LIMIT_RE で「1日」の直後の数字も拾う（テスト追加）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 114,
+          "reason": "不具合報告の除外判定が 〜してから 以外の CONDITION_RE 一致（まだ公開しないで・完全にして 等）にも適用されるため、「まだ公開しないで、エラーを直して」のような条件指示が見逃される。",
+          "handled": "直した: 不具合報告の除外は「〜てから」の形だけに限定（テスト追加）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 29,
+          "reason": "REMAINING_RE の第1分岐は末尾制限が無いため「残りは3件が未解明です」「残りは5件あります」等の途中内訳まで誤検知する。第3分岐の の|に 緩和により「これが全部の原因です」「これで終わりにしません」まで誤検知する。",
+          "handled": "直した: 「残りはN件」は です/。/文末で言い切るときだけ、「これが最後/全部」は の(お願い|依頼|作業…)の形だけに（テスト追加）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 99,
+          "reason": "split が 。\\n の位置で \"\\n\" だけの要素を ss[k + 1] として挟むため、句点直後に改行して書いた 未確認: が効かず誤検知する。",
+          "handled": "直した: 文の分割で空白だけの要素を外し、直後の行の「未確認:」が効く（テスト追加）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 32,
+          "reason": "SOURCE_RE が最初の空白までしか切り出さないため、ラベルに空白を含む 出典: [API Docs](https://example.com/p) 等は URL を抽出できず誤検知する。",
+          "handled": "直した: SOURCE_RE が [ラベル](URL) を空白込みで1つとして読む（テスト追加）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 55,
+          "reason": "DO_FIRST_RE が否定を見ずに即拒否するため「申請してからでは遅いので先に確認します」等を誤検知する。HOLD_RE から まだ を外したことで「申請はまだなので、先に確認を進めます。」も誤検知し、^\\s*(submit|...) は after の先頭しか見ないため英文（I will submit ...）には機能しない。",
+          "handled": "直した: から の後の では/じゃ/だと は除外、進む言葉は同じ句（、・ので・けど まで）だけを見る、英語は語の前の will/going to 等を見る（テスト追加）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/lib/task-conditions.mjs",
+          "line": 61,
+          "reason": "生成する .agent/.gitignore が .gitignore 自身を含まないため、他リポで .agent/.gitignore が未追跡ファイルとして残る。",
+          "handled": "直した: 生成する .agent/.gitignore に .gitignore 自身を入れる"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 85,
+          "reason": "CLAIM_NUM_RE に全角 ￥ を追加したが toHalf と numberSeen が ￥ を扱わないため、資料と返事の双方が ￥500 表記だと一致せず誤検知する。",
+          "handled": "直した: codex 5件目と同じ（toHalf で ￥ をそろえる）"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/lib/record-outcome.mjs",
+          "line": 127,
+          "reason": "!repoRoot の経路では共有台帳側の重複判定を行わないため、リポ外セッションや Windows の /c/... 形式の input.cwd では共有台帳への二重記録が残る。",
+          "handled": "直した: リポが無いときは共有台帳の末尾で重複を見てから書く（appendShared dedupe）、cwd は normalizeWindowsPath を通す"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 125,
+          "reason": "PreToolUse では inp.command ?? inp.script を見ているが、Stop の add 検出は inp.command のみ参照しており、PowerShell の script 欄や device_bash 経由の add を記録済みとして認識しない。",
+          "handled": "直した: Stop の add 検出は command ?? script を見て、道具名を問わない（device_bash・PowerShell も数える。テスト追加）"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/lib/outcome-ledger-core.test.mjs",
+          "line": 146,
+          "reason": "hook: '...' と const HOOK = '...' しか抽出せず、抽出結果が空配列でも失敗しないため、ダブルクォート・数字入りフック名・別変数名の HOOKS 漏れを検出できない。",
+          "handled": "直した: 名前の抽出を二重引用符・数字・*HOOK* 変数名まで広げ、recordOutcome を呼ぶのに名前が取れないファイルは赤にする"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

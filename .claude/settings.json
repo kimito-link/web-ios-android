@@ -519,6 +519,28 @@
             "statusMessage": "表面的な直しで終えていないかのチェック中..."
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell|AskUserQuestion|mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision|mcp__hearthbot__message_thread|mcp__hearthbot__message_coordinator|mcp__hearthbot__start_remote_control|mcp__claude-code-remote__send_message|mcp__claude-in-chrome__.*|mcp__remote-devices__Claude_Browser__.*|mcp__remote-devices__computer_.*|mcp__remote-devices__device_bash|mcp__Claude_Browser__.*|mcp__computer-use__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-task-conditions.mjs\"",
+            "timeout": 10,
+            "statusMessage": "本人の作業の条件が済んでいるか確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-unsourced-claim.mjs\"",
+            "timeout": 10,
+            "statusMessage": "数字・残り件数を確かめずに書いていないか確認中..."
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -577,6 +599,15 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-decisions-for-task.mjs\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-task-conditions.mjs\"",
             "timeout": 10
           }
         ]
@@ -645,6 +676,16 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-done-claim.mjs\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-task-conditions.mjs\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-unsourced-claim.mjs\"",
             "timeout": 10
           }
         ]

@@ -17,6 +17,7 @@
 import { appendFileSync, existsSync, mkdirSync, openSync, readSync, fstatSync, closeSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { appendIfNew, makeRecord, parseLedger } from './outcome-ledger-core.mjs';
+import { normalizeWindowsPath } from './transcript-reads.mjs';
 
 // ★100年設計(hot path を無限肥大させない): 台帳は追記専用で永続に伸びるが、冪等判定は
 //   「同じ session_id の同じ tool_use_id を二度数えない」だけで、重複は常に時間的に隣接する
@@ -89,17 +90,32 @@ export function ensureSelfIgnored(/** @type {string} */ dir) {
  * @param {{ hook: string, reasonCategory: string, decision?: string }} meta
  * @returns {{ recorded: boolean, reason: string }}
  */
+/** 共有フォルダ（既定 /mnt/project-files。HOOK_OUTCOME_SHARED_DIR で変える・空で止める）があれば .agent/hook-outcomes.jsonl に追記。 */
+export function appendShared(record, { dedupe = false } = {}) {
+  try {
+    const dir = process.env.HOOK_OUTCOME_SHARED_DIR ?? '/mnt/project-files';
+    if (!dir || process.env.VITEST || !existsSync(dir)) return false; // テストの記録で本物の台帳を汚さない
+    const p = join(dir, '.agent', 'hook-outcomes.jsonl');
+    // リポの台帳が無いとき（リポの外のセッション）は、共有の台帳の末尾で重複を見る（2026-12-30 別AIレビュー）
+    if (dedupe && existsSync(p) && !appendIfNew(parseLedger(readLedgerTailText(p)), record).added) return false;
+    mkdirSync(dirname(p), { recursive: true });
+    appendFileSync(p, JSON.stringify(record) + '\n', 'utf8'); // 台帳の形（KEYS）を変えない＝report-hook-outcomes でそのまま数えられる
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function recordOutcome(input, meta) {
   try {
     if (process.env.HOOK_OUTCOME_LEDGER_OFF === '1') return { recorded: false, reason: 'disabled' };
     if (!input || typeof input !== 'object') return { recorded: false, reason: 'no-input' };
     const sessionId = typeof input.session_id === 'string' ? input.session_id : '';
     const toolUseId = typeof input.tool_use_id === 'string' ? input.tool_use_id : '';
-    const cwd = typeof input.cwd === 'string' ? input.cwd : process.cwd();
+    const cwd = typeof input.cwd === 'string' ? normalizeWindowsPath(input.cwd) : process.cwd(); // Git Bash の /c/... も（2026-12-30 別AIレビュー）
     if (!sessionId || !toolUseId) return { recorded: false, reason: 'missing-ids' };
 
     const repoRoot = findRepoRoot(cwd);
-    if (!repoRoot) return { recorded: false, reason: 'no-repo' };
 
     const made = makeRecord({
       hook: meta.hook,
@@ -109,6 +125,12 @@ export function recordOutcome(input, meta) {
       reasonCategory: meta.reasonCategory,
     });
     if (!made.ok || !made.record) return { recorded: false, reason: 'invalid-record' };
+    // クラウドのスレッドは作業のリポが使い捨てなので、プロジェクトの共有フォルダにも残す（2026-12-29: クラウドで hook が効いたか測れなかった）。
+    // リポの台帳で重複と分かったものは共有にも書かない（下の appendIfNew の後で書く）。リポが無いときだけここで書く。
+    if (!repoRoot) {
+      appendShared(made.record, { dedupe: true });
+      return { recorded: false, reason: 'no-repo' };
+    }
 
     const ledgerPath = join(repoRoot, '.loop', 'hook-outcomes.jsonl');
     let existing = [];
@@ -124,6 +146,7 @@ export function recordOutcome(input, meta) {
     mkdirSync(dirname(ledgerPath), { recursive: true });
     ensureSelfIgnored(dirname(ledgerPath));
     appendFileSync(ledgerPath, JSON.stringify(made.record) + '\n', 'utf8');
+    appendShared(made.record);
     return { recorded: true, reason: 'ok' };
   } catch {
     // 記録は観測。失敗しても hook の判定は止めない。

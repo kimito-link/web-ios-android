@@ -1,0 +1,236 @@
+{
+  "reviewedSha": "6326db652d40c25ffbbda12d88244a2990e24aac",
+  "base": "a4098253936fd2783f7864235ecfe87067dd5ac3",
+  "at": "2026-12-29T15:28:13+00:00",
+  "fixedBy": "claude",
+  "what": "本人の作業の条件（〜してから）を台帳に書かせ、条件が止める操作の前に拒否する hook と、数字・残り件数を出典なしで言い切る返事を止める hook を足した。hook を画面と誤判定する検査も直した",
+  "why": "言ったことが守られない（完全にしてから申請・1日100〜500回・残りはこれ1つ）",
+  "focus": "誤検知で作業が止まりすぎないか・hook が落ちて作業を止めないか(fail-open)・正規表現の穴",
+  "files": [
+    ".claude/hooks/guard-task-conditions.mjs",
+    ".claude/hooks/guard-task-conditions.test.mjs",
+    ".claude/hooks/guard-unsourced-claim.mjs",
+    ".claude/hooks/guard-unsourced-claim.test.mjs",
+    ".claude/hooks/lib/record-outcome.mjs",
+    ".claude/hooks/lib/task-conditions.mjs",
+    ".claude/settings.json",
+    "AGENTS.md",
+    "decisions.json",
+    "templates/diagnostics/check-real-verification.mjs",
+    "templates/diagnostics/replay-promise-hooks.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 1615,
+      "log": "20261229-233632-review-neon.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "重大",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 62,
+          "reason": "メッセージ系以外の道具では JSON.stringify(inp) 全文に blocks を当てるため、description・パス・セレクタまで拒否され止まりすぎる",
+          "handled": "直した: コマンド系は command だけ、他は description・statusMessage を外して見る（テスト「説明の欄」）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 43,
+          "reason": "FORWARD_RE の汎用 します|しました が経過報告を誤検知し、HOLD_RE の 待・残って・まだ で進む文が素通り。request_decision の options も見落とす",
+          "handled": "直した: します/しました は語の直後だけ・待は待ち/待って/待つ・まだ/残っては外した・「〜してから」の逆順を DO_FIRST_RE で止める・request_decision の options も見る・英語動詞 submit/send/publish/upload を足した"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 60,
+          "reason": "自身の道具を逃がす判定が Bash 限定で PowerShell は自己ロック。SELF_RE が部分一致で list && … で迂回できる",
+          "handled": "直した: 道具だけの呼び出し（つなぎ ; && || | ` $( なし）を Bash・PowerShell の両方で通す SELF_RE に変えた（テスト「つなぎの迂回」）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/lib/record-outcome.mjs",
+          "line": 121,
+          "reason": "outcome-ledger-core の HOOKS に新しい2本が無く、記録が必ず捨てられる",
+          "handled": "直した: HOOKS に新しい2本と、同じく漏れていた guard-decision-recorded・guard-done-claim・guard-root-cause・nudge-delegate-verifiable を足し、漏れを赤にするテストを足した"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 31,
+          "reason": "CORPUS_UNIT の素の / や境目なしの per/call/day/token と小数の扱いで、パス・日付・JSON に偶発一致して素通りする",
+          "handled": "直した: 単位を語の境目つきにし、小数の続きは一致にしない（テストあり）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 22,
+          "reason": "LIMIT_RE の 枠・1日・月に が通常の文に当たり、コードブロックも外さないため誤検知する",
+          "handled": "直した: 「12月1日」「入力枠・枠線」を外し、コードブロックを外してから見る（テストあり）。表は主張を含むので外さない"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 83,
+          "reason": "judgeStop が末尾の user 行で抜けるため、通知の後だと本人の条件を見落とす",
+          "handled": "直した: 本人の言葉がある最後の行まで戻る（テストあり）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 125,
+          "reason": "input.cwd に normalizeWindowsPath を通しておらず、/c/Users/... で台帳の場所を誤る",
+          "handled": "直した: input.cwd に normalizeWindowsPath を通した"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/lib/task-conditions.mjs",
+          "line": 68,
+          "reason": "blocksRegex が空に当たる正規表現をそのまま返し、止められない／全部止める",
+          "handled": "直した: 空に当たる blocks は文字そのままで当て、add では拒否する（テストあり）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 28,
+          "reason": "CONDITION_RE の してから が過去形の不具合報告にも当たる",
+          "handled": "直した: 「〜してから」の直後10字に不具合の言葉（動かな・真っ白・エラー等）があれば条件と見ない（テストあり）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 24,
+          "reason": "i フラグ無し・全角チルダ等が無い・REMAINING_RE が 1 固定でコメントの例「あと2件で終わり」に当たらない",
+          "handled": "直した: i フラグ・全角の～－・¥￥・$ の範囲・全角数字・2件以上の「あと N 件で終わり」・「これで終わり」を足した（テストあり）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 88,
+          "reason": "最初の 出典: しか見ず Markdown リンクを誤拒否し、sourced で返事全体を一括で通す",
+          "handled": "直した: Markdown リンク・` で囲んだ URL を読む。見送り: 出典1つで返事全体を通す点は、数字ごとの出典の対応付けが文の形では決められず誤検知が増えるため"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 54,
+          "reason": "collect が compact 要約・通知でターンを戻し、(R) や 出典: 実測 を誤検知する",
+          "handled": "直した: 本人の言葉があるときだけターンを戻し、compact 要約・通知では戻さない"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/lib/record-outcome.mjs",
+          "line": 99,
+          "reason": "appendShared が KEYS に無い repo を付けて集計で弾かれ、重複判定前に書くので二重記録になる",
+          "handled": "直した: 共有台帳は台帳の形のまま（repo を足さない）で、リポの台帳の重複判定の後に書く"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/settings.json",
+          "line": 530,
+          "reason": "matcher に device_bash・mcp__Claude_Browser__・mcp__computer-use__ が抜けている",
+          "handled": "直した: matcher に mcp__remote-devices__device_bash・mcp__Claude_Browser__.*・mcp__computer-use__.* を足した"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/lib/task-conditions.mjs",
+          "line": 43,
+          "reason": "findRepoRoot が偽 .git を誤認し、.agent/.gitignore を置かないので他リポを汚す",
+          "handled": "直した: .agent/.gitignore を置く。見送り: 偽 .git の誤認は全 hook 共通の findRepoRoot の挙動でこの PR の範囲外"
+        },
+        {
+          "severity": "低",
+          "file": ".claude/hooks/lib/task-conditions.mjs",
+          "line": 96,
+          "reason": "id が Date.now() だけで同じミリ秒に衝突する",
+          "handled": "直した: id に乱数3文字を足した"
+        },
+        {
+          "severity": "低",
+          "file": "templates/diagnostics/replay-promise-hooks.mjs",
+          "line": 58,
+          "reason": "conditionSaid の母数が judgeStop とずれ、readdirSync に try/catch が無い",
+          "handled": "見送り: conditionSaid は母数の参考値で判定に使わない。壊れたリンクは会話記録の置き場所に無く、出れば道具が止まって分かる"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 481,
+      "log": "20261229-233632-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "重大",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 61,
+          "reason": "task-conditions.mjs が含まれるだけで全体を通すため、連結で回避できる",
+          "handled": "直した: neon 3件目と同じ（道具だけの呼び出しだけ通す）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 51,
+          "reason": "HOLD_RE の してから で「申請してから確認します」を止められない",
+          "handled": "直した: DO_FIRST_RE で「申請してから確認します」を止める（テストあり）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 100,
+          "reason": "add の文字列があるだけで成功・結果を見ずに記録済みと判定する",
+          "handled": "直した: add の tool_result が成功（「条件を記録しました」・is_error でない）のときだけ通す（テストあり）"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 27,
+          "reason": "残り件数の正規表現が 1 しか許さない",
+          "handled": "直した: 2件以上の「あと N 件で終わり」も見る。途中の内訳「残り2件は未解明」は再生で誤りが多いので見ない"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 89,
+          "reason": "出典: URL を tool input に含まれるだけで有効とし、取得失敗でも返事全体を通す",
+          "handled": "見送り: 取得の成否は会話ログの形で決められない（読めなかったページも本文が返る）。開いた形跡のある URL に限るところまで"
+        },
+        {
+          "severity": "高",
+          "file": ".claude/hooks/guard-unsourced-claim.mjs",
+          "line": 94,
+          "reason": "別件の 未確認: 1つで全ての残数断定を通す",
+          "handled": "直した: 未確認はその文か直後の文だけに効かせ、(R) は返事全体の未確認では通さない（テストあり）"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/guard-task-conditions.mjs",
+          "line": 88,
+          "reason": "先頭250文字に限定して長い発言の後半の条件を見落とす",
+          "handled": "見送り: 14日の再生で誤りの多くが長い貼り付け文の後半だったため。条件の指示は短い発言の頭に出る"
+        },
+        {
+          "severity": "中",
+          "file": ".claude/hooks/lib/record-outcome.mjs",
+          "line": 126,
+          "reason": "共有台帳への追記を冪等判定より先に行い重複する",
+          "handled": "直した: neon 14件目と同じ"
+        }
+      ]
+    },
+    {
+      "name": "grok",
+      "model": "grok-build",
+      "seconds": 2991,
+      "log": "20261229-233632-review-grok.log",
+      "fenced": true,
+      "status": "unavailable",
+      "reason": "時間切れ (900秒)"
+    }
+  ],
+  "note": "指摘の reason は会社PCの記録（_worktrees/web-ios-android/promise-replay/.cross-review/20261230-6326db65.json）の要約。全文はそちら"
+}

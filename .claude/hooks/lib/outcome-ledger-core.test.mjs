@@ -131,3 +131,23 @@ describe('makeRecord', () => {
     expect(r.record).toBe(null);
   });
 });
+
+describe('許可一覧の漏れ（2026-12-29: guard-done-claim 等の記録が黙って捨てられていた）', () => {
+  it('recordOutcome を呼ぶ hook は全部 HOOKS にある', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join, dirname } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const { HOOKS } = await import('./outcome-ledger-core.mjs');
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const missing = [];
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))) {
+      const src = readFileSync(join(dir, f), 'utf8');
+      if (!/recordOutcome\(/.test(src)) continue;
+      // 引用符・数字入りの名前・別の変数名も拾う。名前が1つも取れないファイルも漏れとして赤にする（2026-12-30 別AIレビュー）
+      const names = [...src.matchAll(/hook:\s*['"`]([a-z0-9-]+)['"`]/g), ...src.matchAll(/const [A-Z_]*HOOK[A-Z_]*\s*=\s*['"`]([a-z0-9-]+)['"`]/g)].map((m) => m[1]);
+      if (!names.length && f !== 'record-outcome.mjs') missing.push(`${f}: hook の名前が読み取れない`);
+      for (const n of names) if (!HOOKS.includes(n)) missing.push(`${f}: ${n}`);
+    }
+    expect(missing).toEqual([]);
+  });
+});
