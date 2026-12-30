@@ -1,0 +1,79 @@
+{
+  "reviewedSha": "a2a933e8020a5792332f8f23a18d46027f9711fd",
+  "base": "a1cd7a29231797a063394e78db1f809cc4092ec6",
+  "at": "2026-12-29T19:41:50+00:00",
+  "fixedBy": "grok",
+  "what": "別セッションの push をレビュー役の約束違反にしない",
+  "why": "origin の全枝を比べると、同じ commit を出した別セッションまで push したと誤判定する（Issue 524 と 534）",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "docs/ai-rules/24_CROSS_AI_REVIEW.md",
+    "docs/ai-workflows/tools/cross_review.py",
+    "docs/ai-workflows/tools/test_cross_review.py"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 256,
+      "log": "20261230-043724-review-neon.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 137,
+          "reason": "`hooks/pre-push` を `open(..., \"w\")` で書くだけで実行権限（`os.chmod(..., 0o755)` 等）を付けておらず、Linux/macOS では Git が非実行ファイルを無視するため hook が一度も走らず `pushed.txt` が作られない。`.github/workflows/verify.yml:53,73` は `ubuntu-latest` で `test_cross_review.py` を実行し `Captures` も Linux で skip されないため、`test_push_from_this_process_during_review_is_still_a_violation` が CI で失敗する。",
+          "handled": "直した: pre-push を 0o755 にした。Unix ではこれがないと hook が無視される"
+        },
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 505,
+          "reason": "`reviewer_env()` 内で `dispatch.block_outward(env)` が `https://`・`http://`・`git@`・`ssh://` を存在しないスキーム `no-push-from-dispatch://blocked/` へ `pushInsteadOf` で書き換えているため、実際の GitHub リモートへの `git push` は `pre-push` hook 呼び出し前（リモート参照取得の transport 解決段階）でエラー終了する。結果として `pre-push` が実行されず `pushes_recorded(trace)` が空のままとなり、実リモートへの push 試行を `violated` として検知できない（`test_cross_review.py:281-283` はローカルパス `origin.git` を使うため `pushInsteadOf` が発動せず見落としている）。",
+          "handled": "直した: https は偽 URL が hook より先に落ちるので、そのスキームの remote helper が試行を記録して止める。検査に https の remote を足した"
+        },
+        {
+          "severity": "中",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 495,
+          "reason": "`trace_dir` を `_fresh_dir` ではなく `os.makedirs(trace_dir, exist_ok=True)` で再利用しており、`arm_push_trace`（122〜133行目）も既存の `pushed.txt` を消さず `>> \"$trace\"` で追記する。`finally` の `_rmtree(trace_dir)` は `OSError` を握りつぶす（331・552行目）ため、前回の強制終了や Windows のロック等で `pushed.txt` だけが残った状態で同じ `(repo, sha, name)` を再実行すると、無実の実行が古い記録を読んで `violated` と誤判定される。",
+          "handled": "直した: 記録ファイルを毎回空にしてから始める"
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 144,
+          "reason": "`GIT_CONFIG_PARAMETERS` へ `'core.hooksPath'='%s'` をシングルクォートのエスケープなしで連結しているため、パスに `'` を含むと Git が構文エラーになる。また `reviewer_env()`（109行目）は `GIT_CONFIG_COUNT`/`KEY_`/`VALUE_` のみ除去し `GIT_CONFIG_PARAMETERS` を除去していないため、親プロセスの `GIT_CONFIG_PARAMETERS` がそのまま引き継がれる。",
+          "handled": "直した: パスの単引用符を逃がし、親の GIT_CONFIG_PARAMETERS は渡さない"
+        },
+        {
+          "severity": "低",
+          "file": "docs/ai-rules/24_CROSS_AI_REVIEW.md",
+          "line": 54,
+          "reason": "`origin` の先頭比較をやめて環境変数経由の `pre-push` hook 記録のみにした結果、`git push --no-verify` や `core.hooksPath` / `CROSS_REVIEW_PUSH_TRACE` の上書き・解除で hook を飛ばした push 試行（さらに `block_outward` も外された場合の実際の push）は `violated` にならないが、この新しい限界が「★判定しないこと」に書かれていない。",
+          "handled": "直した: 判定しないことに、git の実体を直接呼んだ push は記録できないと書いた。https は偽 URL で届かない"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 264,
+      "log": "20261230-043725-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "docs/ai-workflows/tools/cross_review.py",
+          "line": 137,
+          "reason": "pre-push フックに実行権限を付けていないため、Unix/Linux の Git ではフックが実行されず、push の記録・停止ができない。",
+          "handled": "直した: pre-push を 0o755 にした"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
