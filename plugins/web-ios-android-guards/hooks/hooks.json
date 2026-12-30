@@ -1,0 +1,685 @@
+{
+  "description": "web-ios-android の決まりを守らせる hook（クラウドのスレッド用）。build-plugin.mjs が .claude/settings.json から作る写し。手で直さない。",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Write(*.ps1)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-console-window.mjs",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Edit(*.ps1)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-console-window.mjs",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Write(*.psm1)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-console-window.mjs",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Edit(*.psm1)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-console-window.mjs",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" require-claude-md-read.mjs",
+            "timeout": 10,
+            "statusMessage": "CLAUDE.md既読チェック中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" check-new-rule-has-machine-check.mjs",
+            "timeout": 10,
+            "statusMessage": "新規ルールの機械検査チェック中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" check-write-preceded-by-search.mjs",
+            "timeout": 10,
+            "statusMessage": "既存実装の検索履歴チェック中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" check-claude-md-budget-ratchet.mjs",
+            "timeout": 10,
+            "statusMessage": "核の予算(ratchet)チェック中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" check-ask-preceded-by-research.mjs",
+            "timeout": 10,
+            "statusMessage": "調査履歴チェック中..."
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion|mcp__hearthbot__post_message|mcp__hearthbot__request_decision|mcp__hearthbot__post_widget|mcp__hearthbot__edit_message",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" check-human-handoff.mjs",
+            "timeout": 10,
+            "statusMessage": "人に手作業を頼む文のチェック中..."
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__hearthbot__post_message|mcp__hearthbot__edit_message",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-done-claim.mjs",
+            "timeout": 10,
+            "statusMessage": "試さず完了と言っていないかのチェック中..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(*push*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*merge*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*workflow*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*secret*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*release*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*-X*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*--method*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*vercel*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*wrangler*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*publish*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-external-actions.mjs",
+            "timeout": 10,
+            "statusMessage": "外向き操作の前提(CLAUDE.md既読・coord・チェック)確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*commit*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-unrequested-removal.mjs",
+            "timeout": 15,
+            "statusMessage": "頼まれていない削除(元々動いていた機能が消えていないか)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*push*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-unrequested-removal.mjs",
+            "timeout": 15,
+            "statusMessage": "頼まれていない削除(元々動いていた機能が消えていないか)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*create*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-unrequested-removal.mjs",
+            "timeout": 15,
+            "statusMessage": "頼まれていない削除(元々動いていた機能が消えていないか)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*ready*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-unrequested-removal.mjs",
+            "timeout": 15,
+            "statusMessage": "頼まれていない削除(元々動いていた機能が消えていないか)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*agent-desktop*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-agent-desktop.mjs",
+            "timeout": 5,
+            "statusMessage": "agent-desktop の危ない使い方(--force・--headed・clipboard-get・版なし導入)を確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(*Start-Process*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-console-window.mjs",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Start-Process*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-console-window.mjs",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*saps *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-console-window.mjs",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*saps *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-console-window.mjs",
+            "timeout": 5,
+            "statusMessage": "黒い窓を開く起動が無いか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*clone*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-scratch-clone.mjs",
+            "timeout": 5,
+            "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*worktree*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-scratch-clone.mjs",
+            "timeout": 5,
+            "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*clone*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-scratch-clone.mjs",
+            "timeout": 5,
+            "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*worktree*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-scratch-clone.mjs",
+            "timeout": 5,
+            "statusMessage": "C:\\tmp へのリポのコピー(clone・worktree)を確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*>*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*mkdir*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*touch*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*tee *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*cp *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*mv *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*--out*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*--dest*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*-o *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*>*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*mkdir*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*New-Item*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Out-File*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Set-Content*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Add-Content*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Copy-Item*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*Move-Item*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*--out*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*-o *)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下に新しいフォルダ・ファイルを作らないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*pr create*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-pr-draft.mjs",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*/pulls*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-pr-draft.mjs",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*pr create*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-pr-draft.mjs",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*/pulls*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-pr-draft.mjs",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "Bash(*rerun*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-pr-draft.mjs",
+            "timeout": 5,
+            "statusMessage": "落ちた検査を直さずに回し直していないか確認中..."
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*rerun*)",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-pr-draft.mjs",
+            "timeout": 5,
+            "statusMessage": "落ちた検査を直さずに回し直していないか確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__(remote-devices__)?Claude_Browser__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" block-local-file-in-ai-browser.mjs",
+            "timeout": 10,
+            "statusMessage": "内蔵ブラウザでローカルHTMLを開かないかチェック中..."
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit|Read|Grep|Glob|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-fable-manual-work.mjs",
+            "timeout": 10,
+            "statusMessage": "Fable が手作業をしていないか確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__claude-in-chrome__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-fit-window.mjs",
+            "timeout": 5,
+            "statusMessage": "Chrome の窓が画面に合っているか確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" nudge-delegate-verifiable.mjs",
+            "timeout": 5,
+            "statusMessage": "ほかの頭脳へ回せる手作業か確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*create_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-pr-draft.mjs",
+            "timeout": 5,
+            "statusMessage": "PR を下書きで出すか確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" inject-decisions-for-task.mjs",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision|mcp__hearthbot__post_widget|AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-root-cause.mjs",
+            "timeout": 10,
+            "statusMessage": "表面的な直しで終えていないかのチェック中..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|AskUserQuestion|mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision|mcp__hearthbot__message_thread|mcp__hearthbot__message_coordinator|mcp__hearthbot__start_remote_control|mcp__claude-code-remote__send_message|mcp__claude-in-chrome__.*|mcp__remote-devices__Claude_Browser__.*|mcp__remote-devices__computer_.*|mcp__remote-devices__device_bash|mcp__Claude_Browser__.*|mcp__computer-use__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-task-conditions.mjs",
+            "timeout": 10,
+            "statusMessage": "本人の作業の条件が済んでいるか確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__request_decision",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-unsourced-claim.mjs",
+            "timeout": 10,
+            "statusMessage": "数字・残り件数を確かめずに書いていないか確認中..."
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" warn-long-running-session.mjs",
+            "timeout": 10,
+            "statusMessage": "セッション経過時間チェック中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" inject-ai-budget-mode.mjs",
+            "timeout": 10,
+            "statusMessage": "AIの残り枠と振り分け先を確認中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" inject-dot-findings.mjs",
+            "timeout": 15,
+            "statusMessage": "dot の指摘(ai-hub#4)を確認中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" inject-pc-disk-low.mjs",
+            "timeout": 5,
+            "statusMessage": "PC の C の空きを確認中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-github-root.mjs",
+            "timeout": 5,
+            "statusMessage": "github 直下の散らかりを確認中..."
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" inject-decisions-for-task.mjs",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-task-conditions.mjs",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" record-session-log.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Grep|WebFetch|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" warn-large-tool-output.mjs",
+            "timeout": 5,
+            "statusMessage": "大きすぎる出力がないか確認中..."
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__remote-devices__computer_open_application|mcp__computer-use__open_application",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-fit-window.mjs",
+            "timeout": 5,
+            "statusMessage": "開いたアプリの窓を画面に合わせる案内..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" nudge-delegate-verifiable.mjs",
+            "timeout": 5,
+            "statusMessage": "ほかの頭脳へ回せる手作業か確認中..."
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" record-session-log.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" inject-decisions-for-task.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-decision-recorded.mjs",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-root-cause.mjs",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-done-claim.mjs",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-task-conditions.mjs",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/relay.mjs\" guard-unsourced-claim.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

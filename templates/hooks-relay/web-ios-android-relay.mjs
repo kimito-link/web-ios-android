@@ -296,6 +296,7 @@ export async function main({ relayDir = dirname(fileURLToPath(import.meta.url)) 
   const event = typeof input.hook_event_name === 'string' ? input.hook_event_name : undefined;
   const toolName = typeof input.tool_name === 'string' ? input.tool_name : undefined;
   if (projectRunsSameHook({ projectRoot, found, hookName, event, toolName })) process.exit(0); // プロジェクト側が走らせる（二重に走らせない）
+  if (pluginDuplicatesUserRelay({ relayDir, hookName, event })) process.exit(0); // PC では ~/.claude/settings.json の relay 行が走らせる（二重に走らせない）
   let src = '';
   try {
     src = readFileSync(found.file, 'utf8');
@@ -314,6 +315,29 @@ export async function main({ relayDir = dirname(fileURLToPath(import.meta.url)) 
     process.exit(0);
   }
   process.exit(typeof r.status === 'number' ? r.status : 1);
+}
+
+/**
+ * claude.ai のプラグイン（plugins/web-ios-android-guards）から呼ばれたとき、同じ hook を ~/.claude/settings.json の
+ * relay 行がもう走らせているか（2026-12-30）。
+ * ★なぜ: クラウドのスレッドは ~/.claude/settings.json もリポの .claude/settings.json も読まない（公式: claude-projects
+ *   「Hooks in .claude/settings.json: Not run」）。hook を届けられるのは claude.ai のアカウントに入れたプラグインだけ。
+ *   ところがアカウントのプラグインは PC の Claude Code にも届くので、install.mjs の relay 行と二重に走る。
+ *   PC（CLAUDE_CODE_REMOTE が true でない）で、ユーザー設定に同じイベント・同じ hook の relay 行があれば、プラグイン側は何もしない。
+ *   クラウドでは setup.sh が書いたユーザー設定が残っていても読まれないので、プラグイン側が必ず走る。
+ */
+export function pluginDuplicatesUserRelay({ relayDir, hookName, event, env = process.env, home = homedir() } = {}) {
+  try {
+    if (!relayDir || !existsSync(join(relayDir, '.claude-plugin', 'plugin.json'))) return false; // プラグインから呼ばれていない
+    if (env.CLAUDE_CODE_REMOTE === 'true') return false; // クラウドはユーザー設定を読まない
+    const settingsPath = join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'settings.json');
+    const settings = JSON.parse(readFileSync(settingsPath, 'utf8').replace(/^\uFEFF/, ''));
+    const groups = event && Array.isArray(settings?.hooks?.[event]) ? settings.hooks[event] : [];
+    return groups.some((g) => Array.isArray(g?.hooks) && g.hooks.some((h) => typeof h?.command === 'string'
+      && h.command.includes('web-ios-android-relay.mjs') && new RegExp(`[\\s"'/\\\\]${escapeRe(hookName)}(?:\\s|$)`).test(h.command)));
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -611,6 +611,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/record-session-log.mjs\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -644,6 +653,15 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/nudge-delegate-verifiable.mjs\"",
             "timeout": 5,
             "statusMessage": "ほかの頭脳へ回せる手作業か確認中..."
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/record-session-log.mjs\"",
+            "timeout": 5
           }
         ]
       }
