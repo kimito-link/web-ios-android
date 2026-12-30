@@ -1,0 +1,12 @@
+{
+  "name": "web-ios-android-guards",
+  "displayName": "web-ios-android の決まり",
+  "description": "人に確認を求めない・試さず完了と言わない・本人の決まりを記録する・外向きの操作の前に CLAUDE.md を読む、などを hook で止める。クラウドのスレッドでも効く。",
+  "version": "0.1.2",
+  "author": {
+    "name": "kimito-link",
+    "url": "https://github.com/kimito-link"
+  },
+  "repository": "https://github.com/kimito-link/web-ios-android",
+  "license": "MIT"
+}

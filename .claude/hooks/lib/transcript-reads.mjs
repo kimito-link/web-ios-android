@@ -11,6 +11,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { withSessionLog } from './session-log.mjs';
 
 // node:crypto は読み込むだけで約5ms かかり、sha256 を使わない hook（大半）まで毎回払っていた。使うときだけ読む（2026-12-05）。
 const requireBuiltin = createRequire(import.meta.url);
@@ -27,12 +28,33 @@ export function normalizeWindowsPath(p) {
 export function readStdin() {
   // relay（templates/hooks-relay）が同じ node の中で hook を走らせるとき、stdin は relay が先に読み切っている。
   // そのとき relay が置いた中身を返す（2026-12-05: hook 1本ごとに node を2つ起動していたのを1つにするため）。
-  if (typeof globalThis.__WIA_RELAY_STDIN__ === 'string') return globalThis.__WIA_RELAY_STDIN__;
-  try {
-    return readFileSync(0, 'utf8');
-  } catch {
-    return '';
+  let raw = '';
+  if (typeof globalThis.__WIA_RELAY_STDIN__ === 'string') raw = globalThis.__WIA_RELAY_STDIN__;
+  else {
+    try {
+      raw = readFileSync(0, 'utf8');
+    } catch {
+      return '';
+    }
   }
+  return substituteSessionLog(raw);
+}
+
+/**
+ * 会話ログ（transcript_path）が空のセッション（claude.ai のクラウドスレッド。2026-12-30 実測）では、
+ * hook 自身が残した作業記録（lib/session-log.mjs）のパスに差し替える。会話ログを読む部品は変えずに済む。
+ * JSON でない・差し替え先が無いときは元の文字列のまま。
+ */
+export function substituteSessionLog(raw) {
+  if (!raw) return raw;
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+  const next = withSessionLog(input);
+  return next === input ? raw : JSON.stringify(next);
 }
 
 export function findRepoRoot(startDir) {

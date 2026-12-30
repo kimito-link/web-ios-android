@@ -698,6 +698,17 @@ export const PAIRS = [
   },
   {
     /*
+     * ★2026-12-30追加。claude.ai のクラウドスレッドへ hook を届けるプラグインの中継。
+     *   正本の relay と同じ中身（作り直しは node templates/hooks-relay/build-plugin.mjs、ずれは build-plugin.test.mjs も赤にする）。
+     */
+    label: 'hook の中継（プラグインの写し）',
+    canonical: resolve(KIT_ROOT, 'templates/hooks-relay/web-ios-android-relay.mjs'),
+    copies: [
+      resolve(KIT_ROOT, 'plugins/web-ios-android-guards/relay.mjs')
+    ]
+  },
+  {
+    /*
      * ★2026-11-23追加。anything-frontend-art-direction（RNA4219、MIT）を無改変で取り込んだ。
      *   参考資料が多いスキルなので、ずれの目印は SKILL.md と UPSTREAM.md（取り込んだ版の記録）の2つ。
      *   ~側へは templates/hooks-relay/install.mjs がスキル一式を写す

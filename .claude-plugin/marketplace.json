@@ -1,0 +1,15 @@
+{
+  "name": "kimito-link",
+  "description": "kimito-link のプラグイン。web-ios-android の決まりを claude.ai のクラウドのスレッドでも守らせる hook。",
+  "owner": {
+    "name": "kimito-link",
+    "url": "https://github.com/kimito-link"
+  },
+  "plugins": [
+    {
+      "name": "web-ios-android-guards",
+      "source": "./plugins/web-ios-android-guards",
+      "description": "web-ios-android の決まりを守らせる hook（クラウドのスレッド用）"
+    }
+  ]
+}

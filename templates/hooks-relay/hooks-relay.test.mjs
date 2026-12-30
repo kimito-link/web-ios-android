@@ -105,6 +105,7 @@ describe('relay: 起動', () => {
     const root = fakeCheckout(join(tmp, 'github', 'web-ios-android'));
     mkdirSync(join(root, '.claude', 'hooks', 'lib'), { recursive: true });
     writeFileSync(join(root, '.claude', 'hooks', 'lib', 'transcript-reads.mjs'), readFileSync(join(REPO_ROOT, '.claude', 'hooks', 'lib', 'transcript-reads.mjs')));
+    writeFileSync(join(root, '.claude', 'hooks', 'lib', 'session-log.mjs'), readFileSync(join(REPO_ROOT, '.claude', 'hooks', 'lib', 'session-log.mjs'))); // transcript-reads が読む（2026-12-30）
     writeFileSync(
       join(root, '.claude', 'hooks', 'lib-hook.mjs'),
       "import { readStdin } from './lib/transcript-reads.mjs';\nimport { fileURLToPath } from 'node:url';\nconst s = readStdin();\nconst direct = fileURLToPath(import.meta.url) === process.argv[1];\nprocess.stdout.write('OUT:' + s + ':' + direct + ':' + process.ppid);\nprocess.stderr.write('ERR:' + process.argv.slice(2).join(','));\nprocess.exit(Number(JSON.parse(s).code ?? 0));\n",
