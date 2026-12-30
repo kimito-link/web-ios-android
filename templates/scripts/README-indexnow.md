@@ -32,6 +32,7 @@ node templates/scripts/indexnow-submit.mjs --base https://reviewcheck.jp --key <
 - 1本まるごと `<lastmod>` が無い sitemap があると、そこで止める（終了コード 2）。そのページは一度も送られないので、黙って飛ばさない。
 - 送る前に `<鍵>.txt` が本番で開けて中身が鍵と同じかを確かめ、違えば送らずに終了コード 2 で止める。
 - 終了コード: 0=送った・送るものが無かった / 1=はねられた / 2=前提が欠けている（sitemap・鍵ファイルが読めない、lastmod が1本まるごと無い）。
+- 送れなかった URL（通信失敗・429・鍵ファイルが読めない）は `--pending <ファイル>` に残し、直近 `--days` 日から外れても次の回で先に送る。残してから 28 日を超えたものは外す。`--dry-run` はファイルを書き換えない。金型は Actions の artifact `indexnow-pending`（公開 URL だけ。鍵は入れない）で次の月曜へ渡す（#575）。
 - 判定は `lib/indexnow-core.mjs`（テスト: `lib/indexnow-core.test.mjs`）。
 - 毎週回す金型: [`templates/workflows/indexnow-weekly.yml`](../workflows/indexnow-weekly.yml)（毎週月曜 9:00 JST・Secrets 不要）。
 

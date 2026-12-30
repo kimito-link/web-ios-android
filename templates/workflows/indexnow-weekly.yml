@@ -22,8 +22,14 @@ on:
     - cron: "0 0 * * 1" # 毎週月曜 9:00 JST
   workflow_dispatch:
 
+# 同じ残りファイルを同時に送って、後から終わった方が上書きしない
+concurrency:
+  group: indexnow-weekly
+  cancel-in-progress: false
+
 permissions:
   contents: read
+  actions: write # 制限した GITHUB_TOKEN で artifact を上げ直す（overwrite）のに要る。鍵は入れない
 
 jobs:
   submit:
@@ -34,9 +40,50 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: 前回送れなかった URL を取る
+        id: load
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=indexnow-pending&per_page=20" > artifacts.json
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const j = JSON.parse(readFileSync("artifacts.json", "utf8"));
+            const hit = (j.artifacts || [])
+              .filter((a) => a.name === "indexnow-pending" && !a.expired)
+              .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+            writeFileSync("artifact-id.txt", hit ? String(hit.id) : "");
+          '
+          rm -f artifacts.json
+          id=$(cat artifact-id.txt)
+          rm -f artifact-id.txt
+          if [ -z "$id" ]; then
+            echo "indexnow: 前回の残りは無い"
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > indexnow-pending.zip
+          unzip -qo indexnow-pending.zip indexnow-pending.json
+          rm -f indexnow-pending.zip
+          echo "indexnow: 前回の残りを取った"
       - name: 直近8日に更新したページを IndexNow へ送る
+        id: submit
+        continue-on-error: true
         env:
           INDEXNOW_KEY: ${{ vars.INDEXNOW_KEY }}
           # run の中へ ${{ }} で直接入れない（値がシェルの文として読まれる。2026-12-29 別AIレビュー neon・codex）
           SITE_URL: ${{ vars.SITE_URL }}
-        run: node scripts/indexnow-submit.mjs --base "$SITE_URL" --days 8
+        run: node scripts/indexnow-submit.mjs --base "$SITE_URL" --days 8 --pending indexnow-pending.json
+      - name: 送れなかった URL を次の回へ残す
+        if: always() && steps.load.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: indexnow-pending
+          path: indexnow-pending.json
+          retention-days: 30
+          if-no-files-found: ignore
+          overwrite: true # 同じ実行の再実行で 409 にしない
+      - name: 取れなかった・送れなかったら赤にする
+        if: steps.load.outcome == 'failure' || steps.submit.outcome == 'failure'
+        run: exit 1

@@ -1,0 +1,95 @@
+{
+  "reviewedSha": "3c46675a9045478705a18df469d1c838ee19dcb2",
+  "base": "a1cd7a29231797a063394e78db1f809cc4092ec6",
+  "at": "2026-12-29T17:13:46+00:00",
+  "fixedBy": "grok",
+  "what": "IndexNow で送れなかった URL を次の回まで残す",
+  "why": "失敗した週の URL が直近8日から外れて二度と送られなかった（Issue 575）",
+  "focus": "送れなかった URL が次の回で先に送られるか。鍵や秘密を artifact に残していないか。直近8日に成功した送信を壊していないか",
+  "files": [
+    "templates/scripts/README-indexnow.md",
+    "templates/scripts/indexnow-submit.mjs",
+    "templates/scripts/lib/indexnow-core.mjs",
+    "templates/scripts/lib/indexnow-core.test.mjs",
+    "templates/workflows/indexnow-weekly.yml"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "model": "gemini-4-neon-high",
+      "seconds": 257,
+      "log": "20261230-020927-review-neon.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "templates/workflows/indexnow-weekly.yml",
+          "line": 76,
+          "reason": "actions/upload-artifact@v4 に overwrite: true が無いため、送信失敗（exit 1）した実行を GitHub Actions 上で Re-run すると同一 GITHUB_RUN_ID 上に同名 artifact indexnow-pending が既に存在して 409 Conflict で失敗し、再実行で送信成功しても空の indexnow-pending.json に更新できず失敗時の残 URL がそのまま残る（51行目で同一 run の artifact を除外して再実行を想定しているのに対し upload 側が非対応）。",
+          "handled": "直した: upload-artifact に overwrite: true を付け、同じ実行の再実行で 409 にならないようにした"
+        },
+        {
+          "severity": "高",
+          "file": "templates/scripts/indexnow-submit.mjs",
+          "line": 184,
+          "reason": "payloads.length === 0 && picked.length > 0 && intended.length === 0 の判定は、前回の残り carry.urls（ownHost 絞り込み済み）が 1 件でもあれば payloads.length >= 1 かつ intended.length >= 1 になるため、sitemap の直近更新 picked が全件別ホスト（--base の取り違え）でも失敗させず終了コード 0 で素通りし直近更新を黙って全件落とす。picked.length > 0 && foreign === picked.length で判定する必要がある。",
+          "handled": "直した: 直近の更新が全部別ホストのときは save せず終了コード 2 で止める。残りがあるので素通りしない"
+        },
+        {
+          "severity": "高",
+          "file": "templates/workflows/indexnow-weekly.yml",
+          "line": 40,
+          "reason": "load ステップに continue-on-error: true が付いており最終ステップ（83行目）は steps.submit.outcome == 'failure' のみを見ているため、前回 artifact の取得（gh api や unzip）が失敗しても submit が成功すればワークフロー全体が緑で終わり未送信 URL の再送漏れに気づけない。また load と submit の両方が失敗した場合は 75行目の条件で upload が飛ばされ今回の失敗 URL も残らない。",
+          "handled": "直した: 前回の artifact が取れなかった回も最後に赤くする。取れていない状態で今回の失敗だけを上げると前回の残りが消えるので、その回は上げない"
+        },
+        {
+          "severity": "中",
+          "file": "templates/scripts/indexnow-submit.mjs",
+          "line": 186,
+          "reason": "--base のホスト取り違え時（184行目）に save([]) を呼んでいるが、129行目で loadedPending が誤った ownHost で空に絞られているため indexnow-pending.json を {\"urls\": []} で上書きし、workflow の 75行目で空 artifact がアップロードされて本来ホスト側の未送信 URL まで消える。",
+          "handled": "直した: sitemap が全部別ホスト、または直近が全部別ホストのときは残りファイルを書き換えずに止める"
+        },
+        {
+          "severity": "中",
+          "file": "templates/workflows/indexnow-weekly.yml",
+          "line": 75,
+          "reason": "if: always() && steps.load.outcome == 'success' により、取得した indexnow-pending.json が破損・スキーマ不正で indexnow-submit.mjs の readPending（44-53行目）が exit 2 で止まった場合でも未更新の破損ファイルが retention-days: 30 で再アップロードされ、期限切れにならず毎週失敗し続けるループに入る。",
+          "handled": "直した: 読めない残りファイルは空の正しい JSON にしてから止める。壊れた中身を次の回へ上げ直さない"
+        },
+        {
+          "severity": "中",
+          "file": "templates/workflows/indexnow-weekly.yml",
+          "line": 27,
+          "reason": "permissions に actions: write を付けているが、load の gh api は GET のみで actions: read で足り、actions/upload-artifact@v4 も GITHUB_TOKEN の actions: write を要しないため過剰権限になっている。",
+          "handled": "見送り: overwrite は artifact の削除を含む。制限した GITHUB_TOKEN では actions: write が要る（upload-artifact の説明）"
+        },
+        {
+          "severity": "低",
+          "file": "templates/workflows/indexnow-weekly.yml",
+          "line": 29,
+          "reason": "concurrency 指定が無いため schedule と workflow_dispatch が重なると同じ indexnow-pending を二重送信し、後から終わった実行の upload-artifact が他方の未送信 URL を上書きし得る。",
+          "handled": "直した: concurrency group indexnow-weekly で同時に1本だけ走る"
+        }
+      ]
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 144,
+      "log": "20261230-020927-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "templates/workflows/indexnow-weekly.yml",
+          "line": 75,
+          "reason": "前回 artifact の取得に失敗すると upload がスキップされ、submit が保存した今回の失敗 URL が次回へ渡らず失われる。",
+          "handled": "見送り: 取得に失敗したまま今回の失敗だけを上げると、前回の残りが消える。前回の artifact は残し、この実行は赤にする。今回の分は次の回の直近8日に残っていれば送る"
+        }
+      ]
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
