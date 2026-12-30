@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { driftedFiles, pluginHooks, REPO_ROOT, PLUGIN_DIR } from './build-plugin.mjs';
-import { pluginDuplicatesUserRelay } from './web-ios-android-relay.mjs';
+import { pluginDuplicatesUserRelay, userRelayDuplicatesPlugin } from './web-ios-android-relay.mjs';
 
 describe('build-plugin', () => {
   it('プラグインの写しが .claude/settings.json・relay と一致している（ずれたら node templates/hooks-relay/build-plugin.mjs）', () => {
@@ -36,6 +36,21 @@ describe('pluginDuplicatesUserRelay', () => {
     expect(f({ event: 'PreToolUse' })).toBe(false);
   });
   it('プラグイン以外から呼ばれた relay は対象外', () => expect(f({ relayDir: home })).toBe(false));
+});
+
+describe('userRelayDuplicatesPlugin', () => {
+  const home = mkdtempSync(join(tmpdir(), 'wia-home2-'));
+  const f = (o) => userRelayDuplicatesPlugin({ relayDir: join(home, '.claude', 'hooks'), env: { CLAUDE_CODE_REMOTE: 'true' }, home, ...o });
+  it('クラウドでプラグインが無ければ、ユーザー設定の relay 行は走る', () => expect(f()).toBe(false));
+  it('クラウドでプラグインが入っていれば、ユーザー設定の relay 行は止める', () => {
+    const dir = join(home, '.claude', 'plugins', 'synced', 'org_user', 'uuid-1');
+    mkdirSync(join(dir, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'web-ios-android-guards' }));
+    writeFileSync(join(dir, 'relay.mjs'), '');
+    expect(f()).toBe(true);
+    expect(f({ env: {} })).toBe(false); // PC では止めない（PC はプラグイン側が止まる）
+    expect(f({ relayDir: dir })).toBe(false); // プラグイン自身は止めない
+  });
 });
 
 describe('クラウドのスレッド（transcript_path が空）で、プラグインの hook が判定できる', () => {
