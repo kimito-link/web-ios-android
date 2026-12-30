@@ -38,7 +38,7 @@
 // ■ 引数はファイル名だけ（`guard-external-actions.mjs`）。パス区切り・`..` は受け付けない（任意のファイル実行を防ぐ）。
 //   stdin・stdout・stderr・終了コードはそのまま通す。
 
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
@@ -297,6 +297,7 @@ export async function main({ relayDir = dirname(fileURLToPath(import.meta.url)) 
   const toolName = typeof input.tool_name === 'string' ? input.tool_name : undefined;
   if (projectRunsSameHook({ projectRoot, found, hookName, event, toolName })) process.exit(0); // プロジェクト側が走らせる（二重に走らせない）
   if (pluginDuplicatesUserRelay({ relayDir, hookName, event })) process.exit(0); // PC では ~/.claude/settings.json の relay 行が走らせる（二重に走らせない）
+  if (userRelayDuplicatesPlugin({ relayDir })) process.exit(0); // クラウドでプラグインが入っていれば、ユーザー設定の relay 行は走らせない（二重に走らせない）
   let src = '';
   try {
     src = readFileSync(found.file, 'utf8');
@@ -338,6 +339,47 @@ export function pluginDuplicatesUserRelay({ relayDir, hookName, event, env = pro
   } catch {
     return false;
   }
+}
+
+/**
+ * クラウドで、ユーザー設定（setup.sh が書いた ~/.claude/settings.json）の relay 行から呼ばれたが、同じ hook を
+ * claude.ai のプラグイン web-ios-android-guards も届けているか（2026-12-30）。
+ * ★なぜ: 12/30 のプロジェクトのスレッドではユーザー設定の hook は起動しなかったが、12/10・12/23 にはクラウドで起動した記録がある
+ *   （セッションの種類や時期で違う）。両方が起動するセッションでは二重になるので、クラウドではプラグイン側だけを走らせる。
+ *   プラグインは ~/.claude/plugins/ の下（synced/<組織>/<UUID>/ など）に置かれるので、名前で探す（深さ4まで）。
+ */
+export function userRelayDuplicatesPlugin({ relayDir, env = process.env, home = homedir() } = {}) {
+  try {
+    if (env.CLAUDE_CODE_REMOTE !== 'true') return false; // PC は pluginDuplicatesUserRelay がプラグイン側を止める
+    if (relayDir && existsSync(join(relayDir, '.claude-plugin', 'plugin.json'))) return false; // 自分がプラグイン
+    return findPluginDir(join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'plugins'), 4) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** dir の下（深さ depth まで）に、名前が web-ios-android-guards のプラグインがあればその場所。無ければ null。 */
+export function findPluginDir(dir, depth) {
+  const manifest = join(dir, '.claude-plugin', 'plugin.json');
+  if (existsSync(manifest)) {
+    try {
+      if (JSON.parse(readFileSync(manifest, 'utf8'))?.name === 'web-ios-android-guards' && existsSync(join(dir, 'relay.mjs'))) return dir;
+    } catch {
+      // 壊れた manifest は飛ばす
+    }
+  }
+  if (depth <= 0) return null;
+  let names = [];
+  try {
+    names = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules').map((d) => d.name);
+  } catch {
+    return null;
+  }
+  for (const n of names) {
+    const hit = findPluginDir(join(dir, n), depth - 1);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /**
