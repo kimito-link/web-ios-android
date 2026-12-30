@@ -20,22 +20,22 @@ import { extract } from './guard-done-claim.mjs';
 import { ownWords } from './lib/decision-triggers.mjs';
 
 export const WATCHED = new Set(['mcp__hearthbot__post_message', 'mcp__hearthbot__edit_message', 'mcp__hearthbot__request_decision']);
-export const LIMIT_RE = /(上限|無料枠|無料で|無料の|(?<!入力|外|窓|表示|点線の|赤い)枠(?!線|組|内|の中)|(?<![0-9０-９月])(1|１|一)日(あたり|に|で|の上限|最大)|毎日|毎月|(?<![0-9０-９先今来前])月に|残高|クレジット|リクエスト|レート制限|制限|クォータ|使える回数|まで使え|回まで)/; // 値段・料金は外す（買い物の画面の価格まで止めた。2026-12-29 再生）。「12月1日」「入力枠」は除く（別AIレビュー）
+export const LIMIT_RE = /(上限|無料枠|無料で|無料の|(?<!入力|外|窓|表示|点線の|赤い)枠(?!線|組|内|の中)|(?<![0-9０-９月])(1|１|一)日(あたり|に|で|の上限|最大|\s*[0-9０-９])|毎日|毎月|(?<![0-9０-９先今来前])月に|残高|クレジット|リクエスト|レート制限|制限|クォータ|使える回数|まで使え|回まで)/; // 値段・料金は外す（買い物の画面の価格まで止めた。2026-12-29 再生）。「12月1日」「入力枠」は除く（別AIレビュー）
 const UNIT = String.raw`(回|件|リクエスト|トークン|円|ドル|GB|MB|TB|万|%|％|req|RPM|RPD|TPM)`;
 export const CLAIM_NUM_RE = new RegExp(String.raw`([0-9０-９][0-9０-９,，.]*)\s*(?:[〜~～\-－–ー]\s*([0-9０-９][0-9０-９,，.]*))?\s*` + UNIT + String.raw`|[$＄¥￥]\s*([0-9０-９][0-9０-９,，.]*)(?:\s*[〜~～\-－–]\s*[$＄¥￥]?\s*([0-9０-９][0-9０-９,，.]*))?`, 'gi');
 // 「これで終わり」と言い切る形だけ（「残り2件は未解明」のような途中の内訳は止めない。2026-12-29 再生で誤りが多かった）
 const N = String.raw`([0-9０-９]+|一|ひと|ふた|二|三)`;
 export const REMAINING_RE = new RegExp(
-  String.raw`(残りは(これ|あと)?\s*(だけ|` + N + String.raw`\s*(つ|件|個))|残り(は)?` + N + String.raw`\s*(つ|件|個)(だけ)?(です|で終わり|で全部)|これ(で|が)(最後|全部|すべて|ぜんぶ|終わり)(です|の|に|。|$)|あと(これ)?\s*` + N + String.raw`\s*(つ|件|回|個)(だけ)?(です|で(終わり|完了|おしまい|済み|すべて)))`,
+  String.raw`(残りは(これ|あと)\s*(だけ|` + N + String.raw`\s*(つ|件|個))|残りは` + N + String.raw`\s*(つ|件|個)(だけ)?(です|。|$)|残り(は)?` + N + String.raw`\s*(つ|件|個)(だけ)?(です|で終わり|で全部)|これ(で|が)(最後|全部|すべて|ぜんぶ|終わり)(です(?!か)|。|$|の(お願い|依頼|作業|一つ|1つ|ひとつ)(です|。|$))|あと(これ)?\s*` + N + String.raw`\s*(つ|件|回|個)(だけ)?(です|で(終わり|完了|おしまい|済み|すべて)))`,
 );
 const PENDING_RE = /未確認\s*[:：]\s*\S/;
-const SOURCE_RE = /出典\s*[:：]\s*(\S+)/;
+const SOURCE_RE = /出典\s*[:：]\s*(\[[^\]\n]*\]\([^)\s]+\)|\S+)/; // Markdown のリンクはラベルに空白があっても1つ（2026-12-30 別AIレビュー）
 const BASIS_RE = /根拠\s*[:：]\s*\S/;
 // 単位は語の境目つき（「helper」「callback」「line 500 in a/b.js」に当たらないように。2026-12-29 別AIレビュー）
-const CORPUS_UNIT = String.raw`(回|件|リクエスト|トークン|円|ドル|\breq(uests?)?\b|\bcalls?\b|\bper\b|\/(day|日|month|月|min)|\bday\b|日|\bmonth\b|月|\byen\b|\busd\b|\bdollars?\b|\btokens?\b|%|％|\bgb\b|\bmb\b|\btb\b|万|\btimes\b|\bcredits?\b|クレジット|\blimit\b|上限|\brpm\b|\brpd\b|\btpm\b)`;
+const CORPUS_UNIT = String.raw`(回|件|リクエスト|トークン|円|ドル|(?<![a-z])req(uests?)?\b|(?<![a-z])calls?\b|(?<![a-z])per\b|\/(day|日|month|月|min)|(?<![a-z])day\b|日|(?<![a-z])month\b|月|(?<![a-z])yen\b|(?<![a-z])usd\b|(?<![a-z])dollars?\b|(?<![a-z])tokens?\b|%|％|(?<![a-z])gb\b|(?<![a-z])mb\b|(?<![a-z])tb\b|万|(?<![a-z])times\b|(?<![a-z])credits?\b|クレジット|(?<![a-z])limit\b|上限|(?<![a-z])rpm\b|(?<![a-z])rpd\b|(?<![a-z])tpm\b)`;
 const PASSIVE_TOOLS = /^(mcp__hearthbot__|mcp__memory__|TodoWrite|Task(Create|Update|List|Get))/;
 
-const toHalf = (s) => String(s).replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/[,，]/g, '');
+const toHalf = (s) => String(s).replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/[,，]/g, '').replace(/[￥]/g, '¥').replace(/[＄]/g, '$'); // 全角の円・ドル記号もそろえる（2026-12-30 別AIレビュー）
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** 会話ログから、照らし合わせる材料（道具の結果・本人の発言・道具の入力・画像の有無・このターンに調べたか）を集める。 */
@@ -93,7 +93,7 @@ export function judge(text, ctx) {
   const srcRaw = whole.match(SOURCE_RE);
   const src = srcRaw && [srcRaw[0], (srcRaw[1].match(/\((https?:\/\/[^)\s]+)\)/) || srcRaw[1].match(/(https?:\/\/[^\s`)>]+)/) || [null, srcRaw[1]])[1]]; // Markdown のリンク・` で囲んだ URL
   const sourced = src && ((/^(画像|スクショ|スクリーンショット|画面)/.test(src[1]) && ctx.image) || (/^(実測|集計|記録|ログ|コマンド)/.test(src[1]) && ctx.lookedThisTurn) || (/^https?:\/\//.test(src[1]) && (ctx.inputs.includes(src[1].replace(/[)）。、]+$/, '')) || ctx.corpus.includes(src[1].replace(/[)）。、]+$/, '')))));
-  const ss = whole.split(/(?<=[。！？!?\n])/);
+  const ss = whole.split(/(?<=[。！？!?\n])/).filter((x) => x.trim()); // 「。\n」で空の文が挟まって「直後の未確認:」が効かなかった（2026-12-30 別AIレビュー）
   for (let k = 0; k < ss.length; k++) {
     const s = ss[k];
     if (PENDING_RE.test(s) || PENDING_RE.test(ss[k + 1] || '')) continue; // その文か直後の文で「未確認: …」と書いた

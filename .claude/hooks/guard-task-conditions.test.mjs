@@ -75,3 +75,41 @@ describe('task-conditions 台帳', () => {
     expect(run(['list'], { env }).out).toBe('開いている条件はありません');
   });
 });
+
+describe('2回目の別AIレビュー（2026-12-30）の指摘', () => {
+  it('引用符の外の & で迂回できない・引用符の中の | && は道具の引数として通す・"$(…)" は通さない', async () => {
+    const { isSelfCall } = await import('./guard-task-conditions.mjs');
+    expect(isSelfCall('node lib/task-conditions.mjs list & npx chrome-webstore-upload submit')).toBe(false);
+    expect(isSelfCall('node lib/task-conditions.mjs add --text "x" --blocks "申請|submit"')).toBe(true);
+    expect(isSelfCall('node lib/task-conditions.mjs done --id c1 --check "a && b"')).toBe(true);
+    expect(isSelfCall('node lib/task-conditions.mjs done --id c1 --check "$(submit)"')).toBe(false);
+    expect(isSelfCall("node 'C:/x y/task-conditions.mjs' list")).toBe(true);
+  });
+  it('「申請の作業を開始します」「申請を実行します」を止める', () => {
+    for (const text of ['では申請の作業を開始します', '申請を実行します']) expect(judgeTool('mcp__hearthbot__post_message', { text }, [cond])).not.toBeNull();
+  });
+  it('「申請はまだなので、先に確認を進めます」「申請してからでは遅いので先に確認します」は止めない', () => {
+    for (const text of ['申請はまだなので、先に確認を進めます。', '申請してからでは遅いので先に確認します。']) expect(judgeTool('mcp__hearthbot__post_message', { text }, [cond])).toBeNull();
+  });
+  it('英語の「I will submit」を止める', () => {
+    expect(judgeTool('mcp__hearthbot__post_message', { text: 'I will submit the build now.' }, [cond])).not.toBeNull();
+  });
+  it('AskUserQuestion の questions 形式も見る', () => {
+    const inp = { questions: [{ question: 'どうしますか', header: '次', options: [{ label: '申請を進めます', description: '' }] }] };
+    expect(judgeTool('AskUserQuestion', inp, [cond])).not.toBeNull();
+  });
+  it('別件の条件を add しても通さない・本人の言葉の add は通す・PowerShell の script も数える', () => {
+    const other = use('Bash', { command: 'node lib/task-conditions.mjs add --text "ロゴを直してから公開" --blocks "公開"' });
+    expect(judgeStop([user('拡張を完全にしてから申請して'), other, res('条件を記録しました: c2')]).block).toBe(true);
+    const ps = use('PowerShell', { script: 'node lib/task-conditions.mjs add --text "拡張を完全にしてから申請" --blocks "申請"' });
+    expect(judgeStop([user('拡張を完全にしてから申請して'), ps, res('条件を記録しました: c3')]).block).toBe(false);
+  });
+  it('「〜てから」でない条件は、エラーの話があっても不具合の報告扱いしない', () => {
+    expect(judgeStop([user('まだ公開しないで、エラーを直して'), said('直します')]).block).toBe(true);
+  });
+  it('空の選択肢のある blocks（"|申請"）でも「申請」を止める', async () => {
+    const { blocksRegex } = await import('./lib/task-conditions.mjs');
+    expect(blocksRegex('|申請').test('申請')).toBe(true);
+    expect(blocksRegex('|申請').test('ほか')).toBe(false);
+  });
+});

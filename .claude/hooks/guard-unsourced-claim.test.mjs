@@ -43,3 +43,32 @@ describe('guard-unsourced-claim（2026-12-29 AIHubMix「1日100〜500回」・�
     expect(judge('```\nrate limit: 1日500回\n```\n上の設定例です。', ctx)).toBeNull();
   });
 });
+
+describe('2回目の別AIレビュー（2026-12-30）の指摘', () => {
+  const looked = (txt) => collect([user('x'), use('Bash', { command: 'cat a' }), result(txt)]);
+  it('「1日500回使えます」（上限の語なし）も見る', () => {
+    expect(judge('1日500回使えます。', looked('nothing'))).toMatch(/^\(N\)/);
+  });
+  it('空白なしの単位（10GB・60RPM・100req）が資料にあれば通す', () => {
+    expect(judge('上限は月10GBです。', looked('quota: 10GB per month'))).toBeNull();
+    expect(judge('レート制限は60RPMです。', looked('limit 60RPM'))).toBeNull();
+    expect(judge('上限は100reqです。', looked('max 100req'))).toBeNull();
+  });
+  it('全角の円記号（￥200）が資料にあれば通す', () => {
+    expect(judge('クレジットは￥200です。', looked('残高 ￥200'))).toBeNull();
+  });
+  it('途中の内訳・言い切らない形は(R)にしない', () => {
+    const ctx = collect([user('x')]);
+    for (const t of ['残りは3件が未解明です。', '残りは5件あります。', 'これが全部の原因です。', 'これで終わりにしません。']) expect(judge(t, ctx)).toBeNull();
+    expect(judge('残りは1つです。', ctx)).toMatch(/^\(R\)/);
+  });
+  it('句点の後で改行して書いた「未確認:」も効く', () => {
+    const ctx = collect([user('x')]);
+    expect(judge('残りはこれ1つです。\n未確認: 残りの件数（一覧が読めなかった）', ctx)).toBeNull();
+    expect(judge('無料枠は1日500回です。\n未確認: 公式ページ（読めなかった）', ctx)).toBeNull();
+  });
+  it('ラベルに空白のある Markdown リンクの出典を読む', () => {
+    const ctx = collect([user('x'), use('WebFetch', { url: 'https://example.com/p' }), result('ok')]);
+    expect(judge('無料枠は1日500回です。出典: [API Docs](https://example.com/p)', ctx)).toBeNull();
+  });
+});

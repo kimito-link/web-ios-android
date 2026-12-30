@@ -143,7 +143,9 @@ describe('許可一覧の漏れ（2026-12-29: guard-done-claim 等の記録が�
     for (const f of readdirSync(dir).filter((n) => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))) {
       const src = readFileSync(join(dir, f), 'utf8');
       if (!/recordOutcome\(/.test(src)) continue;
-      const names = [...src.matchAll(/hook:\s*'([a-z-]+)'/g), ...src.matchAll(/const HOOK\s*=\s*'([a-z-]+)'/g)].map((m) => m[1]);
+      // 引用符・数字入りの名前・別の変数名も拾う。名前が1つも取れないファイルも漏れとして赤にする（2026-12-30 別AIレビュー）
+      const names = [...src.matchAll(/hook:\s*['"`]([a-z0-9-]+)['"`]/g), ...src.matchAll(/const [A-Z_]*HOOK[A-Z_]*\s*=\s*['"`]([a-z0-9-]+)['"`]/g)].map((m) => m[1]);
+      if (!names.length && f !== 'record-outcome.mjs') missing.push(`${f}: hook の名前が読み取れない`);
       for (const n of names) if (!HOOKS.includes(n)) missing.push(`${f}: ${n}`);
     }
     expect(missing).toEqual([]);

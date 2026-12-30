@@ -29,8 +29,28 @@ export const CONDITION_RE =
   /(してから|やってから|終わってから|おわってから|済んでから|すんでから|できてから|そろってから|揃ってから|通ってから|確かめてから|たしかめてから|確認してから|かくにんしてから|完全にして|完璧にして|かんぜんにして|かんぺきにして|(まで|までは)[^。\n]{0,6}(待って|まって|しない|やらない|出さない|ださない|触らない|さわらない|進めない|すすめない)|より先に|の前に[^。\n]{0,12}(確認|確かめ|たしかめ|終わらせ|済ませ)|まだ[^。\n]{0,12}(しないで|やらないで|出さないで|ださないで|申請しないで|マージしないで|公開しないで|出さない|申請しない))/;
 export const DECLARED_RE = /(条件不要|条件記録済み)\s*[:：]\s*\S/;
 export const ADD_RE = /task-conditions\.mjs["']?\s+add\b/;
-// 道具だけを呼ぶコマンド（つなぎの ; && || | ` $( を含まない）だけを通す（2026-12-29 別AIレビュー: 「…list && 申請」で迂回できた）
-export const SELF_RE = /^\s*node\s+("[^"]*|'[^']*|\S*)task-conditions\.mjs["']?\s+(add|done|drop|list)\b(?![^\n]*(;|&&|\|\||\||`|\$\())[^\n]*$/;
+// 道具だけを呼ぶコマンドだけを通す（2026-12-29 別AIレビュー: 「…list && 申請」で迂回できた）。
+// 引用符の中の | && は引数（--blocks "申請|submit"）なので見ず、引用符の外のつなぎ（; & | 改行 < >）と、二重引用符の中でも動く ` $( だけを見る（2026-12-30 別AIレビュー）。
+export const SELF_HEAD_RE = /^\s*node\s+("[^"\n]*|'[^'\n]*|[^\s;&|`$<>]*)task-conditions\.mjs["']?\s+(add|done|drop|list)\b/;
+export function isSelfCall(cmd) {
+  if (typeof cmd !== 'string' || !SELF_HEAD_RE.test(cmd)) return false;
+  let out = '';
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i];
+    if (ch === "'") {
+      const j = cmd.indexOf("'", i + 1);
+      if (j < 0) return false;
+      i = j;
+    } else if (ch === '"') {
+      let j = i + 1;
+      for (; j < cmd.length && cmd[j] !== '"'; j++) if (cmd[j] === '\\') j++;
+      if (j >= cmd.length) return false;
+      if (/`|\$\(/.test(cmd.slice(i + 1, j))) return false;
+      i = j;
+    } else out += ch;
+  }
+  return !/[;&|`<>\n]|\$\(/.test(out);
+}
 const MESSAGE_TOOLS = new Set([
   'mcp__hearthbot__post_message',
   'mcp__hearthbot__edit_message',
@@ -41,18 +61,24 @@ const MESSAGE_TOOLS = new Set([
   'mcp__hearthbot__start_remote_control',
   'AskUserQuestion',
 ]);
-const FORWARD_RE = /(進め|進み|すすめ|始め|はじめ|入り|入る|着手|提出し|送信し|送り(ます|まし)|行い|行います|やります|かけます|出します|出しました|移ります|取りかか|取り掛か|^(を|に|の作業を|へ)?(し|やり)?ます|^(を|に|の作業を|へ)?(し|やり)?ました|^\s*(submit|send|publish|upload))/i;
+const FORWARD_RE = /(進め|進み|すすめ|始め|はじめ|開始し|開始す|実行し|実行す|実施し|実施す|入り|入る|着手|提出し|送信し|送り(ます|まし)|行い|行います|やります|かけます|出します|出しました|移ります|取りかか|取り掛か|^(を|に|の作業を|へ)?(し|やり)?ます|^(を|に|の作業を|へ)?(し|やり)?ました|^\s*(submit|send|publish|upload))/i;
 const HOLD_RE = /(止め|とめ|待ち|待って|待つ|しない|しません|やらない|あとで|後で|終わってから|済んでから|保留|見送)/;
 // 「申請してから確認します」のように、条件の操作を先にやると言う形（2026-12-29 別AIレビュー）
-const DO_FIRST_RE = /^(を|の作業を)?\s*(して|し|やって|出して)から/;
+const DO_FIRST_RE = /^(を|の作業を)?\s*(して|し|やって|出して)から(?!では|じゃ|だと|だと遅|だと間に合)/;
+// 英語の「I will submit」のように、進む言葉が語の前に来る形（2026-12-30 別AIレビュー）
+const EN_FORWARD_BEFORE_RE = /\b(i'?ll|i will|we'?ll|we will|going to|let me|let's|now|next,?)\s+(\w+\s+)?$/i;
 
 /** 返事の文が、条件の操作へ「進む」と言っているか。 */
 export function saysGoForward(text, re) {
   for (const s of String(text).split(/(?<=[。！？!?\n])/)) {
     const m = s.match(re);
     if (!m) continue;
-    const after = s.slice(m.index + m[0].length, m.index + m[0].length + 24);
-    if (DO_FIRST_RE.test(after)) return s.trim();
+    const rawAfter = s.slice(m.index + m[0].length, m.index + m[0].length + 24);
+    if (DO_FIRST_RE.test(rawAfter)) return s.trim();
+    // 進む言葉は同じ句の中だけを見る（「申請はまだなので、先に確認を進めます」を止めていた。2026-12-30 別AIレビュー）
+    const after = rawAfter.split(/[、，,]|ので|けど|が、/)[0];
+    const before = s.slice(Math.max(0, m.index - 24), m.index);
+    if (/^[\x00-\x7f]+$/.test(m[0]) && EN_FORWARD_BEFORE_RE.test(before) && !HOLD_RE.test(s)) return s.trim();
     if (FORWARD_RE.test(after) && !HOLD_RE.test(s)) return s.trim();
   }
   return null;
@@ -63,13 +89,17 @@ export function judgeTool(toolName, toolInput, open) {
   if (!open.length || !toolName) return null;
   const inp = toolInput || {};
   const cmd = inp.command ?? inp.script;
-  if (typeof cmd === 'string' && SELF_RE.test(cmd)) return null;
+  if (isSelfCall(cmd)) return null;
   const isMessage = MESSAGE_TOOLS.has(toolName);
   // 説明の欄（description・statusMessage）は操作ではないので見ない（「申請前の動作確認」で止めていた。2026-12-29 別AIレビュー）
   const { description, statusMessage, ...rest } = inp;
   const opts = Array.isArray(inp.options) ? inp.options.map((o) => `${o?.label ?? ''} ${o?.consequence ?? ''}`).join('\n') : '';
+  // AskUserQuestion は questions[].question・header・options[].label/description（2026-12-30 別AIレビュー: 素通りしていた）
+  const qs = Array.isArray(inp.questions)
+    ? inp.questions.map((q) => [q?.question, q?.header, ...(Array.isArray(q?.options) ? q.options.map((o) => `${o?.label ?? ''} ${o?.description ?? ''}`) : [])].filter(Boolean).join('\n')).join('\n')
+    : '';
   const hay = isMessage
-    ? [inp.text ?? inp.message ?? inp.instructions ?? inp.question ?? '', opts].join('\n')
+    ? [inp.text ?? inp.message ?? inp.instructions ?? inp.question ?? '', opts, qs].join('\n')
     : typeof cmd === 'string'
       ? cmd
       : JSON.stringify(rest);
@@ -87,6 +117,19 @@ export function judgeTool(toolName, toolInput, open) {
     };
   }
   return null;
+}
+
+// add した条件が、今の本人の発言から取ったものか（別件の add で通さない。2026-12-30 別AIレビュー）。
+// --text は「本人の言葉そのまま」なので、8文字（短ければ全部・4文字以上）が本人の発言に続けて出てくれば同じ条件とみなす。
+const squash = (t) => String(t).replace(/[\s「」『』"'、。,.！!？?]/g, '');
+export function addMatchesOwn(command, own) {
+  const m = String(command).match(/--text\s+("([^"]*)"|'([^']*)'|(\S+))/);
+  const t = squash(m ? (m[2] ?? m[3] ?? m[4] ?? '') : '');
+  const o = squash(own);
+  if (t.length < 4) return false;
+  const w = Math.min(8, t.length);
+  for (let i = 0; i + w <= t.length; i++) if (o.includes(t.slice(i, i + w))) return true;
+  return false;
 }
 
 function addSucceeded(entries, id) {
@@ -114,8 +157,8 @@ export function judgeStop(entries, lastAssistantMessage = '') {
   const head = own.slice(0, 250);
   const m = head.match(CONDITION_RE);
   if (!m) return { block: false };
-  // 「更新してから動かなくなった」のような、条件でなく不具合の報告は見ない
-  if (/^[^。\n]{0,10}(動かな|真っ白|まっしろ|おかし|壊れ|こわれ|出な|でな|エラー|変わっ|かわっ|落ち|止まっ|とまっ)/.test(head.slice(m.index + m[0].length))) return { block: false };
+  // 「更新してから動かなくなった」のような、条件でなく不具合の報告は見ない（「〜てから」の形だけ。「まだ公開しないで、エラーを直して」は条件。2026-12-30 別AIレビュー）
+  if (/から$/.test(m[0]) && /^[^。\n]{0,10}(動かな|真っ白|まっしろ|おかし|壊れ|こわれ|出な|でな|エラー|変わっ|かわっ|落ち|止まっ|とまっ)/.test(head.slice(m.index + m[0].length))) return { block: false };
   if (DECLARED_RE.test(lastAssistantMessage || '')) return { block: false };
   for (const e of entries.slice(i + 1)) {
     const c = e && e.message && e.message.content;
@@ -126,7 +169,9 @@ export function judgeStop(entries, lastAssistantMessage = '') {
       if (b.type !== 'tool_use') continue;
       const inp = b.input || {};
       // 道具の add が成功した（結果に「条件を記録しました」が出た）ときだけ数える（失敗した add で通さない。2026-12-29 別AIレビュー）
-      if ((b.name === 'Bash' || b.name === 'PowerShell') && ADD_RE.test(String(inp.command || '')) && addSucceeded(entries, b.id)) return { block: false };
+      // Bash・PowerShell（script 欄）・会社PCの device_bash も数える（2026-12-30 別AIレビュー）
+      const cmdText = String(inp.command ?? inp.script ?? '');
+      if (ADD_RE.test(cmdText) && addMatchesOwn(cmdText, own) && addSucceeded(entries, b.id)) return { block: false };
       if (typeof inp.text === 'string' && DECLARED_RE.test(inp.text)) return { block: false };
     }
   }

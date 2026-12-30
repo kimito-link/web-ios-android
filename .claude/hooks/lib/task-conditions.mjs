@@ -58,7 +58,7 @@ function save(path, conditions) {
   mkdirSync(dirname(path), { recursive: true });
   // 他のリポに置いたときに作業ツリーを汚さない（未追跡ファイルにしない）
   const gi = join(dirname(path), '.gitignore');
-  if (!existsSync(gi)) writeFileSync(gi, 'task-conditions.json\n*.tmp\n', 'utf8');
+  if (!existsSync(gi)) writeFileSync(gi, 'task-conditions.json\n*.tmp\n.gitignore\n', 'utf8'); // 自分自身も無視（2026-12-30 別AIレビュー）
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify({ schema: 1, conditions }, null, 1) + '\n', 'utf8');
   renameSync(tmp, path);
@@ -72,7 +72,14 @@ export function blocksRegex(blocks) {
   const literal = () => new RegExp(String(blocks ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') || '(?!)', 'i');
   try {
     const re = new RegExp(blocks, 'i');
-    return re.test('') ? literal() : re; // 空に当たる形（"|申請" など）は全部に当たる／何にも当たらないので、文字そのままで当てる
+    if (!re.test('')) return re;
+    // 空に当たる形: まず空の選択肢を外す（"|申請" → "申請"。2026-12-30 別AIレビュー: 文字そのままにすると「申請」を止められなかった）
+    const trimmed = String(blocks).split('|').filter((x) => x.trim()).join('|');
+    if (trimmed) {
+      const re2 = new RegExp(trimmed, 'i');
+      if (!re2.test('')) return re2;
+    }
+    return literal(); // ".*" など、外しても空に当たる形は文字そのまま（add が受け付けないので、手で書いたときだけ）
   } catch {
     return literal();
   }
