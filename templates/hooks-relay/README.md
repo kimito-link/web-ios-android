@@ -30,6 +30,14 @@ PC では AI が Remote Control でこの checkout の上で走らせる。ク�
 - 書き換えるときだけ、前の設定を `settings.json.bak-hooks-relay-<日時>` に残す。2回目は何も書かない（バックアップも増えない）。
 - ★PC では auto mode が「自分の設定を書き換える操作」として AI の実行を止めることがある（[`../auto-mode/README.md`](../auto-mode/README.md)）。
 
+## claude.ai のクラウドスレッドへはプラグインで届ける（2026-12-30）
+
+- **クラウドのスレッドは `~/.claude/settings.json` もリポの `.claude/settings.json` の hooks も読まない**（公式 [claude-projects](https://code.claude.com/docs/en/claude-projects)「Hooks in .claude/settings.json: Not run」、[hooks](https://code.claude.com/docs/en/hooks)「Cloud sessions don't read your local ~/.claude/settings.json」）。setup.sh が入れる relay 行は、クラウドでは1回も起動しない（12/30 に中継へ記録を足して実測: 0回）。setup.sh は checkout（`~/.claude/web-ios-android`）を置く役だけが効く。
+- 届く道は claude.ai のアカウントに入れたプラグイン。[`build-plugin.mjs`](build-plugin.mjs) が `.claude/settings.json` から [`plugins/web-ios-android-guards/`](../../plugins/web-ios-android-guards/) と `.claude-plugin/marketplace.json` を作る（手で直さない。`--check` とテストがずれを赤にする）。hook を足したら `node templates/hooks-relay/build-plugin.mjs` を走らせて一緒に commit する。
+- 入れる場所は https://claude.ai/customize/plugins（マーケットプレイスに `kimito-link/web-ios-android` を足し、`web-ios-android-guards` を入れる）。人の手: claude.ai のアカウント設定は本人のログインでしか変えられない（API・CLI が無い）。1回だけ。
+- クラウドでは hook に渡る `transcript_path` が空。会話ログを読む hook のために、`record-session-log.mjs` が同じ形の作業記録を残し、`lib/transcript-reads.mjs` の `readStdin` が差し替える（[`lib/session-log.mjs`](../../.claude/hooks/lib/session-log.mjs)）。
+- アカウントのプラグインは PC の Claude Code にも届くので、relay の `pluginDuplicatesUserRelay` が、ユーザー設定に同じ hook の relay 行がある PC ではプラグイン側を止める（二重に走らせない）。
+
 ## relay の動き（[`web-ios-android-relay.mjs`](web-ios-android-relay.mjs)）
 
 checkout（`package.json` の name が `web-ios-android` で `.claude/hooks/` があるフォルダ）を次の順で探す:

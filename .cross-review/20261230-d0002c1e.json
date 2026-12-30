@@ -1,0 +1,43 @@
+{
+  "reviewedSha": "d0002c1ef33b98169facd786708572ae0f322537",
+  "base": "0ef3d7fe60414ebbb3ca27ec73475ba1eab449e5",
+  "at": "2026-12-30T20:48:32+00:00",
+  "fixedBy": "claude",
+  "what": "クラウドのスレッドで hook が動かない問題: hook を claude.ai プラグインとして届け、transcript_path が空のとき自前の作業記録で判定する",
+  "why": "クラウドのスレッドは settings.json の hook を読まず、transcript_path も空。決まりを守らせる hook が全く効いていなかった",
+  "focus": "readStdin の差し替えが普段の環境（transcript あり）を変えないか・作業記録の偽装や肥大・relay の二重実行防止の誤判定・プラグインの hooks.json が正本と一致するか",
+  "files": [
+    ".claude-plugin/marketplace.json",
+    ".claude/hooks/lib/session-log.mjs",
+    ".claude/hooks/lib/session-log.test.mjs",
+    ".claude/hooks/lib/transcript-reads.mjs",
+    ".claude/hooks/record-session-log.mjs",
+    ".claude/settings.json",
+    "_docs/instruments/check-drift.mjs",
+    "plugins/web-ios-android-guards/.claude-plugin/plugin.json",
+    "plugins/web-ios-android-guards/hooks/hooks.json",
+    "plugins/web-ios-android-guards/relay.mjs",
+    "templates/hooks-relay/build-plugin.mjs",
+    "templates/hooks-relay/build-plugin.test.mjs",
+    "templates/hooks-relay/hooks-relay.test.mjs",
+    "templates/hooks-relay/web-ios-android-relay.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
