@@ -24,6 +24,7 @@ import { readFileSync, existsSync, openSync, readSync, fstatSync, closeSync } fr
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { readStdin } from './lib/transcript-reads.mjs';
+import { recordOutcome } from './lib/record-outcome.mjs';
 
 export const WARN_AT = 8;
 export const DENY_AT = 16;
@@ -176,6 +177,7 @@ function main() {
   const tp = transcriptFor(input);
   if (!tp) return;
   const r = judge(input, readCurrentTurn(tp));
+  if (r.decision === 'deny' || r.decision === 'warn') recordOutcome(input, { hook: 'guard-fable-manual-work', decision: r.decision, reasonCategory: 'fable-manual-work' });
   if (r.decision === 'deny') {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: r.reason },

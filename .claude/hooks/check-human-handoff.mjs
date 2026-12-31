@@ -22,6 +22,7 @@
 // 無効化: 環境変数 HUMAN_HANDOFF_CHECK_OFF=1。壊れた入力・想定外の形は通す（fail-open）。
 
 import { readStdin } from './lib/transcript-reads.mjs';
+import { recordOutcome } from './lib/record-outcome.mjs';
 
 export const WATCHED_TOOLS = new Set([
   'AskUserQuestion',
@@ -261,6 +262,8 @@ function main() {
   const texts = collectTexts(input.tool_input);
   const violation = findHandoffViolation({ toolName: input.tool_name, texts, toolInput: input.tool_input });
   if (!violation) process.exit(0);
+  // 止めた回数を結末台帳へ（2026-12-31: 記録が無く、決まりが守られているか数えられなかった）
+  recordOutcome(input, { hook: 'check-human-handoff', decision: 'deny', reasonCategory: String(violation.kind || 'human-hands').replace(/_/g, '-') });
 
   if (violation.kind === 'text_file_attachment') {
     process.stdout.write(JSON.stringify({

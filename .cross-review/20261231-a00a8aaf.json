@@ -1,0 +1,36 @@
+{
+  "reviewedSha": "a00a8aaf35b2687f4d866d017b455187419bcf45",
+  "base": "e9627d92839c06c29da58f96c98cf9fbf5390c4d",
+  "at": "2026-12-31T01:02:13+00:00",
+  "fixedBy": "claude",
+  "what": "relay: main-latest 消失時の作り直し・janitor 写しの更新・止める hook の記録",
+  "why": "会社PCで main-latest が消え古い hook が動き続けた",
+  "focus": "子プロセスに渡すコード文字列のエスケープ・Windows パス",
+  "files": [
+    ".claude/hooks/check-human-handoff.mjs",
+    ".claude/hooks/guard-fable-manual-work.mjs",
+    ".claude/hooks/lib/outcome-ledger-core.mjs",
+    ".claude/hooks/lib/outcome-ledger-core.test.mjs",
+    "plugins/web-ios-android-guards/relay.mjs",
+    "templates/hooks-relay/hooks-relay.test.mjs",
+    "templates/hooks-relay/web-ios-android-relay.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

@@ -84,11 +84,31 @@ export function mirrorRoot(relayDir) {
 export const MIRROR_STAMP = 'web-ios-android-relay.mirror-fetched';
 export const MIRROR_REFRESH_MS = 24 * 60 * 60 * 1000;
 // 裏で走らせる更新（シェルを通さない）。失敗しても何もしない＝古い main のまま動き続ける。
+// main-latest を合わせた後に毎回やること（2026-12-31 実損: 会社PCの片づけ役 %USERPROFILE%\\claude-ops\\disk-janitor.ps1 が
+// 12/04 の写しのまま .keep-worktree を見ず、12/15 に main-latest を消した。写しを受け取る仕組みが無かった）。
+// (1) .keep-worktree を置く (2) 登録済みの写しがあれば main の版で上書きする（無ければ何もしない＝登録は register-disk-janitor.ps1 の役）。
+const MIRROR_AFTER_CODE = (v) => [
+  "const fs = require('node:fs'); const path = require('node:path');",
+  `try { const k = path.join(${v}, '.keep-worktree'); if (fs.existsSync(path.join(${v}, '.git')) && !fs.existsSync(k)) fs.writeFileSync(k, 'used by hooks-relay (main-latest for hooks); disk-janitor keeps this folder\\n'); } catch {}`,
+  `try { const ops = path.join(process.env.USERPROFILE || process.env.HOME || '', 'claude-ops', 'disk-janitor.ps1'); const src = path.join(${v}, 'templates', 'pc-janitor', 'disk-janitor.ps1'); if (fs.existsSync(ops) && fs.existsSync(src) && fs.readFileSync(ops, 'utf8') !== fs.readFileSync(src, 'utf8')) fs.copyFileSync(src, ops); } catch {}`,
+].join('\n');
+
 const MIRROR_REFRESH_CODE = [
   "const { execFileSync } = require('node:child_process');",
   'const r = process.argv[1];',
   "const g = (...a) => execFileSync('git', ['-C', r, ...a], { stdio: 'ignore', timeout: 120000, windowsHide: true });",
   "try { g('fetch', '--quiet', 'origin', 'main'); g('checkout', '--quiet', '--detach', 'origin/main'); } catch {}",
+  MIRROR_AFTER_CODE('r'),
+].join('\n');
+
+// 記録した main-latest が消えていたら、見つかった本体 checkout から作り直す（2026-12-31）。
+// argv: [本体の checkout, 作り直す場所]
+const MIRROR_RECREATE_CODE = [
+  "const { execFileSync } = require('node:child_process');",
+  'const [src, dst] = process.argv.slice(1);',
+  "const g = (...a) => execFileSync('git', ['-C', src, ...a], { stdio: 'ignore', timeout: 180000, windowsHide: true });",
+  "try { g('worktree', 'prune'); g('fetch', '--quiet', 'origin', 'main'); g('worktree', 'add', '--detach', dst, 'origin/main'); } catch {}",
+  MIRROR_AFTER_CODE('dst'),
 ].join('\n');
 
 /**
@@ -100,7 +120,12 @@ const MIRROR_REFRESH_CODE = [
 export function refreshMirrorIfDue({ relayDir, now = Date.now(), spawnFn = spawn, env = process.env } = {}) {
   if (env.WIA_RELAY_NO_REFRESH === '1') return false;
   const root = mirrorRoot(relayDir);
-  if (!root || !existsSync(join(root, '.git'))) return false;
+  if (!root) return false;
+  // ★2026-12-31 実損: 会社PCで main-latest が消え、relay は黙って 12/20 の古い本体 checkout の hook を使い続けた
+  //   （#532・#537・#603 の hook が PC で1回も動かず、台帳も0件）。消えていたら作り直す（1日1回に絞るのは同じ印）。
+  const missing = !existsSync(join(root, '.git'));
+  const src = missing ? candidateRoots({ env, cwds: [normalizePath(env.CLAUDE_PROJECT_DIR), process.cwd()], relayDir }).find((r) => resolve(r) !== resolve(root) && isCheckout(r) && existsSync(join(r, '.git'))) : null;
+  if (missing && !src) return false;
   const stamp = join(relayDir, MIRROR_STAMP);
   try {
     if (now - statSync(stamp).mtimeMs < MIRROR_REFRESH_MS) return false;
@@ -109,7 +134,8 @@ export function refreshMirrorIfDue({ relayDir, now = Date.now(), spawnFn = spawn
   }
   try {
     writeFileSync(stamp, `${new Date(now).toISOString()}\n`); // 先に印を書き、同時に動く他のセッションが重ねて起動しないようにする
-    const child = spawnFn(process.execPath, ['-e', MIRROR_REFRESH_CODE, root], { detached: true, stdio: 'ignore', windowsHide: true });
+    const args = missing ? ['-e', MIRROR_RECREATE_CODE, src, root] : ['-e', MIRROR_REFRESH_CODE, root];
+    const child = spawnFn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: true });
     child?.on?.('error', () => {});
     child?.unref?.();
     return true;
