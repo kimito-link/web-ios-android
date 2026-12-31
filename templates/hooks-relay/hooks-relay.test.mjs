@@ -696,7 +696,10 @@ describe('main だけを置く専用の worktree（main-latest）から hook を
       const mirror = ensureMainMirror({ repoRoot: root, log: () => {} });
       mkdirSync(join(mirror, 'templates', 'pc-janitor'), { recursive: true });
       writeFileSync(join(mirror, 'templates', 'pc-janitor', 'disk-janitor.ps1'), 'new-version');
+      mkdirSync(join(mirror, 'templates', 'hooks-relay'), { recursive: true });
+      writeFileSync(join(mirror, 'templates', 'hooks-relay', 'web-ios-android-relay.mjs'), 'new-relay');
       const relayDir = sidecar(mirror, { mirror: true });
+      writeFileSync(join(relayDir, 'web-ios-android-relay.mjs'), 'old-relay');
       const home = mkdtempSync(join(tmpdir(), 'janitor-home-'));
       mkdirSync(join(home, 'claude-ops'));
       writeFileSync(join(home, 'claude-ops', 'disk-janitor.ps1'), 'old-1204');
@@ -704,6 +707,7 @@ describe('main だけを置く専用の worktree（main-latest）から hook を
       expect(refreshMirrorIfDue({ relayDir, now: Date.now(), spawnFn, env: {} })).toBe(true);
       // fetch→checkout で作業木の未追跡ファイルは残る
       expect(readFileSync(join(home, 'claude-ops', 'disk-janitor.ps1'), 'utf8')).toBe('new-version');
+      expect(readFileSync(join(relayDir, 'web-ios-android-relay.mjs'), 'utf8')).toBe('new-relay'); // 入っている relay も追いつく
       rmSync(home, { recursive: true, force: true });
     }, 15_000);
   });
