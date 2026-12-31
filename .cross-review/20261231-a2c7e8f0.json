@@ -32,7 +32,7 @@
           "file": "templates/hooks-relay/web-ios-android-relay.mjs",
           "line": 91,
           "reason": "追加した自己更新処理が生成済みの plugins/web-ios-android-guards/relay.mjs に反映されておらず、build-plugin の driftedFiles() が不一致を検出して CI が失敗し、プラグイン経由の relay は旧実装のままです。",
-          "handled": ""
+          "handled": "直した: build-plugin.mjs で plugin の relay を作り直した（templates/hooks-relay と plugins の試験 61/61）"
         }
       ]
     },
