@@ -1,0 +1,46 @@
+{
+  "reviewedSha": "a2c7e8f09d326987d6cda90a673f6e21bc040afe",
+  "base": "a5e5aa96ac74a1564257c7793431c26c4cacf68e",
+  "at": "2026-12-31T01:30:24+00:00",
+  "fixedBy": "claude",
+  "what": "relay が main-latest に合わせるとき自分自身も更新。片づけ役は空きが少ないと TEMP 直下の使っていないブラウザのプロファイルも消す",
+  "why": "会社PCの C が 0.35GB まで埋まった。古い relay のままで片づけ役が更新されなかった",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    "templates/hooks-relay/hooks-relay.test.mjs",
+    "templates/hooks-relay/web-ios-android-relay.mjs",
+    "templates/pc-janitor/README.md",
+    "templates/pc-janitor/disk-janitor.ps1",
+    "templates/pc-janitor/disk-janitor.test.ps1"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 128h04m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 246,
+      "log": "20261231-102615-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "templates/hooks-relay/web-ios-android-relay.mjs",
+          "line": 91,
+          "reason": "追加した自己更新処理が生成済みの plugins/web-ios-android-guards/relay.mjs に反映されておらず、build-plugin の driftedFiles() が不一致を検出して CI が失敗し、プラグイン経由の relay は旧実装のままです。",
+          "handled": ""
+        }
+      ]
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "写しの外を読ませない囲いが書ききれないので頼まない"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
