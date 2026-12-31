@@ -36,6 +36,20 @@ export function worktreeDest(command) {
   return null;
 }
 
+// clone / worktree add の行に /tmp があるか、それより前の行で /tmp へ cd しているか（2026-12-31）。
+// ★なぜ行で見るか: 以前はコマンド全体のどこかに「git clone」と「/tmp」があれば止めていたので、
+//   `cat > /tmp/x.py <<EOF` の中に git clone という文字があるだけの複数行コマンドまで止めていた（#613 の確認で実測）。
+const CD_SCRATCH = /(^|[;&|]\s*)(cd|pushd|Set-Location|sl)\s+/i;
+export function copiesIntoScratch(command) {
+  const lines = String(command || '').split(/\r?\n/);
+  let cdIntoScratch = false;
+  for (const line of lines) {
+    if (GIT_COPY.test(line) && (SCRATCH_DIR.test(line) || cdIntoScratch)) return true;
+    if (CD_SCRATCH.test(line) && SCRATCH_DIR.test(line)) cdIntoScratch = true;
+  }
+  return false;
+}
+
 // 純関数。返り値 null=通す / 文字列=拒否理由。
 export function decide(toolName, toolInput) {
   if (toolName !== 'Bash' && toolName !== 'PowerShell') return null;
@@ -51,7 +65,7 @@ export function decide(toolName, toolInput) {
       '置き場所の決まり: web-ios-android/CLAUDE.md「置き場所」'
     );
   }
-  if (!GIT_COPY.test(command) || !SCRATCH_DIR.test(command)) return null;
+  if (!copiesIntoScratch(command)) return null;
   return (
     'リポの作業用コピーを C:\\tmp(または /tmp)に作ろうとしています。止めました。\n' +
     'C:\\tmp への clone は1件ずつ .git と node_modules を丸ごと持ち、会社PCの C を1日で20GB以上埋めた(2026-12-03)。\n' +

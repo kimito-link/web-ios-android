@@ -13,6 +13,7 @@ describe('guard-scratch-clone', () => {
     'cd C:\\tmp && git clone https://github.com/kimito-link/x codex-fix-1',
     'git -C tsuioku-no-kirameki.com worktree add C:\\tmp\\tsuioku-2306 -b claude/x origin/master',
     'git -c core.longpaths=true clone https://github.com/kimito-link/x "C:\\tmp\\pr 12"',
+    'cd /tmp\ngit clone https://github.com/kimito-link/x x',
   ])('止める: %s', (c) => {
     expect(bash(c)).toMatch(/止めました/);
     expect(ps(c)).toMatch(/_worktrees/);
@@ -26,6 +27,8 @@ describe('guard-scratch-clone', () => {
     'git worktree list',
     'git clone https://github.com/kimito-link/x foo/tmp/x',
     'git status',
+    // 2026-12-31 #613: 別の行に /tmp があるだけの複数行コマンド（ヒアドキュメントの中の文字）は止めない
+    "cat > /tmp/hk/cases.py <<'EOF'\ncmd = 'git clone https://github.com/x/y copy'\nEOF\npython3 /tmp/hk/cases.py",
   ])('通す: %s', (c) => {
     expect(bash(c)).toBeNull();
   });
