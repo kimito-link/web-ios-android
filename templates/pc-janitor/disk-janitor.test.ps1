@@ -44,6 +44,9 @@ try {
   $plain = Join-Path $scratch 'notes'; New-Item -ItemType Directory -Force -Path $plain | Out-Null
   Set-Content -LiteralPath (Join-Path $plain 'work.txt') -Value 'keep me' -Encoding utf8
   (Get-Item -LiteralPath $plain).LastWriteTime = (Get-Date).AddHours(-5)
+  # profiles that test tools leave directly in %TEMP% (2026-12-31)
+  $tmpIdle = Join-Path $pbase 'temp\shape-abc'; New-Profile $tmpIdle 5
+  $tmpRecent = Join-Path $pbase 'temp\shape-new'; New-Profile $tmpRecent 0
   # a running process that names the profile, as a browser started with --user-data-dir=<path> does
   $sp = @{ FilePath = (Get-Process -Id $PID).Path; ArgumentList = @('-NoProfile', '-Command', "Start-Sleep -Seconds 120 # --user-data-dir=$inUse"); PassThru = $true }
   if ($IsWindows) { $sp.WindowStyle = 'Hidden' }
@@ -51,7 +54,7 @@ try {
   Start-Sleep -Seconds 2
   $ops = Join-Path $pbase 'ops'
   $cmd = "& $(& $q $janitor) -Apply -SkipTemp -GithubRoot $(& $q (Join-Path $pbase 'gh')) -TmpRoots $(& $q (Join-Path $pbase 'none'))" +
-    " -SessionTempRoot $(& $q (Join-Path $pbase 'claude')) -ProfileSweepBelowGB 1000000 -ProfileIdleHours 3 -LowSpaceGB 1000000" +
+    " -SessionTempRoot $(& $q (Join-Path $pbase 'claude')) -BrowserTempRoot $(& $q (Join-Path $pbase 'temp')) -ProfileSweepBelowGB 1000000 -ProfileIdleHours 3 -LowSpaceGB 1000000" +
     " -ReportPath $(& $q (Join-Path $ops 'report.json')) -RescueRoot $(& $q (Join-Path $ops 'rescued')) -OffloadRoot ''"
   & pwsh -NoProfile -ExecutionPolicy Bypass -Command $cmd | Out-Null
   Check (-not (Test-Path -LiteralPath $idle)) 'idle profile in a live session was removed'
@@ -60,7 +63,9 @@ try {
   Check (Test-Path -LiteralPath $inUse) 'profile named by a running process was kept'
   Check ((Get-Content -LiteralPath (Join-Path $plain 'work.txt') -Raw).Trim() -eq 'keep me') 'non-profile folder untouched'
   $rep = Get-Content -LiteralPath (Join-Path $ops 'report.json') -Raw | ConvertFrom-Json
-  Check ($rep.profilesRemovedCount -eq 2) "report counts 2 removed profiles (got $($rep.profilesRemovedCount))"
+  Check (-not (Test-Path -LiteralPath $tmpIdle)) 'idle profile directly in TEMP was removed'
+  Check (Test-Path -LiteralPath $tmpRecent) 'recent profile directly in TEMP was kept'
+  Check ($rep.profilesRemovedCount -eq 3) "report counts 3 removed profiles (got $($rep.profilesRemovedCount))"
   Check (@($rep.profilesKept | Where-Object { $_.path -eq $inUse -and $_.reason -like 'in use*' }).Count -eq 1) 'report says why the in-use profile was kept'
   $st = Get-Content -LiteralPath (Join-Path $ops 'disk-status.json') -Raw | ConvertFrom-Json
   Check ($st.low -eq $true) 'disk-status.json says low'
@@ -98,7 +103,7 @@ function Same-Hashes($x, $y) {
 function Invoke-Janitor {
   # -Command (not -File): -File cannot pass a string array to -TmpRoots
   $cmd = "& $(& $q $janitor) -Apply -SkipTemp -GithubRoot $(& $q (Join-Path $base 'gh'))" +
-    " -SessionTempRoot $(& $q (Join-Path $base 'no-sessions'))" +
+    " -SessionTempRoot $(& $q (Join-Path $base 'no-sessions')) -BrowserTempRoot $(& $q (Join-Path $base 'no-temp'))" +
     " -TmpRoots $(& $q (Join-Path $base 'A\tmp')),$(& $q (Join-Path $base 'B\tmp'))" +
     " -OffloadRoot $(& $q (Join-Path $base 'off')) -OffloadAfterDays 1 -OffloadKeepFreeGB 0" +
     " -ReportPath $(& $q (Join-Path $base 'ops\report.json')) -RescueRoot $(& $q (Join-Path $base 'ops\rescued'))"
