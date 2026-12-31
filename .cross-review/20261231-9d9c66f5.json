@@ -1,0 +1,40 @@
+{
+  "reviewedSha": "9d9c66f5933fb03f90685245c09135e045830df2",
+  "base": "a5e5aa96ac74a1564257c7793431c26c4cacf68e",
+  "at": "2026-12-31T01:38:33+00:00",
+  "fixedBy": "claude",
+  "what": "relay の自己更新を plugin の生成物にも反映",
+  "why": "前の指摘の反映。直したコード全体をもう一度見る",
+  "focus": "ログイン (認証・ログイン後の戻り先・セッションの切れ方)、支払い (金額・二重の請求・失敗したとき)、アプリの画面に Web 版用の作り (ブラウザだけの API・window/document 前提・Web 用の導線や文言) が残っていないか",
+  "files": [
+    ".cross-review/20261231-a2c7e8f0.json",
+    "plugins/web-ios-android-guards/relay.mjs",
+    "templates/hooks-relay/hooks-relay.test.mjs",
+    "templates/hooks-relay/web-ios-android-relay.mjs",
+    "templates/pc-janitor/README.md",
+    "templates/pc-janitor/disk-janitor.ps1",
+    "templates/pc-janitor/disk-janitor.test.ps1"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 127h55m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 188,
+      "log": "20261231-103522-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": []
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "写しの外を読ませない囲いが書ききれないので頼まない"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}

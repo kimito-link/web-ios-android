@@ -56,6 +56,7 @@ param(
   [switch]$NoPopup,
   [switch]$SkipTemp,
   [string]$SessionTempRoot = '',
+  [string]$BrowserTempRoot = '',
   [double]$ProfileIdleHours = 3,
   [double]$ProfileSweepBelowGB = -1,
   [string]$StatusPath = ''
@@ -78,6 +79,7 @@ if (-not $GithubRoot) { $GithubRoot = Join-Path ([Environment]::GetFolderPath('D
 if (-not $ReportPath) { $ReportPath = Join-Path $env:USERPROFILE 'claude-ops\disk-janitor.last.json' }
 if (-not $RescueRoot) { $RescueRoot = Join-Path $env:USERPROFILE 'claude-ops\rescued' }
 if (-not $SessionTempRoot) { $SessionTempRoot = Join-Path $env:TEMP 'claude' }
+if (-not $BrowserTempRoot) { $BrowserTempRoot = $env:TEMP }
 if ($ProfileSweepBelowGB -lt 0) { $ProfileSweepBelowGB = $LowSpaceGB }
 if (-not $StatusPath) { $StatusPath = Join-Path (Split-Path $ReportPath) 'disk-status.json' }
 
@@ -421,9 +423,14 @@ function Get-ProcessCommandLines {
   $null
 }
 
-if ((Get-FreeGB) -lt $ProfileSweepBelowGB -and (Test-Path -LiteralPath $SessionTempRoot)) {
+# 2026-12-31: C free 0.35GB. 28 profiles (20GB) sat directly in %TEMP% (test tools' mkdtemp), younger than
+# TempAgeDays, so neither 3 nor the session sweep took them. Same rules apply to them (top level only).
+if ((Get-FreeGB) -lt $ProfileSweepBelowGB) {
   $cmdLines = Get-ProcessCommandLines
-  foreach ($prof in @(Find-BrowserProfiles $SessionTempRoot 4)) {
+  $found = @()
+  if (Test-Path -LiteralPath $SessionTempRoot) { $found += @(Find-BrowserProfiles $SessionTempRoot 4) }
+  if (Test-Path -LiteralPath $BrowserTempRoot) { $found += @(Find-BrowserProfiles $BrowserTempRoot 0) }
+  foreach ($prof in $found) {
     $gb = [double][math]::Round([double](Get-DirBytes $prof) / 1GB, 2)
     $idleH = ($now - (Get-NewestWrite $prof)).TotalHours
     $why = $null
