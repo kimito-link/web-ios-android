@@ -133,6 +133,19 @@ describe('makeRecord', () => {
 });
 
 describe('許可一覧の漏れ（2026-12-29: guard-done-claim 等の記録が黙って捨てられていた）', () => {
+  it('止める hook は recordOutcome で結末を残す（記録しない止め＝守られたか数えられない、2026-12-31）', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join, dirname } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    // 決まりの守り具合を数える対象でない安全柵。新しく足す止める hook はここに足さず recordOutcome を呼ぶ。
+    const NOT_COUNTED = ['block-local-file-in-ai-browser.mjs', 'guard-agent-desktop.mjs', 'guard-console-window.mjs', 'guard-fit-window.mjs', 'guard-github-root.mjs', 'guard-pr-draft.mjs', 'guard-scratch-clone.mjs', 'guard-unrequested-removal.mjs'];
+    const silent = readdirSync(dir)
+      .filter((n) => n.endsWith('.mjs') && !n.endsWith('.test.mjs') && !NOT_COUNTED.includes(n))
+      .filter((n) => { const src = readFileSync(join(dir, n), 'utf8'); return /permissionDecision: 'deny'|decision: 'block'|exit\(2\)/.test(src) && !/recordOutcome\(/.test(src); });
+    expect(silent).toEqual([]);
+  });
+
   it('recordOutcome を呼ぶ hook は全部 HOOKS にある', async () => {
     const { readdirSync, readFileSync } = await import('node:fs');
     const { join, dirname } = await import('node:path');

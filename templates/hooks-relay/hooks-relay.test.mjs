@@ -679,5 +679,32 @@ describe('main だけを置く専用の worktree（main-latest）から hook を
       sidecar(mirror); // mirror でない記録では何もしない
       expect(refreshMirrorIfDue({ relayDir, now: now + 99 * 3600_000, spawnFn: recordOnly, env: {} })).toBe(false);
     }, 15_000); // 本物の git（worktree add・commit・push・fetch）。Windows の git は1回数百ms かかるため、この1件だけ枠を取る
+
+    it('記録した main-latest が消えていたら、本体の checkout から作り直す（2026-12-31 会社PCで消えて古い hook が動き続けた）', () => {
+      const mirror = ensureMainMirror({ repoRoot: root, log: () => {} });
+      const relayDir = sidecar(mirror, { mirror: true });
+      dropMirror();
+      expect(existsSync(join(mirror, '.git'))).toBe(false);
+      const spawnFn = (cmd, args) => { spawnSync(cmd, args, { stdio: 'ignore' }); return { unref() {}, on() {} }; };
+      expect(refreshMirrorIfDue({ relayDir, now: Date.now(), spawnFn, env: { CLAUDE_PROJECT_DIR: root } })).toBe(true);
+      expect(existsSync(join(mirror, '.git'))).toBe(true);
+      expect(git(mirror, 'rev-parse', 'HEAD')).toBe(git(root, 'rev-parse', 'origin/main'));
+      expect(existsSync(join(mirror, '.keep-worktree'))).toBe(true); // 片づけ役に消されない目印も戻す
+    }, 15_000); // 本物の git（worktree add・fetch）
+
+    it('合わせるたびに、登録済みの片づけ役の写し（claude-ops/disk-janitor.ps1）を main の版に追いつかせる', () => {
+      const mirror = ensureMainMirror({ repoRoot: root, log: () => {} });
+      mkdirSync(join(mirror, 'templates', 'pc-janitor'), { recursive: true });
+      writeFileSync(join(mirror, 'templates', 'pc-janitor', 'disk-janitor.ps1'), 'new-version');
+      const relayDir = sidecar(mirror, { mirror: true });
+      const home = mkdtempSync(join(tmpdir(), 'janitor-home-'));
+      mkdirSync(join(home, 'claude-ops'));
+      writeFileSync(join(home, 'claude-ops', 'disk-janitor.ps1'), 'old-1204');
+      const spawnFn = (cmd, args) => { spawnSync(cmd, args, { stdio: 'ignore', env: { ...process.env, USERPROFILE: home, HOME: home } }); return { unref() {}, on() {} }; };
+      expect(refreshMirrorIfDue({ relayDir, now: Date.now(), spawnFn, env: {} })).toBe(true);
+      // fetch→checkout で作業木の未追跡ファイルは残る
+      expect(readFileSync(join(home, 'claude-ops', 'disk-janitor.ps1'), 'utf8')).toBe('new-version');
+      rmSync(home, { recursive: true, force: true });
+    }, 15_000);
   });
 });

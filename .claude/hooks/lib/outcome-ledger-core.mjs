@@ -48,6 +48,9 @@ export const HOOKS = Object.freeze([
   'guard-task-conditions',
   'guard-unsourced-claim',
   'nudge-delegate-verifiable',
+  // 2026-12-31: 止めても記録していなかった（会社PC 14日で0件＝数えられないだけ）。下のテストが漏れを赤にする。
+  'check-human-handoff',
+  'guard-fable-manual-work',
 ]);
 
 export const DECISIONS = Object.freeze(['deny', 'allow', 'ask', 'warn']);
