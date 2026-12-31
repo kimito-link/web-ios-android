@@ -24,9 +24,18 @@
 // transcript の走査は lib/transcript-reads.mjs の collectRecentToolNames（共通部品・2026-12-05 に複製を解消）。
 // 拒否したら結末台帳(lib/record-outcome.mjs)に decision:'deny' で残す。
 
-import { collectRecentToolNames, readStdin } from './lib/transcript-reads.mjs';
+import { collectRecentToolUses, readStdin } from './lib/transcript-reads.mjs';
 
 const SEARCH_TOOLS = new Set(['Grep', 'Glob']);
+// ★Bash の grep・rg・find・git grep・gh の search/code も検索として数える（2026-12-31 #613）。
+//   クラウドのスレッドには Grep・Glob ツールが無く（「Grep is not available — use grep via the Bash tool」）、
+//   Grep/Glob だけを数えていたので、新しい関数を書く Edit が検索しても必ず断られていた。
+const SHELL_SEARCH = /(^|[\s;&|(])(grep|egrep|rg|ugrep|ag|git\s+grep|find\s+\S+.*\s-(i?name|path|regex)|Select-String|gh\s+api\b.*\bsearch\/code)\b/;
+function isSearchUse(use) {
+  if (SEARCH_TOOLS.has(use.name)) return true;
+  const cmd = use.input && typeof use.input.command === 'string' ? use.input.command : '';
+  return (use.name === 'Bash' || use.name === 'PowerShell') && SHELL_SEARCH.test(cmd);
+}
 const LOOKBACK_TOOL_USES = 15;
 
 // ★新規関数定義の目印。言語非依存の緩い検出（偽陰性側に倒す。検出漏れは通すだけ）。
@@ -63,8 +72,7 @@ async function main() {
     process.exit(0);
   }
 
-  const recentNames = collectRecentToolNames(input.transcript_path, LOOKBACK_TOOL_USES);
-  const hasSearch = recentNames.some((name) => SEARCH_TOOLS.has(name));
+  const hasSearch = collectRecentToolUses(input.transcript_path, LOOKBACK_TOOL_USES).some(isSearchUse);
 
   if (hasSearch) {
     process.exit(0);
@@ -80,7 +88,7 @@ async function main() {
       permissionDecisionReason:
         '★新しい関数らしきものを書く前の直近' +
         LOOKBACK_TOOL_USES +
-        '回に Grep も Glob もありません。止めました。先に Grep か Glob で、同じ責務の実装がリポに無いか探してください（CLAUDE.md 非交渉ルール1番）。',
+        '回に Grep・Glob も Bash の grep・rg・find もありません。止めました。先にどれかで、同じ責務の実装がリポに無いか探してください（CLAUDE.md 非交渉ルール1番）。',
     },
   };
   process.stdout.write(JSON.stringify(output));

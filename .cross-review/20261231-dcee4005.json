@@ -1,0 +1,33 @@
+{
+  "reviewedSha": "dcee4005d6a5d2f6e48bc1517fee42b9cf828937",
+  "base": "d34e335f3dc35ff1260fd7ac64667667283f707c",
+  "at": "2026-12-31T00:39:32+00:00",
+  "fixedBy": "claude",
+  "what": "hook 2本の誤検知を直した（Bash の検索を数える・clone の行だけ見る）",
+  "why": "クラウドのスレッドで普通の作業まで止めていた",
+  "focus": "危ない clone や検索なしの書き足しを見逃す穴ができていないか",
+  "files": [
+    ".claude/hooks/check-write-preceded-by-search.mjs",
+    ".claude/hooks/check-write-preceded-by-search.test.mjs",
+    ".claude/hooks/guard-scratch-clone.mjs",
+    ".claude/hooks/guard-scratch-clone.test.mjs"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "この環境に Antigravity (agy) が無い"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "この環境に Codex CLI が無い"
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "この環境に Grok Build が無い"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
