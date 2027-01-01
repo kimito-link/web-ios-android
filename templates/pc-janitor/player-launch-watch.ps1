@@ -56,6 +56,9 @@ $filter = ($Players | ForEach-Object { "TargetInstance.Name='$_'" }) -join ' OR 
 $query = "SELECT * FROM __InstanceCreationEvent WITHIN $PollSeconds WHERE TargetInstance ISA 'Win32_Process' AND ($filter)"
 try {
   Register-CimIndicationEvent -Query $query -SourceIdentifier 'PlayerLaunch' -ErrorAction Stop | Out-Null
+  # Store apps (Movies & TV) are started by svchost, so the parent says nothing. Also watch every process start
+  # and keep the last 30 seconds, so the record shows what ran just before the player (the real requester).
+  Register-CimIndicationEvent -Query "SELECT * FROM __InstanceCreationEvent WITHIN $PollSeconds WHERE TargetInstance ISA 'Win32_Process'" -SourceIdentifier 'AnyLaunch' -ErrorAction Stop | Out-Null
 } catch {
   # Without the subscription the loop would wait forever and record nothing: log it and exit non-zero.
   ('{"time":"' + (Get-Date).ToString('s') + '","error":"subscribe failed: ' + ($_.Exception.Message -replace '"', "'") + '"}') | Add-Content -Path $Log -Encoding utf8
@@ -64,8 +67,26 @@ try {
 
 function Get-Proc([uint32]$Id) { if ($Id) { Get-CimInstance Win32_Process -Filter "ProcessId=$Id" -ErrorAction SilentlyContinue } }
 
+$recent = [System.Collections.Generic.List[object]]::new()
 while ($true) {
-  $ev = Wait-Event -SourceIdentifier 'PlayerLaunch'
+  $ev = Wait-Event
+  if ($ev.SourceIdentifier -eq 'AnyLaunch') {
+    $a = $ev.SourceEventArgs.NewEvent.TargetInstance
+    if ($Players -notcontains $a.Name) {
+      $recent.Add([ordered]@{ t = (Get-Date).ToString('HH:mm:ss.fff'); at = Get-Date; name = $a.Name; pid = $a.ProcessId; ppid = $a.ParentProcessId; cmd = $a.CommandLine })
+    }
+    $cut = (Get-Date).AddSeconds(-30)
+    while ($recent.Count -and $recent[0].at -lt $cut) { $recent.RemoveAt(0) }
+    Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction SilentlyContinue
+    continue
+  }
+  if ($ev.SourceIdentifier -ne 'PlayerLaunch') { Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction SilentlyContinue; continue }
+  Start-Sleep -Milliseconds 1500   # let the AnyLaunch events of the same moment arrive first
+  Get-Event -SourceIdentifier 'AnyLaunch' -ErrorAction SilentlyContinue | ForEach-Object {
+    $a = $_.SourceEventArgs.NewEvent.TargetInstance
+    if ($Players -notcontains $a.Name) { $recent.Add([ordered]@{ t = $_.TimeGenerated.ToString('HH:mm:ss.fff'); at = $_.TimeGenerated; name = $a.Name; pid = $a.ProcessId; ppid = $a.ParentProcessId; cmd = $a.CommandLine }) }
+    Remove-Event -EventIdentifier $_.EventIdentifier -ErrorAction SilentlyContinue
+  }
   try {
     $t = $ev.SourceEventArgs.NewEvent.TargetInstance
     $parent = Get-Proc $t.ParentProcessId
@@ -75,8 +96,9 @@ while ($true) {
       player = $t.Name; pid = $t.ProcessId; cmd = $t.CommandLine
       parent = $parent.Name; parentPid = $t.ParentProcessId; parentCmd = $parent.CommandLine; parentGone = (-not $parent)
       grandparent = $grand.Name; grandparentCmd = $grand.CommandLine
+      recent = @($recent | ForEach-Object { [ordered]@{ t = $_.t; name = $_.name; pid = $_.pid; ppid = $_.ppid; cmd = $_.cmd } })
     }
-    ($rec | ConvertTo-Json -Compress) | Add-Content -Path $Log -Encoding utf8
+    ($rec | ConvertTo-Json -Compress -Depth 4) | Add-Content -Path $Log -Encoding utf8
   } catch {
     ('{"time":"' + (Get-Date).ToString('s') + '","error":' + ($_.Exception.Message | ConvertTo-Json) + '}') | Add-Content -Path $Log -Encoding utf8
   } finally {
