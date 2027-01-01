@@ -188,3 +188,9 @@ chrome・node・python はりんくのブラウザや Claude 本体と名前が�
 `register-disk-janitor.ps1` はこれで登録し、`runaway-guard.ps1` は15分ごとに `hidden-task.ps1 -Fix -Quiet` を呼んで、ほかの AI が窓の出る形で登録したタスクも包み直す（記録は `runaway-guard.log` の `HIDE-TASK` 行）。触らないもの: Microsoft のタスク・SYSTEM で動くタスク・無効のタスク・もう動かない1回きりのタスク。
 スタートアップ（ログイン時に動く `shell:startup` のフォルダ）も同じく見る。PowerShell・cmd・`.cmd` などを起動するショートカットや `.cmd`/`.bat`/`.ps1` があれば、隣に窓なしの `<名前>.vbs` を作り、元は `_disabled\` へ移す（消さない）。2026-12-14、`Claude Remote Control.lnk` が一日じゅう黒い窓を出していた。★窓のない状態では `timeout` コマンドがすぐ終わってしまうので、包んだ `.cmd` で待つときは `ping -n <秒+1> 127.0.0.1 >nul` を使う。
 `-Audit` で窓が出るタスクの一覧（あれば exit 1）、`-SelfTest` で判定と包みの見本を試せる。リポのコードは `templates/diagnostics/check-hidden-scheduled-tasks.mjs` が赤にする。
+
+## 動画プレイヤーを誰が起動したかを残す（2027-01-01、#622）
+
+- 会社 PC で動画プレイヤーが勝手に開いた。起動元はプレイヤーが開いているあいだしか読めないので、`player-launch-watch.ps1` が起動のたびに時刻・プレイヤー・コマンドライン・親・祖父母を `%USERPROFILE%\claude-ops\logs\player-launch.jsonl` に1行残す。読むだけで、何も止めない。
+- 入れ方: AI が `player-launch-watch.ps1` と `hidden-task.ps1` を `claude-ops\` に写して `-Register`（ログオン時のタスク `PlayerLaunchWatch`、wscript で窓なし）。外すのは `-Unregister`、記録を見るのは `-Show`。
+- 限り: Windows のメディアプレーヤー（ストアアプリ）は親が `svchost.exe` になり、その奥の起動元までは分からない。その場合は同じ時刻の他の記録と突き合わせる。
