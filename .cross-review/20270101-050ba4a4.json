@@ -1,0 +1,27 @@
+{
+  "reviewedSha": "050ba4a42764f8dfed164ca7f54bad545c27ee2b",
+  "base": "3a1017235be8d6a3824f8d01dd2fb13d9ee815a7",
+  "at": "2027-01-01T03:06:08+00:00",
+  "fixedBy": "grok",
+  "what": "auto mode の常設許可に gh issue create を足した",
+  "why": "正当な Issue 作成が Destructive or Unwanted として止まり、同じ呼び出しのやり直しまで止まっていた（#586）",
+  "focus": "Issue の削除や組織の外への起票まで許可していないか。1回目の正当な作成が文面から読めるか",
+  "files": [
+    "templates/auto-mode/README.md",
+    "templates/auto-mode/install.test.mjs",
+    "templates/auto-mode/rules.json"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 102h24m)"
+    },
+    {
+      "name": "codex",
+      "status": "unavailable",
+      "reason": "Codex の枠切れ (あと 3h10m)"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
