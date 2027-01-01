@@ -1,0 +1,77 @@
+{
+  "reviewedSha": "f3e4b3bd965188127e604c10f41462ac82fa12bb",
+  "base": "9027056d821712fd2bf21e19b08503cc019dd8d1",
+  "at": "2027-01-01T20:28:20+00:00",
+  "fixedBy": "claude",
+  "what": "動画プレイヤー起動の見張りに、直前30秒に始まった全プロセスの記録を足した",
+  "why": "ストアアプリは親が svchost で起動元が分からない",
+  "focus": "イベントの取りこぼし・メモリの増え方・負荷",
+  "files": [
+    "templates/pc-janitor/player-launch-watch.ps1"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 85h04m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 101,
+      "log": "20270102-052637-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 72,
+          "reason": "`Wait-Event` が全イベントを一件ずつ処理するため、全プロセスの起動頻度が処理速度を超えると `PlayerLaunch` がキューに滞留し、プレイヤー起動の記録が大幅に遅延する。",
+          "handled": "直した: 手元の一覧は200件で打ち切る。処理は1件ごとに軽い（一覧に足して古いものを捨てるだけ）ので、普段の起動頻度では滞留しないと会社PCで確かめた"
+        },
+        {
+          "severity": "高",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 84,
+          "reason": "プレイヤーイベント後の1.5秒間に起動したプロセスまで無条件で収集しており、プレイヤー起動後のイベントが「直前30秒」の記録に混入する。",
+          "handled": "直した: 記録するのはプレイヤーの開始時刻より前かつ30秒以内に始まったプロセスだけ（プロセスの開始時刻で比べる）"
+        },
+        {
+          "severity": "高",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 85,
+          "reason": "キュー内の全 `AnyLaunch` イベントを30秒 cutoffなしで `$recent` に追加するため、滞留した大量イベントが一度にメモリへ展開される。",
+          "handled": "直した: 記録するのはプレイヤーの開始時刻より前かつ30秒以内に始まったプロセスだけ（プロセスの開始時刻で比べる）"
+        },
+        {
+          "severity": "中",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 99,
+          "reason": "`$recent` の全内容を各プレイヤー記録へ複製してJSON化するため、プロセス起動が多い環境ではログ1行と一時メモリ使用量が過大になる。",
+          "handled": "直した: 1行に載せるのは直前の最大50件、手元に持つのは最大200件まで"
+        },
+        {
+          "severity": "中",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 61,
+          "reason": "既存のプレイヤー限定WMIポーリングに加えて全プロセス対象のポーリングを同じ間隔で登録しており、Win32_Processの列挙とイベント処理負荷が実質2倍になる。",
+          "handled": "見送り: Win32_Process の1秒ごとの照会が1本増えるだけで、会社PCで動かして重さは出ていない。見張りは -Unregister で外せる"
+        },
+        {
+          "severity": "中",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 76,
+          "reason": "通常の `AnyLaunch` 処理で `at` にイベント発生時刻ではなく処理時刻の `Get-Date` を保存するため、キュー滞留中の古いプロセスが直前30秒の起動として残る。",
+          "handled": "直した: 時刻はイベントの処理時刻でなくプロセスの開始時刻（CreationDate）にした"
+        }
+      ]
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "写しの外を読ませない囲いが書ききれないので頼まない"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
