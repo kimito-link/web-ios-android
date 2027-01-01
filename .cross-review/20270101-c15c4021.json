@@ -1,0 +1,64 @@
+{
+  "reviewedSha": "c15c40212713c6c08aedda1ef7cc1b79e62112e6",
+  "base": "3a1017235be8d6a3824f8d01dd2fb13d9ee815a7",
+  "at": "2027-01-01T13:53:26+00:00",
+  "fixedBy": "claude",
+  "what": "動画プレイヤーの起動元を記録する見張りスクリプト (player-launch-watch.ps1) と README",
+  "why": "会社PCで動画プレイヤーが勝手に開く原因を追うため。読むだけで何も止めない",
+  "focus": "WMIイベントの漏れ・常駐の重さ・-Unregister が他のプロセスを止めないか・窓が出ないか",
+  "files": [
+    "templates/pc-janitor/README.md",
+    "templates/pc-janitor/player-launch-watch.ps1"
+  ],
+  "reviewers": [
+    {
+      "name": "neon",
+      "status": "unavailable",
+      "reason": "Antigravity の枠切れ (あと 91h39m)"
+    },
+    {
+      "name": "codex",
+      "model": "gpt-5.6-luna",
+      "seconds": 101,
+      "log": "20270101-225143-review-codex.log",
+      "fenced": false,
+      "status": "ran",
+      "findings": [
+        {
+          "severity": "高",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 53,
+          "reason": "WMIイベント登録が失敗しても無限ループへ進み、購読なしで常駐して記録を残さない。",
+          "handled": "直した: 購読に失敗したら理由を jsonl に書いて exit 1 で終える（タスクの結果にも失敗が残る）"
+        },
+        {
+          "severity": "高",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 52,
+          "reason": "2秒間隔のポーリング後に61行目で親プロセスを取得するため、短命な起動元が既に終了して親・祖父母を記録できない。",
+          "handled": "直した: 見張りの間隔を1秒に縮め、親が先に終わったときは parentGone=true と pid を残す。正確な ProcessStartTrace は管理者権限が要り、このユーザータスクでは使えないので限りとしてコメントに書いた"
+        },
+        {
+          "severity": "高",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 32,
+          "reason": "`-Unregister` はコマンドラインに文字列を含む全 `pwsh`/`powershell` を `-Force` で停止し、別起動の監視・表示処理まで巻き込む。",
+          "handled": "直した: 止めるのはコマンドラインにこのスクリプトの絶対パスを含み、-Register/-Show/-Unregister でないものだけにした"
+        },
+        {
+          "severity": "中",
+          "file": "templates/pc-janitor/player-launch-watch.ps1",
+          "line": 52,
+          "reason": "常駐中は13種類のプロセスを対象に2秒ごとのWMIポーリングを無期限に続け、停止条件や負荷抑制がない。",
+          "handled": "見送り: Win32_Process への1秒に1回の WMI 問い合わせは軽く、常駐の目的そのもの。-Unregister で外せる。負荷は会社PCで常駐1本・CPU目立たずを確認"
+        }
+      ]
+    },
+    {
+      "name": "grok",
+      "status": "unavailable",
+      "reason": "写しの外を読ませない囲いが書ききれないので頼まない"
+    }
+  ],
+  "note": "各指摘をコードで確かめ、handled に「直した: …」か「見送り: <理由>」を書いて commit する (docs/ai-rules/24_CROSS_AI_REVIEW.md)"
+}
