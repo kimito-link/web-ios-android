@@ -5,6 +5,10 @@
 #   read while the player is still open, so nobody could tell what launched it. This watcher writes one
 #   JSON line per player start: time, player, command line, parent and grandparent. Read-only: it never
 #   stops or changes anything. Issue kimito-link/web-ios-android#622.
+# Limits: WMI polls Win32_Process every $PollSeconds (1s; light, one query per second). A launcher that exits
+#   within that second is logged as parentGone=true with only its pid. Store apps (Movies & TV, Media Player)
+#   are started by svchost (DcomLaunch), so the parent says svchost and the real requester stays unknown.
+#   Win32_ProcessStartTrace would be exact but needs admin, which this user task does not have.
 #
 # Use:
 #   .\player-launch-watch.ps1 -Register     # logon task "PlayerLaunchWatch" (no window, via hidden-task.ps1) and start it now
@@ -12,7 +16,7 @@
 #   .\player-launch-watch.ps1 -Show         # print the last 20 records
 #   .\player-launch-watch.ps1               # run the watcher in this console (what the task runs)
 # Log: %USERPROFILE%\claude-ops\logs\player-launch.jsonl
-param([switch]$Register, [switch]$Unregister, [switch]$Show, [int]$PollSeconds = 2)
+param([switch]$Register, [switch]$Unregister, [switch]$Show, [int]$PollSeconds = 1)
 
 $TaskName = 'PlayerLaunchWatch'
 $LogDir = Join-Path $env:USERPROFILE 'claude-ops\logs'
@@ -28,7 +32,7 @@ if ($Show) {
 if ($Unregister) {
   Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
   Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe'" |
-    Where-Object { $_.CommandLine -match 'player-launch-watch\.ps1' -and $_.CommandLine -notmatch '-Unregister' -and $_.ProcessId -ne $PID } |
+    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains($PSCommandPath) -and $_.CommandLine -notmatch '-(Unregister|Register|Show)\b' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   "removed $TaskName"
   return
@@ -50,7 +54,13 @@ if ($Register) {
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $filter = ($Players | ForEach-Object { "TargetInstance.Name='$_'" }) -join ' OR '
 $query = "SELECT * FROM __InstanceCreationEvent WITHIN $PollSeconds WHERE TargetInstance ISA 'Win32_Process' AND ($filter)"
-Register-CimIndicationEvent -Query $query -SourceIdentifier 'PlayerLaunch' | Out-Null
+try {
+  Register-CimIndicationEvent -Query $query -SourceIdentifier 'PlayerLaunch' -ErrorAction Stop | Out-Null
+} catch {
+  # Without the subscription the loop would wait forever and record nothing: log it and exit non-zero.
+  ('{"time":"' + (Get-Date).ToString('s') + '","error":"subscribe failed: ' + ($_.Exception.Message -replace '"', "'") + '"}') | Add-Content -Path $Log -Encoding utf8
+  exit 1
+}
 
 function Get-Proc([uint32]$Id) { if ($Id) { Get-CimInstance Win32_Process -Filter "ProcessId=$Id" -ErrorAction SilentlyContinue } }
 
@@ -63,7 +73,7 @@ while ($true) {
     $rec = [ordered]@{
       time = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss.fffzzz')
       player = $t.Name; pid = $t.ProcessId; cmd = $t.CommandLine
-      parent = $parent.Name; parentPid = $t.ParentProcessId; parentCmd = $parent.CommandLine
+      parent = $parent.Name; parentPid = $t.ParentProcessId; parentCmd = $parent.CommandLine; parentGone = (-not $parent)
       grandparent = $grand.Name; grandparentCmd = $grand.CommandLine
     }
     ($rec | ConvertTo-Json -Compress) | Add-Content -Path $Log -Encoding utf8
