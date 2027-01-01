@@ -73,18 +73,20 @@ while ($true) {
   if ($ev.SourceIdentifier -eq 'AnyLaunch') {
     $a = $ev.SourceEventArgs.NewEvent.TargetInstance
     if ($Players -notcontains $a.Name) {
-      $recent.Add([ordered]@{ t = (Get-Date).ToString('HH:mm:ss.fff'); at = Get-Date; name = $a.Name; pid = $a.ProcessId; ppid = $a.ParentProcessId; cmd = $a.CommandLine })
+      $recent.Add([ordered]@{ t = $a.CreationDate.ToString('HH:mm:ss.fff'); at = $a.CreationDate; name = $a.Name; pid = $a.ProcessId; ppid = $a.ParentProcessId; cmd = $a.CommandLine })
     }
     $cut = (Get-Date).AddSeconds(-30)
-    while ($recent.Count -and $recent[0].at -lt $cut) { $recent.RemoveAt(0) }
+    while ($recent.Count -and ($recent[0].at -lt $cut -or $recent.Count -gt 200)) { $recent.RemoveAt(0) }
     Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction SilentlyContinue
     continue
   }
   if ($ev.SourceIdentifier -ne 'PlayerLaunch') { Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction SilentlyContinue; continue }
   Start-Sleep -Milliseconds 1500   # let the AnyLaunch events of the same moment arrive first
+  # Only starts before the player and within 30 seconds of it belong to "what ran just before".
+  $playerAt = $ev.SourceEventArgs.NewEvent.TargetInstance.CreationDate   # process start times, not event delivery times
   Get-Event -SourceIdentifier 'AnyLaunch' -ErrorAction SilentlyContinue | ForEach-Object {
     $a = $_.SourceEventArgs.NewEvent.TargetInstance
-    if ($Players -notcontains $a.Name) { $recent.Add([ordered]@{ t = $_.TimeGenerated.ToString('HH:mm:ss.fff'); at = $_.TimeGenerated; name = $a.Name; pid = $a.ProcessId; ppid = $a.ParentProcessId; cmd = $a.CommandLine }) }
+    if ($Players -notcontains $a.Name -and $a.CreationDate -le $playerAt -and $a.CreationDate -ge $playerAt.AddSeconds(-30)) { $recent.Add([ordered]@{ t = $a.CreationDate.ToString('HH:mm:ss.fff'); at = $a.CreationDate; name = $a.Name; pid = $a.ProcessId; ppid = $a.ParentProcessId; cmd = $a.CommandLine }) }
     Remove-Event -EventIdentifier $_.EventIdentifier -ErrorAction SilentlyContinue
   }
   try {
@@ -96,7 +98,7 @@ while ($true) {
       player = $t.Name; pid = $t.ProcessId; cmd = $t.CommandLine
       parent = $parent.Name; parentPid = $t.ParentProcessId; parentCmd = $parent.CommandLine; parentGone = (-not $parent)
       grandparent = $grand.Name; grandparentCmd = $grand.CommandLine
-      recent = @($recent | ForEach-Object { [ordered]@{ t = $_.t; name = $_.name; pid = $_.pid; ppid = $_.ppid; cmd = $_.cmd } })
+      recent = @($recent | Where-Object { $_.at -le $playerAt } | Select-Object -Last 50 | ForEach-Object { [ordered]@{ t = $_.t; name = $_.name; pid = $_.pid; ppid = $_.ppid; cmd = $_.cmd } })
     }
     ($rec | ConvertTo-Json -Compress -Depth 4) | Add-Content -Path $Log -Encoding utf8
   } catch {
