@@ -34,4 +34,12 @@ describe('auto-mode install', () => {
     expect(r).toMatch(/confirmed working/);
     expect(r).toMatch(/does NOT cover deleting the only working model/);
   });
+  it('正当な gh issue create の1回目は許可し、Issue の削除は許可しない（#586）', () => {
+    const r = rules.allow.find((t) => t.includes('`gh issue create`'));
+    expect(r).toBeTruthy();
+    expect(r).toMatch(/github\.com\/kimito-link/);
+    expect(r).toMatch(/first attempt/);
+    expect(r).toMatch(/earlier attempt was denied/);
+    expect(r).toMatch(/does NOT cover `gh issue delete`/);
+  });
 });

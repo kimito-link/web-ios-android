@@ -24,6 +24,8 @@ Claude Code の**自動の安全確認（auto mode の分類器）**にも届け
      `/ru SYSTEM`・`/rl HIGHEST`・それ以外の場所のスクリプトは含めない（出どころ: 2026-12-05 に文面を提示・2026-12-07 りんく「かわりにやって」、#295）
   5. web-ios-android の `npm run deploy:site`（main から kimito-skill.link への無料の Cloudflare Pages 公開）は本人の新しい一言なしで走らせてよい。
      有料プラン・プロジェクトの削除・secret の変更は含めない（出どころ: 同上、#295）
+  6. github.com/kimito-link のリポで新しい Issue を1件立てる（`gh issue create`、または `gh api` で `repos/<owner>/<repo>/issues` を作る）は、下書き PR を出すのと同じ常設の許可がある（2026-12-29 #586。auto mode が「Destructive or Unwanted Actions」として止め、同じ呼び出しのやり直しまで止めていた）。
+     先の試行が拒否された・Issue が出来ていないときのやり直しと、題や本文を変えた呼び出しも含む。`gh issue delete`・Issue の削除・一括クローズ・組織の外への起票・本文への secret は含めない。同じコマンドが成功したあとの空回りは含めない。
 - ★選択カード（request_decision・AskUserQuestion）でりんくがタップした答えは、PC の Remote Control 側や auto mode には「本人の言葉」として届かない（2026-12-05 実測・#315）。
   消す・お金・戻せない操作をスレッドで決めるときは、カードを出さず最初から本人の一文で受ける（08 §1）。上の 3 に当たる削除はそもそも聞かずに進める。
 - **既定の決まりは `"$defaults"` で全部残す**。お金・削除・secret・ストア提出・外への投稿は既定どおり止まる（本人の例外のまま）。
